@@ -19,7 +19,26 @@ public sealed record RotaryFaceSpec(string Axis, double Angle, double AxisToFace
 }
 
 /// <summary>Furação pelos círculos do desenho: tipo de ciclo, bicada e pausa.</summary>
-public sealed record DrillSpec(DrillCycleKind Cycle = DrillCycleKind.Drill, double Peck = 0, double DwellSeconds = 0);
+public sealed record DrillSpec(DrillCycleKind Cycle = DrillCycleKind.Drill, double Peck = 0, double DwellSeconds = 0)
+{
+    /// <summary>
+    /// CAM-FURO-02: furo passante, a ponta da broca passa do fundo digitado (Fusion: "Drill tip through bottom"). Desligado = a ponta
+    /// para no fundo (como sempre foi).
+    /// </summary>
+    public bool TipThrough { get; init; }
+
+    /// <summary>CAM-FURO-02: quanto o Ø cheio passa abaixo do fundo, em mm (digitado; Fusion: "Break-through depth").</summary>
+    public double Exit { get; init; }
+
+    /// <summary>CAM-FURO-02: ângulo da ponta da broca, em graus (copiado do banco ou digitado).</summary>
+    public double TipAngle { get; init; }
+
+    /// <summary>Altura da ponta cônica de uma broca de diâmetro <paramref name="diameter"/>: Ø/2 ÷ tan(ângulo/2).</summary>
+    public double TipLength(double diameter) => diameter / 2 / Math.Tan(TipAngle / 2 * Math.PI / 180);
+
+    /// <summary>Quanto a ponta desce abaixo do fundo digitado: ponta + saída com "ponta passa"; 0 sem.</summary>
+    public double BelowBottom(double diameter) => TipThrough ? TipLength(diameter) + Exit : 0;
+}
 
 /// <summary>Texto enrolado no cilindro (4º eixo contínuo): texto, altura das letras, eixo (A ou B) e dados do cilindro.</summary>
 public sealed record WrapSpec(string Text, double LetterHeight, string Axis, WrapSetup Setup);
@@ -625,7 +644,30 @@ public static class CamJobBuilder
                 }
 
                 DrillSpec d = s.Drill!;
-                return CamOperations.Drilling(s.Tool, s.Levels.SafeZ, holes.Select(h => h.Center), d.Cycle, s.Levels.TopZ, s.Levels.BottomZ, s.Levels.ClearanceZ, d.Peck, d.DwellSeconds);
+                if (d.TipThrough)
+                {
+                    // CAM-FURO-02: furo passante: a ponta desce ponta + saída abaixo do fundo, para o Ø cheio vazar a peça
+                    if (d.Cycle is DrillCycleKind.Tap or DrillCycleKind.BoreFeed or DrillCycleKind.BoreStop)
+                    {
+                        return new OperationResult(null, "\"Ponta passa\" vale só para furar (G81, G82, G83, G73): macho e mandrilhar não têm ponta de broca.");
+                    }
+
+                    if (!(d.TipAngle > 0 && d.TipAngle < 180))
+                    {
+                        return new OperationResult(null, $"{CamJobInfo.TipAngleField} da broca precisa ficar entre 0° e 180°.");
+                    }
+
+                    if (d.Exit < 0)
+                    {
+                        return new OperationResult(null, $"{CamJobInfo.DrillExitField} não pode ser negativa.");
+                    }
+                }
+
+                double below = d.BelowBottom(s.Tool.Diameter);
+                OperationResult drilled = CamOperations.Drilling(s.Tool, s.Levels.SafeZ, holes.Select(h => h.Center), d.Cycle, s.Levels.TopZ, s.Levels.BottomZ - below, s.Levels.ClearanceZ, d.Peck, d.DwellSeconds);
+                return d.TipThrough && drilled.Operation is { } op
+                    ? new OperationResult(op with { Warnings = [.. op.Warnings, CamJobInfo.DrillThroughNote(d, s.Tool.Diameter)] }, null)
+                    : drilled;
             default:
                 return new OperationResult(null, "Tipo de operação sem gerador: " + s.Kind + ".");
         }

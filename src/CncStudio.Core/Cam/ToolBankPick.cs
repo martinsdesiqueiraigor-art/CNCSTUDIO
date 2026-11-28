@@ -188,6 +188,12 @@ public static class ToolBankPick
             tool = tool with { FeedZ = z };
         }
 
+        // CAM-FURO-02: a Furação guarda o ângulo da ponta do banco (usado em "ponta passa")
+        if (s.Kind == JobOpKind.Drilling && s.Drill is { } drill && t.TipAngle is { } angle && angle > 0 && angle < 180)
+        {
+            s = CamJobInfo.SetMissing(s with { Drill = drill with { TipAngle = angle } }, CamJobInfo.TipAngleField, false);
+        }
+
         return s with { Tool = tool };
     }
 
