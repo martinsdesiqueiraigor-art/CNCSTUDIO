@@ -477,6 +477,11 @@ public static class CamJobBuilder
             return result;
         }
 
+        if (s.Kind != JobOpKind.WrapText && result.Operation is { } plain)
+        {
+            result = new OperationResult(plain with { Moves = CamRapids.Straighten(plain.Moves) }, null);
+        }
+
         if (s.Face is { } face && s.Kind != JobOpKind.WrapText)
         {
             if (machine is null)
