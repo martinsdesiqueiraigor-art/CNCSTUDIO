@@ -31,7 +31,8 @@ public static class CamJobInfo
             ContourSide.OnLine => "Contorno sobre a linha",
             _ => "Contorno por fora",
         },
-        JobOpKind.Pocket => s.PocketParams?.Strategy == PocketStrategy.Adaptive ? "Desbaste adaptativo" : "Bolsão",
+        JobOpKind.Pocket => s.PocketParams?.Strategy != PocketStrategy.Adaptive ? "Bolsão"
+            : s.PocketParams.Rest ? "Desbaste de resto" : "Desbaste adaptativo",
         JobOpKind.Facing => "Faceamento",
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
@@ -164,6 +165,7 @@ public static class CamJobInfo
     public const string HelixDiameterField = "Ø da hélice";
     public const string HelixPitchField = "Passo da hélice";
     public const string AdaptiveLoadField = "Carga ótima";
+    public const string RestThinField = "Ignorar resto mais fino que";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -208,6 +210,8 @@ public static class CamJobInfo
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
             && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
+        // CAM-RESTO-01: só no desbaste de resto
+        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
         // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
@@ -256,6 +260,36 @@ public static class CamJobInfo
         {
             s = SetMissing(s, DrillExitField, s.Drill!.Exit <= 0 || s.MissingFields.Contains(DrillExitField));
             s = SetMissing(s, TipAngleField, !(s.Drill!.TipAngle > 0));
+        }
+
+        return s;
+    }
+
+    /// <summary>
+    /// CAM-RESTO-01: liga ou desliga "resto das anteriores" no desbaste adaptativo. Ao ligar, a entrada passa a ser pelo limpo (sem
+    /// hélice) e "ignorar resto mais fino que" ainda não informado fica vazio (nada suposto). Ao desligar, a entrada pelo limpo vira
+    /// hélice (o adaptativo só entra assim) e a hélice sem valor fica vazia.
+    /// </summary>
+    public static CamOperationSpec WithRest(CamOperationSpec s, bool rest)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Kind != JobOpKind.Pocket || s.PocketParams is not { } p || p.Rest == rest)
+        {
+            return s;
+        }
+
+        if (rest)
+        {
+            s = s with { PocketParams = p with { Rest = true, Entry = p.Entry == PocketEntry.PreDrill ? PocketEntry.PreDrill : PocketEntry.Default } };
+            return SetMissing(s, RestThinField, true);
+        }
+
+        PocketEntry entry = p.Entry == PocketEntry.Default ? PocketEntry.Helix : p.Entry;
+        s = SetMissing(s with { PocketParams = p with { Rest = false, Entry = entry } }, RestThinField, false);
+        if (entry == PocketEntry.Helix)
+        {
+            s = SetMissing(s, HelixDiameterField, p.HelixDiameter <= 0 || s.MissingFields.Contains(HelixDiameterField));
+            s = SetMissing(s, HelixPitchField, p.HelixPitch <= 0 || s.MissingFields.Contains(HelixPitchField));
         }
 
         return s;

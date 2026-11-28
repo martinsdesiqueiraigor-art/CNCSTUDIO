@@ -645,12 +645,15 @@ public partial class JobView : UserControl
         // CAM-AR-01b: avisos de "começar no material" vão como Conferir
         IEnumerable<string> start = _build.Warnings.Where(IsStartNote);
         string stockCheck = UsesStockStart
-            ? "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Operações em \"começar no material\" usam este bruto no G-code."
+            ? "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Operações em \"começar no material\" e o desbaste de resto usam este bruto no G-code."
             : StockStepsCheck;
         IEnumerable<string> checks = _stockOn && _job.Operations.Count > 0 ? [.. conflicts, stockCheck] : conflicts;
         // CAM-ADAPT-01c: passe em Z × comprimento de corte da fresa no banco (erro trava o programa; sem o dado, Conferir)
         List<(string? Error, string? Check)> depth = AdaptiveDepths();
-        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w)), [.. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()]);
+        // CAM-RESTO-01: o resumo do resto só informa
+        static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
+        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)), [.. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
+            _build.Warnings.Where(IsRestInfo));
         // CAM-RAPIDO-01: rápido (G0) no material que as operações anteriores deixaram (Erro, sem travar, como o gouge)
         IReadOnlyList<string> rapids = _stockOn && !_stockBusy && _stockTimeline is { } tl ? tl.RapidNotes : [];
         AvisosBox.SetDerivedErrors([.. CompareErrors(), .. rapids, .. depth.Select(d => d.Error).OfType<string>()]);

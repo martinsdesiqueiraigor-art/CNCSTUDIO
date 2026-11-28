@@ -202,7 +202,16 @@ public partial class JobView
                 break;
             case JobOpKind.Pocket when s.PocketParams is { Strategy: PocketStrategy.Adaptive } ap:
                 // CAM-ADAPT-01c: desbaste adaptativo (Fusion 2D Adaptive: Optimal load, Minimum cutting radius, Stock to leave, Both ways)
-                Section("Desbaste adaptativo");
+                Section(ap.Rest ? "Desbaste de resto" : "Desbaste adaptativo");
+                // CAM-RESTO-01: corta só o que as operações acima deixaram (o bruto por operação, em ordem)
+                Pick(i, "Material a cortar", ["Bruto inteiro", "Resto das anteriores"], ap.Rest ? 1 : 0, (x, n) => CamJobInfo.WithRest(x, n == 1), rebuild: true);
+                if (ap.Rest)
+                {
+                    Num(i, CamJobInfo.RestThinField, "mm", ap.RestThin, (x, v) => x with { PocketParams = x.PocketParams! with { RestThin = v } },
+                        check: v => v < 0 ? "Não pode ser negativo." : null);
+                    PropsPanel.Children.Add(new TextBlock { Text = "O resto é o bruto depois das operações acima (o mesmo da barra Antes/Depois). Resto mais fino que este valor fica, na lateral e no fundo (ex.: o sobremetal do acabamento). Mudar uma operação acima ou a ordem recalcula o resto.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+
                 Num(i, CamJobInfo.AdaptiveLoadField, "mm", ap.OptimalLoad, (x, v) => x with { PocketParams = x.PocketParams! with { OptimalLoad = v } },
                     check: v => v <= 0 ? "A carga ótima precisa ser maior que zero." : s.Tool.Diameter > 0 && v > (s.Tool.Diameter / 2) + 1e-9 ? "A carga ótima vai até 50% do Ø da ferramenta." : null);
                 PropsPanel.Children.Add(new TextBlock { Text = "Largura de corte máxima. O passe em Z é o das Alturas (passes iguais); com carga pequena ele pode ser fundo, até o comprimento de corte da fresa.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
@@ -217,8 +226,19 @@ public partial class JobView
                     PropsPanel.Children.Add(new TextBlock { Text = "Borda aberta: entra por fora do bruto, sem hélice. A hélice só vale para uma região que não se alcança por fora.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 }
 
-                Pick(i, "Entrada", ["Hélice", "Pré-furo (Furação anterior)"], ap.Entry == PocketEntry.PreDrill ? 1 : 0, (x, n) => x with { PocketParams = x.PocketParams! with { Entry = n == 1 ? PocketEntry.PreDrill : PocketEntry.Helix } }, rebuild: true);
-                if (ap.Entry != PocketEntry.PreDrill)
+                if (ap.Rest)
+                {
+                    // CAM-RESTO-01: desce no ar sobre o que já está limpo; a hélice só se um resto não tiver lado limpo
+                    PocketEntry[] restEntries = [PocketEntry.Default, PocketEntry.Helix, PocketEntry.PreDrill];
+                    Pick(i, "Entrada", ["Pelo limpo (sem hélice)", "Hélice", "Pré-furo (Furação anterior)"], Math.Max(0, Array.IndexOf(restEntries, ap.Entry)),
+                        (x, n) => x with { PocketParams = x.PocketParams! with { Entry = restEntries[n] } }, rebuild: true);
+                }
+                else
+                {
+                    Pick(i, "Entrada", ["Hélice", "Pré-furo (Furação anterior)"], ap.Entry == PocketEntry.PreDrill ? 1 : 0, (x, n) => x with { PocketParams = x.PocketParams! with { Entry = n == 1 ? PocketEntry.PreDrill : PocketEntry.Helix } }, rebuild: true);
+                }
+
+                if (ap.Entry == PocketEntry.Helix)
                 {
                     Num(i, CamJobInfo.HelixDiameterField, "mm", ap.HelixDiameter, (x, v) => x with { PocketParams = x.PocketParams! with { HelixDiameter = v } });
                     Num(i, CamJobInfo.HelixPitchField, "mm", ap.HelixPitch, (x, v) => x with { PocketParams = x.PocketParams! with { HelixPitch = v } });

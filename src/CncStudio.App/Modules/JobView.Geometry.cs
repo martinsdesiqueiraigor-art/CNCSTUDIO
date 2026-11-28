@@ -206,6 +206,14 @@ public partial class JobView
                 _job.Operations[k] = CamPalette.AsAdaptive(_job.Operations[k]);
             }
         }
+        else if (item.Id == CamPalette.RestId)
+        {
+            // CAM-RESTO-01: o Bolsão criado da seleção vira desbaste de resto
+            foreach (int k in made)
+            {
+                _job.Operations[k] = CamPalette.AsRest(_job.Operations[k]);
+            }
+        }
 
         MarkNewOps(before);
         _partSelection.Clear();

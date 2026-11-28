@@ -23,7 +23,8 @@ public partial class JobView
     private readonly Dictionary<int, Border> _startChips = [];
 
     /// <summary>Alguma operação ligada começa no material: o programa sai do bruto por operação.</summary>
-    private bool UsesStockStart => _job.Operations.Any(o => o.Enabled && o.TopFromStock);
+    // CAM-RESTO-01: o desbaste de resto também sai do bruto por operação, calculado em ordem
+    private bool UsesStockStart => CamJobBuilder.InOrder(_job);
 
     /// <summary>Chave "Operações novas: começar no material" vinda das preferências do app (nasce desligada).</summary>
     public bool NewOpsFromStock
@@ -114,7 +115,8 @@ public partial class JobView
     private static bool IsStartNote(string line) =>
         line.Contains("começar no material não aplicado", StringComparison.Ordinal)
         || (line.Contains(" parte em Z", StringComparison.Ordinal) && line.Contains("confira na simulação", StringComparison.Ordinal))
-        || line.StartsWith("Furação passante:", StringComparison.Ordinal); // CAM-FURO-02: Conferir da mesa e do calço
+        || line.StartsWith("Furação passante:", StringComparison.Ordinal) // CAM-FURO-02: Conferir da mesa e do calço
+        || line.Contains("o resto vem da simulação do bruto", StringComparison.Ordinal); // CAM-RESTO-01
 
     /// <summary>"Começar no material" desta operação no último cálculo (null sem cálculo ou sem estado).</summary>
     private CamStockState? StartState(int index) =>
@@ -129,6 +131,25 @@ public partial class JobView
             return CamJobInfo.Unknown(drill, CamJobInfo.DrillExitField)
                 ? ("● saída", "pending", "Furo passante: falta a saída abaixo do fundo.")
                 : ($"passa {StartFmt(drill.Drill!.Exit)}", "info", "Furo passante: a ponta da broca passa do fundo; o Ø cheio passa a saída digitada.");
+        }
+
+        // CAM-RESTO-01: selo do desbaste de resto
+        if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, PocketParams: { Rest: true, Strategy: PocketStrategy.Adaptive } } rest)
+        {
+            if (CamJobInfo.Unknown(rest, CamJobInfo.RestThinField))
+            {
+                return ("● sobra", "pending", "Desbaste de resto: falta \"ignorar resto mais fino que\".");
+            }
+
+            if (_startPending || _stockBusy)
+            {
+                return ("resto…", "info", "Desbaste de resto: calculando o bruto das operações anteriores.");
+            }
+
+            JobOpResult? item = index < _build.Items.Count ? _build.Items[index] : null;
+            return item is { Ok: true }
+                ? ("resto", "ok", "Corta só o que as operações acima deixaram.\n" + string.Join("\n", item.Result!.Operation!.Warnings.Where(w => w.StartsWith("Desbaste de resto:", StringComparison.Ordinal))))
+                : ("sem resto", "bad", item?.Error ?? CamOperations.RestUnavailable);
         }
 
         if (index >= _job.Operations.Count || _job.Operations[index] is not { Enabled: true, TopFromStock: true })

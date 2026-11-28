@@ -35,7 +35,7 @@ public sealed record FaceMenu(string Header, IReadOnlyList<FaceMenuItem> All)
 /// CAM-FACE-02: linha do menu da face no Trabalho fresa. <paramref name="Adaptive"/> = Bolsão convertido em desbaste adaptativo.
 /// Se serve ou não (e o porquê) é do <see cref="CamJobFromGeometry.Unavailable"/>, na hora do clique.
 /// </summary>
-public sealed record JobFaceItem(string Id, string Label, JobOpKind Kind, ContourSide Side, bool Adaptive = false);
+public sealed record JobFaceItem(string Id, string Label, JobOpKind Kind, ContourSide Side, bool Adaptive = false, bool Rest = false);
 
 public static class FaceMenuRules
 {
@@ -53,6 +53,7 @@ public static class FaceMenuRules
                 new("faceamento", "Faceamento", JobOpKind.Facing, ContourSide.Outside),
                 new("bolsao", "Bolsão", JobOpKind.Pocket, ContourSide.Outside),
                 new(CamPalette.AdaptiveId, "Desbaste adaptativo", JobOpKind.Pocket, ContourSide.Outside, Adaptive: true),
+                new(CamPalette.RestId, "Desbaste de resto", JobOpKind.Pocket, ContourSide.Outside, Rest: true),
             ]);
         }
 

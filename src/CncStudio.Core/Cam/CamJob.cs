@@ -392,8 +392,18 @@ public static class CamJobBuilder
             return new JobBuild("", [], [], structure, []);
         }
 
-        return !job.Operations.Any(o => o.Enabled && o.TopFromStock) ? Assemble(job, machine, (BuildOperations(job, machine), []))
+        return !InOrder(job) ? Assemble(job, machine, (BuildOperations(job, machine), []))
             : Assemble(job, machine, FromTimeline(job, machine, timeline));
+    }
+
+    /// <summary>
+    /// CAM-AR-01 e CAM-RESTO-01: alguma operação ligada depende do bruto das anteriores ("começar no material" ou desbaste de resto);
+    /// o programa sai das operações geradas e simuladas em ordem.
+    /// </summary>
+    public static bool InOrder(CamJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
     }
 
     private static JobBuild Assemble(CamJob job, MachineProfile? machine, (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) built)
@@ -451,7 +461,7 @@ public static class CamJobBuilder
     /// </summary>
     private static (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) Sequence(CamJob job, MachineProfile? machine, ToolBank? bank)
     {
-        if (!job.Operations.Any(o => o.Enabled && o.TopFromStock))
+        if (!InOrder(job))
         {
             return (BuildOperations(job, machine), []);
         }
@@ -467,8 +477,11 @@ public static class CamJobBuilder
         }
 
         string why = (timeline?.Problem ?? "sem bruto por operação").TrimEnd('.');
-        List<string> notes = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && x.o.TopFromStock).Select(x => CamStockStart.KeptNote(x.i, why))];
-        return (BuildOperations(job, machine), notes);
+        List<string> notes = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && x.o.TopFromStock && x.o.PocketParams is not { Rest: true }).Select(x => CamStockStart.KeptNote(x.i, why))];
+        // CAM-RESTO-01: sem bruto por operação o resto não gera (o erro diz o motivo)
+        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || x.Error != CamOperations.RestUnavailable ? x
+            : new JobOpResult(x.Index, false, new OperationResult(null, $"{CamOperations.RestUnavailable} Motivo: {why}.")))];
+        return (items, notes);
     }
 
     internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)
@@ -482,6 +495,12 @@ public static class CamJobBuilder
         if (s.Tool.Validate() is { } toolError)
         {
             return new OperationResult(null, toolError);
+        }
+
+        // CAM-RESTO-01: o resto usa o motor do adaptativo
+        if (s.PocketParams is { Rest: true, Strategy: not PocketStrategy.Adaptive })
+        {
+            return new OperationResult(null, "O desbaste de resto usa a estratégia Adaptativo.");
         }
 
         OperationResult result;

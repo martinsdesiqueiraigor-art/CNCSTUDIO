@@ -27,7 +27,13 @@ public static partial class CamOperations
             return "Raio mínimo e sobremetais não podem ser negativos.";
         }
 
-        return p.Entry is PocketEntry.Helix or PocketEntry.PreDrill || p.AdaptiveStock is not null
+        if (p.Rest && p.RestThin < 0)
+        {
+            return "Desbaste de resto: \"ignorar resto mais fino que\" não pode ser negativo.";
+        }
+
+        // CAM-RESTO-01: o resto entra pelo que já está limpo; a hélice só se um resto não tiver lado limpo
+        return p.Entry is PocketEntry.Helix or PocketEntry.PreDrill || p.AdaptiveStock is not null || p.Rest
             ? null
             : "O desbaste adaptativo entra em hélice ou pré-furo: escolha a entrada.";
     }
@@ -45,6 +51,11 @@ public static partial class CamOperations
             return Fail("O sobremetal no fundo não deixa nada a cortar entre o topo e o fundo.");
         }
 
+        if (p.Rest && p.RestMaterial is null)
+        {
+            return Fail(RestUnavailable);
+        }
+
         Contour outer = boundary.IsCounterClockwise ? boundary : boundary.Reversed();
         List<Contour> holes = [.. islands.Select(i => i.IsCounterClockwise ? i : i.Reversed())];
         var grid = AdaptiveGrid.Build(outer, holes, tool.Radius, p.FinishAllowance, p.OptimalLoad, p.AdaptiveStock);
@@ -56,22 +67,44 @@ public static partial class CamOperations
         var warnings = new List<string>();
         var moves = new List<ToolMove>();
         double previousZ = cut.TopZ;
+        bool[]? deepest = null;
         foreach (double z in cut.Depths())
         {
-            var level = new AdaptiveLevel(grid, tool, cut, p, z, previousZ, moves);
+            // CAM-RESTO-01: só o material que sobrou acima deste nível (sem o resto mais fino que o digitado)
+            bool[]? rest = p.Rest ? grid.RestMask(p.RestMaterial!, z, p.RestThin) : null;
+            if (rest is not null)
+            {
+                deepest = rest;
+                if (Array.IndexOf(rest, true) < 0)
+                {
+                    previousZ = z;
+                    continue;
+                }
+            }
+
+            var level = new AdaptiveLevel(grid, tool, cut, p, z, previousZ, moves, rest);
             string? error = level.Run();
             if (error is not null)
             {
                 return Fail(error);
             }
 
-            AdaptiveWalls(moves, warnings, outer, holes, grid, tool, cut, p, z);
+            AdaptiveWalls(moves, warnings, outer, holes, grid, tool, cut, p, z, rest);
             previousZ = z;
         }
 
         if (moves.Count == 0)
         {
-            return Fail("Nada a cortar no desbaste adaptativo.");
+            return Fail(p.Rest
+                ? $"Desbaste de resto: nada a cortar; as operações anteriores já tiraram o material (resto mais fino que {Br(p.RestThin, "0.###")} fica)."
+                : "Nada a cortar no desbaste adaptativo.");
+        }
+
+        if (p.Rest)
+        {
+            (int regions, double volume) = grid.RestSummary(p.RestMaterial!, deepest!, cut);
+            warnings.Add($"Desbaste de resto: resto em {regions} região(ões), {Br(volume / 1000, "0.0")} cm³.");
+            warnings.Add($"Desbaste de resto: o resto vem da simulação do bruto (célula {Br(p.RestMaterial!.CellSize, "0.0##")} mm); confira na simulação.");
         }
 
         moves.Add(Rapid(moves[^1].XY, levels.SafeZ));
@@ -82,12 +115,12 @@ public static partial class CamOperations
         }
 
         warnings.Add("Desbaste adaptativo: simule antes de rodar (o passe em Z é conferido com o comprimento de corte da fresa no banco).");
-        return new OperationResult(new CamOperation("Desbaste adaptativo", tool, moves, null, warnings), null);
+        return new OperationResult(new CamOperation(p.Rest ? "Desbaste de resto" : "Desbaste adaptativo", tool, moves, null, warnings), null);
     }
 
     // volta na parede e nas ilhas no fim do nível (concordante: parede no sentido anti-horário, ilhas no horário)
     private static void AdaptiveWalls(List<ToolMove> moves, List<string> warnings, Contour outer, List<Contour> holes, AdaptiveGrid grid, CamTool tool,
-        CamLevels levels, PocketParams p, double z)
+        CamLevels levels, PocketParams p, double z, bool[]? rest = null)
     {
         double d = tool.Radius + p.FinishAllowance;
         var loops = new List<Contour>();
@@ -115,6 +148,12 @@ public static partial class CamOperations
                 continue;
             }
 
+            if (rest is not null)
+            {
+                RestWall(moves, loop, grid, rest, tool, levels, z);
+                continue;
+            }
+
             Point2 start = loop.Segments[0].Start;
             if (moves.Count > 0 && moves[^1].Z < levels.ClearanceZ - 1e-9)
             {
@@ -135,16 +174,91 @@ public static partial class CamOperations
         }
     }
 
+    private static string Br(double v, string format) => v.ToString(format, System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+
+    /// <summary>CAM-RESTO-01: ferramenta sem o bruto antes dela (a operação de resto só gera em ordem, com o bruto por operação).</summary>
+    public const string RestUnavailable = "Desbaste de resto: resto indisponível. Ele vem do bruto por operação (grade de alturas): ligue o bruto por operação, defina o bruto (bloco, cilindro ou tubo; não STEP) e não use eixo girado antes dele.";
+
+    // CAM-RESTO-01: volta na parede só nos trechos com resto; cada trecho começa e acaba num ponto sem material perto (desce no limpo)
+    private static void RestWall(List<ToolMove> moves, Contour loop, AdaptiveGrid grid, bool[] rest, CamTool tool, CamLevels levels, double z)
+    {
+        List<Point2> pts = loop.Sample(Math.Max(grid.Cell, 0.05));
+        if (pts.Count > 1 && Math.Abs(pts[0].X - pts[^1].X) + Math.Abs(pts[0].Y - pts[^1].Y) < 1e-9)
+        {
+            pts.RemoveAt(pts.Count - 1);
+        }
+
+        int n = pts.Count;
+        if (n < 3)
+        {
+            return;
+        }
+
+        bool[] keep = new bool[n];
+        int kept = 0;
+        for (int i = 0; i < n; i++)
+        {
+            keep[i] = grid.HasMaterialNear(rest, pts[i], tool.Radius + grid.Cell);
+            kept += keep[i] ? 1 : 0;
+        }
+
+        if (kept == 0)
+        {
+            return;
+        }
+
+        if (kept == n)
+        {
+            Emit([.. pts, pts[0]]);
+            return;
+        }
+
+        int first = Array.IndexOf(keep, false);
+        for (int step = 0; step < n; step++)
+        {
+            int i = (first + step) % n;
+            if (!keep[i] && keep[(i + 1) % n])
+            {
+                // trecho com resto: do ponto limpo antes até o ponto limpo depois
+                var span = new List<Point2> { pts[i] };
+                int j = (i + 1) % n;
+                while (keep[j])
+                {
+                    span.Add(pts[j]);
+                    j = (j + 1) % n;
+                }
+
+                span.Add(pts[j]);
+                Emit(span);
+            }
+        }
+
+        void Emit(List<Point2> span)
+        {
+            if (moves.Count > 0 && moves[^1].Z < levels.ClearanceZ - 1e-9)
+            {
+                moves.Add(Rapid(moves[^1].XY, levels.ClearanceZ));
+            }
+
+            moves.Add(Rapid(span[0], levels.ClearanceZ));
+            moves.Add(Feed(span[0], z, tool.FeedZ));
+            for (int k = 1; k < span.Count; k++)
+            {
+                moves.Add(Feed(span[k], z, tool.FeedXY));
+            }
+        }
+    }
+
     /// <summary>Um nível de Z do desbaste adaptativo.</summary>
     private sealed class AdaptiveLevel(AdaptiveGrid grid, CamTool tool, CamLevels levels, PocketParams p, double z, double fromZ,
-        List<ToolMove> moves)
+        List<ToolMove> moves, bool[]? rest = null)
     {
         private const double AngleStep = 2.0 * Math.PI / 180;
         private const int AngleCount = 65;
 
         // _real: todo o material do nível (largura de corte); _uncut: o que o adaptativo ainda precisa tirar (sem a faixa da parede)
-        private readonly bool[] _real = grid.FreshRegion();
-        private readonly bool[] _uncut = grid.FreshMaterial();
+        private readonly bool[] _real = AdaptiveGrid.And(grid.FreshRegion(), rest);
+        private readonly bool[] _uncut = AdaptiveGrid.And(grid.FreshMaterial(), rest);
         private readonly double _r = tool.Radius;
         private readonly double _load = p.OptimalLoad;
         private readonly double _step = Math.Min(Math.Max(p.OptimalLoad, 3 * grid.Cell), Math.Max(tool.Radius * 0.5, grid.Cell));
@@ -237,7 +351,8 @@ public static partial class CamOperations
             Retract();
 
             // borda aberta: desce no ar fora do bruto, no ponto livre mais perto do material, e entra de lado
-            if (p.AdaptiveStock is not null && grid.OpenEntry(_real, _uncut, _r) is { } outside)
+            // CAM-RESTO-01: o resto também desce no ar, sobre o que as operações anteriores já limparam até este nível
+            if ((p.AdaptiveStock is not null || rest is not null) && grid.OpenEntry(_real, _uncut, _r) is { } outside)
             {
                 StartAt(outside);
                 moves.Add(Rapid(outside, levels.ClearanceZ));
@@ -245,6 +360,11 @@ public static partial class CamOperations
                 _pos = outside;
                 _heading = HeadingAlongMaterial(outside);
                 return null;
+            }
+
+            if (rest is not null && p.Entry != PocketEntry.Helix && p.Entry != PocketEntry.PreDrill)
+            {
+                return "Desbaste de resto: um resto não tem lado limpo para a ferramenta descer. Escolha a entrada em hélice (Ø e passo) para entrar nele.";
             }
 
             if (p.AdaptiveStock is not null && p.Entry != PocketEntry.Helix && p.Entry != PocketEntry.PreDrill)
@@ -581,6 +701,120 @@ internal sealed class AdaptiveGrid
     }
 
     public bool[] FreshMaterial() => (bool[])_toCut.Clone();
+
+    /// <summary>CAM-RESTO-01: <paramref name="a"/> só onde <paramref name="mask"/> também (null = sem mudança).</summary>
+    public static bool[] And(bool[] a, bool[]? mask)
+    {
+        if (mask is not null)
+        {
+            for (int k = 0; k < a.Length; k++)
+            {
+                a[k] &= mask[k];
+            }
+        }
+
+        return a;
+    }
+
+    /// <summary>
+    /// CAM-RESTO-01: material do bolsão acima de <paramref name="z"/> no bruto antes da operação. Resto mais fino que
+    /// <paramref name="thin"/> fica: em Z (só conta material mais alto que z + thin) e na lateral (some numa abertura de raio thin/2).
+    /// O que fica é alargado pela célula do bruto e da grade, para a ferramenta nunca descer sobre um resto que a grade não viu.
+    /// </summary>
+    public bool[] RestMask(RestStock stock, double z, double thin)
+    {
+        var raw = new bool[Columns * Rows];
+        double above = z + Math.Max(thin, 1e-3);
+        for (int r = 0; r < Rows; r++)
+        {
+            for (int c = 0; c < Columns; c++)
+            {
+                int k = (r * Columns) + c;
+                raw[k] = _region[k] && stock.HasMaterialAbove(Cx(c), Cy(r), above);
+            }
+        }
+
+        bool[] kept = raw;
+        if (thin > 0)
+        {
+            float[] inside = Distance(raw, Columns, Rows, Cell, feature: false);
+            var core = new bool[raw.Length];
+            for (int k = 0; k < raw.Length; k++)
+            {
+                core[k] = raw[k] && inside[k] > thin / 2;
+            }
+
+            float[] toCore = Distance(core, Columns, Rows, Cell, feature: true);
+            kept = new bool[raw.Length];
+            for (int k = 0; k < raw.Length; k++)
+            {
+                kept[k] = raw[k] && toCore[k] <= (thin / 2) + Cell;
+            }
+        }
+
+        if (Array.IndexOf(kept, true) < 0)
+        {
+            return kept;
+        }
+
+        float[] toKept = Distance(kept, Columns, Rows, Cell, feature: true);
+        double grow = stock.CellSize + Cell;
+        var mask = new bool[raw.Length];
+        for (int k = 0; k < raw.Length; k++)
+        {
+            mask[k] = _region[k] && toKept[k] <= grow;
+        }
+
+        return mask;
+    }
+
+    /// <summary>CAM-RESTO-01: regiões do resto no nível mais fundo e volume (mm³) do material entre o topo e o fundo dentro dele.</summary>
+    public (int Regions, double Volume) RestSummary(RestStock stock, bool[] deepest, CamLevels levels)
+    {
+        double volume = 0;
+        double area = Cell * Cell;
+        int regions = 0;
+        var seen = new bool[deepest.Length];
+        var queue = new Queue<int>();
+        for (int k = 0; k < deepest.Length; k++)
+        {
+            if (!deepest[k])
+            {
+                continue;
+            }
+
+            if (stock.TopAt(Cx(k % Columns), Cy(k / Columns)) is { } top)
+            {
+                volume += area * Math.Clamp(Math.Min(top, levels.TopZ) - levels.BottomZ, 0, levels.TopZ - levels.BottomZ);
+            }
+
+            if (seen[k])
+            {
+                continue;
+            }
+
+            regions++;
+            seen[k] = true;
+            queue.Enqueue(k);
+            while (queue.Count > 0)
+            {
+                int q = queue.Dequeue();
+                int qc = q % Columns, qr = q / Columns;
+                foreach ((int dc, int dr) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
+                {
+                    int nc = qc + dc, nr = qr + dr;
+                    int nk = (nr * Columns) + nc;
+                    if (nc >= 0 && nr >= 0 && nc < Columns && nr < Rows && deepest[nk] && !seen[nk])
+                    {
+                        seen[nk] = true;
+                        queue.Enqueue(nk);
+                    }
+                }
+            }
+        }
+
+        return (regions, volume);
+    }
 
     /// <summary>Todo o material do bolsão no nível (inclusive o que só a volta na parede tira): conta na largura de corte.</summary>
     public bool[] FreshRegion() => (bool[])_region.Clone();
