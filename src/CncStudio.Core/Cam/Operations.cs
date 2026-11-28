@@ -63,6 +63,21 @@ public sealed record PocketParams(double StepOverPercent = 60, double FinishAllo
     /// <summary>CAM-ADAPT-01: sobremetal no fundo, em mm (o da parede é <see cref="FinishAllowance"/>).</summary>
     public double FloorAllowance { get; init; }
 
+    /// <summary>
+    /// CAM-RESTO-01 (só no adaptativo): corta só o material que sobrou do bruto depois das operações anteriores (Fusion: Rest
+    /// machining "from previous operations"). Digitado na tela; vai para o arquivo.
+    /// </summary>
+    public bool Rest { get; init; }
+
+    /// <summary>CAM-RESTO-01: resto mais fino que isto (mm, na lateral e em Z) fica. Digitado; vazio = operação incompleta.</summary>
+    public double RestThin { get; init; }
+
+    /// <summary>
+    /// CAM-RESTO-01: o bruto antes desta operação, preenchido pelo trabalho quando gera em ordem (<see cref="CamStockTimeline"/>);
+    /// nunca vai para o arquivo. Null = sem bruto por operação (a operação de resto não gera).
+    /// </summary>
+    public RestStock? RestMaterial { get; init; }
+
     /// <summary>Alguma escolha nova (entrada ou estratégia): o arquivo precisa da versão 7.</summary>
     public bool UsesOptions => Entry != PocketEntry.Default || Strategy != PocketStrategy.Rings;
 }

@@ -31,7 +31,8 @@ public static class CamJobInfo
             ContourSide.OnLine => "Contorno sobre a linha",
             _ => "Contorno por fora",
         },
-        JobOpKind.Pocket => s.PocketParams?.Strategy == PocketStrategy.Adaptive ? "Desbaste adaptativo" : "Bolsão",
+        JobOpKind.Pocket => s.PocketParams?.Strategy != PocketStrategy.Adaptive ? "Bolsão"
+            : s.PocketParams.Rest ? "Desbaste de resto" : "Desbaste adaptativo",
         JobOpKind.Facing => "Faceamento",
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
@@ -164,6 +165,7 @@ public static class CamJobInfo
     public const string HelixDiameterField = "Ø da hélice";
     public const string HelixPitchField = "Passo da hélice";
     public const string AdaptiveLoadField = "Carga ótima";
+    public const string RestThinField = "Ignorar resto mais fino que";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -208,6 +210,8 @@ public static class CamJobInfo
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
             && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
+        // CAM-RESTO-01: só no desbaste de resto
+        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
         // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
@@ -259,6 +263,23 @@ public static class CamJobInfo
         }
 
         return s;
+    }
+
+    /// <summary>
+    /// CAM-RESTO-01: liga ou desliga "resto das anteriores" no desbaste adaptativo. Ao ligar, "ignorar resto mais fino que" ainda não
+    /// informado fica vazio (nada suposto).
+    /// </summary>
+    public static CamOperationSpec WithRest(CamOperationSpec s, bool rest)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Kind != JobOpKind.Pocket || s.PocketParams is null)
+        {
+            return s;
+        }
+
+        bool was = s.PocketParams.Rest;
+        s = s with { PocketParams = s.PocketParams with { Rest = rest } };
+        return rest && !was ? SetMissing(s, RestThinField, true) : s;
     }
 
     /// <summary>CAM-FURO-02: aviso Conferir da Furação passante (quanto a ponta passa do fundo).</summary>

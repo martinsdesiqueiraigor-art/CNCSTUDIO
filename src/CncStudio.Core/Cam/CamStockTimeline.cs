@@ -260,6 +260,13 @@ public sealed class CamStockTimeline
                 continue;
             }
 
+            // CAM-RESTO-01: o desbaste de resto gera agora, sobre o bruto depois das operações anteriores
+            if (job.Operations[i].PocketParams is { Rest: true } && item.Error == CamOperations.RestUnavailable)
+            {
+                item = RestInMaterial(job, machine, i, item, map, initialMap, states, knownShape, cutBy, zero);
+                built[i] = item;
+            }
+
             if (!item.Ok)
             {
                 states.Add(new CamStockState(i, CamStockStatus.NoState, item.Error ?? "A operação não gera.") { Volume = volume });
@@ -268,7 +275,7 @@ public sealed class CamStockTimeline
                 continue;
             }
 
-            if (job.Operations[i].TopFromStock)
+            if (job.Operations[i].TopFromStock && job.Operations[i].PocketParams is not { Rest: true })
             {
                 (item, StockStart? start, string? note) = StartInMaterial(job, machine, i, item, map, initialMap, states, knownShape, cutBy, zero);
                 built[i] = item;
@@ -381,6 +388,33 @@ public sealed class CamStockTimeline
         return again.Ok
             ? (new JobOpResult(i, false, again), start, CamStockStart.AdjustedNote(i, start))
             : (item, start, CamStockStart.KeptNote(i, again.Error ?? "não gerou com as alturas novas"));
+    }
+
+    /// <summary>
+    /// CAM-RESTO-01: gera o desbaste de resto com o bruto depois da última operação com estado. Sem grade de alturas (voxel) ou com
+    /// ferramenta de forma desconhecida antes (o bruto simulado poderia ficar mais baixo que o real), não gera: erro na operação.
+    /// </summary>
+    private static JobOpResult RestInMaterial(CamJob job, MachineProfile? machine, int i, JobOpResult item, HeightMap? map,
+        HeightMap.Snapshot? initialMap, List<CamStockState> states, HashSet<int> knownShape, List<int> cutBy, Point3 zero)
+    {
+        if (map is null)
+        {
+            return new JobOpResult(i, false, new OperationResult(null, "Desbaste de resto: resto indisponível com o bruto em voxel (eixo rotativo ou cilindro deitado)."));
+        }
+
+        foreach (int t in cutBy)
+        {
+            if (!knownShape.Contains(t))
+            {
+                return new JobOpResult(i, false, new OperationResult(null, $"Desbaste de resto: a forma da ferramenta T{t} é desconhecida e o resto simulado não seria confiável. Escolha-a no banco."));
+            }
+        }
+
+        CamStockState? last = LastReady(states);
+        map.Restore(last?.MapSnapshot ?? initialMap!);
+        CamOperationSpec spec = job.Operations[i];
+        var rest = RestStock.From(map, zero);
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine));
     }
 
     private static CamStockTimeline Empty(CamJob job, string problem, Func<int, ToolProfile> profiles)

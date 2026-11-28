@@ -372,6 +372,12 @@ public static class CamJobJson
                 pocketNode["minRadius"] = p.MinRadius;
                 pocketNode["bothWays"] = p.BothWays;
                 pocketNode["floorAllowance"] = p.FloorAllowance;
+                // CAM-RESTO-01: só no desbaste de resto (sem versão nova: regra de 28/11)
+                if (p.Rest)
+                {
+                    pocketNode["rest"] = true;
+                    pocketNode["restThin"] = p.RestThin;
+                }
             }
 
             o["pocketParams"] = pocketNode;
@@ -769,6 +775,11 @@ public static class CamJobJson
                     BothWays = Bool(p, "bothWays"),
                     FloorAllowance = Num(p, "floorAllowance"),
                 };
+            }
+
+            if (p["rest"] is not null)
+            {
+                pocket = pocket with { Rest = Bool(p, "rest"), RestThin = Num(p, "restThin") };
             }
 
             spec = spec with { PocketParams = pocket, Islands = o["islands"] is not null && Bool(o, "islands") };
