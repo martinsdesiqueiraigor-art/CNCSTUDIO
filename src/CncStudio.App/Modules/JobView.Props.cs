@@ -158,6 +158,24 @@ public partial class JobView
                 Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
             }
 
+            // CAM-FURO-02: furo passante, a ponta passa do fundo (Fusion: Drill tip through bottom + Break-through depth)
+            if (s.Kind == JobOpKind.Drilling && s.Drill is { } dd)
+            {
+                Section("Fundo");
+                Pick(i, "Ponta da broca", ["Ponta no fundo", "Ponta passa (passante)"], dd.TipThrough ? 1 : 0, (x, n) => CamJobInfo.WithTipThrough(x, n == 1), rebuild: true);
+                if (dd.TipThrough)
+                {
+                    Num(i, CamJobInfo.DrillExitField, "mm", dd.Exit, (x, v) => x with { Drill = x.Drill! with { Exit = v } }, rebuild: true);
+                    Num(i, CamJobInfo.TipAngleField, "°", dd.TipAngle, (x, v) => x with { Drill = x.Drill! with { TipAngle = v } }, rebuild: true);
+                    bool known = !CamJobInfo.Unknown(s, CamJobInfo.TipAngleField) && dd.TipAngle is > 0 and < 180 && s.Tool.Diameter > 0;
+                    string text = known
+                        ? $"Ponta da broca (Ø{Fmt(s.Tool.Diameter)} · {Fmt(dd.TipAngle)}°): {Fmt(Math.Round(dd.TipLength(s.Tool.Diameter), 2))} mm. Z final da ponta = {Fmt(s.Levels.BottomZ)} − {Fmt(Math.Round(dd.TipLength(s.Tool.Diameter), 2))} − saída"
+                            + (CamJobInfo.Unknown(s, CamJobInfo.DrillExitField) ? "." : $" = {Fmt(Math.Round(s.Levels.BottomZ - dd.BelowBottom(s.Tool.Diameter), 3))}.")
+                        : "Ponta = Ø/2 ÷ tan(ângulo/2). Informe o Ø e o ângulo da ponta (o banco traz o ângulo quando tem).";
+                    PropsPanel.Children.Add(new TextBlock { Text = text, Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+            }
+
             // CAM-AR-01b: topo a partir do material (Fusion: Top Height from Stock top)
             StartSection(i, s);
         }

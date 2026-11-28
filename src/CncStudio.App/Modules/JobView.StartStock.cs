@@ -113,7 +113,8 @@ public partial class JobView
     /// <summary>Aviso de "começar no material" vindo do Core: vai como Conferir no console.</summary>
     private static bool IsStartNote(string line) =>
         line.Contains("começar no material não aplicado", StringComparison.Ordinal)
-        || (line.Contains(" parte em Z", StringComparison.Ordinal) && line.Contains("confira na simulação", StringComparison.Ordinal));
+        || (line.Contains(" parte em Z", StringComparison.Ordinal) && line.Contains("confira na simulação", StringComparison.Ordinal))
+        || line.StartsWith("Furação passante:", StringComparison.Ordinal); // CAM-FURO-02: Conferir da mesa e do calço
 
     /// <summary>"Começar no material" desta operação no último cálculo (null sem cálculo ou sem estado).</summary>
     private CamStockState? StartState(int index) =>
@@ -122,6 +123,14 @@ public partial class JobView
     /// <summary>Selo da árvore: "parte em Z…" quando ajustada; nada quando a operação não pede.</summary>
     private (string Text, string Kind, string Tip)? StartBadge(int index)
     {
+        // CAM-FURO-02: selo do furo passante ("passa 1" ou saída vazia)
+        if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Kind: JobOpKind.Drilling, Drill.TipThrough: true } drill)
+        {
+            return CamJobInfo.Unknown(drill, CamJobInfo.DrillExitField)
+                ? ("● saída", "pending", "Furo passante: falta a saída abaixo do fundo.")
+                : ($"passa {StartFmt(drill.Drill!.Exit)}", "info", "Furo passante: a ponta da broca passa do fundo; o Ø cheio passa a saída digitada.");
+        }
+
         if (index >= _job.Operations.Count || _job.Operations[index] is not { Enabled: true, TopFromStock: true })
         {
             return null;
