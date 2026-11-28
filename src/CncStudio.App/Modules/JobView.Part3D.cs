@@ -47,6 +47,7 @@ public partial class JobView
     {
         _partMesh = null;
         _partFeatures = null;
+        _job.PartMesh = null; // CAM-3D-01
         ForgetHoles();
         _partSelection.Clear();
         _partAnalysis++;
@@ -290,6 +291,8 @@ public partial class JobView
         JobPartStep part = _job.PartStep!;
         TriangleMesh placed = CamJobPart.Place(raw, part.Turns, part.TopAtZero);
         _partMesh = (path, raw, placed);
+        // CAM-3D-01: as operações 3D cortam esta malha (já na posição do trabalho)
+        _job.PartMesh = placed;
         _partFeatures = null;
         ForgetHoles();
         _partSelection.Clear();

@@ -266,6 +266,39 @@ public partial class JobView
 
                 Pick(i, "Estratégia", ["Anéis de fora para dentro", "Zigue-zague", "Anéis de dentro para fora", "Espiral", "Adaptativo"], (int)p.Strategy, (x, n) => CamPalette.WithStrategy(x, (PocketStrategy)n), rebuild: true);
                 break;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is { } sf:
+                // CAM-3D-01: desbaste e acabamento 3D sobre a peça do Trabalho
+                Section(s.Kind == JobOpKind.Rough3D ? "Desbaste 3D por níveis" : "Acabamento 3D por varredura");
+                PropsPanel.Children.Add(new TextBlock { Text = "Superfície: a peça 3D inteira. " + (s.Kind == JobOpKind.Rough3D ? "Área em XY: o bruto do trabalho (fora da peça vai até o fundo). Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                Num(i, CamJobInfo.Surface3DStepOverField, "mm", sf.StepOver, (x, v) => x with { Surface3D = x.Surface3D! with { StepOver = v } },
+                    check: v => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null);
+                if (s.Kind == JobOpKind.Rough3D)
+                {
+                    Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+                    Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+                }
+                else
+                {
+                    Num(i, CamJobInfo.Surface3DToleranceField, "mm", sf.Tolerance, (x, v) => x with { Surface3D = x.Surface3D! with { Tolerance = v } }, check: v => v <= 0 ? "A tolerância precisa ser maior que zero." : null);
+                }
+
+                string shape = sf.ToolType switch
+                {
+                    "topo" => "fresa de topo",
+                    "toroidal" => $"toroidal, raio de canto {sf.CornerRadius:0.###} mm",
+                    "esferica" => "esférica",
+                    null => "não informada: escolha a ferramenta no banco",
+                    var other => other + " (não serve aqui)",
+                };
+                PropsPanel.Children.Add(new TextBlock { Text = "Forma da ferramenta (do banco): " + shape + (s.Kind == JobOpKind.Rough3D ? ". Aceita topo, toroidal ou esférica." : ". Só esférica."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                if (sf.ToolType == "esferica" && sf.StepOver > 0 && s.Tool.Diameter > sf.StepOver)
+                {
+                    double r = s.Tool.Diameter / 2;
+                    double cusp = r - Math.Sqrt((r * r) - (sf.StepOver * sf.StepOver / 4));
+                    PropsPanel.Children.Add(new TextBlock { Text = $"Cúspide teórica em superfície plana: {cusp:0.###} mm.", Opacity = 0.65, FontSize = 11 });
+                }
+
+                break;
             case JobOpKind.Facing:
                 Section("Faceamento");
                 Num(i, "Passo lateral", "% Ø", s.FacingStepOverPercent, (x, v) => x with { FacingStepOverPercent = v });
