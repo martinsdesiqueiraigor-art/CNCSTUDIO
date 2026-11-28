@@ -37,6 +37,8 @@ public static class CamJobInfo
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
         JobOpKind.WrapText => "Texto no cilindro",
+        JobOpKind.Rough3D => "Desbaste 3D por níveis",
+        JobOpKind.Finish3D => "Acabamento 3D por varredura",
         _ => s.Kind.ToString(),
     };
 
@@ -166,6 +168,10 @@ public static class CamJobInfo
     public const string HelixPitchField = "Passo da hélice";
     public const string AdaptiveLoadField = "Carga ótima";
     public const string RestThinField = "Ignorar resto mais fino que";
+    public const string Surface3DStepOverField = "Passo lateral 3D";
+    public const string Surface3DToleranceField = "Tolerância 3D";
+    public const string Surface3DWallField = "Sobra na parede";
+    public const string Surface3DFloorField = "Sobra no fundo";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -212,6 +218,9 @@ public static class CamJobInfo
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
         // CAM-RESTO-01: só no desbaste de resto
         RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
+        // CAM-3D-01: sobras só no desbaste; tolerância só no acabamento
+        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D,
+        Surface3DToleranceField => s.Kind == JobOpKind.Finish3D,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
         // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
@@ -625,6 +634,9 @@ public static class CamJobInfo
             // valores de partida só para a conta fechar; a operação nasce Incompleta (ToolBankPick.EmptyTool marca os quatro campos)
             JobOpKind.Chamfer => new CamOperationSpec(kind, t, levels) { ContourIndex = contourIndex, Chamfer = new ChamferParams(side == ContourSide.Inside ? ContourSide.Inside : ContourSide.Outside, 90, 1, 1, 3) },
             JobOpKind.WrapText => new CamOperationSpec(JobOpKind.WrapText, t, levels) { Wrap = new WrapSpec("CASILLAS", 6, "A", new WrapSetup(40, 0, 0, 0.3, 0.15, 3, 200, 60)) },
+            // CAM-3D-01: passo, sobras e tolerância nascem vazios (nada suposto)
+            JobOpKind.Rough3D or JobOpKind.Finish3D => new CamOperationSpec(kind, t, levels) { Surface3D = new Surface3DParams(0, 0, 0, 0) }
+                with { MissingFields = kind == JobOpKind.Rough3D ? [Surface3DStepOverField, Surface3DWallField, Surface3DFloorField] : [Surface3DStepOverField, Surface3DToleranceField] },
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de operação sem valores padrão."),
         };
     }
