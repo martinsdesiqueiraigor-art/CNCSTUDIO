@@ -295,6 +295,13 @@ public static class LatheJobBuilder
             return new LatheResult(null, toolError);
         }
 
+        // TORNO-RAPIDO-01: o rápido anda no Ø seguro (canal externo e sangramento, até o Z do corte) e no Z seguro (canal de face e
+        // operações internas, até o eixo): o ponto seguro precisa ficar fora da barra
+        if (LatheSafePoint.Problem(job, s) is { } unsafePoint)
+        {
+            return new LatheResult(null, unsafePoint);
+        }
+
         LatheResult result;
         double safeR = s.SafeDiameter / 2;
         switch (s.Kind)
@@ -330,6 +337,78 @@ public static class LatheJobBuilder
         }
 
         return new LatheResult(result.Operation! with { Name = s.Label }, null);
+    }
+}
+
+/// <summary>
+/// TORNO-RAPIDO-01: o ponto seguro (Ø e Z da troca) de cada operação fica fora da barra. Os rápidos do torno saem e voltam por ele:
+/// o canal externo e o sangramento andam em Z no Ø seguro até o Z do corte; o canal de face anda no raio no Z seguro. Ø seguro
+/// dentro da barra = a ferramenta atravessa o material em rápido (referência: Fusion, retract/clearance do torneamento).
+/// </summary>
+public static class LatheSafePoint
+{
+    /// <summary>Motivo para não gerar a operação; null = o ponto seguro está fora da barra (ou não há como saber).</summary>
+    public static string? Problem(LatheJob job, LatheOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(s);
+        double safeD = s.SafeDiameter;
+        string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+        bool travelsAtSafeDiameter = s.Kind is LatheOpKind.Parting || (s.Kind == LatheOpKind.Grooving && s.Groove is { Internal: false });
+
+        // o próprio corte: o Ø seguro precisa passar por fora da superfície do canal ou do sangramento, com a folga
+        double? own = s.Kind switch
+        {
+            LatheOpKind.Grooving when s.Groove is { Internal: false } g => g.SurfaceDiameter + (2 * s.Clearance),
+            LatheOpKind.Parting when s.Parting is { } pt => pt.StartDiameter + (2 * s.Clearance),
+            _ => null,
+        };
+        if (own is { } need && safeD < need - 1e-6)
+        {
+            return $"o Ø seguro (troca) Ø{N(safeD)} fica dentro do material: a ferramenta andaria em rápido até o Z do corte dentro da barra. Use Ø seguro de pelo menos Ø{N(need)} (superfície + 2 × folga).";
+        }
+
+        if (travelsAtSafeDiameter && BarDiameter(job) is { } bar && safeD <= bar + 1e-6)
+        {
+            return $"o Ø seguro (troca) Ø{N(safeD)} não passa por fora do bruto Ø{N(bar)}: a ferramenta andaria em rápido dentro da barra. Use um Ø seguro maior que o do bruto.";
+        }
+
+        if (s.Kind == LatheOpKind.FaceGrooving && s.FaceGroove is { } fg && s.SafeZ < fg.FaceZ + s.Clearance - 1e-6)
+        {
+            return $"o Z seguro Z{N(s.SafeZ)} fica dentro do material: o canal de face anda no raio no Z seguro. Use Z seguro de pelo menos Z{N(fg.FaceZ + s.Clearance)} (face + folga).";
+        }
+
+        if (FaceZ(job) is { } face && s.SafeZ <= face + 1e-6)
+        {
+            return $"o Z seguro Z{N(s.SafeZ)} não fica à frente da face do bruto (Z{N(face)}): a troca e a aproximação passariam pela barra. Use um Z seguro maior que o da face.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Maior Ø de barra conhecido: o do bruto do trabalho e os digitados no torneamento externo e no faceamento; null = nenhum.</summary>
+    public static double? BarDiameter(LatheJob job)
+    {
+        IEnumerable<double> all = job.Operations.Where(o => o.Enabled).Select(o => o.Kind switch
+        {
+            LatheOpKind.Turning when !o.IsInternal && !o.MissingFields.Contains(LatheJobInfo.StockField) => o.Turning?.StockDiameter ?? 0,
+            LatheOpKind.Facing when !o.MissingFields.Contains(LatheJobInfo.StockField) => o.Facing?.StockDiameter ?? 0,
+            _ => 0,
+        }).Append(job.Stock?.Diameter ?? 0).Where(d => d > 0);
+        return all.Any() ? all.Max() : null;
+    }
+
+    /// <summary>Z da face do bruto conhecido: o do bruto do trabalho; senão o maior digitado no faceamento; null = nenhum.</summary>
+    public static double? FaceZ(LatheJob job)
+    {
+        if (job.Stock?.FaceZ is { } z)
+        {
+            return z;
+        }
+
+        double[] facings = [.. job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Facing && o.Facing is not null
+            && !o.MissingFields.Contains(LatheJobInfo.StockFaceZField)).Select(o => o.Facing!.StockFaceZ)];
+        return facings.Length > 0 ? facings.Max() : null;
     }
 }
 
