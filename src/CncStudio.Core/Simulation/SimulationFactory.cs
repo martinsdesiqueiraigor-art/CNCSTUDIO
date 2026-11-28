@@ -51,6 +51,13 @@ public static class SimulationFactory
         return HeightMap.CreateForToolPath(path, largest, maxCellsPerSide: maxCellsPerSide);
     }
 
+    /// <summary>
+    /// CAM-CIL-01: bruto do setup com forma na fresa (redondo, tubo ou sextavado em pé e válido), para <see cref="ApplyRoundShape"/>;
+    /// null para prisma, bruto deitado (voxels) ou inválido.
+    /// </summary>
+    public static SetupStock? MillShapeOf(MachiningSetup? setup) =>
+        setup?.Stock is { } s && (s.IsRound || s.Kind == SetupStockKind.Hexagon) && !s.IsLying && s.ToStock(MachineKind.Mill) is not null ? s : null;
+
     /// <summary>Bruto redondo, tubo ou sextavado (WEB-04) na fresa: só a seção (menos o furo do tubo) tem material.</summary>
     public static void ApplyRoundShape(HeightMap map, SetupStock stock)
     {
@@ -132,7 +139,19 @@ public static class SimulationFactory
     public static MaterialSimulationParts Create(ProgramAnalysis analysis, MachiningSetup? setup, string programText, int maxCellsPerSide = DesktopCells)
     {
         ToolPath path = analysis.ToolPath;
-        Stock? stock = SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds).Stock;
+        EffectiveStockResult effective = SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds);
+        Stock? stock = effective.Stock;
+        // CAM-CIL-01: sem bruto no setup (o comentário "D…" não vira bloco no leitor antigo), o comentário redondo, tubo ou sextavado em pé (BRUTO D120 X 28) também tem a forma, como na web
+        // (antes só o bloco que o envolve: o Code desenhava o bruto Ø120 do BOLTED_FLANGE como bloco 120 × 120)
+        SetupStock? commentShape = null;
+        if (path.Machine == MachineKind.Mill && effective.Source != StockSource.Setup
+            && ProgramStock.Read(programText, MachineKind.Mill, path.CuttingBounds) is { } read
+            && MillShapeOf(new MachiningSetup { Stock = read }) is not null && read.ToStock(MachineKind.Mill) is { } readStock)
+        {
+            stock = readStock;
+            commentShape = read;
+        }
+
         if (path.Machine == MachineKind.Lathe)
         {
             TurningStock bar = LatheStock(stock, path);
@@ -151,6 +170,10 @@ public static class SimulationFactory
             && SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds).Source == StockSource.Setup)
         {
             ApplyRoundShape(map, round);
+        }
+        else if (commentShape is not null)
+        {
+            ApplyRoundShape(map, commentShape);
         }
 
         return new MaterialSimulationParts(new MaterialSimulator(map, path.Moves, profiles, RotatedMoveSkipper(path)), map, null, stock) { Profiles = profiles };
