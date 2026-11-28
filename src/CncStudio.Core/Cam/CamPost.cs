@@ -72,6 +72,67 @@ public static class CamPost
         return last.Where(kv => Math.Abs(kv.Value) > 1e-9).Select(kv => (kv.Key, kv.Value)).ToList();
     }
 
+    /// <summary>
+    /// CAM-RAPIDO-02: operações sem eixo rotativo que vêm depois de uma face girada (eixo fora de 0°). Antes delas o pós leva o eixo a 0°;
+    /// cada item diz a operação (índice na lista) e o eixo, na ordem em que voltam (o último usado primeiro).
+    /// </summary>
+    public static IReadOnlyList<(int Operation, string Letter)> UnwindsBefore(IReadOnlyList<CamOperation> operations)
+    {
+        var rot = new List<(string Letter, double Angle)>();
+        void Set(string letter, double angle)
+        {
+            int i = rot.FindIndex(r => r.Letter == letter);
+            if (i >= 0)
+            {
+                rot[i] = (letter, Math.Round(angle, 3));
+            }
+            else
+            {
+                rot.Add((letter, Math.Round(angle, 3)));
+            }
+        }
+
+        var result = new List<(int, string)>();
+        for (int k = 0; k < operations.Count; k++)
+        {
+            CamOperation op = operations[k];
+            bool usesRotary = op.Drill is { RotaryLetter: not null } || op.Moves.Any(m => m.RotaryLetter is not null);
+            if (!usesRotary)
+            {
+                foreach ((string letter, double angle) in Enumerable.Reverse(rot).ToList())
+                {
+                    if (Math.Abs(angle) > 1e-9)
+                    {
+                        result.Add((k, letter));
+                        Set(letter, 0);
+                    }
+                }
+
+                continue;
+            }
+
+            if (op.Drill is { RotaryLetter2: { } l2 } d2)
+            {
+                Set(l2, d2.RotaryAngle2);
+            }
+
+            if (op.Drill is { RotaryLetter: { } l1 } d1)
+            {
+                Set(l1, d1.RotaryAngle);
+            }
+
+            foreach (ToolMove m in op.Moves)
+            {
+                if (m.RotaryLetter is { } letter)
+                {
+                    Set(letter, m.RotaryAngle);
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Eixo rotativo pode voltar a 0° no fim: o perfil informa o eixo e 0° está dentro do curso.</summary>
     public static bool CanReturnToZero(MachineProfile? machine, string letter) => machine?.AxisOf(letter) is { } axis && axis.Contains(0);
 
@@ -87,6 +148,11 @@ public static class CamPost
             warnings.Add(CanReturnToZero(machine, letter)
                 ? $"Eixo {letter} termina em {angle.ToString("0.###", Inv)}° e volta a 0° no fim. " + ReturnToZeroNotVerified
                 : $"Eixo {letter} termina em {angle.ToString("0.###", Inv)}° e NÃO volta a 0° no fim: {(machine?.AxisOf(letter) is null ? "o perfil da máquina não informa este eixo" : "0° está fora do curso do eixo no perfil")}. Leve o eixo a zero à mão antes do próximo programa.");
+        }
+
+        foreach ((int index, string letter) in UnwindsBefore(operations).Where(u => CanReturnToZero(machine, u.Letter)))
+        {
+            warnings.Add($"{operations[index].Name}: o eixo {letter} volta a 0° antes desta operação (depois da face girada), na altura segura. NÃO VERIFICADO EM MÁQUINA: rode primeiro no ar.");
         }
 
         foreach (IGrouping<int, CamTool> group in operations.Select(o => o.Tool).GroupBy(t => t.Number))
@@ -256,6 +322,7 @@ public static class CamPost
         public void Operation(CamOperation op)
         {
             Line(_fanuc ? $"({Clean(op.Name)})" : $"; {Clean(op.Name)}");
+            UnwindForFlatOp(op);
             if (op.Drill is { } drill)
             {
                 Drilling(op.Tool, drill);
@@ -378,6 +445,30 @@ public static class CamPost
         }
 
         // Gira um eixo rotativo em rápido, numa linha própria, só quando o ângulo muda
+        /// <summary>CAM-RAPIDO-02: operação sem eixo rotativo depois de uma face girada leva os eixos a 0° antes (o último usado primeiro).</summary>
+        private void UnwindForFlatOp(CamOperation op)
+        {
+            bool usesRotary = op.Drill is { RotaryLetter: not null } || op.Moves.Any(m => m.RotaryLetter is not null);
+            if (usesRotary)
+            {
+                return;
+            }
+
+            foreach (string letter in _rot.Where(kv => Math.Abs(kv.Value) > 1e-9).Select(kv => kv.Key).Reverse().ToList())
+            {
+                if (CanReturnToZero(o.Machine, letter))
+                {
+                    Comment($"EIXO {letter} A ZERO - NAO VERIFICADO EM MAQUINA");
+                    Line($"G0 {letter}{N(0)}");
+                    _rot[letter] = 0;
+                }
+                else
+                {
+                    Comment($"CONFIRA: EIXO {letter} NAO VOLTA A ZERO (FORA DO CURSO OU SEM PERFIL)");
+                }
+            }
+        }
+
         private void Rotate(string letter, double angle)
         {
             angle = Math.Round(angle, 3);

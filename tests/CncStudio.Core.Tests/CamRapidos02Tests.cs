@@ -178,4 +178,62 @@ public class CamRapidos02Tests
             }
         }
     }
+
+    // ---- CAM-RAPIDO-02b: 3+2, operação sem giro depois de face girada
+
+    private static (CamJob Job, MachineProfile Machine) ThreePlusTwo()
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "trabalhos-referencia");
+        (MachineProfile? machine, string? error) = MachineProfileJson.Parse(File.ReadAllText(Path.Combine(dir, "fresa-3mais2.maquina.json")));
+        Assert.Null(error);
+        CamJob job = CamJobJson.FromJson(File.ReadAllText(Path.Combine(dir, "fresa-3mais2.casillas-job")).Replace("\r\n", "\n")).Job!;
+        return (job, machine!);
+    }
+
+    [Fact]
+    public void Operacao_sem_face_depois_da_face_girada_volta_os_eixos_a_zero()
+    {
+        (CamJob job, MachineProfile machine) = ThreePlusTwo();
+        JobBuild b = CamJobBuilder.Build(job, machine);
+        Assert.True(b.Ok, string.Join("; ", b.Errors));
+        string[] lines = b.Program.Replace("\r\n", "\n").Split('\n');
+        int pocket = Array.FindIndex(lines, l => l.StartsWith("(Bols", StringComparison.Ordinal));
+        Assert.Equal(["(EIXO A A ZERO - NAO VERIFICADO EM MAQUINA)", "G0 A0.", "(EIXO C A ZERO - NAO VERIFICADO EM MAQUINA)", "G0 C0."], lines[(pocket + 1)..(pocket + 5)]);
+
+        // a furação na face girada gira de novo (o pós sabe que os eixos estão em 0°)
+        int drill = Array.FindIndex(lines, l => l.StartsWith("(Fura", StringComparison.Ordinal));
+        Assert.Contains("G0 A90.", lines[drill..]);
+        Assert.Contains("G0 C45.", lines[drill..]);
+
+        // aviso Conferir em cada eixo que volta, como no fim do programa
+        Assert.Equal(2, b.Warnings.Count(w => w.Contains("volta a 0° antes desta operação", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Sem_poder_voltar_a_zero_nao_gera()
+    {
+        (CamJob job, MachineProfile machine) = ThreePlusTwo();
+        IReadOnlyList<CamOperation> ops = [.. CamJobBuilder.BuildOperations(job, machine).Where(r => r.Result?.Operation is not null).Select(r => r.Result!.Operation!)];
+        Assert.Equal([(2, "A"), (2, "C")], CamPost.UnwindsBefore(ops));
+
+        // perfil com o curso do A de 10° a 110°: 0° fora do curso, a operação de topo cortaria com a mesa girada
+        string dir = Path.Combine(AppContext.BaseDirectory, "trabalhos-referencia");
+        string text = File.ReadAllText(Path.Combine(dir, "fresa-3mais2.maquina.json")).Replace("\"MinAngle\": -30", "\"MinAngle\": 10");
+        (MachineProfile? narrow, string? error) = MachineProfileJson.Parse(text);
+        Assert.Null(error);
+        JobBuild b = CamJobBuilder.Build(job, narrow);
+        Assert.False(b.Ok);
+        Assert.Contains(b.Errors, e => e.Contains("não pode voltar a 0°", StringComparison.Ordinal) && e.Contains("eixo A", StringComparison.Ordinal));
+        Assert.Equal("", b.Program);
+    }
+
+    [Fact]
+    public void Programa_sem_face_girada_nao_muda()
+    {
+        // sem rotativo nenhum, nada a voltar
+        var p = new PocketParams(50, 0, 2);
+        CamJob job = Job(new CamOperationSpec(JobOpKind.Pocket, Tool, Levels) { ContourIndex = 0, PocketParams = p }, true);
+        IReadOnlyList<CamOperation> ops = CamJobBuilder.BuildOperations(job, null).Select(r => r.Result!.Operation!).ToList();
+        Assert.Empty(CamPost.UnwindsBefore(ops));
+    }
 }
