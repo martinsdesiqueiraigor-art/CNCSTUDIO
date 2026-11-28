@@ -221,6 +221,59 @@ public class CamStockTimelineTests(ITestOutputHelper output)
         Assert.True(t.UsesVoxels);
     }
 
+    // ---- CAM-STOCK-01b: ShowAfter(−1) mostra o bruto inteiro (antes devolvia o bruto final)
+
+    [Fact]
+    public void Bruto_inteiro_e_o_de_antes_de_simular_na_grade()
+    {
+        CamStockTimeline t = CamStockTimeline.Compute(Load("fresa-bloco-siemens"), null);
+        Assert.Null(t.Problem);
+        Assert.True(t.ShowAfter(t.States.Count - 1));
+        double end = Sum(t.Map!);
+        Assert.True(t.ShowAfter(-1));
+        double whole = Sum(t.Map!);
+        Assert.True(whole > end + 1, $"inteiro {whole} × fim {end}");
+        for (int r = 0; r < t.Map!.Rows; r++)
+        {
+            for (int c = 0; c < t.Map.Columns; c++)
+            {
+                if (!t.Map.IsEmptyCell(c, r))
+                {
+                    Assert.Equal(t.Map.TopZ, t.Map[c, r], 4);
+                }
+            }
+        }
+
+        static double Sum(HeightMap m)
+        {
+            double sum = 0;
+            for (int r = 0; r < m.Rows; r++)
+            {
+                for (int c = 0; c < m.Columns; c++)
+                {
+                    sum += m[c, r];
+                }
+            }
+
+            return sum;
+        }
+    }
+
+    [Fact]
+    public void Bruto_inteiro_e_o_de_antes_de_simular_em_voxels()
+    {
+        CamJob job = Load("fresa-bloco-siemens");
+        job.PartHeight ??= 20;
+        job.SetStock(null, new JobStockShape(StockShapeKind.Cylinder) { Axis = StockAxis.X, Diameter = 90, Length = 160 });
+        CamStockTimeline t = CamStockTimeline.Compute(job, null, maxCellsPerSide: SimulationFactory.PhoneCells);
+        Assert.True(t.UsesVoxels);
+        Assert.True(t.ShowAfter(t.States.Count - 1));
+        double end = t.Voxels!.Volume;
+        Assert.True(t.ShowAfter(-1));
+        Assert.Equal(t.InitialVolume, t.Voxels.Volume, 3);
+        Assert.True(t.Voxels.Volume > end);
+    }
+
     [Fact]
     public void Medida_de_tempo_e_memoria()
     {

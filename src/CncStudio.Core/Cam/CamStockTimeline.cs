@@ -96,7 +96,8 @@ public sealed class CamStockTimeline
     private readonly ulong[]? _initialVoxels;
 
     private CamStockTimeline(IReadOnlyList<CamStockState> states, string? problem, HeightMap? map, VoxelStock? voxels, string stockKey,
-        Func<int, ToolProfile> profiles, double initialVolume, IReadOnlyList<JobOpResult>? items = null)
+        Func<int, ToolProfile> profiles, double initialVolume, IReadOnlyList<JobOpResult>? items = null,
+        HeightMap.Snapshot? initialMap = null, ulong[]? initialVoxels = null)
     {
         Items = items ?? [];
         States = states;
@@ -106,8 +107,10 @@ public sealed class CamStockTimeline
         StockKey = stockKey;
         Profiles = profiles;
         InitialVolume = initialVolume;
-        _initialMap = map?.TakeSnapshot();
-        _initialVoxels = voxels?.TakeSnapshot();
+        // CAM-STOCK-01b: o bruto inteiro é guardado antes de simular (quem cria passa o instantâneo); tirado aqui, depois da simulação,
+        // era o bruto final e ShowAfter(−1) mostrava o fim do programa
+        _initialMap = initialMap ?? map?.TakeSnapshot();
+        _initialVoxels = initialVoxels ?? voxels?.TakeSnapshot();
     }
 
     /// <summary>
@@ -230,6 +233,7 @@ public sealed class CamStockTimeline
 
         var built = new List<JobOpResult>(CamJobBuilder.BuildOperations(job, machine));
         HeightMap.Snapshot? initialMap = map?.TakeSnapshot();
+        ulong[]? initialVoxels = stock?.TakeSnapshot();
         var states = new List<CamStockState>(built.Count);
         double initialVolume = VolumeOf(map, stock);
         double volume = initialVolume;
@@ -331,7 +335,7 @@ public sealed class CamStockTimeline
         }
 
         Func<int, ToolProfile> drawProfiles = SimulationFactory.MillProfiles(null, lastDiameters, package);
-        var timeline = new CamStockTimeline(states, null, map, stock, stockKey, drawProfiles, initialVolume, built);
+        var timeline = new CamStockTimeline(states, null, map, stock, stockKey, drawProfiles, initialVolume, built, initialMap, initialVoxels);
         return timeline;
     }
 
