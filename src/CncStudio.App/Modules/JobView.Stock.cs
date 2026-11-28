@@ -400,7 +400,7 @@ public partial class JobView
 
         if (index < 0 || !timeline.States.Take(index + 1).Any(s => s.Status == CamStockStatus.Ready))
         {
-            // bruto inteiro: o sólido do bruto que o 3D já desenha (o instantâneo inicial do Core não serve: ver CAM-STOCK-02-volta)
+            // bruto inteiro: o sólido do bruto que o 3D já desenha (desde a CAM-STOCK-01b o ShowAfter(−1) do Core também serve)
             Scene3D.SetMaterial(null, default);
             ClearCompareScene();
             return;
