@@ -4,5 +4,5 @@ namespace CncStudio.Core.Tests;
 internal static class StockLine
 {
     public static string Without(string program) =>
-        string.Join("\n", program.Replace("\r\n", "\n").Split('\n').Where(l => !l.TrimStart('(', ';', ' ').StartsWith("BRUTO ", StringComparison.Ordinal)));
+        string.Join("\n", program.Replace("\r\n", "\n").Split('\n').Where(l => !l.TrimStart('(', ';', ' ').StartsWith("BRUTO ", StringComparison.Ordinal) && !l.TrimStart('(', ';', ' ').StartsWith("FERRAMENTA ", StringComparison.Ordinal)));
 }

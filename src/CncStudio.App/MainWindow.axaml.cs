@@ -664,6 +664,7 @@ public partial class MainWindow : Window
         int version = ++_analysisVersion;
 
         string text = Editor.Text;
+        RefreshCamPackageFromText(text);
         Dialect dialect = CurrentDialect;
         string? folder = _active.FilePath is not null
             ? Path.GetDirectoryName(_active.FilePath)

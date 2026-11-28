@@ -17,6 +17,9 @@ public sealed record PostOptions(CamDialect Dialect, string ProgramName = "CASIL
 
     /// <summary>DESK-01: comentário do bruto ("BRUTO 100 X 80 X 20"), logo depois do zero; null = sem a linha.</summary>
     public string? StockNote { get; init; }
+
+    /// <summary>CODE-CAM-01: uma linha por ferramenta ("FERRAMENTA T1 TOPO D20"), depois do bruto; vazio = nenhuma.</summary>
+    public IReadOnlyList<string> ToolNotes { get; init; } = [];
 }
 
 /// <summary>
@@ -222,6 +225,11 @@ public static class CamPost
             if (o.StockNote is { } stock)
             {
                 Comment(Clean(stock));
+            }
+
+            foreach (string tool in o.ToolNotes)
+            {
+                Comment(Clean(tool));
             }
 
             Line($"G{o.WorkOffset}");

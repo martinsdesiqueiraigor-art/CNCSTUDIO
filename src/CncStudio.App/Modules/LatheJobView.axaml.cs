@@ -475,7 +475,7 @@ public partial class LatheJobView : UserControl
         {
             NameBox.Text = _job.Name;
             DialectCombo.SelectedIndex = _job.Dialect == CamDialect.Siemens ? 1 : 0;
-            _build = LatheJobBuilder.Build(_job, MachineSource?.Invoke()?.MaxSpindleRpm);
+            _build = LatheJobBuilder.Build(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank);
             BuildTree(keepOp, keepTag);
         }
         finally

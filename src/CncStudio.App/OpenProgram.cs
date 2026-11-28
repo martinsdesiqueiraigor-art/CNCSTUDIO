@@ -33,6 +33,9 @@ internal sealed class OpenProgram
     /// </summary>
     public CncStudio.Core.Cam.CamHandoff? CamPackage { get; set; }
 
+    /// <summary>CODE-CAM-01: o pacote foi montado dos comentários do próprio programa (refeito quando o texto muda).</summary>
+    public bool CamPackageFromText { get; set; }
+
     /// <summary>CAM-13: aviso da leitura do arquivo ao lado (versão mais nova ou ilegível); null = sem aviso.</summary>
     public string? CamReadWarning { get; set; }
 
