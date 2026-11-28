@@ -404,6 +404,14 @@ public static class CamJobBuilder
             return new JobBuild("", ops, items, ["Zero da peça: falta o desenho para achar o ponto"], []);
         }
 
+        // CAM-RAPIDO-02: operação sem giro depois de face girada precisa do eixo em 0°; sem poder voltar, ela cortaria com a mesa girada
+        string[] stuck = [.. CamPost.UnwindsBefore(ops).Where(u => !CamPost.CanReturnToZero(machine, u.Letter))
+            .Select(u => $"{ops[u.Operation].Name}: vem depois de uma face girada e o eixo {u.Letter} não pode voltar a 0° ({(machine?.AxisOf(u.Letter) is null ? "o perfil da máquina não informa este eixo" : "0° está fora do curso do eixo no perfil")}). Leve a operação para antes da face girada ou ajuste o perfil.")];
+        if (stuck.Length > 0)
+        {
+            return new JobBuild("", ops, items, stuck, []);
+        }
+
         var warnings = new List<string>(CamPost.Check(ops, machine));
         warnings.AddRange(ops.SelectMany(o => o.Warnings));
         warnings.AddRange(startNotes);
@@ -475,6 +483,11 @@ public static class CamJobBuilder
         if (!result.Ok)
         {
             return result;
+        }
+
+        if (s.Kind != JobOpKind.WrapText && result.Operation is { } plain)
+        {
+            result = new OperationResult(plain with { Moves = CamRapids.Straighten(plain.Moves) }, null);
         }
 
         if (s.Face is { } face && s.Kind != JobOpKind.WrapText)
