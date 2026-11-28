@@ -71,7 +71,7 @@ public static class CamJobFromGeometry
 
                 return ([.. faces.Select(f => AddFacing(job, features, f, modelTopZ))], null);
             case JobOpKind.Drilling:
-                (int index, string? error) = AddDrilling(job, faces);
+                (int index, string? error) = AddDrilling(job, faces, features);
                 return (index < 0 ? [] : [index], error);
             case JobOpKind.Chamfer:
                 {
@@ -498,7 +498,7 @@ public static class CamJobFromGeometry
         return (contours, islands, PocketBorder.Closed);
     }
 
-    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes)
+    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures? features = null)
     {
         if (holes.Count == 0)
         {
@@ -524,6 +524,12 @@ public static class CamJobFromGeometry
         spec = high - low <= 0.01
             ? spec with { Levels = spec.Levels with { BottomZ = Math.Round(low, 3) } }
             : CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
+        // CAM-FURO-02: furo passante (fundo do furo no fundo da peça, a regra do HoleRecognizer) nasce com "ponta passa", saída vazia
+        if (features?.Mesh is { } mesh && holes.All(h => h.Box.Min.Z <= mesh.Bounds.Min.Z + 0.01))
+        {
+            spec = CamJobInfo.WithTipThrough(spec, true);
+        }
+
         job.Operations.Add(spec);
         return (job.Operations.Count - 1, null);
     }

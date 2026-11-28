@@ -165,6 +165,7 @@ public static class CamJobInfo
     public const string HelixPitchField = "Passo da hélice";
     public const string AdaptiveLoadField = "Carga ótima";
     public const string TipAngleField = "Ângulo da ponta";
+    public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
     public const string ChamferDepthField = "Profundidade do chanfro";
     public const string ChamferLeadField = "Raio de entrada do chanfro";
@@ -209,6 +210,8 @@ public static class CamJobInfo
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
+        // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
+        DrillExitField or TipAngleField when s.Kind == JobOpKind.Drilling => s.Drill?.TipThrough == true,
         _ when IsFaceField(field) => FaceFields(s.Face).Contains(field),
         _ => true,
     };
@@ -235,6 +238,32 @@ public static class CamJobInfo
             ? ($"{who}: passe em Z de {s.Levels.StepDown:0.###} mm é maior que o comprimento de corte da T{s.Tool.Number} ({length:0.###} mm). Diminua o passe ou troque a fresa.", null)
             : (null, null);
     }
+
+    /// <summary>
+    /// CAM-FURO-02: liga ou desliga "ponta passa" na Furação. Ao ligar, a saída e o ângulo da ponta ainda não informados ficam vazios
+    /// (nada suposto); o ângulo copiado do banco fica.
+    /// </summary>
+    public static CamOperationSpec WithTipThrough(CamOperationSpec s, bool through)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Kind != JobOpKind.Drilling || s.Drill is null)
+        {
+            return s;
+        }
+
+        s = s with { Drill = s.Drill with { TipThrough = through } };
+        if (through)
+        {
+            s = SetMissing(s, DrillExitField, s.Drill!.Exit <= 0 || s.MissingFields.Contains(DrillExitField));
+            s = SetMissing(s, TipAngleField, !(s.Drill!.TipAngle > 0));
+        }
+
+        return s;
+    }
+
+    /// <summary>CAM-FURO-02: aviso Conferir da Furação passante (quanto a ponta passa do fundo).</summary>
+    public static string DrillThroughNote(DrillSpec d, double diameter) =>
+        $"Furação passante: a ponta passa {d.BelowBottom(diameter).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} mm abaixo do fundo (ponta {d.TipLength(diameter).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} + saída {d.Exit.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')}). Conferir a mesa e o calço por baixo.";
 
     /// <summary>Texto do campo com valor inválido ("T inválido: use inteiro ≥ 1").</summary>
     public static string InvalidMessage(string field) => field == ToolNumberField ? "T inválido: use inteiro ≥ 1" : $"{field} inválido";

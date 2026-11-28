@@ -407,6 +407,13 @@ public static class CamJobJson
         if (s.Drill is { } d)
         {
             o["drill"] = new JsonObject { ["cycle"] = d.Cycle.ToString(), ["peck"] = d.Peck, ["dwell"] = d.DwellSeconds };
+            if (d.TipThrough)
+            {
+                // CAM-FURO-02: furo passante (ponta passa do fundo)
+                o["drill"]!["through"] = true;
+                o["drill"]!["exit"] = d.Exit;
+                o["drill"]!["tipAngle"] = d.TipAngle;
+            }
         }
 
         if (s.Wrap is { } w)
@@ -790,6 +797,10 @@ public static class CamJobJson
         if (o["drill"] is JsonObject d)
         {
             spec = spec with { Drill = new DrillSpec(Enum<DrillCycleKind>(Str(d, "cycle"), "ciclo de furação"), Num(d, "peck"), Num(d, "dwell")) };
+            if (d["through"] is not null && Bool(d, "through"))
+            {
+                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit"), TipAngle = Num(d, "tipAngle") } };
+            }
         }
 
         if (o["wrap"] is JsonObject w)
