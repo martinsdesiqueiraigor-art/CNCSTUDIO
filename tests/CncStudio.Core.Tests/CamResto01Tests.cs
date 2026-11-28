@@ -185,4 +185,32 @@ public class CamResto01Tests(ITestOutputHelper output)
         Assert.False(again.Job.Operations[0].PocketParams!.Rest);
         Assert.Equal(CamJobBuilder.Build(job, null, Bank()).Program, CamJobBuilder.Build(again.Job, null, Bank()).Program);
     }
+
+    [Fact]
+    public void Item_do_menu_nasce_resto_pelo_limpo_com_campos_vazios()
+    {
+        CamPaletteItem item = CamPalette.VisibleGroups.SelectMany(g => g.Items).Single(i => i.Id == CamPalette.RestId);
+        CamOperationSpec s = CamPalette.NewOperation(item, 0)!;
+        Assert.Equal("Desbaste de resto", CamJobInfo.KindName(s));
+        Assert.Equal(PocketStrategy.Adaptive, s.PocketParams!.Strategy);
+        Assert.True(s.PocketParams.Rest);
+        Assert.Equal(PocketEntry.Default, s.PocketParams.Entry);
+        IReadOnlyList<string> missing = CamJobInfo.MissingFields(s);
+        Assert.Contains(CamJobInfo.AdaptiveLoadField, missing);
+        Assert.Contains(CamJobInfo.RestThinField, missing);
+        // pelo limpo: a hélice não conta
+        Assert.DoesNotContain(CamJobInfo.HelixDiameterField, missing);
+        // o menu da faixa não ganha botão de tipo novo (é variante do Bolsão)
+        Assert.DoesNotContain(CamPalette.VisibleGroups.SelectMany(CamPalette.OperationItems), i => i.Id == CamPalette.RestId);
+
+        // desligar o resto volta ao adaptativo com hélice vazia; trocar a estratégia tira o resto
+        CamOperationSpec off = CamJobInfo.WithRest(s, false);
+        Assert.False(off.PocketParams!.Rest);
+        Assert.Equal(PocketEntry.Helix, off.PocketParams.Entry);
+        Assert.Contains(CamJobInfo.HelixDiameterField, CamJobInfo.MissingFields(off));
+        Assert.DoesNotContain(CamJobInfo.RestThinField, off.MissingFields);
+        CamOperationSpec rings = CamPalette.WithStrategy(s, PocketStrategy.Rings);
+        Assert.False(rings.PocketParams!.Rest);
+        Assert.Equal("Bolsão", CamJobInfo.KindName(rings));
+    }
 }

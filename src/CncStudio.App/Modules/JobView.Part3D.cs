@@ -431,11 +431,11 @@ public partial class JobView
             return;
         }
 
-        if (item.Adaptive)
+        if (item.Adaptive || item.Rest)
         {
             foreach (int k in made)
             {
-                _job.Operations[k] = CamPalette.AsAdaptive(_job.Operations[k]);
+                _job.Operations[k] = item.Rest ? CamPalette.AsRest(_job.Operations[k]) : CamPalette.AsAdaptive(_job.Operations[k]);
             }
         }
 

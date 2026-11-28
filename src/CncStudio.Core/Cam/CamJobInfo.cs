@@ -266,20 +266,33 @@ public static class CamJobInfo
     }
 
     /// <summary>
-    /// CAM-RESTO-01: liga ou desliga "resto das anteriores" no desbaste adaptativo. Ao ligar, "ignorar resto mais fino que" ainda não
-    /// informado fica vazio (nada suposto).
+    /// CAM-RESTO-01: liga ou desliga "resto das anteriores" no desbaste adaptativo. Ao ligar, a entrada passa a ser pelo limpo (sem
+    /// hélice) e "ignorar resto mais fino que" ainda não informado fica vazio (nada suposto). Ao desligar, a entrada pelo limpo vira
+    /// hélice (o adaptativo só entra assim) e a hélice sem valor fica vazia.
     /// </summary>
     public static CamOperationSpec WithRest(CamOperationSpec s, bool rest)
     {
         ArgumentNullException.ThrowIfNull(s);
-        if (s.Kind != JobOpKind.Pocket || s.PocketParams is null)
+        if (s.Kind != JobOpKind.Pocket || s.PocketParams is not { } p || p.Rest == rest)
         {
             return s;
         }
 
-        bool was = s.PocketParams.Rest;
-        s = s with { PocketParams = s.PocketParams with { Rest = rest } };
-        return rest && !was ? SetMissing(s, RestThinField, true) : s;
+        if (rest)
+        {
+            s = s with { PocketParams = p with { Rest = true, Entry = p.Entry == PocketEntry.PreDrill ? PocketEntry.PreDrill : PocketEntry.Default } };
+            return SetMissing(s, RestThinField, true);
+        }
+
+        PocketEntry entry = p.Entry == PocketEntry.Default ? PocketEntry.Helix : p.Entry;
+        s = SetMissing(s with { PocketParams = p with { Rest = false, Entry = entry } }, RestThinField, false);
+        if (entry == PocketEntry.Helix)
+        {
+            s = SetMissing(s, HelixDiameterField, p.HelixDiameter <= 0 || s.MissingFields.Contains(HelixDiameterField));
+            s = SetMissing(s, HelixPitchField, p.HelixPitch <= 0 || s.MissingFields.Contains(HelixPitchField));
+        }
+
+        return s;
     }
 
     /// <summary>CAM-FURO-02: aviso Conferir da Furação passante (quanto a ponta passa do fundo).</summary>

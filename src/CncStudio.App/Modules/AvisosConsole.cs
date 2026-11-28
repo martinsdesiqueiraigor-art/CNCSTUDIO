@@ -47,12 +47,16 @@ public sealed class AvisosConsole : Border
     }
 
     /// <summary>Avisos do programa (do Core) e T em conflito com o banco ativo (nível Conferir).</summary>
-    public void SetWarnings(IEnumerable<string> warnings, IEnumerable<string> checks)
+    public void SetWarnings(IEnumerable<string> warnings, IEnumerable<string> checks, IEnumerable<string>? infos = null)
     {
         _warnings = [.. warnings.Distinct()];
         _checks = [.. checks.Distinct()];
+        _infos = [.. (infos ?? []).Distinct()];
         Render();
     }
+
+    // CAM-RESTO-01: linhas do programa que só informam (nível Info)
+    private List<string> _infos = [];
 
     /// <summary>Erros calculados pela tela (CAM-STOCK-03b: gouge da peça × bruto); nível Erro, trocados a cada cálculo.</summary>
     public void SetDerivedErrors(IEnumerable<string> errors)
@@ -77,6 +81,7 @@ public sealed class AvisosConsole : Border
         all.AddRange(_derived.Select(w => (AvisoNivel.Erro, w)));
         all.AddRange(_warnings.Select(w => (AvisoNivel.Aviso, w)));
         all.AddRange(_checks.Select(w => (AvisoNivel.Conferir, w)));
+        all.AddRange(_infos.Select(w => (AvisoNivel.Info, w)));
         return all.OrderBy(e => (int)e.Item1);
     }
 
