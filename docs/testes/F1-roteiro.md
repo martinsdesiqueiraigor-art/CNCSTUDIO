@@ -28,6 +28,12 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 3. Código NC → Copiar. Esperado: idêntico ao `F1-lateral.nc` (G0 B-90. antes dos furos, G0 B0 antes do chanfro e no fim). Com o B na mesa, B−90° deixa a face X+ para cima.
 4. Enviar ao Code (com o mesmo perfil ativo). Esperado: Erros (0); no fim, os 2 furos Ø6 na face X+ (Y ±20, Z−25), nenhum na X−. O teste `F1Tests` confere o mesmo no bruto por operação.
 
+## E. F1 num trabalho só (desde a CAM-VOXEL-01)
+1. Com o perfil "F1: 4o eixo B na mesa" ativo, abrir `F1-unico.casillas-job` (aponta `F1.stl`). Esperado: 15 operações prontas; o resto (op. 8) gera, sem "indisponível com o bruto em voxel"; o faceamento sem nota de "fica pelo digitado".
+2. Código NC → Copiar: igual ao `F1-unico.nc` (O1003).
+3. Aba Verificação de uma operação: aviso amarelo "comparação vista de cima"; sem gouge no fim.
+4. Enviar ao Code: 0 erros; no fim, a peça inteira com os 2 furos Ø6 na face X+.
+
 ## Depois
 - Não salvar os trabalhos no .exe (a referência é a do repositório).
 - Anotar na Volta do PR: o que bateu, o que mudou e os prints.
