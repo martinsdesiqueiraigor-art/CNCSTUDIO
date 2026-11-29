@@ -36,7 +36,7 @@ public static class SurfaceFinish
             return new OperationResult(null, "Tolerância e distância entre amostras precisam ser maiores que zero.");
         }
 
-        if (levels.ClearanceZ < model.Bounds.Max.Z || levels.SafeZ < levels.ClearanceZ)
+        if (levels.ClearanceZ < model.Bounds.Max.Z - ModelZ.TopTolerance || levels.SafeZ < levels.ClearanceZ)
         {
             return new OperationResult(null, "As alturas de aproximação e segura precisam ficar acima do ponto mais alto do modelo.");
         }

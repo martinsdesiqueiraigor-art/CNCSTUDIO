@@ -259,6 +259,8 @@ public partial class CamView : UserControl
             CamRecent.Add(path, IsLatheJob(text));
         }
 
+        // CAM-ACHADOS-02: o Trabalho procura a peça ao lado do arquivo aberto
+        JobPanel.JobPath = files[0].TryGetLocalPath();
         return (files[0].Name, text);
     }
 
@@ -311,6 +313,7 @@ public partial class CamView : UserControl
         if (file.TryGetLocalPath() is { } path)
         {
             CamRecent.Add(path, IsLatheJob(text));
+            JobPanel.JobPath = path;
         }
     }
 
@@ -318,6 +321,11 @@ public partial class CamView : UserControl
     private void OpenJobText(string text, string? path)
     {
         bool lathe = IsLatheJob(text);
+        if (path is not null)
+        {
+            JobPanel.JobPath = path;
+        }
+
         ShowMachine(job: !lathe, latheJob: lathe);
         string? error = lathe ? LatheJobPanel.OpenText(text) : JobPanel.OpenText(text);
         if (error is null && path is not null)
@@ -462,13 +470,35 @@ public partial class CamView : UserControl
 
     public Action<string>? SetActiveMachine
     {
-        get => MachinePanel.SetActive;
-        set => MachinePanel.SetActive = value;
+        get => _setActiveMachine;
+        set
+        {
+            // CAM-ACHADOS-02: escolher outro perfil refaz o Trabalho aberto na hora (antes ficava "sem perfil" até reabrir)
+            _setActiveMachine = value;
+            MachinePanel.SetActive = name =>
+            {
+                value?.Invoke(name);
+                JobPanel.MachineChanged();
+            };
+        }
     }
+
+    private Action<string>? _setActiveMachine;
 
     public Action? SaveMachines
     {
-        get => MachinePanel.Save;
-        set => MachinePanel.Save = value;
+        get => _saveMachines;
+        set
+        {
+            // perfil editado e salvo: idem
+            _saveMachines = value;
+            MachinePanel.Save = () =>
+            {
+                value?.Invoke();
+                JobPanel.MachineChanged();
+            };
+        }
     }
+
+    private Action? _saveMachines;
 }

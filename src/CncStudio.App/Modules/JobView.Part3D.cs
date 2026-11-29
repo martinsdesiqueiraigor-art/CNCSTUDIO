@@ -162,12 +162,18 @@ public partial class JobView
         Refresh(keep: true);
     }
 
-    /// <summary>Lê o STEP fora da tela (não trava).</summary>
+    /// <summary>Lê a peça fora da tela (não trava): STL pelo Core (em mm, CAM-ACHADOS-02), STEP pelo OpenCASCADE.</summary>
     private static async Task<(TriangleMesh? Mesh, string? Error, double Seconds)> ReadPartStep(string path)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            if (CamJobPart.IsStl(path))
+            {
+                StlResult stl = await Task.Run(() => StlReader.Read(File.ReadAllBytes(path)));
+                return (stl.Mesh, stl.Error, clock.Elapsed.TotalSeconds);
+            }
+
             StepResult r = await Task.Run(() => StepMeshReader.Read(File.ReadAllBytes(path)));
             return (r.Mesh, r.Error, clock.Elapsed.TotalSeconds);
         }
@@ -241,7 +247,8 @@ public partial class JobView
         Refresh(keep: true);
         // DESK-01: abre o 3D já com a peça enquadrada
         View3DButton.IsChecked = true;
-        Errors.Text = $"• STEP da peça lido em {seconds.ToString("0.0", Br)} s.{height} Clique nas faces no 3D para criar operações.";
+        Errors.Text = $"• {(CamJobPart.IsStl(path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.{height} Clique nas faces no 3D para criar operações."
+            + (CamJobPart.IsStl(path) ? "\n• " + CamJobPart.StlUnitNote : "");
     }
 
     /// <summary>Lê o STEP já escolhido só para o 3D. Se mudou desde que foi aberto (caixa diferente), não usa.</summary>

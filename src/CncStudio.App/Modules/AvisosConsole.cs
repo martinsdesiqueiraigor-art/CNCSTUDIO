@@ -176,8 +176,8 @@ public sealed class AvisosConsole : Border
         /// <summary>Nível pelo texto da mensagem. Fora das listas abaixo, a mensagem é tratada como erro (o mais seguro).</summary>
         internal static AvisoNivel Classify(string line)
         {
-            string[] check = ["descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes"];
-            string[] info = ["Lendo ", "lido em", "Operação criada", "criada(s)", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil", "Programa salvo:"];
+            string[] check = ["STL lida em mm", "descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes"];
+            string[] info = ["achada ao lado do trabalho", "Lendo ", "lido em", "Operação criada", "criada(s)", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil", "Programa salvo:"];
             if (check.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))
                 return AvisoNivel.Conferir;
             if (info.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))

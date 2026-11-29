@@ -432,9 +432,29 @@ public partial class JobView : UserControl
 
         LoadJob(loaded.Job!);
         // avisos do arquivo (ex.: fixação inválida, que abre como "não definida")
-        Errors.Text = string.Join("\n", loaded.Warnings.Select(w => "• " + w));
+        IEnumerable<string> notes = loaded.Warnings;
+        if (_partFoundBeside is { } found)
+        {
+            notes = notes.Append($"Peça achada ao lado do trabalho: {found}. Salve o trabalho para guardar o caminho novo.");
+        }
+
+        Errors.Text = string.Join("\n", notes.Select(w => "• " + w));
         return null;
     }
+
+    /// <summary>
+    /// CAM-ACHADOS-02: caminho do arquivo do trabalho aberto ou salvo (a casca preenche); serve para achar a peça ao lado dele quando
+    /// o caminho guardado sumiu.
+    /// </summary>
+    public string? JobPath { get; set; }
+
+    private string? _partFoundBeside;
+
+    /// <summary>
+    /// CAM-ACHADOS-02: o perfil da máquina mudou (escolhido ou editado): refaz o trabalho aberto na hora (nó Máquina, programa e bruto
+    /// por operação), como ao reabrir.
+    /// </summary>
+    public void MachineChanged() => Refresh(keep: true);
 
     private DateTime _newArmedUntil;
 
@@ -478,7 +498,8 @@ public partial class JobView : UserControl
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
         _job.PartStep = j.PartStep;
         ForgetPartMesh();
-        CamJobPart.VerifyFile(_job, File.Exists);
+        // CAM-ACHADOS-02: se o arquivo sumiu do caminho guardado, procura um de mesmo nome ao lado do trabalho
+        _partFoundBeside = CamJobPart.VerifyFile(_job, File.Exists, JobPath is { } jobPath ? Path.GetDirectoryName(jobPath) : null);
         _job.Fixture = j.Fixture;
         _job.Contours.Clear();
         _job.Contours.AddRange(j.Contours);
@@ -677,7 +698,7 @@ public partial class JobView : UserControl
         string stockCheck = UsesStockStart
             ? "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Operações em \"começar no material\" e o desbaste de resto usam este bruto no G-code."
             : StockStepsCheck;
-        IEnumerable<string> checks = _stockOn && _job.Operations.Count > 0 ? [.. conflicts, stockCheck] : conflicts;
+        IEnumerable<string> checks = _stockOn && _job.Operations.Count > 0 ? [.. conflicts, stockCheck, .. CompareChecks()] : conflicts;
         // CAM-ADAPT-01c: passe em Z × comprimento de corte da fresa no banco (erro trava o programa; sem o dado, Conferir)
         List<(string? Error, string? Check)> depth = AdaptiveDepths();
         // CAM-RESTO-01: o resumo do resto só informa

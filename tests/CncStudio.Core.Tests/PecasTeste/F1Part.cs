@@ -110,7 +110,7 @@ internal static class F1Part
         var job = new CamJob
         {
             Name = name, ProgramNumber = number, WorkOffset = 54, Zero = new JobZero(ZeroPoint.Drawing, ZeroLevel.Top), Coolant = true,
-            PartHeight = 40, PartStep = CamJobPart.Import("F1.step", Mesh, [], topAtZero: false), PartMesh = Mesh,
+            PartHeight = 40, PartStep = CamJobPart.Import("F1.stl", Mesh, [], topAtZero: false), PartMesh = Mesh,
             Fixture = new JobFixture("morsa", "Morsa, peça 2 mm acima do mordente"),
         };
         return job;
