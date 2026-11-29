@@ -55,16 +55,18 @@ public class T1Tests(Xunit.Abstractions.ITestOutputHelper output)
     public void Dxf_e_stl_da_peca()
     {
         Assert.Equal(T1Part.Read("T1.dxf"), T1Part.Dxf());
-        DxfImportResult r = DxfImporter.ParseInMillimeters(T1Part.Read("T1.dxf"));
-        List<Segment2> chain = [.. r.OpenChains.OrderByDescending(c => c.Sum(s => s.Length)).First()];
-        LatheProfile fromDxf = LatheProfile.From(chain, out string? error)!;
+        // TORNO-PERFIL-01 (autorizado pelo Igor em 29/11): o "Abrir DXF" lê as camadas FORA, FURO e FACE (LatheContours)
+        LatheContourSet set = LatheContours.FromDxf(T1Part.Read("T1.dxf"), false, out string? error)!;
         Assert.Null(error);
-        LatheProfile expected = T1Part.Profile();
-        Assert.Equal(expected.Segments.Count, fromDxf.Segments.Count);
-        for (int i = 0; i < expected.Segments.Count; i++)
+        foreach ((LatheProfile expected, LatheProfile? fromDxf) in new[] { (T1Part.Profile(), set.Outside), (T1Part.BoreProfile(), set.Bore), (T1Part.FaceProfile(), set.Face) })
         {
-            Segment2 a = expected.Segments[i], b = fromDxf.Segments[i];
-            Assert.True(a.Start.DistanceTo(b.Start) < 1e-6 && a.End.DistanceTo(b.End) < 1e-6 && a.IsArc == b.IsArc, $"trecho {i + 1} diferente");
+            Assert.NotNull(fromDxf);
+            Assert.Equal(expected.Segments.Count, fromDxf!.Segments.Count);
+            for (int i = 0; i < expected.Segments.Count; i++)
+            {
+                Segment2 a = expected.Segments[i], b = fromDxf.Segments[i];
+                Assert.True(a.Start.DistanceTo(b.Start) < 1e-6 && a.End.DistanceTo(b.End) < 1e-6 && a.IsArc == b.IsArc, $"trecho {i + 1} diferente");
+            }
         }
 
         Cam3D.TriangleMesh mesh = Cam3D.StlReader.Read(File.ReadAllBytes(T1Part.PathOf("T1.stl"))).Mesh!;

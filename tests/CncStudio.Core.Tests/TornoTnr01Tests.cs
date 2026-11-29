@@ -97,13 +97,13 @@ public class TornoTnr01Tests
     // ── F2: operação, arquivo e pós ──
 
     /// <summary>O trabalho da T1 com a compensação dada nas operações de torneamento (desbaste T1 R0,8 e acabamento T2 R0,4).</summary>
-    private static LatheJob T1With(NoseCompensation c, CamDialect dialect = CamDialect.Fanuc)
+    private static LatheJob T1With(NoseCompensation c, CamDialect dialect = CamDialect.Fanuc, bool externalOnly = false)
     {
         LatheJob job = T1Part.Job();
         job.Dialect = dialect;
         for (int i = 0; i < job.Operations.Count; i++)
         {
-            if (job.Operations[i].Turning is { } t)
+            if (job.Operations[i].Turning is { } t && !(externalOnly && t.Internal))
             {
                 job.Operations[i] = job.Operations[i] with { Turning = t with { Compensation = c } };
             }
@@ -117,8 +117,9 @@ public class TornoTnr01Tests
     [Fact]
     public void No_computador_o_ciclo_leva_o_perfil_deslocado_da_ponta_teorica()
     {
-        LatheBuild none = LatheJobBuilder.Build(T1With(NoseCompensation.None));
-        LatheBuild comp = LatheJobBuilder.Build(T1With(NoseCompensation.Computer));
+        // TORNO-PERFIL-01 (autorizado pelo Igor em 29/11): só o desbaste e o acabamento externos; o INTERNO D18 fica como está
+        LatheBuild none = LatheJobBuilder.Build(T1With(NoseCompensation.None, externalOnly: true));
+        LatheBuild comp = LatheJobBuilder.Build(T1With(NoseCompensation.Computer, externalOnly: true));
         Assert.True(comp.Ok, string.Join("; ", comp.Errors));
         LatheCycle finish = comp.Operations.Select(o => o.Cycle).OfType<LatheCycle>().Single(c => !c.Rough);
         LatheProfile expected = LatheNoseCompensation.Apply(T1Part.Profile(), 0.4, false, LatheToolReference.TheoreticalTip).Profile!;

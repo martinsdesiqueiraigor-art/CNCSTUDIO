@@ -67,7 +67,8 @@ public class TornoPerfil01Tests
     [Fact]
     public void Dxf_de_hoje_da_so_o_contorno_de_fora()
     {
-        LatheContourSet? set = LatheContours.FromDxf(T1Part.Read("T1.dxf"), false, out string? error);
+        // o DXF de antes da PERFIL-01: só a camada PERFIL com o contorno de fora
+        LatheContourSet? set = LatheContours.FromDxf(Dxf(T1Part.Profile().Segments.Select(s => ("PERFIL", s))), false, out string? error);
         Assert.Null(error);
         Assert.Equal(7, set!.Outside!.Segments.Count);
         Assert.Null(set.Bore);
@@ -156,9 +157,23 @@ public class TornoPerfil01Tests
     }
 
     [Fact]
+    public void Dxf_da_T1_da_os_tres_contornos()
+    {
+        LatheContourSet? set = LatheContours.FromDxf(T1Part.Read("T1.dxf"), false, out string? error);
+        Assert.Null(error);
+        SamePoints([.. T1Part.Profile().Segments], set!.Outside);
+        SamePoints([.. T1Part.BoreProfile().Segments], set.Bore);
+        SamePoints([.. T1Part.FaceProfile().Segments], set.Face);
+    }
+
+    [Fact]
     public void Arquivo_sem_furo_nao_escreve_as_chaves()
     {
-        string json = LatheJobJson.ToJson(T1Part.Job());
+        LatheJob job = T1Part.Job();
+        job.Bore = null;
+        job.FaceProfile = null;
+        job.Operations.RemoveAt(Bore);
+        string json = LatheJobJson.ToJson(job);
         Assert.DoesNotContain("\"bore\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"faceProfile\"", json, StringComparison.Ordinal);
     }
@@ -167,7 +182,7 @@ public class TornoPerfil01Tests
 
     private const int Rough = 1; // índice do DESBASTE EXTERNO no T1
 
-    private const int Bore = 7; // o interno entra depois do FURO D12 (o sangramento fica por último)
+    private const int Bore = 7; // INTERNO D18, depois do FURO D12 (o sangramento fica por último)
 
     private static LatheJob WithRegion(LatheRegion? region, NoseCompensation comp = NoseCompensation.None, int op = Rough)
     {
@@ -197,7 +212,8 @@ public class TornoPerfil01Tests
         LatheOperationSpec s = job.Operations[Rough];
         job.Operations[Rough] = s with { Turning = s.Turning! with { Region = new LatheRegion() } };
         Assert.Equal(today, LatheJobBuilder.Build(job).Program);
-        Assert.DoesNotContain("\"region\"", LatheJobJson.ToJson(job), StringComparison.Ordinal);
+        // região completa não vai para o arquivo: volta como null
+        Assert.Null(LatheJobJson.FromJson(LatheJobJson.ToJson(job)).Job!.Operations[Rough].Turning!.Region);
     }
 
     [Fact]
@@ -296,7 +312,7 @@ public class TornoPerfil01Tests
     public void Interno_com_regiao_sem_furo_da_erro_e_o_antigo_usa_o_perfil()
     {
         LatheJob job = T1Part.Job();
-        job.Operations.Insert(Bore, Internal(new LatheRegion(1, 3)));
+        job.Bore = null;
         Assert.Equal(LatheRegions.NoBore, LatheJobBuilder.BuildOperations(job)[Bore].Error);
         Assert.Same(job.Profile, job.ContourFor(Internal(null)));
     }
@@ -305,8 +321,7 @@ public class TornoPerfil01Tests
     public void Interno_do_furo_da_T1()
     {
         LatheJob job = T1Part.Job();
-        job.Bore = new LatheProfile(BoreChain());
-        job.Operations.Insert(Bore, Internal(new LatheRegion(1, 3)));
+        job.Operations[Bore] = Internal(new LatheRegion(1, 3));
         LatheProfile p = CycleProfile(job, Bore);
         Near(P(0, 9.5), p.Start);
         Near(P(-15, 6), p.End);
