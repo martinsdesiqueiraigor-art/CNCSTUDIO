@@ -23,6 +23,10 @@ Autorizada pelo Igor (29/11, 01:00, "Concordo" ao plano: seguir com b e c).
 - `Code_abre_o_F1_sem_pacote_e_simula_ate_o_fim_como_o_CAM`: pela rota do desktop sem `.casillas-cam` (`CamHandoffProgram.Read` → `FillStock` → `ApplyDiameters` → perfis do pacote): bruto 124 × 94 × 42 em X−62 Y−47 Z−40; T1–T6 com o mesmo tipo, Ø e ângulo que o pacote levaria (T5 só faz chanfro: vai como fresa em V 90°, regra da OPS-A-02); análise sem erro; simulação até o fim sem rápido no material; volume no fim **igual** ao do bruto por operação do CAM (359 912 mm³, 0,00%; tolerância ±1%).
 - Core **2304 verdes**; 8 G-codes intactos; nenhum teste existente mudou.
 
+## Fatia d: roteiro do .exe
+- `docs/testes/F1-roteiro.md`: banco e trabalho F1, Código NC × `F1.nc`, Code com o F1, trabalho lateral com o perfil B; o que esperar, onde tirar print e o que hoje é achado conhecido (não falha do PR). Só documento: sem teste novo, suíte não rodada de novo (nada mudou em código).
+- Conferido de novo no .exe (01:18): a lista "Máquina" do Code só tem Automático, Fresa e Torno; com o perfil B ativo no CAM, o Code continua simulando o lateral sem girar o B (achado 11).
+
 ## Teste no .exe (Claude, PR 236, 29/11, 00:52–00:57)
 - **F1:** banco F1 importado e ativo; a peça teve de ser apontada à mão ("Localizar de novo": o trabalho guarda só `F1.step`, sem pasta). 13 operações prontas. Código NC **igual ao `F1.nc` em tudo, menos o acabamento 3D** (op. 10): no .exe a malha vem do STEP (OpenCASCADE), no teste do STL; Z difere em centésimos (8818 × 8917 linhas). Da op. 10 em diante o console mostra "Gouge … 0,0 cm³" como Erro.
 - **F1-lateral:** perfil "F1: 4o eixo B na mesa" criado na tela; código **idêntico ao `F1-lateral.nc`**. Enviado ao Code: 0 erros, mas o Code estava em "Máquina: Automático" (sem o B): furou no ar; o lado dos furos não foi conferido.
@@ -39,6 +43,7 @@ Autorizada pelo Igor (29/11, 01:00, "Concordo" ao plano: seguir com b e c).
 8. **Acabamento 3D depende da malha** (STEP no .exe, STL no teste): a referência automática não bate com o .exe nessa operação; o Trabalho não aceita STL como peça.
 9. **Gouge de 0,0 cm³ vira Erro** no console (comparação com a malha do STEP).
 10. **Trocar o perfil de máquina com o trabalho aberto não atualiza** a árvore ("sem perfil") nem o código, até reabrir o trabalho.
+11. **Code não gira o B do programa lateral** (fura no ar, acima da peça), mesmo com o perfil B ativo no CAM; o lado dos furos não pôde ser conferido.
 
 Programação (não é defeito do produto): o chanfro do Ø20 com centro Ø10 e ponta 2 mm abaixo tocava a parede do bolsão (borda do furo a 2 mm dela); a peça × bruto acusou 142 mm³ de gouge. Ficou T5 Ø6 e ponta 3 mm abaixo.
 
@@ -50,4 +55,4 @@ Programação (não é defeito do produto): o chanfro do Ø20 com centro Ø10 e 
 ## Limites
 - Nada em máquina. Sentido do giro B e pivô (Z−25 em X0) escolhidos para o teste, não medidos.
 - O bruto do lateral é a caixa da peça (aproxima o estado depois do F1; os bolsões não entram).
-- Fatia d (roteiro do .exe) ainda não feita.
+- Fatias a–d feitas; a ficha está completa.
