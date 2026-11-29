@@ -28,7 +28,7 @@
     "offsetZ": 0
   },
   "partStep": {
-    "path": "F1.step",
+    "path": "F1.stl",
     "box": {
       "minX": -60,
       "minY": -45,

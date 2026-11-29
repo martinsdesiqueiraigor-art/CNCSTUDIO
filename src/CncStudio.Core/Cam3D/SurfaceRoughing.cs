@@ -54,7 +54,7 @@ public static class SurfaceRoughing
             return new OperationResult(null, "A distância entre amostras precisa ser maior que zero.");
         }
 
-        if (levels.TopZ < model.Bounds.Max.Z)
+        if (levels.TopZ < model.Bounds.Max.Z - ModelZ.TopTolerance)
         {
             return new OperationResult(null, "O topo do bruto precisa ficar na altura do ponto mais alto do modelo ou acima.");
         }

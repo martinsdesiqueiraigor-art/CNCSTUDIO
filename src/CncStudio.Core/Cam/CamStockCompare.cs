@@ -75,6 +75,15 @@ public sealed class CamStockCompareResult
 
     public bool HasGouge => GougeVolume > 0;
 
+    /// <summary>CAM-ACHADOS-02: maior profundidade de gouge entre as regiões (mm); 0 sem gouge.</summary>
+    public double GougeDepth => Regions.Where(r => r.Kind == CompareCell.Gouge).Select(r => r.MaxDepth).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// CAM-ACHADOS-02: gouge desprezível (menos de <see cref="CamStockCompare.SmallGougeVolume"/> mm³ ou menos de
+    /// <see cref="CamStockCompare.SmallGougeDepth"/> mm de fundo): diferença de malha ou de grade, vai como Conferir, não como Erro.
+    /// </summary>
+    public bool SmallGouge => HasGouge && (GougeVolume < CamStockCompare.SmallGougeVolume || GougeDepth < CamStockCompare.SmallGougeDepth);
+
     public bool HasExcess => ExcessVolume > 0;
 
     /// <summary>Gouge primeiro e depois excesso, do maior volume para o menor.</summary>
@@ -100,6 +109,9 @@ public enum CamStockVerdict
 
     /// <summary>Cortou além da peça.</summary>
     Gouge,
+
+    /// <summary>CAM-ACHADOS-02: gouge desprezível (<see cref="CamStockCompareResult.SmallGouge"/>): Conferir, não Erro.</summary>
+    SmallGouge,
 }
 
 public sealed record CamStockCompareSummary(int Index, CamStockVerdict Verdict, double GougeVolume, double ExcessVolume);
@@ -121,6 +133,12 @@ public sealed class CamStockCompare
     public const string Disclaimer = "Verificação indicativa, nunca garantia: a peça vale pelo topo de cada coluna e a medida é a da célula.";
 
     public const string VoxelUnavailable = "Verificação indisponível com eixo rotativo ou cilindro deitado (voxel).";
+
+    /// <summary>CAM-ACHADOS-02: abaixo deste volume (mm³) o gouge é desprezível.</summary>
+    public const double SmallGougeVolume = 1;
+
+    /// <summary>CAM-ACHADOS-02: abaixo desta profundidade (mm) o gouge é desprezível.</summary>
+    public const double SmallGougeDepth = 0.05;
 
     public const string NoPart = "Sem peça 3D no trabalho: não há o que comparar.";
 
@@ -216,7 +234,7 @@ public sealed class CamStockCompare
                 continue;
             }
 
-            CamStockVerdict v = r.HasGouge ? CamStockVerdict.Gouge : r.HasExcess ? CamStockVerdict.Excess : CamStockVerdict.Ok;
+            CamStockVerdict v = r.SmallGouge ? CamStockVerdict.SmallGouge : r.HasGouge ? CamStockVerdict.Gouge : r.HasExcess ? CamStockVerdict.Excess : CamStockVerdict.Ok;
             list.Add(new CamStockCompareSummary(s.Index, v, r.GougeVolume, r.ExcessVolume));
         }
 

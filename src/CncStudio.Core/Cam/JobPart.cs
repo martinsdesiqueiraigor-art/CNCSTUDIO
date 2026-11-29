@@ -55,13 +55,42 @@ public static class CamJobPart
         new(path, StepStockSummary.From(Place(raw, turns, topAtZero))) { Turns = [.. turns], TopAtZero = topAtZero };
 
     /// <summary>Confere se o arquivo da peça ainda está no lugar (nunca lê o STEP). Sumiu: marca o problema.</summary>
-    public static void VerifyFile(CamJob job, Func<string, bool> exists)
+    public static void VerifyFile(CamJob job, Func<string, bool> exists) => VerifyFile(job, exists, null);
+
+    /// <summary>
+    /// CAM-ACHADOS-02: como <see cref="VerifyFile(CamJob, Func{string, bool})"/>, mas, se o caminho guardado sumiu, procura um
+    /// arquivo com o mesmo nome na pasta do trabalho (<paramref name="jobFolder"/>), como o Fusion e o SOLIDWORKS procuram a
+    /// referência ao lado. Achou: o trabalho passa a apontar para ele e volta o caminho novo (para a tela avisar); senão null.
+    /// </summary>
+    public static string? VerifyFile(CamJob job, Func<string, bool> exists, string? jobFolder)
     {
-        if (job.PartStep is { } p)
+        if (job.PartStep is not { } p)
         {
-            job.PartStep = p with { FileProblem = exists(p.Path) ? null : "o arquivo não está mais em " + p.Path };
+            return null;
         }
+
+        if (exists(p.Path))
+        {
+            job.PartStep = p with { FileProblem = null };
+            return null;
+        }
+
+        string name = p.Path[(p.Path.LastIndexOfAny(['/', '\\']) + 1)..];
+        if (!string.IsNullOrEmpty(jobFolder) && name.Length > 0 && Path.Combine(jobFolder, name) is { } beside && exists(beside))
+        {
+            job.PartStep = p with { Path = beside, FileProblem = null };
+            return beside;
+        }
+
+        job.PartStep = p with { FileProblem = "o arquivo não está mais em " + p.Path };
+        return null;
     }
+
+    /// <summary>CAM-ACHADOS-02: peça em STL (lida pelo Core, em mm); o resto é STEP (OpenCASCADE, só no desktop).</summary>
+    public static bool IsStl(string path) => path.EndsWith(".stl", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Aviso (Conferir) de peça STL: o arquivo não guarda unidade.</summary>
+    public const string StlUnitNote = "Peça em STL lida em mm (o STL não guarda unidade): confira as medidas da caixa.";
 
     /// <summary>Nome do arquivo da peça (sem a pasta); null sem peça STEP.</summary>
     public static string? FileName(CamJob job) => job.PartStep?.Path is { } path ? CamJobStock.FileNameOf(path) : null;

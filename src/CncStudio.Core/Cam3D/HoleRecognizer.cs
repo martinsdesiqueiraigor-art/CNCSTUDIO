@@ -22,7 +22,7 @@ public sealed record HoleReport(IReadOnlyList<HoleGroup> Groups, IReadOnlyList<H
 /// <summary>
 /// CAM-FURO-01. Acha os furos verticais da malha da peça (faces <see cref="FaceKind.Hole"/>) e os agrupa. Só informa: nada é
 /// suposto (profundidade vem do furo, ferramenta e ciclo ficam vazios) e nada vai para o arquivo. Furo com degrau, inclinado ou
-/// de fundo cônico fica de fora com a razão.
+/// de fundo cônico fica de fora com a razão; rebaixo com forma dentro também (CAM-ACHADOS-02).
 /// </summary>
 public static class HoleRecognizer
 {
@@ -51,6 +51,12 @@ public static class HoleRecognizer
             if (other is not null)
             {
                 rejected.Add(new HoleRejected(h, $"Furo com degrau (Ø{h.Diameter:0.##} e Ø{other.Diameter:0.##}): fica para bolsão ou contorno."));
+                continue;
+            }
+
+            if (ShapeInside(features, h))
+            {
+                rejected.Add(new HoleRejected(h, "Rebaixo com forma dentro: fica para bolsão ou 3D."));
                 continue;
             }
 
@@ -85,6 +91,19 @@ public static class HoleRecognizer
 
     private static bool Same(MeshFace a, MeshFace b) =>
         Math.Abs(a.Diameter - b.Diameter) <= Tolerance && Math.Abs(a.Box.Max.Z - b.Box.Max.Z) <= Tolerance && Math.Abs(a.Box.Min.Z - b.Box.Min.Z) <= Tolerance;
+
+    /// <summary>
+    /// CAM-ACHADOS-02: outra face da peça dentro do círculo do furo que sobe acima do fundo dele (calota, pino, ressalto): é um
+    /// rebaixo com forma dentro, não um furo (o fundo plano e o cone de broca ficam na altura do fundo e não contam).
+    /// </summary>
+    private static bool ShapeInside(MeshFeatures features, MeshFace h)
+    {
+        double radius = h.Diameter / 2;
+        return features.Faces.Any(f => f.Id != h.Id
+            && f.Box.Max.Z > h.Box.Min.Z + 0.05 && f.Box.Min.Z >= h.Box.Min.Z - 0.05
+            && f.Box.Min.X >= h.Center.X - radius + 0.05 && f.Box.Max.X <= h.Center.X + radius - 0.05
+            && f.Box.Min.Y >= h.Center.Y - radius + 0.05 && f.Box.Max.Y <= h.Center.Y + radius - 0.05);
+    }
 
     /// <summary>Superfície livre (cone) logo abaixo do furo, dentro do diâmetro dele: fundo de broca.</summary>
     private static bool ConeBelow(MeshFeatures features, MeshFace h)
