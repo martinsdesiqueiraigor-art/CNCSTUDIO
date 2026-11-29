@@ -211,7 +211,7 @@ public class CamStockStartTests(ITestOutputHelper output)
         // CAM-AR-01b: a tela usa o bruto por operação já calculado; o programa tem de ser o mesmo do Gerar em sequência
         CamJob job = FacingThenPocket(true);
         JobBuild direct = CamJobBuilder.Build(job, null, Flat());
-        JobBuild from = CamJobBuilder.BuildFrom(job, null, CamStockTimeline.Compute(job, null, Flat()));
+        JobBuild from = CamJobBuilder.BuildFrom(job, null, CamStockTimeline.Compute(job, null, Flat()), Flat());
         Assert.True(from.Ok, string.Join("; ", from.Errors));
         Assert.Equal(direct.Program, from.Program);
         Assert.Equal(direct.Warnings, from.Warnings);

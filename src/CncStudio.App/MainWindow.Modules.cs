@@ -73,6 +73,38 @@ public partial class MainWindow
             LoadText(text, null, name, package: package);
             ShowModule("code");
         };
+        // CODE-CAM-01b: o CAM salva o programa e, ao lado, o pacote (o mesmo do "Enviar ao Code"), na última pasta usada
+        Cam.SaveProgram = async (suggested, program, package) =>
+        {
+            bool siemens = suggested.EndsWith(".mpf", StringComparison.OrdinalIgnoreCase);
+            IStorageFolder? start = _settings.CamProgramFolder is { } last && Directory.Exists(last) ? await StorageProvider.TryGetFolderFromPathAsync(last) : null;
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Salvar programa do CAM",
+                SuggestedFileName = suggested,
+                SuggestedStartLocation = start,
+                DefaultExtension = siemens ? "mpf" : "nc",
+                FileTypeChoices = [siemens ? new FilePickerFileType("Programa Siemens") { Patterns = ["*.mpf"] } : new FilePickerFileType("Programa Fanuc") { Patterns = ["*.nc"] }],
+            });
+            if (file?.TryGetLocalPath() is not { } path)
+            {
+                return null;
+            }
+
+            try
+            {
+                await File.WriteAllTextAsync(path, program);
+                CncStudio.Core.Cam.CamHandoffFile.Write(path, package);
+                _settings.CamProgramFolder = Path.GetDirectoryName(path);
+                _settings.Save();
+                return path;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AnalysisStatus.Text = $"Programa não salvo: {ex.Message}";
+                return null;
+            }
+        };
         Statistics.FromCam = ToolFromCam;
         // larguras das divisórias do Trabalho fresa (UX-04c): preferência local do app
         Cam.JobPanes = (_settings.CamTreeWidth, _settings.CamPropsWidth);

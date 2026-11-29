@@ -11,6 +11,9 @@ public sealed record LathePostOptions(CamDialect Dialect, string ProgramName = "
 
     /// <summary>DESK-01: comentário do bruto ("BRUTO D30 X 125"), logo depois do zero; null = sem a linha.</summary>
     public string? StockNote { get; init; }
+
+    /// <summary>CODE-CAM-01: uma linha por ferramenta ("FERRAMENTA T1 DESBASTE-EXTERNO RC0.4"), depois do bruto; vazio = nenhuma.</summary>
+    public IReadOnlyList<string> ToolNotes { get; init; } = [];
 }
 
 /// <summary>
@@ -70,6 +73,11 @@ public static class LathePost
         if (o.StockNote is { } stock)
         {
             Line(Comment(stock));
+        }
+
+        foreach (string note in o.ToolNotes)
+        {
+            Line(Comment(note));
         }
 
         foreach (LatheOperation op in operations)

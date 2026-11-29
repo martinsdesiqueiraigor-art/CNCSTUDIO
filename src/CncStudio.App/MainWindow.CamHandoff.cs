@@ -22,6 +22,15 @@ public partial class MainWindow
         HandoffReadResult read = package is not null ? new HandoffReadResult(package, null)
             : path is not null ? CamHandoffFile.Read(path)
             : new HandoffReadResult(null, null);
+        // CODE-CAM-01: sem o pacote ao lado (programa copiado, levado sozinho), o bruto e as ferramentas vêm dos comentários do CAM
+        bool fromText = false;
+        if (read.Package is null && read.Warning is null && CamHandoffProgram.Read(document.Text.Text) is { } own)
+        {
+            read = new HandoffReadResult(own, null);
+            fromText = true;
+        }
+
+        document.CamPackageFromText = fromText;
         document.CamPackage = read.Package;
         document.CamReadWarning = read.Warning;
         if (read.Package is { } p)
@@ -37,6 +46,31 @@ public partial class MainWindow
             CamHandoffCode.FillStock(document.Setup, p, document.Text.Text);
             // DESK-01: placa, comprimento preso e contraponto do CAM (torno)
             CamHandoffCode.FillLatheFixture(document.Setup, p);
+        }
+    }
+
+    /// <summary>
+    /// CODE-CAM-01: programa sem pacote (ou com o pacote montado do próprio texto): refaz o pacote pelos comentários do CAM quando o texto
+    /// muda (programa colado numa aba nova, ou editado). O bruto do CAM só preenche o setup vazio, como no pacote do arquivo.
+    /// </summary>
+    private void RefreshCamPackageFromText(string text)
+    {
+        if (_active.CamReadWarning is not null || (_active.CamPackage is not null && !_active.CamPackageFromText))
+        {
+            return;
+        }
+
+        CamHandoff? own = CamHandoffProgram.Read(text);
+        if (own?.ProgramHash == _active.CamPackage?.ProgramHash)
+        {
+            return;
+        }
+
+        _active.CamPackage = own;
+        _active.CamPackageFromText = own is not null;
+        if (own is not null)
+        {
+            CamHandoffCode.FillStock(_active.Setup, own, text);
         }
     }
 

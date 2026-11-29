@@ -87,7 +87,7 @@ public partial class JobView
     private JobBuild BuildNow(MachineProfile? machine)
     {
         _startPending = UsesStockStart;
-        return _startPending ? CamJobBuilder.BuildFrom(_job, machine, null) : CamJobBuilder.Build(_job, machine);
+        return _startPending ? CamJobBuilder.BuildFrom(_job, machine, null, ActiveBank) : CamJobBuilder.Build(_job, machine, ActiveBank);
     }
 
     /// <summary>O bruto por operação voltou (ou falhou): refaz o programa a partir dele, sem simular na tela.</summary>
@@ -100,7 +100,7 @@ public partial class JobView
 
         MachineProfile? machine = MachineSource?.Invoke();
         CamStockTimeline? t = _stockTimeline is { } tl && tl.Items.Count == _job.Operations.Count ? tl : null;
-        _build = CamJobBuilder.BuildFrom(_job, machine, t);
+        _build = CamJobBuilder.BuildFrom(_job, machine, t, ActiveBank);
         _builtWith = DataStamp.OfMachine(machine);
         _startPending = false;
         ShowBuildOutput();

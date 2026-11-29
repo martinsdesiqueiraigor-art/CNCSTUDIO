@@ -46,6 +46,15 @@ public static partial class ProgramStock
                 continue;
             }
 
+            // CODE-CAM-01: o CAM escreve onde o bruto está ("... EM X-35 Y-25 Z-20"); com a posição, nada é adivinhado pela trajetória
+            if (Cam.CamHandoffProgram.StockAt(line) is { } at)
+            {
+                shape.X = Clean(at.X);
+                shape.Y = Clean(at.Y);
+                shape.Z = Clean(at.Z);
+                return shape;
+            }
+
             (double sx, double sy) = shape.Kind switch
             {
                 SetupStockKind.Prism => (shape.Width, shape.Depth),

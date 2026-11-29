@@ -109,6 +109,17 @@ public partial class CamView : UserControl
         }
     }
 
+    /// <summary>CODE-CAM-01b: salvar o programa com o pacote ao lado (fresa e torno).</summary>
+    public Func<string, string, CncStudio.Core.Cam.CamHandoff, Task<string?>>? SaveProgram
+    {
+        get => JobPanel.SaveProgram;
+        set
+        {
+            JobPanel.SaveProgram = value;
+            LatheJobPanel.SaveProgram = value;
+        }
+    }
+
     public Func<string, Task>? CopyText
     {
         get => _copyText;
