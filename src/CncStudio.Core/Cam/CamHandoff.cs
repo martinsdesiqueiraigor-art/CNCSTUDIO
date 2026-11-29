@@ -133,6 +133,25 @@ public sealed record HandoffTool(int Number, double Diameter, string Name, doubl
     public double? CutLength { get; init; }
 
     public string? Holder { get; init; }
+
+    // TORNO-FERR-01: só no torno, da cópia da ferramenta no trabalho (null = não informado). Na fresa ficam null e não vão ao arquivo.
+
+    /// <summary>Raio da ponta da pastilha (antes o torno mandava o raio de canto da fresa no lugar).</summary>
+    public double? NoseRadius { get; init; }
+
+    /// <summary>Largura do bedame.</summary>
+    public double? InsertWidth { get; init; }
+
+    public string? IsoCode { get; init; }
+
+    /// <summary>"direita" ou "esquerda".</summary>
+    public string? Hand { get; init; }
+
+    /// <summary>"ponta-teorica", "centro-raio", "aresta-frente" ou "aresta-tras".</summary>
+    public string? Reference { get; init; }
+
+    /// <summary>Corretor (null = igual ao T).</summary>
+    public int? Offset { get; init; }
 }
 
 /// <summary>Zero da peça no pacote: ponto e Z0 do <see cref="JobZero"/>, se é de arquivo antigo, e o resumo do cartão.</summary>
@@ -210,8 +229,9 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
     /// <summary>
     /// Pacote do trabalho de torno (TORNO-T7), na mesma versão 1 (só chaves que já existem): máquina "torno", Programa nº, G5x, a
     /// fixação em texto, a barra no referencial do programa (<see cref="LatheStockInProgram"/>) e as ferramentas das operações ligadas.
-    /// O zero não vai como ponto da fresa: X0 é o centro e o Z0 já está no bruto e no programa. Ferramenta de torno não tem Ø: vai 0 e
-    /// não muda o Ø da tabela no Code. <paramref name="bank"/>: banco ativo do torno; T achado nele dá tipo e raio de canto.
+    /// O zero não vai como ponto da fresa: X0 é o centro e o Z0 já está no bruto e no programa. TORNO-FERR-01: as ferramentas vêm da
+    /// cópia guardada no trabalho (<see cref="FromLatheTool"/>), não do banco vivo; só a broca leva Ø. <paramref name="bank"/>: só o nome
+    /// do banco ativo, informativo.
     /// </summary>
     public static CamHandoff CreateLathe(LatheJob job, string program, MachineProfile? machine, ToolBank? bank = null) => new(Hash(program), job.Dialect)
     {
@@ -222,8 +242,7 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
         Fixture = LatheFixture(job.Fixation),
         LatheGrip = job.Fixation is { } fx ? new HandoffLatheGrip(fx.GripDiameter, fx.GripLength, fx.StickOut, fx.Tailstock) : null,
         Stock = LatheStockInProgram(job),
-        Tools = job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number)
-            .Select(t => FromLatheBank(t, bank)).ToList(),
+        Tools = LatheJobBuilder.ProgramTools(job).Select(FromLatheTool).ToList(),
         BankName = bank?.Name,
     };
 
@@ -260,17 +279,24 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
         return new JobFixture(f.Kind == LatheFixationKind.Center ? "outro" : "placa", text);
     }
 
-    /// <summary>Ferramenta do torno no pacote: T, nome e rotação (fixa, ou o limite em G96); tipo e raio de canto do banco quando o T está nele.</summary>
-    public static HandoffTool FromLatheBank(LatheTool t, ToolBank? bank)
-    {
-        var tool = new HandoffTool(t.Number, 0, t.Name, LatheJobInfo.SpindleRpm(t), 0, 0);
-        if (bank?.Tools.FirstOrDefault(b => b.Number == t.Number) is not { } b)
+    /// <summary>
+    /// Ferramenta do torno no pacote (TORNO-FERR-01): T, nome e rotação (fixa, ou o limite em G96) e o que a operação copiou do banco:
+    /// tipo, raio da ponta, largura do bedame, Ø e ângulo da broca, código ISO, lado, referência, suporte e corretor. Sem cópia (trabalho
+    /// antigo): só T, nome e rotação. O raio de canto (da fresa) não é mais usado no torno.
+    /// </summary>
+    public static HandoffTool FromLatheTool(LatheTool t) =>
+        new(t.Number, t.Type == BankToolType.Drill && t.Diameter is { } d ? d : 0, t.Name, LatheJobInfo.SpindleRpm(t), 0, 0)
         {
-            return tool;
-        }
-
-        return tool with { Type = b.Type is { } type ? BankToolTypes.Code(type) : null, CornerRadius = b.CornerRadius };
-    }
+            Type = t.Type is { } type ? BankToolTypes.Code(type) : null,
+            NoseRadius = t.NoseRadius,
+            InsertWidth = t.InsertWidth,
+            TipAngle = t.TipAngle,
+            IsoCode = t.IsoCode,
+            Hand = t.Hand is { } h ? LatheToolCodes.Code(h) : null,
+            Reference = t.Reference is { } r ? LatheToolCodes.Code(r) : null,
+            Holder = t.HolderCode,
+            Offset = t.Offset,
+        };
 
     /// <summary>
     /// Ferramenta do pacote: a cópia do trabalho e, se o T está no banco sem conflito (Ø e nome, a mesma comparação do aviso do B2,

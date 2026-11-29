@@ -98,7 +98,8 @@ public static class LathePost
 
                 Line(Rapid(op.SafeZ, op.SafeR));
                 string label = op.Tool.Name.Length > 0 ? Clean(op.Tool.Name) : $"FERRAMENTA {op.Tool.Number}";
-                Line(fanuc ? $"T{op.Tool.Number:00}{op.Tool.Number:00} ({label})" : $"T{op.Tool.Number} D1 ; {label}");
+                // TORNO-FERR-01: corretor da cópia da ferramenta; vazio = igual ao T (T0202 / T2 D1, como antes)
+                Line(fanuc ? $"{ToolBankPick.LatheTCode(op.Tool.Number, op.Tool.Offset)} ({label})" : $"T{op.Tool.Number} D{op.Tool.Offset ?? 1} ; {label}");
                 Spindle(op);
                 if (o.Coolant)
                 {

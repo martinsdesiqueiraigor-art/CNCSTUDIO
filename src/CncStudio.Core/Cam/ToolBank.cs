@@ -73,6 +73,98 @@ public static class BankToolTypes
     public static bool IsParting(BankToolType? type) => type is BankToolType.PartExternal or BankToolType.PartInternal;
 }
 
+/// <summary>Lado da ferramenta de torno (TORNO-FERR-01): direita ou esquerda. Ausente = não informado (nada suposto).</summary>
+public enum LatheToolHand
+{
+    Right,
+    Left,
+}
+
+/// <summary>
+/// Ponto de referência da ferramenta de torno (TORNO-FERR-01). Pastilha: ponta teórica ou centro do raio; bedame: aresta da
+/// frente ou de trás. Só cadastro e cabeçalho nesta etapa (a compensação do raio é da TORNO-TNR-01).
+/// </summary>
+public enum LatheToolReference
+{
+    TheoreticalTip,
+    NoseCenter,
+    FrontEdge,
+    BackEdge,
+}
+
+/// <summary>Nomes estáveis no arquivo, textos da tela e palavras do cabeçalho do lado e da referência (TORNO-FERR-01).</summary>
+public static class LatheToolCodes
+{
+    public static string Code(LatheToolHand h) => h == LatheToolHand.Right ? "direita" : "esquerda";
+
+    public static LatheToolHand? HandFrom(string code) => code switch
+    {
+        "direita" => LatheToolHand.Right,
+        "esquerda" => LatheToolHand.Left,
+        _ => null,
+    };
+
+    public static string Label(LatheToolHand h) => h == LatheToolHand.Right ? "Direita" : "Esquerda";
+
+    /// <summary>Palavra do cabeçalho do programa: DIR ou ESQ.</summary>
+    public static string Note(LatheToolHand h) => h == LatheToolHand.Right ? "DIR" : "ESQ";
+
+    public static LatheToolHand? HandFromNote(string word) => word.ToUpperInvariant() switch
+    {
+        "DIR" => LatheToolHand.Right,
+        "ESQ" => LatheToolHand.Left,
+        _ => null,
+    };
+
+    public static string Code(LatheToolReference r) => r switch
+    {
+        LatheToolReference.TheoreticalTip => "ponta-teorica",
+        LatheToolReference.NoseCenter => "centro-raio",
+        LatheToolReference.FrontEdge => "aresta-frente",
+        _ => "aresta-tras",
+    };
+
+    public static LatheToolReference? ReferenceFrom(string code) => code switch
+    {
+        "ponta-teorica" => LatheToolReference.TheoreticalTip,
+        "centro-raio" => LatheToolReference.NoseCenter,
+        "aresta-frente" => LatheToolReference.FrontEdge,
+        "aresta-tras" => LatheToolReference.BackEdge,
+        _ => null,
+    };
+
+    public static string Label(LatheToolReference r) => r switch
+    {
+        LatheToolReference.TheoreticalTip => "Ponta teórica",
+        LatheToolReference.NoseCenter => "Centro do raio",
+        LatheToolReference.FrontEdge => "Aresta da frente",
+        _ => "Aresta de trás",
+    };
+
+    /// <summary>Palavra do cabeçalho depois de "REF": PONTA, CENTRO, FRENTE ou TRAS.</summary>
+    public static string Note(LatheToolReference r) => r switch
+    {
+        LatheToolReference.TheoreticalTip => "PONTA",
+        LatheToolReference.NoseCenter => "CENTRO",
+        LatheToolReference.FrontEdge => "FRENTE",
+        _ => "TRAS",
+    };
+
+    public static LatheToolReference? ReferenceFromNote(string word) => word.ToUpperInvariant() switch
+    {
+        "PONTA" => LatheToolReference.TheoreticalTip,
+        "CENTRO" => LatheToolReference.NoseCenter,
+        "FRENTE" => LatheToolReference.FrontEdge,
+        "TRAS" => LatheToolReference.BackEdge,
+        _ => null,
+    };
+
+    /// <summary>Referências que valem para o tipo: bedame = arestas; os outros = ponta teórica ou centro do raio. Tipo ausente: todas.</summary>
+    public static bool Fits(BankToolType? type, LatheToolReference r) =>
+        type is null || (BankToolTypes.IsParting(type) ? r is LatheToolReference.FrontEdge or LatheToolReference.BackEdge
+            : r is LatheToolReference.TheoreticalTip or LatheToolReference.NoseCenter);
+}
+
 /// <summary>
 /// Ferramenta do banco. Só o T é obrigatório; todo o resto pode faltar (null = o usuário não informou, nada é suposto).
 /// O Ø pode faltar aqui (a ferramenta fica incompleta); a exigência de Ø é para escolhê-la numa operação.
@@ -96,8 +188,23 @@ public sealed record BankTool(int Number)
     /// <summary>Código ISO do inserto (torno, só cadastro).</summary>
     public string? IsoCode { get; init; }
 
-    /// <summary>Raio de ponta do inserto (torno, só cadastro).</summary>
+    /// <summary>Raio de ponta do inserto (torno): vai para a operação e para o cabeçalho do programa (TORNO-FERR-01).</summary>
     public double? NoseRadius { get; init; }
+
+    /// <summary>Lado (torno, TORNO-FERR-01).</summary>
+    public LatheToolHand? Hand { get; init; }
+
+    /// <summary>Ponto de referência (torno, TORNO-FERR-01).</summary>
+    public LatheToolReference? Reference { get; init; }
+
+    /// <summary>Código do suporte, texto livre (ex.: MCLNR 2525M12). Torno: só cadastro e cabeçalho.</summary>
+    public string? HolderCode { get; init; }
+
+    /// <summary>Ângulo de posição em graus (ex.: 95). Torno: só cadastro (desenho e simulação futura).</summary>
+    public double? LeadAngle { get; init; }
+
+    /// <summary>Corretor (1 a 99). Torno; vazio = igual ao T (o comportamento de antes).</summary>
+    public int? Offset { get; init; }
 
     /// <summary>Material da ferramenta (texto livre: metal duro, HSS...).</summary>
     public string? ToolMaterial { get; init; }
@@ -284,6 +391,39 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
         if (machine == ToolBankMachine.Mill && (tool.IsoCode is not null || tool.NoseRadius is not null))
         {
             return $"{t}: código ISO e raio de ponta são só do torno.";
+        }
+
+        // TORNO-FERR-01: lado, referência, suporte, ângulo de posição e corretor
+        if (machine == ToolBankMachine.Mill && (tool.Hand is not null || tool.Reference is not null || tool.HolderCode is not null || tool.LeadAngle is not null || tool.Offset is not null))
+        {
+            return $"{t}: lado, referência, suporte, ângulo de posição e corretor são só do torno.";
+        }
+
+        if ((tool.HolderCode?.Length ?? 0) > 40)
+        {
+            return $"{t}: texto longo demais.";
+        }
+
+        if ((tool.Hand is { } hand && !Enum.IsDefined(hand)) || (tool.Reference is { } rf && !Enum.IsDefined(rf)))
+        {
+            return $"{t}: lado ou referência inválidos.";
+        }
+
+        if (tool.LeadAngle is { } lead && (!double.IsFinite(lead) || lead <= 0 || lead >= 180))
+        {
+            return $"{t}: o ângulo de posição precisa estar entre 0° e 180°.";
+        }
+
+        if (tool.Offset is < 1 or > 99)
+        {
+            return $"{t}: o corretor vai de 1 a 99.";
+        }
+
+        if (tool.Reference is { } reference && !LatheToolCodes.Fits(tool.Type, reference))
+        {
+            return BankToolTypes.IsParting(tool.Type)
+                ? $"{t}: no bedame a referência é a aresta da frente ou a de trás."
+                : $"{t}: na pastilha a referência é a ponta teórica ou o centro do raio.";
         }
 
         return null;

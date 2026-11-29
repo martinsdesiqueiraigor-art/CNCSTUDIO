@@ -92,21 +92,30 @@ public class CodeCam01Tests
         Assert.Equal(("broca", 8.5, 118.0), (siemens.Tools[0].Type, siemens.Tools[0].Diameter, siemens.Tools[0].TipAngle!.Value));
     }
 
+    /// <summary>
+    /// TORNO-FERR-01 (reescrito com autorização do Igor em 29/11): o cabeçalho do torno sai da cópia guardada no trabalho, não do banco
+    /// vivo, e leva o raio da ponta (R), não o raio de canto da fresa (RC). Sem cópia (trabalho antigo), a linha não sai.
+    /// </summary>
     [Fact]
-    public void Torno_leva_tipo_e_raio_da_ponta_do_banco()
+    public void Torno_leva_tipo_e_raio_da_ponta_da_copia_do_trabalho()
     {
         LatheLoadResult loaded = LatheJobJson.FromJson(File.ReadAllText(Path.Combine(Dir, "torno-eixo.casillas-job")).Replace("\r\n", "\n"));
         Assert.True(loaded.Ok, loaded.Error);
+        LatheJob job = loaded.Job!;
         var bank = new ToolBank("torno", "Torno", ToolBankMachine.Lathe)
         {
-            Tools = [new BankTool(1) { Name = "Ferr", Type = BankToolType.TurnExternal, CornerRadius = 0.4 }],
+            Tools = [new BankTool(1) { Name = "Ferr", Type = BankToolType.TurnExternal, NoseRadius = 0.4 }],
         };
-        string withBank = LatheJobBuilder.Build(loaded.Job!, null, bank).Program;
-        Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO RC0.4)", withBank);
-        // sem o banco a linha só teria o T: não sai, e o programa é o de antes
-        Assert.DoesNotContain("FERRAMENTA", LatheJobBuilder.Build(loaded.Job!).Program);
-        CamHandoff p = CamHandoffProgram.Read(withBank)!;
+        // o banco sozinho não muda o programa: sem cópia na operação a linha só teria o T e não sai
+        Assert.DoesNotContain("FERRAMENTA", LatheJobBuilder.Build(job, null, bank).Program);
+
+        int i = job.Operations.FindIndex(o => o.Tool.Number == 1);
+        job.Operations[i] = ToolBankPick.ApplyLathe(job.Operations[i], bank.Tools[0]);
+        string program = LatheJobBuilder.Build(job).Program;
+        Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO R0.4)", program);
+        CamHandoff p = CamHandoffProgram.Read(program)!;
         Assert.Equal(CamHandoff.Lathe, p.Machine);
-        Assert.Equal(("desbaste-externo", 0.4), (p.Tools[0].Type, p.Tools[0].CornerRadius!.Value));
+        Assert.Equal(("desbaste-externo", 0.4), (p.Tools[0].Type, p.Tools[0].NoseRadius!.Value));
+        Assert.Null(p.Tools[0].CornerRadius);
     }
 }

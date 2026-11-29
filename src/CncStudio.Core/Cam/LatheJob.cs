@@ -254,6 +254,7 @@ public static class LatheJobBuilder
     /// </summary>
     public static LatheBuild Build(LatheJob job, double? maxSpindleRpm = null, ToolBank? bank = null)
     {
+        _ = bank; // TORNO-FERR-01: o cabeçalho não lê mais o banco vivo (fica o parâmetro para quem chama)
         IReadOnlyList<string> structure = job.Validate();
         if (structure.Count > 0)
         {
@@ -280,12 +281,16 @@ public static class LatheJobBuilder
         double dz = LatheZero.Shift(job);
         ops = ops.Select(o => LatheZero.Apply(o, dz)).ToList();
         string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) {
-            ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoff.LatheStockInProgram(job)?.CommentText(),
-            // CODE-CAM-01: tipo e raio da ponta do banco, quando o T está nele (sem o banco, a linha só traz o T: não sai)
-            ToolNotes = [.. CamHandoff.CreateLathe(job, "", null, bank).Tools.Where(t => t.Type is not null || t.CornerRadius is > 0).Select(CamHandoffProgram.ToolNote)],
+            // TORNO-FERR-01: a barra com a posição da face (achado 3) e as ferramentas pela cópia do trabalho, não pelo banco vivo
+            ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoffProgram.LatheStockNote(CamHandoff.LatheStockInProgram(job)),
+            ToolNotes = [.. ProgramTools(job).Select(CamHandoffProgram.LatheToolNote).OfType<string>()],
         });
         return new LatheBuild(program, ops, items, errors, warnings);
     }
+
+    /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
+    public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
+        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
 
     private static LatheResult BuildOne(LatheJob job, LatheOperationSpec s)
     {

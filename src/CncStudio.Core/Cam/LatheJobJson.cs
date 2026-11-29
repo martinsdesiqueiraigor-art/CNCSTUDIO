@@ -140,6 +140,8 @@ public static class LatheJobJson
                 ["rpm"] = s.Tool.Rpm,
             },
         };
+        // TORNO-FERR-01: a cópia da ferramenta do banco; cada chave só grava quando informada (trabalho antigo grava igual)
+        LatheToolJson.Write(o["tool"]!.AsObject(), s.Tool);
         // TORNO-T1: campos que o usuário deixou vazios (nome da tela); o número guardado deles é 0 e nunca é usado
         if (s.MissingFields.Count > 0)
         {
@@ -372,7 +374,7 @@ public static class LatheJobJson
         JsonObject t = CamJobJson.Obj(o, "tool");
         var spec = new LatheOperationSpec(
             CamJobJson.Enum<LatheOpKind>(CamJobJson.Str(o, "kind"), "operação"),
-            new LatheTool((int)CamJobJson.Num(t, "number"), CamJobJson.Str(t, "name"), CamJobJson.Num(t, "surfaceSpeed"), CamJobJson.Num(t, "maxRpm"), CamJobJson.Num(t, "rpm")))
+            LatheToolJson.Read(t, new LatheTool((int)CamJobJson.Num(t, "number"), CamJobJson.Str(t, "name"), CamJobJson.Num(t, "surfaceSpeed"), CamJobJson.Num(t, "maxRpm"), CamJobJson.Num(t, "rpm"))))
         {
             Enabled = CamJobJson.Bool(o, "enabled"),
             Label = CamJobJson.Str(o, "label"),
