@@ -96,11 +96,22 @@
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
           <Grid ColumnDefinitions="*,Auto">
           <Grid>
-            <modules:CamPreview x:Name="Preview" />
+            <modules:LatheProfileView x:Name="Preview" />
             <modules:JobSceneView x:Name="Scene3D" IsVisible="False" />
             <ToggleButton x:Name="View3DButton" Content="3D" Padding="12,4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" />
             <modules:ViewCube x:Name="Cube" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,48,8,0" IsVisible="False" />
             <TextBlock x:Name="PreviewHint" Text="Informe o perfil da peça (faixa Arquivo › Abrir DXF, ou os pontos na Preparação) para começar." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+            <!-- TORNO-PERFIL-01: caixa Encadear (tela Torno-Operacao do quadro), só com uma operação de torneamento escolhida -->
+            <Border x:Name="ChainBox" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,8,8,36" Padding="8,5" CornerRadius="6" Background="#1B1D22" BorderBrush="#2C3037" BorderThickness="1" IsVisible="False">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Encadear" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Name="ChainOutsideButton" Content="Externo" FontSize="11" Padding="8,2" />
+                <Button x:Name="ChainBoreButton" Content="Interno" FontSize="11" Padding="8,2" />
+                <Button x:Name="ChainFaceButton" Content="Face" FontSize="11" Padding="8,2" Opacity="0.45" ToolTip.Tip="Face: use a operação Faceamento" />
+                <Button x:Name="ChainClearButton" Content="Limpar" FontSize="11" Padding="8,2" />
+                <TextBlock x:Name="ChainCount" FontSize="11" Foreground="#F5B26B" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
             <!-- TORNO-TNR-01: linha Info sob o desenho (tela Torno-Operacao do quadro), só a parte da compensação -->
             <Border x:Name="OpInfo" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,3" CornerRadius="4" Background="#CC16181C" IsVisible="False">
               <TextBlock x:Name="OpInfoText" FontSize="11" TextWrapping="Wrap" MaxWidth="560" />
@@ -119,9 +130,13 @@
                 <StackPanel Spacing="6">
                   <TextBlock Text="Peça (perfil)" FontSize="18" FontWeight="Bold" />
                   <TextBlock x:Name="PrepProfileTitle" FontSize="12" TextWrapping="Wrap" Foreground="{x:Static modules:CamColors.MutedBrush}" />
-                  <Button x:Name="OpenDxfButton" Content="Abrir perfil DXF…" Padding="10,5" HorizontalAlignment="Left" />
+                  <Button x:Name="OpenDxfButton" Content="Abrir DXF da peça (fora, furo e face)…" Padding="10,5" HorizontalAlignment="Left" />
                   <CheckBox x:Name="DiameterCheck" Content="Y do DXF é diâmetro" />
                   <TextBlock Text="Ou digite os pontos, um por linha: Z Ø (do lado do bruto para a placa)." Opacity="0.75" TextWrapping="Wrap" FontSize="12" />
+                  <ComboBox x:Name="PointsTarget" SelectedIndex="0" MinWidth="180">
+                    <ComboBoxItem Content="Contorno de fora" />
+                    <ComboBoxItem Content="Furo" />
+                  </ComboBox>
                   <TextBox x:Name="PointsBox" AcceptsReturn="True" MinHeight="110" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="12" />
                   <Button x:Name="UsePointsButton" Content="Usar estes pontos" Padding="10,5" HorizontalAlignment="Left" />
                 </StackPanel>

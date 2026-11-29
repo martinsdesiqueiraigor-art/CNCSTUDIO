@@ -36,6 +36,7 @@ public partial class LatheJobView : UserControl
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
         UsePointsButton.Click += (_, _) => UsePoints();
+        WireChainBox();
         UndoButton.Click += (_, _) => Undo();
         UpButton.Click += (_, _) => MoveSelected(-1);
         DownButton.Click += (_, _) => MoveSelected(1);
@@ -99,6 +100,7 @@ public partial class LatheJobView : UserControl
             }
 
             BuildProps();
+            UpdatePreview();
         };
         // Rodapé: as mesmas ações de antes (abrir no Code; o programa já é gerado a cada mudança)
         Bar.SendButton.Click += (_, _) =>
@@ -290,21 +292,23 @@ public partial class LatheJobView : UserControl
             return;
         }
 
-        DxfImportResult r = DxfImporter.ParseInMillimeters(file.Text);
-        List<Segment2>? chain = r.OpenChains.OrderByDescending(c => c.Sum(s => s.Length)).FirstOrDefault()?.ToList();
-        if (chain is null)
+        // TORNO-PERFIL-01: contorno de fora, furo e face (por camada ou pela meia seção)
+        LatheContourSet? set = LatheContours.FromDxf(file.Text, DiameterCheck.IsChecked == true, out string? error);
+        if (set is null)
         {
-            Errors.Text = "• O DXF não tem um perfil aberto (linhas e arcos encadeados). Desenhe só o perfil, sem fechar pelo eixo.";
+            Errors.Text = "• " + error;
             return;
         }
 
-        if (DiameterCheck.IsChecked == true)
-        {
-            chain = chain.Select(s => s with { Start = new Point2(s.Start.X, s.Start.Y / 2), End = new Point2(s.End.X, s.End.Y / 2), Center = new Point2(s.Center.X, s.Center.Y / 2) }).ToList();
-        }
-
         _job.Name = Path.GetFileNameWithoutExtension(file.Name).ToUpperInvariant();
-        SetProfile(chain);
+        _job.Profile = set.Outside;
+        _job.Bore = set.Bore;
+        _job.FaceProfile = set.Face;
+        Refresh(keep: true);
+        if (set.Warnings.Count > 0)
+        {
+            Errors.Text = string.Join("\n", set.Warnings.Select(w => "• " + w));
+        }
     }
 
     private void UsePoints()
@@ -330,10 +334,10 @@ public partial class LatheJobView : UserControl
             return;
         }
 
-        SetProfile(Enumerable.Range(1, points.Count - 1).Select(i => Segment2.Line(points[i - 1], points[i])).ToList());
+        SetProfile(Enumerable.Range(1, points.Count - 1).Select(i => Segment2.Line(points[i - 1], points[i])).ToList(), PointsTarget.SelectedIndex == 1);
     }
 
-    private void SetProfile(List<Segment2> chain)
+    private void SetProfile(List<Segment2> chain, bool bore = false)
     {
         LatheProfile? profile = LatheProfile.From(chain, out string? error);
         if (profile is null)
@@ -342,7 +346,15 @@ public partial class LatheJobView : UserControl
             return;
         }
 
-        _job.Profile = profile;
+        if (bore)
+        {
+            _job.Bore = profile;
+        }
+        else
+        {
+            _job.Profile = profile;
+        }
+
         Refresh(keep: true);
     }
 
@@ -404,6 +416,9 @@ public partial class LatheJobView : UserControl
         _job.Stock = j.Stock;
         _programTypedError = null;
         _job.Profile = j.Profile;
+        _job.Bore = j.Bore;
+        _job.FaceProfile = j.FaceProfile;
+        _pendingChecks.Clear();
         // DESK-01: a face do zero também vem do arquivo (antes ficava a do trabalho anterior)
         _job.ZeroFace = j.ZeroFace;
         _job.Fixation = j.Fixation;
@@ -717,7 +732,18 @@ public partial class LatheJobView : UserControl
         // material ainda não existe no CAM: aparece apagado, sem valor suposto
         Tree.Items.Add(Soon("Material: não definido", "material", "Em breve: o material entra numa próxima etapa."));
         // perfil ausente é pendência (âmbar, como no rodapé)
-        Tree.Items.Add(NodeState("Peça · " + LatheJobInfo.ProfileTitle(_job.Profile), _job.Profile is null ? ("pending", "falta definir") : ("ok", "OK"), "perfil", new TreeTag("part", 0)));
+        TreeViewItem part = NodeState("Peça · " + LatheJobInfo.ProfileTitle(_job.Profile), _job.Profile is null ? ("pending", "falta definir") : ("ok", "OK"), "perfil", new TreeTag("part", 0));
+        // TORNO-PERFIL-01: os contornos da peça, com a cor do desenho
+        foreach ((LatheContourKind kind, LatheProfile? p, string color) in new[] { (LatheContourKind.Outside, _job.Profile, "#4C9BE8"), (LatheContourKind.Bore, _job.Bore, "#6CC28A"), (LatheContourKind.Face, _job.FaceProfile, "#C792EA") })
+        {
+            if (p is not null)
+            {
+                part.Items.Add(UiKit.StateItem(CamShell.TreeRow(LatheContours.TitleOf(kind, p), ("ok", "OK"), Square(color)), new TreeTag("part", 0)));
+            }
+        }
+
+        part.IsExpanded = true;
+        Tree.Items.Add(part);
         // bruto do trabalho (TORNO-T1), digitado na Preparação; sem ele, a linha mostra o Ø digitado nas operações
         Tree.Items.Add(LatheJobInfo.JobStockTitle(_job.Stock) is { } stockTitle
             ? NodeState(stockTitle, ("neutral", "digitado"), "bruto", new TreeTag("stock", 0))
@@ -777,47 +803,41 @@ public partial class LatheJobView : UserControl
         });
         var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
         lead.Children.Add(CamShell.Badge(mark, kind));
+        lead.Children.Add(Square(OpColor(spec)));
         lead.Children.Add(UiKit.Icon(OpIcon(spec), CamColors.Muted, 15));
         string tip = LatheJobInfo.OpTitle(i, spec) + "\n" + st.Text;
+        // o T da ferramenta já vem no título ("2 · DESBASTE EXTERNO — T1 ..."); a linha de baixo é a do tempo estimado
         Grid row = CamShell.TreeRow(LatheJobInfo.OpTitle(i, spec), ("neutral", " "), lead, eye, tip);
         KeepTimeLabel(i, row);
         row.Opacity = spec.Enabled ? 1 : 0.55;
         return UiKit.StateItem(row, new TreeTag("op", i));
     }
 
+    /// <summary>Quadradinho da cor (tipo da operação ou contorno), como a árvore do quadro.</summary>
+    private static Avalonia.Controls.Border Square(string color) => new()
+    {
+        Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(2), Background = Avalonia.Media.Brush.Parse(color),
+        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+    };
+
+    /// <summary>Cor do tipo da operação (paleta das telas do torno no quadro).</summary>
+    private static string OpColor(LatheOperationSpec s) => s.Kind switch
+    {
+        LatheOpKind.Facing => "#3BC97C",
+        LatheOpKind.Turning when s.IsInternal => "#FF7B72",
+        LatheOpKind.Turning when s.Turning is { Rough: false } => "#36A7FF",
+        LatheOpKind.Turning => "#F28A22",
+        LatheOpKind.Grooving => "#F5B749",
+        LatheOpKind.Threading => "#E066FF",
+        LatheOpKind.Drilling => "#56D4DD",
+        LatheOpKind.FaceGrooving => "#C792EA",
+        _ => "#9AA3AE",
+    };
+
     private void UpdatePreview()
     {
-        var lines = new List<List<Point2>>();
-        var contours = new List<Contour>();
-        if (_job.Profile is { } profile)
-        {
-            lines.Add(profile.Segments.SelectMany(s => s.Sample(0.02)).ToList());
-            (_, double max) = profile.RadiusRange();
-            double r = Math.Max(max, 1);
-            contours.Add(Contour.FromPoints([new Point2(profile.Start.X, 0), new Point2(profile.End.X, 0), new Point2(profile.End.X, r), new Point2(profile.Start.X, r)]));
-        }
-
-        // Percurso: o próprio programa gerado, simulado pelo mesmo executor do Code
-        if (_build.Ok && _build.Program.Length > 0)
-        {
-            try
-            {
-                var path = MachineExecutor.Execute(GCodeParser.Parse(_build.Program, _job.Dialect == CamDialect.Fanuc ? Dialect.Fanuc : Dialect.Siemens), new MachineSettings { Machine = MachineKind.Lathe });
-                foreach (var m in path.Moves.Where(m => !m.IsRapid))
-                {
-                    var pts = new List<Core.Geometry.Point3> { m.Start };
-                    m.AppendPolyline(pts, 0.02);
-                    pts.Add(m.End);
-                    lines.Add(pts.Select(p => new Point2(p.Z, p.X)).ToList());
-                }
-            }
-            catch (Exception e)
-            {
-                Errors.Text = "• Prévia do percurso indisponível: " + e.Message;
-            }
-        }
-
-        Preview.Set(contours, 0, lines);
+        // TORNO-PERFIL-01: os três contornos, o bruto e a operação escolhida em destaque
+        UpdateProfileView();
         PreviewHint.IsVisible = _job.Profile is null && View3DButton.IsChecked != true;
     }
 
