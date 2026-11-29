@@ -180,6 +180,33 @@ public static class LatheJobJson
                 o["turning"]!["compensation"] = NoseCompensations.Code(t.Compensation);
             }
 
+            // TORNO-PERFIL-01: só grava quando há trechos ou limites (perfil completo = arquivo igual ao de antes)
+            if (t.Region is { IsFull: false } rg)
+            {
+                var region = new JsonObject();
+                if (rg.From is { } from)
+                {
+                    region["from"] = from;
+                }
+
+                if (rg.To is { } to)
+                {
+                    region["to"] = to;
+                }
+
+                if (rg.ZFront is { } zf)
+                {
+                    region["zFront"] = zf;
+                }
+
+                if (rg.ZBack is { } zb)
+                {
+                    region["zBack"] = zb;
+                }
+
+                o["turning"]!["region"] = region;
+            }
+
         }
 
         if (s.Facing is { } f)
@@ -428,6 +455,7 @@ public static class LatheJobJson
                 {
                     Compensation = tu["compensation"] is null ? NoseCompensation.None
                         : NoseCompensations.From(CamJobJson.Str(tu, "compensation")) ?? throw new CamJobJson.FormatException("Compensação do raio da ponta desconhecida."),
+                    Region = tu["region"] is null ? null : RegionFrom(tu["region"] as JsonObject ?? throw new CamJobJson.FormatException("Trechos da operação inválidos no arquivo.")),
                 },
             };
         }
@@ -490,5 +518,12 @@ public static class LatheJobJson
         }
 
         return spec;
+    }
+
+    private static LatheRegion RegionFrom(JsonObject r)
+    {
+        static int? I(JsonObject o, string k) => o[k] is null ? null : (int)CamJobJson.Num(o, k);
+        static double? D(JsonObject o, string k) => o[k] is null ? null : CamJobJson.Num(o, k);
+        return new LatheRegion(I(r, "from"), I(r, "to"), D(r, "zFront"), D(r, "zBack"));
     }
 }

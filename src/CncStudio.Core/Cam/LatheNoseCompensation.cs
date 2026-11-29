@@ -106,6 +106,62 @@ public static class LatheNoseCompensation
     }
 
     /// <summary>
+    /// TORNO-PERFIL-01: compensa só o pedaço <paramref name="keepFrom"/>..<paramref name="keepTo"/> (índices de base 0) do contorno
+    /// inteiro. Os trechos vizinhos entram no cálculo para o canto da borda sair certo (no côncavo, o encontro dos dois deslocados; no
+    /// convexo, para antes do arco de volta) e depois saem. As pontas só se prolongam por R onde o pedaço encosta na ponta do contorno.
+    /// </summary>
+    public static NoseCompensationResult Apply(LatheProfile contour, double noseRadius, bool isInternal, LatheToolReference reference, int keepFrom, int keepTo, bool extendStart, bool extendEnd)
+    {
+        ArgumentNullException.ThrowIfNull(contour);
+        int n = contour.Segments.Count;
+        if (keepFrom < 0 || keepTo >= n || keepFrom > keepTo)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keepFrom), "Pedaço fora do contorno.");
+        }
+
+        if (!double.IsFinite(noseRadius) || noseRadius < 0)
+        {
+            return new NoseCompensationResult(null, "O raio da ponta precisa ser um número maior ou igual a zero.");
+        }
+
+        if (reference is not (LatheToolReference.TheoreticalTip or LatheToolReference.NoseCenter))
+        {
+            return new NoseCompensationResult(null, "Na compensação do raio da ponta a referência da ferramenta é a ponta teórica ou o centro do raio.");
+        }
+
+        var piece = new LatheProfile([.. contour.Segments.Skip(keepFrom).Take(keepTo - keepFrom + 1)]);
+        if (noseRadius < Eps)
+        {
+            return new NoseCompensationResult(piece, null);
+        }
+
+        int lo = keepFrom > 0 ? keepFrom - 1 : 0;
+        int hi = keepTo < n - 1 ? keepTo + 1 : n - 1;
+        var sub = new LatheProfile([.. contour.Segments.Skip(lo).Take(hi - lo + 1)]);
+        (List<(int Index, Segment2 Seg, bool Join)>? parts, string? error) =
+            CenterParts(sub, noseRadius, isInternal, extendStart && lo == keepFrom, extendEnd && hi == keepTo);
+        if (parts is null)
+        {
+            return new NoseCompensationResult(null, error);
+        }
+
+        int from = keepFrom - lo, to = keepTo - lo;
+        var kept = parts.Where(x => x.Index >= from && x.Index <= to && (!x.Join || x.Index < to)).Select(x => x.Seg).ToList();
+        if (CheckPath(kept, noseRadius, isInternal) is { } bad)
+        {
+            return new NoseCompensationResult(null, bad);
+        }
+
+        if (reference == LatheToolReference.NoseCenter)
+        {
+            return new NoseCompensationResult(new LatheProfile(kept), null);
+        }
+
+        var shift = new Point2(-noseRadius, isInternal ? noseRadius : -noseRadius);
+        return new NoseCompensationResult(new LatheProfile([.. kept.Select(s => Shift(s, shift))]), null);
+    }
+
+    /// <summary>
     /// Percurso do centro do raio: cada trecho deslocado de R para fora do material; cantos convexos com arco de raio R em volta da
     /// quina; cantos côncavos no encontro dos dois trechos deslocados. A primeira e a última reta se prolongam por R (a ferramenta
     /// entra e sai inteira).
@@ -113,13 +169,30 @@ public static class LatheNoseCompensation
     public static NoseCompensationResult CenterPath(LatheProfile profile, double noseRadius, bool isInternal)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        (List<(int Index, Segment2 Seg, bool Join)>? parts, string? error) = CenterParts(profile, noseRadius, isInternal, true, true);
+        if (parts is null)
+        {
+            return new NoseCompensationResult(null, error);
+        }
+
+        var result = parts.Select(x => x.Seg).ToList();
+        return CheckPath(result, noseRadius, isInternal) is { } bad
+            ? new NoseCompensationResult(null, bad)
+            : new NoseCompensationResult(new LatheProfile(result), null);
+    }
+
+    /// <summary>Trechos deslocados (com o índice do trecho do perfil) e os arcos dos cantos convexos (Join = arco depois do trecho).</summary>
+    private static (List<(int Index, Segment2 Seg, bool Join)>? Parts, string? Error) CenterParts(LatheProfile profile, double noseRadius, bool isInternal, bool extendStart, bool extendEnd)
+    {
         // O perfil anda rumo à placa (Z diminuindo); o normal da esquerda aponta para o raio menor. Externo: fora do material = direita.
         double d = isInternal ? noseRadius : -noseRadius;
-        IReadOnlyList<Segment2> source = Extended(profile.Segments, noseRadius);
+        IReadOnlyList<Segment2> source = Extended(profile.Segments, noseRadius, extendStart, extendEnd);
         int n = source.Count;
         var off = new List<Segment2>(n);
-        foreach (Segment2 s in source)
+        var index = new List<int>(n);
+        for (int k = 0; k < n; k++)
         {
+            Segment2 s = source[k];
             if (s.Start.DistanceTo(s.End) < Eps && !s.IsArc)
             {
                 continue;
@@ -127,11 +200,11 @@ public static class LatheNoseCompensation
 
             if (Contour.OffsetSegment(s, d) is not { } o)
             {
-                return new NoseCompensationResult(null,
-                    $"A pastilha não entra no arco R{F(s.Radius)} do perfil com raio da ponta R{F(noseRadius)}: use uma ferramenta de raio menor.");
+                return (null, $"A pastilha não entra no arco R{F(s.Radius)} do perfil com raio da ponta R{F(noseRadius)}: use uma ferramenta de raio menor.");
             }
 
             off.Add(o);
+            index.Add(k);
         }
 
         var original = source.Where(s => s.IsArc || s.Start.DistanceTo(s.End) >= Eps).ToList();
@@ -161,7 +234,7 @@ public static class LatheNoseCompensation
             // canto côncavo: os dois trechos deslocados se encontram
             if (Contour.IntersectNear(off[i], off[i + 1], pivot) is not { } x)
             {
-                return new NoseCompensationResult(null, $"O raio da ponta R{F(noseRadius)} não cabe num canto do perfil (Z{F(pivot.X)}).");
+                return (null, $"O raio da ponta R{F(noseRadius)} não cabe num canto do perfil (Z{F(pivot.X)}).");
             }
 
             off[i] = off[i] with { End = x };
@@ -177,39 +250,45 @@ public static class LatheNoseCompensation
                 : o.Start.DistanceTo(o.End) < Eps || (o.End - o.Start).Dot(orig.End - orig.Start) <= 0;
             if (eaten)
             {
-                return new NoseCompensationResult(null, $"O raio da ponta R{F(noseRadius)} é grande demais para um trecho do perfil (perto de Z{F(orig.Start.X)}).");
+                return (null, $"O raio da ponta R{F(noseRadius)} é grande demais para um trecho do perfil (perto de Z{F(orig.Start.X)}).");
             }
         }
 
-        var result = new List<Segment2>();
+        var result = new List<(int, Segment2, bool)>();
         for (int i = 0; i < off.Count; i++)
         {
-            result.Add(off[i]);
+            result.Add((index[i], off[i], false));
             if (joins[i] is { } join)
             {
-                result.Add(join);
+                result.Add((index[i], join, true));
             }
         }
 
+        return (result, null);
+    }
+
+    /// <summary>Percurso que volta em Z ou passa abaixo do centro: motivo (null = vale).</summary>
+    private static string? CheckPath(List<Segment2> result, double noseRadius, bool isInternal)
+    {
         var points = result.SelectMany(s => s.Sample(0.02)).ToList();
         for (int i = 1; i < points.Count; i++)
         {
             if (points[i].X > points[i - 1].X + 1e-5)
             {
-                return new NoseCompensationResult(null, $"Com o raio da ponta R{F(noseRadius)} o percurso volta para trás em Z perto de Z{F(points[i].X)}: o perfil tem um canto que a pastilha não alcança.");
+                return $"Com o raio da ponta R{F(noseRadius)} o percurso volta para trás em Z perto de Z{F(points[i].X)}: o perfil tem um canto que a pastilha não alcança.";
             }
 
             if (!isInternal && points[i].Y < -1e-9)
             {
-                return new NoseCompensationResult(null, "Com o raio da ponta o percurso passa abaixo da linha de centro.");
+                return "Com o raio da ponta o percurso passa abaixo da linha de centro.";
             }
         }
 
-        return new NoseCompensationResult(new LatheProfile(result), null);
+        return null;
     }
 
     /// <summary>Prolonga a primeira e a última reta por <paramref name="length"/> (arco nas pontas fica como está).</summary>
-    private static IReadOnlyList<Segment2> Extended(IReadOnlyList<Segment2> segments, double length)
+    private static IReadOnlyList<Segment2> Extended(IReadOnlyList<Segment2> segments, double length, bool atStart, bool atEnd)
     {
         var list = segments.ToList();
         if (list.Count == 0)
@@ -217,13 +296,13 @@ public static class LatheNoseCompensation
             return list;
         }
 
-        if (!list[0].IsArc && list[0].Start.DistanceTo(list[0].End) > Eps)
+        if (atStart && !list[0].IsArc && list[0].Start.DistanceTo(list[0].End) > Eps)
         {
             Point2 dir = (list[0].End - list[0].Start).Normalized();
             list[0] = list[0] with { Start = list[0].Start - (dir * length) };
         }
 
-        if (!list[^1].IsArc && list[^1].Start.DistanceTo(list[^1].End) > Eps)
+        if (atEnd && !list[^1].IsArc && list[^1].Start.DistanceTo(list[^1].End) > Eps)
         {
             Point2 dir = (list[^1].End - list[^1].Start).Normalized();
             list[^1] = list[^1] with { End = list[^1].End + (dir * length) };

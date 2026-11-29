@@ -135,6 +135,21 @@ public sealed class LatheJob
 
     public List<LatheOperationSpec> Operations { get; } = [];
 
+    /// <summary>
+    /// TORNO-PERFIL-01: contorno que a operação de torneamento usa: externo = <see cref="Profile"/>; interno = <see cref="Bore"/>.
+    /// Interno sem furo e sem região (arquivo antigo) usa o <see cref="Profile"/> como antes; interno sem furo com região = null (erro).
+    /// </summary>
+    public LatheProfile? ContourFor(LatheOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (!s.IsInternal)
+        {
+            return Profile;
+        }
+
+        return Bore ?? (s.Turning?.Region is { IsFull: false } ? null : Profile);
+    }
+
     public bool MoveOperation(int from, int to)
     {
         if (from < 0 || from >= Operations.Count || to < 0 || to >= Operations.Count)
@@ -334,7 +349,9 @@ public static class LatheJobBuilder
         switch (s.Kind)
         {
             case LatheOpKind.Turning:
-                result = LatheOperations.Turning(job.Profile!, s.Tool, s.SafeZ, safeR, s.Turning! with { Clearance = s.Clearance });
+                result = job.ContourFor(s) is not { } contour
+                    ? new LatheResult(null, LatheRegions.NoBore)
+                    : LatheOperations.Turning(contour, s.Tool, s.SafeZ, safeR, s.Turning! with { Clearance = s.Clearance });
                 break;
             case LatheOpKind.Facing:
                 FacingSpec f = s.Facing!;
