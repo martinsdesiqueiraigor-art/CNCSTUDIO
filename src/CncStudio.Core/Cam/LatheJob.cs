@@ -283,10 +283,22 @@ public static class LatheJobBuilder
         string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) {
             // TORNO-FERR-01: a barra com a posição da face (achado 3) e as ferramentas pela cópia do trabalho, não pelo banco vivo
             ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoffProgram.LatheStockNote(CamHandoff.LatheStockInProgram(job)),
-            ToolNotes = [.. ProgramTools(job).Select(CamHandoffProgram.LatheToolNote).OfType<string>()],
+            ToolNotes = [.. ProgramTools(job).Select(CamHandoffProgram.LatheToolNote).OfType<string>(), .. ControllerNotes(job)],
         });
         return new LatheBuild(program, ops, items, errors, warnings);
     }
+
+    /// <summary>
+    /// TORNO-TNR-01: uma linha por ferramenta com compensação no comando no acabamento, para o operador pôr o raio e a direção da
+    /// ponta no corretor: "T2 COMPENSACAO NO COMANDO: R0.4 NO CORRETOR, PONTA 3" (sem raio na cópia: "RAIO NO CORRETOR").
+    /// </summary>
+    public static IEnumerable<string> ControllerNotes(LatheJob job) =>
+        job.Operations
+            .Where(o => o.Enabled && o.Kind == LatheOpKind.Turning && o.Turning is { Compensation: NoseCompensation.Controller, Finish: true })
+            .GroupBy(o => o.Tool.Number).Select(g => g.First()).OrderBy(o => o.Tool.Number)
+            .Select(o => $"T{o.Tool.Number} COMPENSACAO NO COMANDO: "
+                + (o.Tool.NoseRadius is { } r ? "R" + r.ToString("0.###", CultureInfo.InvariantCulture) : "RAIO")
+                + $" NO CORRETOR, PONTA {NoseCompensations.TipDirection(o.Turning!.Internal)}");
 
     /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
     public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
@@ -822,7 +834,8 @@ public static class LatheJobInfo
         var spec = new LatheOperationSpec(kind, tool ?? new LatheTool(0, "", 0, 0, 0)) { SafeZ = 0, SafeDiameter = 0, Clearance = 0 };
         spec = kind switch
         {
-            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) },
+            // TORNO-TNR-01: a operação nova da tela nasce com a compensação no computador (padrão aprovado pelo Igor, decisão 5a)
+            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) { Compensation = NoseCompensation.Computer } },
             LatheOpKind.Facing => spec with { Facing = new FacingSpec(0, 0, 0, 0, 0, 0) },
             LatheOpKind.Drilling => spec with { Drill = new LatheDrillSpec(0, 0, 0, 0) },
             LatheOpKind.Threading => spec with { Thread = new ThreadingParams(isInternal, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) },

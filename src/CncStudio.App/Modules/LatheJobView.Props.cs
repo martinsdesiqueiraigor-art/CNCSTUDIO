@@ -108,6 +108,7 @@ public partial class LatheJobView
     private void BuildProps()
     {
         PropsPanel.Children.Clear();
+        OpInfo.IsVisible = false;
         _opTabs = null;
         _fieldBoxes.Clear();
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
@@ -197,6 +198,7 @@ public partial class LatheJobView
         switch (s.Kind)
         {
             case LatheOpKind.Turning when s.Turning is { } t:
+                CompensationSection(i, s, t);
                 Section(s.IsInternal ? "Torneamento interno" : "Torneamento externo");
                 Num(i, s.IsInternal ? "Ø do pré-furo" : "Ø do bruto", "mm", t.StockDiameter, (x, v) => x with { Turning = x.Turning! with { StockDiameter = v } });
                 Check(i, "Desbaste", t.Rough, (x, b) => x with { Turning = x.Turning! with { Rough = b } });
@@ -442,6 +444,47 @@ public partial class LatheJobView
     // ---------------------------------------------------------------- campos
 
     private void Section(string title) => CamShell.AddSection(PropsPanel, title);
+
+    /// <summary>
+    /// TORNO-TNR-01: compensação do raio da ponta como na tela Torno-Passes-Sequencia do quadro: três botões lado a lado (o escolhido em
+    /// laranja) e a linha de ajuda. Atualiza também a linha Info sob o desenho (tela Torno-Operacao).
+    /// </summary>
+    private void CompensationSection(int i, LatheOperationSpec s, TurningParams t)
+    {
+        Section("Compensação do raio da ponta");
+        var seg = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), Margin = new Avalonia.Thickness(0, 2, 0, 0) };
+        NoseCompensation[] modes = [NoseCompensation.Computer, NoseCompensation.Controller, NoseCompensation.None];
+        for (int k = 0; k < modes.Length; k++)
+        {
+            NoseCompensation mode = modes[k];
+            bool on = t.Compensation == mode;
+            var b = new Button
+            {
+                Content = NoseCompensations.Label(mode), FontSize = 11, Padding = new Avalonia.Thickness(1, 5), MinWidth = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                Background = Avalonia.Media.Brush.Parse(on ? "#3A2A18" : "#23262C"),
+                BorderBrush = Avalonia.Media.Brush.Parse(on ? "#F08A24" : "#3A3F47"), BorderThickness = new Avalonia.Thickness(1),
+                Foreground = Avalonia.Media.Brush.Parse(on ? "#FFFFFF" : "#C3C8CE"),
+                CornerRadius = new Avalonia.CornerRadius(k == 0 ? 4 : 0, k == modes.Length - 1 ? 4 : 0, k == modes.Length - 1 ? 4 : 0, k == 0 ? 4 : 0),
+            };
+            Avalonia.Automation.AutomationProperties.SetName(b, "Compensação do raio: " + NoseCompensations.Label(mode));
+            b.Click += (_, _) => Edit(i, x => x with { Turning = x.Turning! with { Compensation = mode } }, rebuild: true);
+            Grid.SetColumn(b, k);
+            seg.Children.Add(b);
+        }
+
+        PropsPanel.Children.Add(seg);
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = "No comando: G41/G42 só no acabamento, com o raio no corretor. Nenhuma: aviso amarelo.",
+            FontSize = 11, Opacity = 0.65, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+
+        OpInfoText.Text = "Info: " + NoseCompensations.Info(t.Compensation, s.Tool, s.IsInternal) + ".";
+        OpInfoText.Foreground = Avalonia.Media.Brush.Parse(t.Compensation == NoseCompensation.None
+            || (t.Compensation == NoseCompensation.Computer && (s.Tool.NoseRadius is null || s.Tool.Reference is null)) ? "#E8B33A" : "#C3C8CE");
+        OpInfo.IsVisible = true;
+    }
 
     private static Grid Row(string label, Control field, string unit = "")
     {

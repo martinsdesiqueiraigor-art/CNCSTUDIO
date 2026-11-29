@@ -5,7 +5,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 ## A. Abrir e gerar
 1. CAM → Torno → Abrir trabalho → `T1.casillas-job`. Faixa: perfil com 7 trechos (chanfro, Ø30, arco R2, face, Ø40, cone, Ø46), barra Ø50 × 90 com 1 mm na face, 9 operações.
 2. Banco de torno: Ferramentas → Importar banco → `T1.casillas-ferramentas`; ativo no trabalho.
-3. Código NC → Copiar: igual ao `T1.nc` (176 linhas desde a TORNO-FERR-01).
+3. Código NC → Copiar: igual ao `T1.nc` (182 linhas desde a TORNO-TNR-01).
 4. Avisos esperados: canal de face e sangramento "G-code novo, nunca rodado em máquina"; sangramento até o centro (a peça cai).
 
 ## B. DXF
@@ -17,7 +17,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 
 ## D. Achados conhecidos (TESTE-T1-01)
 1. Simulador do torno corta só na fatia da ponta (faceamento deixa a camada da frente; rápido em Z+0,5 conta como no material).
-2. Raio da ponta do banco não muda o percurso (sem compensação do raio da ponta: TORNO-TNR-01). O cabeçalho já traz o R (TORNO-FERR-01).
+2. ~~Raio da ponta não muda o percurso~~: resolvido na TORNO-TNR-01 (compensação no computador nas operações 2 e 3; parte F).
 3. ~~O comentário do bruto do torno não traz a posição~~: resolvido na TORNO-FERR-01 (`(BRUTO D50 X 90 EM Z1)`; parte E).
 4. Bedame: a largura já vai no pacote e no cabeçalho (TORNO-FERR-01); o simulador ainda corta o canal só no ponto programado (CODE-TORNO-01).
 5. Rosca sem canal de alívio não avisa (sugestão).
@@ -39,3 +39,12 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
    Nenhum `G00` igual ao anterior em seguida (ex.: no faceamento sai um só `G00 X54. Z3.`).
 5. Mudar o banco depois: no banco, troque o raio da T2 para 0,8 e Aplicar. O trabalho salvo continua com `R0.4` no cabeçalho. Na operação 3, a aba Ferramenta mostra "Do banco: VCMT 160404 · R0,4 · direita · ponta teórica · suporte SVJCR 2525M16 · T0202". Escolha a T2 de novo no banco → `R0.8`. (Desfaça depois: raio 0,4.)
 6. Code sem pacote: copie só o `T1.nc` para uma pasta sem o `.casillas-cam` e abra no Code → a barra Ø50 × 90 aparece com a face em Z+1 (Z de −89 a +1).
+
+## F. Compensação do raio da ponta (TORNO-TNR-01)
+1. Operação 3 (acabamento, T2) → aba Estratégia: no alto, "Compensação do raio da ponta" com **No computador** em laranja e a linha de ajuda. Sob o desenho: "Info: compensação no computador R0,4 (ponta teórica)."
+2. Código NC do acabamento (depois de `(ACABAMENTO EXTERNO)`): começa `G00 X27.2` / `G01 Z0.166 F0.1`; o arco do ombro sai `G02 X33.2 Z-25. I1.6 K0.` (R2 − 0,4); Ø30, Ø40 e Ø46 continuam `X30.`, `X40.`, `X46.`; o cone sai `G01 X45.966 Z-55.285`. No desbaste (T1, R0,8) o arco sai `I1.2`.
+3. Clique **No comando**: a linha Info muda para "compensação no comando (G42, R0,4 no corretor, só no acabamento)"; no código, `G42` antes do acabamento e `G40` depois, o perfil volta a `X34. Z-25. I2.` e o cabeçalho ganha `(T2 COMPENSACAO NO COMANDO: R0.4 NO CORRETOR, PONTA 3)`.
+4. Clique **Nenhuma**: Info em amarelo e o aviso "Sem compensação do raio da ponta…" na lista. Volte para **No computador**.
+5. Banco: T2 com raio 0,8 → Aplicar; na operação 3, escolha a T2 de novo: só o acabamento muda (arco `I1.2`). Desfaça (raio 0,4 e escolher de novo).
+6. Operação de torneamento nova (Operações ▾ → torneamento): nasce com **No computador**; sem ferramenta do banco com raio e referência, fica com o erro "Falta o raio da ponta ou a referência…".
+7. No Code (achado 1, ainda aberto): o cone simulado fica em Ø42,5 no meio, porque o simulador corta só pela ponta programada; na máquina a pastilha deixa Ø43.

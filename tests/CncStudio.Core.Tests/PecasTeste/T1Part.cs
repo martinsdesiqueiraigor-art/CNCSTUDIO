@@ -112,14 +112,16 @@ internal static class T1Part
         // 1. faceamento: Z+1 → Z0
         job.Operations.Add(Op(LatheOpKind.Facing, 1, "FACEAR") with { Facing = new FacingSpec(50, 0, 1, 0, 1, 0.15) });
 
-        // 2 e 3. perfil externo: desbaste com T1 e acabamento com T2
+        // 2 e 3. perfil externo: desbaste com T1 e acabamento com T2, com a compensação do raio da ponta no computador (TORNO-TNR-01)
         job.Operations.Add(Op(LatheOpKind.Turning, 1, "DESBASTE EXTERNO") with
         {
-            Turning = new TurningParams(50, false, Rough: true, Finish: false, Clearance: 2, DepthOfCut: 2, Retract: 0.5, AllowanceR: 0.2, AllowanceZ: 0.1, RoughFeed: 0.25, FinishFeed: 0.1),
+            Turning = new TurningParams(50, false, Rough: true, Finish: false, Clearance: 2, DepthOfCut: 2, Retract: 0.5, AllowanceR: 0.2, AllowanceZ: 0.1, RoughFeed: 0.25, FinishFeed: 0.1)
+            { Compensation = NoseCompensation.Computer },
         });
         job.Operations.Add(Op(LatheOpKind.Turning, 2, "ACABAMENTO EXTERNO", 300) with
         {
-            Turning = new TurningParams(50, false, Rough: false, Finish: true, Clearance: 2, DepthOfCut: 2, Retract: 0.5, AllowanceR: 0.2, AllowanceZ: 0.1, RoughFeed: 0.25, FinishFeed: 0.1),
+            Turning = new TurningParams(50, false, Rough: false, Finish: true, Clearance: 2, DepthOfCut: 2, Retract: 0.5, AllowanceR: 0.2, AllowanceZ: 0.1, RoughFeed: 0.25, FinishFeed: 0.1)
+            { Compensation = NoseCompensation.Computer },
         });
 
         // 4. canal de alívio da rosca: Ø30 → Ø27, Z−21 a Z−25 (bedame 3 mm)

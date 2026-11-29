@@ -119,7 +119,8 @@
         "allowanceR": 0.2,
         "allowanceZ": 0.1,
         "roughFeed": 0.25,
-        "finishFeed": 0.1
+        "finishFeed": 0.1,
+        "compensation": "computador"
       }
     },
     {
@@ -152,7 +153,8 @@
         "allowanceR": 0.2,
         "allowanceZ": 0.1,
         "roughFeed": 0.25,
-        "finishFeed": 0.1
+        "finishFeed": 0.1,
+        "compensation": "computador"
       }
     },
     {

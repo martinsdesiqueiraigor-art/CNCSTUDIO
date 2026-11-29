@@ -273,12 +273,24 @@ public static class LathePost
         void Cycle(LatheOperation op, LatheCycle c, int index)
         {
             Move(c.StartZ, c.StartR);
+            // TORNO-TNR-01: compensação no comando só no acabamento (G42 externo, G41 interno; G40 no fim)
+            string compOn = c.Internal ? "G41" : "G42";
             if (!c.Rough)
             {
                 // só acabamento: o perfil em movimentos simples
+                if (c.ControllerCompensation)
+                {
+                    Line(compOn);
+                }
+
                 foreach (string b in ProfileBlocks(c, approachBlock: true))
                 {
                     Line(b);
+                }
+
+                if (c.ControllerCompensation)
+                {
+                    Line("G40");
                 }
 
                 at = null;
@@ -301,14 +313,35 @@ public static class LathePost
 
                 if (c.Finish)
                 {
+                    if (c.ControllerCompensation)
+                    {
+                        Line(compOn);
+                    }
+
                     Line($"G70 P{ns} Q{nf}");
+                    if (c.ControllerCompensation)
+                    {
+                        Line("G40");
+                    }
                 }
             }
             else
             {
                 string start = $"CONT{index}", end = $"FIM{index}";
-                int vari = c.Finish ? (c.Internal ? 11 : 9) : (c.Internal ? 3 : 1);
-                Line($"CYCLE95(\"{start}:{end}\",{N(c.DepthOfCut)},{N(c.AllowanceZ)},{N(c.AllowanceR)},,{N(c.RoughFeed)},{N(c.FinishFeed)},{N(c.FinishFeed)},{vari},,,{N(c.Retract)})");
+                string Cycle95(int vari) => $"CYCLE95(\"{start}:{end}\",{N(c.DepthOfCut)},{N(c.AllowanceZ)},{N(c.AllowanceR)},,{N(c.RoughFeed)},{N(c.FinishFeed)},{N(c.FinishFeed)},{vari},,,{N(c.Retract)})";
+                if (c.ControllerCompensation)
+                {
+                    // desbaste sem compensação; acabamento (VARI 5 externo, 7 interno) entre G42/G41 e G40
+                    Line(Cycle95(c.Internal ? 3 : 1));
+                    Line(compOn);
+                    Line(Cycle95(c.Internal ? 7 : 5));
+                    Line("G40");
+                }
+                else
+                {
+                    Line(Cycle95(c.Finish ? (c.Internal ? 11 : 9) : (c.Internal ? 3 : 1)));
+                }
+
                 contours.Append($"{start}:\n");
                 foreach (string b in ProfileBlocks(c, approachBlock: true))
                 {

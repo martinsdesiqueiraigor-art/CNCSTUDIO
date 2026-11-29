@@ -39,16 +39,19 @@ public class T1EditTests
     }
 
     /// <summary>
-    /// Achado 2 da TESTE-T1-01: o raio da ponta do banco não entra no torno. O acabamento não compensa o raio da ponta (nem G41/G42 nem
-    /// percurso deslocado) e a linha da ferramenta no cabeçalho não traz o R; trocar R0,4 por R0,8 na T2 dá o mesmo programa.
+    /// Achado 2 da TESTE-T1-01, resolvido na TORNO-TNR-01 (Skip tirado, autorizado na ficha): com a compensação no computador, trocar
+    /// R0,4 por R0,8 na T2 do banco e escolher a T2 de novo no acabamento (a operação guarda uma cópia da ferramenta desde a
+    /// TORNO-FERR-01) muda só o acabamento.
     /// </summary>
-    [Fact(Skip = "Achado 2 da TESTE-T1-01: o raio da ponta do banco não muda o programa do torno (sem compensação do raio da ponta).")]
+    [Fact]
     public void Trocar_o_raio_da_ponta_da_T2_muda_so_o_acabamento()
     {
         LatheJob job = T1Part.Job();
         ToolBank bank = T1Part.Bank();
         string before = LatheJobBuilder.Build(job, null, bank).Program;
         bank = bank with { Tools = [.. bank.Tools.Select(t => t.Number == 2 ? t with { NoseRadius = 0.8 } : t)] };
+        int finish = job.Operations.FindIndex(o => o.Label == "ACABAMENTO EXTERNO");
+        job.Operations[finish] = ToolBankPick.ApplyLathe(job.Operations[finish], bank.Tools.Single(t => t.Number == 2));
         string after = LatheJobBuilder.Build(job, null, bank).Program;
         Dictionary<string, string> b = Blocks(before), a = Blocks(after);
         Assert.NotEqual(b["(ACABAMENTO EXTERNO)"], a["(ACABAMENTO EXTERNO)"]);
