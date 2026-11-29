@@ -1,0 +1,67 @@
+{
+  "format": "casillas-ferramentas",
+  "version": 1,
+  "id": "t1-banco",
+  "name": "T1 aluminio",
+  "machine": "torno",
+  "tools": [
+    {
+      "number": 1,
+      "name": "Desbaste ext. R0.8",
+      "type": "desbaste-externo",
+      "isoCode": "DCMT 11T308",
+      "noseRadius": 0.8
+    },
+    {
+      "number": 2,
+      "name": "Acabamento ext. R0.4",
+      "type": "desbaste-externo",
+      "isoCode": "VCMT 160404",
+      "noseRadius": 0.4
+    },
+    {
+      "number": 3,
+      "name": "Bedame canal 3",
+      "type": "bedame-externo",
+      "insertWidth": 3
+    },
+    {
+      "number": 4,
+      "name": "Rosca ext. 60",
+      "type": "rosca-externa",
+      "tipAngle": 60
+    },
+    {
+      "number": 5,
+      "name": "Broca de centro D6",
+      "type": "broca",
+      "diameter": 6,
+      "tipAngle": 90
+    },
+    {
+      "number": 6,
+      "name": "Broca D12",
+      "type": "broca",
+      "diameter": 12,
+      "tipAngle": 118
+    },
+    {
+      "number": 7,
+      "name": "Barra interna R0.4",
+      "type": "desbaste-interno",
+      "noseRadius": 0.4
+    },
+    {
+      "number": 8,
+      "name": "Bedame de face 3",
+      "type": "bedame-externo",
+      "insertWidth": 3
+    },
+    {
+      "number": 9,
+      "name": "Bedame sangrar 3",
+      "type": "bedame-externo",
+      "insertWidth": 3
+    }
+  ]
+}
