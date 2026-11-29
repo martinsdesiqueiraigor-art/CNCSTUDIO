@@ -18,6 +18,9 @@ public sealed class VoxelStock
     private readonly Func<double, double, double, bool>? _shape;
     private int _version;
 
+    // topo pedido do bruto (a grade arredonda Nz para cima e pode passar dele)
+    private readonly double _maxZ;
+
     public VoxelStock(Bounds3 bounds, double voxelSize, Func<double, double, double, bool>? shape = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(voxelSize, 0);
@@ -25,6 +28,7 @@ public sealed class VoxelStock
         OriginX = bounds.Min.X;
         OriginY = bounds.Min.Y;
         OriginZ = bounds.Min.Z;
+        _maxZ = bounds.Max.Z;
         Nx = Math.Max(1, (int)Math.Ceiling((bounds.Max.X - bounds.Min.X) / voxelSize - 1e-9));
         Ny = Math.Max(1, (int)Math.Ceiling((bounds.Max.Y - bounds.Min.Y) / voxelSize - 1e-9));
         Nz = Math.Max(1, (int)Math.Ceiling((bounds.Max.Z - bounds.Min.Z) / voxelSize - 1e-9));
@@ -79,6 +83,46 @@ public sealed class VoxelStock
     public int TileVersion(int tileIndex) => _tileVersion[tileIndex];
 
     private long Index(int x, int y, int z) => (((long)z * Ny) + y) * Nx + x;
+
+    /// <summary>
+    /// CAM-VOXEL-01: vista de cima do material agora, como grade de alturas (mesma origem e mesma célula do voxel): em cada coluna,
+    /// o topo do voxel com material mais alto; coluna sem material fica vazia (no fundo). É o que uma ferramenta que vem de cima
+    /// encontra (furo lateral embaixo da superfície não muda a coluna). Serve ao resto, ao "começar no material" e à peça × bruto.
+    /// </summary>
+    public HeightMap TopMap()
+    {
+        // o topo da vista é o do bruto pedido, não o da última camada (Nz arredondado para cima): sem isso o material parecia mais
+        // alto que o bruto e o "começar no material" recusava a operação
+        double top = Math.Min(OriginZ + (Nz * VoxelSize), _maxZ);
+        var map = new HeightMap(OriginX, OriginY, Nx, Ny, VoxelSize, top, OriginZ);
+        var heights = new float[Nx * Ny];
+        bool[]? empty = null;
+        for (int y = 0; y < Ny; y++)
+        {
+            for (int x = 0; x < Nx; x++)
+            {
+                int z = Nz - 1;
+                while (z >= 0 && !IsSolid(x, y, z))
+                {
+                    z--;
+                }
+
+                if (z < 0)
+                {
+                    empty ??= new bool[Nx * Ny];
+                    empty[(y * Nx) + x] = true;
+                    heights[(y * Nx) + x] = (float)OriginZ;
+                }
+                else
+                {
+                    heights[(y * Nx) + x] = (float)Math.Min(OriginZ + ((z + 1) * VoxelSize), top);
+                }
+            }
+        }
+
+        map.Load(heights, empty);
+        return map;
+    }
 
     /// <summary>Tem material agora? Fora da grade, não.</summary>
     public bool IsSolid(int x, int y, int z)

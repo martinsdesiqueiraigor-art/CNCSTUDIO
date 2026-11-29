@@ -244,6 +244,32 @@ internal static class F1Part
         return job;
     }
 
+    public const string UnicoName = "F1-unico";
+
+    /// <summary>
+    /// CAM-VOXEL-01: a F1 num trabalho só (as 13 operações do F1, os 2 furos laterais em B−90 e o chanfro de cima, que volta o B a 0°),
+    /// com a máquina do lateral. Com a face girada o bruto é voxel; resto e "começar no material" usam a vista de cima dele.
+    /// </summary>
+    public static CamJob UnicoJob()
+    {
+        CamJob job = MainJob();
+        job.Name = "CASILLAS F1 UNICO";
+        job.ProgramNumber = 1003;
+        CamJob side = SideJob();
+        int offset = job.Contours.Count;
+        job.Contours.AddRange(side.Contours);
+        foreach (CamOperationSpec s in side.Operations)
+        {
+            job.Operations.Add(s with
+            {
+                ContourIndex = s.ContourIndex >= 0 ? s.ContourIndex + offset : s.ContourIndex,
+                ContourIndices = s.ContourIndices is { } list ? [.. list.Select(i => i + offset)] : null,
+            });
+        }
+
+        return job;
+    }
+
     /// <summary>Trabalho F1-lateral: 2 furos Ø6 na face X+ (B−90, 3+2) e depois o chanfro de cima (o eixo volta a 0°).</summary>
     public static CamJob SideJob()
     {
