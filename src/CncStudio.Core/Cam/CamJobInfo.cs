@@ -164,6 +164,9 @@ public static class CamJobInfo
     public const string DwellField = "Pausa";
     public const string SpindleField = "Rotação";
     public const string RampAngleField = "Ângulo da rampa";
+
+    /// <summary>CAM-RAMPA-CONT-01: ângulo da rampa do contorno; nasce vazio ao escolher "Rampa no contorno" (nada suposto).</summary>
+    public const string ContourRampField = "Ângulo da rampa do contorno";
     public const string HelixDiameterField = "Ø da hélice";
     public const string HelixPitchField = "Passo da hélice";
     public const string AdaptiveLoadField = "Carga ótima";
@@ -212,6 +215,7 @@ public static class CamJobInfo
     public static bool Counts(CamOperationSpec s, string field) => field switch
     {
         RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp,
+        ContourRampField => s.Kind == JobOpKind.Contour,
         // CAM-ADAPT-01c: no adaptativo com borda aberta a entrada é por fora; a hélice só conta com parede fechada
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
             && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
@@ -361,6 +365,9 @@ public static class CamJobInfo
             .GroupBy(x => x.Key).Select(g => g.First()).OrderBy(x => x.Number).Select(x => x.Text).ToList();
 
     /// <summary>Marca (ou desmarca) um campo como vazio/inválido na operação. Não mexe no valor guardado.</summary>
+    /// <summary>CAM-RAMPA-CONT-01: o contorno entra em rampa (ângulo digitado ou ainda vazio).</summary>
+    public static bool ContourRamped(CamOperationSpec s) => s.ContourParams is { RampAngle: > 0 } || s.MissingFields.Contains(ContourRampField);
+
     public static CamOperationSpec SetMissing(CamOperationSpec s, string field, bool missing)
     {
         bool has = s.MissingFields.Contains(field);

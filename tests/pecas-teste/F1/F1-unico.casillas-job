@@ -2041,7 +2041,8 @@
         "climb": true,
         "comp": false,
         "allowance": 0,
-        "lead": 0.5
+        "lead": 0.5,
+        "rampa": 3
       }
     },
     {
