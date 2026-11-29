@@ -1,0 +1,60 @@
+using CncStudio.Core.Cam;
+using CncStudio.Core.Simulation;
+
+namespace CncStudio.Core.Tests.PecasTeste;
+
+/// <summary>
+/// TESTE-T1-01 fatia c: o Code abre o <c>T1.nc</c> pela rota do desktop e simula até o fim; a barra que sobra tem os Ø da peça.
+/// </summary>
+public class T1CodeTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    private static (float Outer, float Inner) At(TurningStock bar, double z)
+    {
+        int i = Math.Clamp((int)Math.Floor((z - bar.MinZ) / bar.SliceLength), 0, bar.Slices - 1);
+        return (bar.Outer[i], bar.Inner[i]);
+    }
+
+    [Fact]
+    public void Code_simula_o_T1_ate_o_fim_e_a_barra_fica_com_os_diametros_da_peca()
+    {
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        ToolBank bank = ToolBankJson.Parse(T1Part.Read("T1.casillas-ferramentas")).Bank!;
+        string program = T1Part.Read("T1.nc");
+        T1Sim sim = T1Sim.Run(program, CamHandoff.CreateLathe(job, program, null, bank));
+        Assert.Equal(0, sim.Analysis.ErrorCount);
+        Assert.True(sim.Simulator.IsFinished);
+        TurningStock bar = sim.Simulator.Stock;
+        output.WriteLine($"barra Ø{2 * bar.Radius:0.##}, Z {bar.MinZ:0.##} a {bar.MaxZ:0.##}");
+
+        // Ø no fim, longe das arestas: Ø40, cone no meio (Ø43), Ø46 e fundo do canal Ø27 (tolerância 0,1 no Ø). O canal só no
+        // começo (Z−21,5): o pacote do torno não leva a largura do bedame e o simulador corta só no ponto programado (achado 4). No cone, 0,4: o
+        // simulador corta a fatia da ponta com a largura do raio dela no mesmo raio, e no cone isso rebaixa um pouco a fatia de trás
+        (double Z, double D, double Tol)[] outer = [(-35, 40, 0.1), (-50, 43, 0.4), (-62, 46, 0.1), (-21.5, 27, 0.1)];
+        foreach ((double z, double d, double tol) in outer)
+        {
+            double got = 2 * At(bar, z).Outer;
+            output.WriteLine($"Z{z}: Ø{got:0.###} (peça Ø{d})");
+            Assert.InRange(got, d - tol, d + tol);
+        }
+
+        double bore = 2 * At(bar, -15).Inner;
+        output.WriteLine($"furo em Z−15: Ø{bore:0.###}");
+        Assert.InRange(bore, 11.9, 12.1);
+
+        // a rosca tira material do Ø30 (fundo da rosca Ø28,16 no programa)
+        double thread = 2 * At(bar, -10).Outer;
+        output.WriteLine($"rosca em Z−10: Ø{thread:0.###}");
+        Assert.True(thread < 30 - 0.5, $"a rosca não cortou: Ø{thread:0.###}");
+    }
+
+    /// <summary>
+    /// Achado 3 da TESTE-T1-01: levado sozinho (sem o .casillas-cam), o programa do torno não traz a posição da barra no comentário do
+    /// bruto (`(BRUTO D50 X 90)`, sem o "EM Z…" que a fresa ganhou na CODE-CAM-01), e o Code não monta a barra pelo comentário.
+    /// </summary>
+    [Fact(Skip = "Achado 3 da TESTE-T1-01: o comentário do bruto do torno não traz a posição; sem o pacote o Code não monta a barra.")]
+    public void Code_abre_o_T1_sem_pacote()
+    {
+        T1Sim sim = T1Sim.Run(T1Part.Read("T1.nc"));
+        Assert.True(sim.Simulator.IsFinished);
+    }
+}
