@@ -1,0 +1,297 @@
+{
+  "format": "casillas-job-torno",
+  "version": 1,
+  "name": "CASILLAS T1",
+  "dialect": "Fanuc",
+  "programNumber": 2001,
+  "workOffset": 54,
+  "coolant": true,
+  "stock": {
+    "diameter": 50,
+    "length": 90,
+    "faceZ": 1
+  },
+  "zeroFace": "face-pronta",
+  "profile": [
+    [
+      0,
+      14,
+      -1,
+      15
+    ],
+    [
+      -1,
+      15,
+      -23,
+      15
+    ],
+    [
+      -23,
+      15,
+      -25,
+      17,
+      -23,
+      17,
+      0
+    ],
+    [
+      -25,
+      17,
+      -25,
+      20
+    ],
+    [
+      -25,
+      20,
+      -45,
+      20
+    ],
+    [
+      -45,
+      20,
+      -55,
+      23
+    ],
+    [
+      -55,
+      23,
+      -70,
+      23
+    ]
+  ],
+  "operations": [
+    {
+      "kind": "Facing",
+      "enabled": true,
+      "label": "FACEAR",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 1,
+        "name": "Desbaste ext. R0.8",
+        "surfaceSpeed": 250,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "facing": {
+        "stockDiameter": 50,
+        "innerDiameter": 0,
+        "stockFaceZ": 1,
+        "finalFaceZ": 0,
+        "depthOfCut": 1,
+        "feed": 0.15
+      }
+    },
+    {
+      "kind": "Turning",
+      "enabled": true,
+      "label": "DESBASTE EXTERNO",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 1,
+        "name": "Desbaste ext. R0.8",
+        "surfaceSpeed": 250,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "turning": {
+        "stockDiameter": 50,
+        "internal": false,
+        "rough": true,
+        "finish": false,
+        "depthOfCut": 2,
+        "retract": 0.5,
+        "allowanceR": 0.2,
+        "allowanceZ": 0.1,
+        "roughFeed": 0.25,
+        "finishFeed": 0.1
+      }
+    },
+    {
+      "kind": "Turning",
+      "enabled": true,
+      "label": "ACABAMENTO EXTERNO",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 2,
+        "name": "Acabamento ext. R0.4",
+        "surfaceSpeed": 300,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "turning": {
+        "stockDiameter": 50,
+        "internal": false,
+        "rough": false,
+        "finish": true,
+        "depthOfCut": 2,
+        "retract": 0.5,
+        "allowanceR": 0.2,
+        "allowanceZ": 0.1,
+        "roughFeed": 0.25,
+        "finishFeed": 0.1
+      }
+    },
+    {
+      "kind": "Grooving",
+      "enabled": true,
+      "label": "CANAL ALIVIO",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 3,
+        "name": "Bedame canal 3",
+        "surfaceSpeed": 150,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "groove": {
+        "internal": false,
+        "surfaceDiameter": 30,
+        "bottomDiameter": 27,
+        "zStart": -21,
+        "width": 4,
+        "toolWidth": 3,
+        "peck": 2,
+        "feed": 0.06,
+        "retract": 0.5,
+        "allowance": 0.1,
+        "finish": true
+      }
+    },
+    {
+      "kind": "Threading",
+      "enabled": true,
+      "label": "ROSCA M30X1.5",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 4,
+        "name": "Rosca ext. 60",
+        "surfaceSpeed": 0,
+        "maxRpm": 3000,
+        "rpm": 800
+      },
+      "thread": {
+        "internal": false,
+        "majorDiameter": 30,
+        "pitch": 1.5,
+        "startZ": 2,
+        "endZ": -20,
+        "rpm": 800,
+        "height": 0,
+        "firstDepth": 0,
+        "minDepth": 0.05,
+        "finishPasses": 2,
+        "allowance": 0.05,
+        "approach": 0,
+        "overrun": 0
+      }
+    },
+    {
+      "kind": "Drilling",
+      "enabled": true,
+      "label": "FURO DE CENTRO",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 5,
+        "name": "Broca de centro D6",
+        "surfaceSpeed": 0,
+        "maxRpm": 3000,
+        "rpm": 1500
+      },
+      "drill": {
+        "topZ": 0,
+        "bottomZ": -3,
+        "peck": 3,
+        "feed": 0.08
+      }
+    },
+    {
+      "kind": "Drilling",
+      "enabled": true,
+      "label": "FURO D12",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 6,
+        "name": "Broca D12",
+        "surfaceSpeed": 0,
+        "maxRpm": 3000,
+        "rpm": 1200
+      },
+      "drill": {
+        "topZ": 0,
+        "bottomZ": -30,
+        "peck": 6,
+        "feed": 0.12
+      }
+    },
+    {
+      "kind": "FaceGrooving",
+      "enabled": true,
+      "label": "CANAL DE FACE",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 8,
+        "name": "Bedame de face 3",
+        "surfaceSpeed": 120,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "faceGroove": {
+        "outerDiameter": 27,
+        "innerDiameter": 21,
+        "faceZ": 0,
+        "bottomZ": -3,
+        "toolWidth": 3,
+        "peck": 1,
+        "retract": 0.5,
+        "feed": 0.05,
+        "reducedFeed": 0.05,
+        "reducedFromDiameter": 21,
+        "allowance": 0,
+        "toolMinDiameter": 20,
+        "toolMaxDiameter": 40
+      }
+    },
+    {
+      "kind": "Parting",
+      "enabled": true,
+      "label": "SANGRAR",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 9,
+        "name": "Bedame sangrar 3",
+        "surfaceSpeed": 120,
+        "maxRpm": 3000,
+        "rpm": 0
+      },
+      "parting": {
+        "cutZ": -70,
+        "startDiameter": 50,
+        "finalDiameter": 0,
+        "toolWidth": 3,
+        "feed": 0.08,
+        "reducedFeed": 0.04,
+        "reducedFromDiameter": 10,
+        "peck": 5,
+        "retract": 0.5
+      }
+    }
+  ]
+}
