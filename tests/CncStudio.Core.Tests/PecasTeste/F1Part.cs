@@ -244,7 +244,7 @@ internal static class F1Part
         return job;
     }
 
-    /// <summary>Trabalho F1-lateral: 2 furos Ø6 na face X+ (B90, 3+2) e depois o chanfro de cima (o eixo volta a 0°).</summary>
+    /// <summary>Trabalho F1-lateral: 2 furos Ø6 na face X+ (B−90, 3+2) e depois o chanfro de cima (o eixo volta a 0°).</summary>
     public static CamJob SideJob()
     {
         CamJob job = NewJob("CASILLAS F1 LATERAL", 1002);
@@ -262,7 +262,7 @@ internal static class F1Part
         {
             ContourIndices = [h1, h2],
             Drill = new DrillSpec(DrillCycleKind.Peck, 3, 0) { TipAngle = 118 },
-            Face = new RotaryFaceSpec("B", 90, 60),
+            Face = new RotaryFaceSpec("B", -90, 60), // B na mesa: −90° deixa a face X+ para cima (TESTE-F1-02)
         };
         job.Operations.Add(side);
         job.Operations.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Chamfer, ContourSide.Outside, top), 5, Levels(0, -2, 2), "CHANFRO RESSALTO")

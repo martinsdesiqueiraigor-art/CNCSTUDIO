@@ -1,5 +1,6 @@
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
+using CncStudio.Core.Simulation;
 
 namespace CncStudio.Core.Tests.PecasTeste;
 
@@ -80,6 +81,20 @@ public class F1Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         Assert.Empty(timeline.RapidNotes);
         output.WriteLine($"bruto {timeline.InitialVolume:0} mm³ → {timeline.States[^1].Volume:0} mm³ (peça {F1Part.Mesh.Volume:0} mm³)");
+
+        // TESTE-F1-02: o lateral fura a face X+ (furo Ø6 de X60 a X48 em Y ±20, Z−25) e não a X−
+        if (side)
+        {
+            VoxelStock v = timeline.Voxels!;
+            timeline.ShowAfter(job.Operations.Count - 1);
+            bool Solid(double x, double y, double z) => v.IsSolid(
+                (int)Math.Floor((x - v.OriginX) / v.VoxelSize), (int)Math.Floor((y - v.OriginY) / v.VoxelSize), (int)Math.Floor((z - v.OriginZ) / v.VoxelSize));
+            Assert.All(new[] { 20.0, -20.0 }, y =>
+            {
+                Assert.False(Solid(55, y, -25), $"sem furo na face X+ em Y{y}");
+                Assert.True(Solid(-55, y, -25), $"furo na face X− em Y{y}");
+            });
+        }
 
         // peça × bruto no fim do programa (só na grade de alturas; o trabalho lateral é voxel: indisponível)
         if (!timeline.UsesVoxels)

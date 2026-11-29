@@ -25,8 +25,8 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 ## D. Trabalho lateral (4º eixo B)
 1. Início → Perfil de máquina: criar (ou escolher) "F1: 4o eixo B na mesa" com os dados de `F1-lateral.maquina.json` (eixo 1 = B na mesa, −360 a 360, pivô X0 Y0 Z−25; eixo 2 desligado) → Salvar perfil → Usar este perfil.
 2. Abrir `F1-lateral.casillas-job` e escolher o perfil (antes ou depois: desde a CAM-ACHADOS-02 o trabalho aberto se atualiza na hora). Esperado: "Máquina: F1: 4o eixo B…"; 2 operações prontas.
-3. Código NC → Copiar. Esperado: idêntico ao `F1-lateral.nc` (G0 B90 antes dos furos, G0 B0 antes do chanfro e no fim).
-4. Enviar ao Code. Esperado: Erros (0). **Conferir na simulação se os 2 furos Ø6 saem na face X+ (Y ±20, Z−25).** Em 29/11 o Code simulou sem girar o B (furou no ar, acima da peça): até isso ser resolvido, anotar como achado e não como falha do PR.
+3. Código NC → Copiar. Esperado: idêntico ao `F1-lateral.nc` (G0 B-90. antes dos furos, G0 B0 antes do chanfro e no fim). Com o B na mesa, B−90° deixa a face X+ para cima.
+4. Enviar ao Code (com o mesmo perfil ativo). Esperado: Erros (0); no fim, os 2 furos Ø6 na face X+ (Y ±20, Z−25), nenhum na X−. O teste `F1Tests` confere o mesmo no bruto por operação.
 
 ## Depois
 - Não salvar os trabalhos no .exe (a referência é a do repositório).
