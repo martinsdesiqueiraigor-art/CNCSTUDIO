@@ -133,6 +133,13 @@ public partial class JobView
                 : ($"passa {StartFmt(drill.Drill!.Exit)}", "info", "Furo passante: a ponta da broca passa do fundo; o Ø cheio passa a saída digitada.");
         }
 
+        // CAM-LIMITE3D-01: selo da operação 3D com limite de área
+        if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Kind: JobOpKind.Rough3D or JobOpKind.Finish3D, ContourIndex: >= 0, Surface3D: { } lim } limited)
+        {
+            string how = lim.Containment == BoundaryContainment.Inside ? "ferramenta inteira dentro" : "centro da ferramenta até o limite";
+            return ("limite", "info", $"Corta só dentro do contorno {limited.ContourIndex + 1} ({how}, folga {StartFmt(lim.BoundaryOffset)} mm).");
+        }
+
         // CAM-RESTO-01: selo do desbaste de resto
         if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, PocketParams: { Rest: true, Strategy: PocketStrategy.Adaptive } } rest)
         {
