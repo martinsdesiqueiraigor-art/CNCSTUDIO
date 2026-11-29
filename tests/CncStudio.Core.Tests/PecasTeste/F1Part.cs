@@ -164,7 +164,6 @@ internal static class F1Part
         int stock = Add(job, Contour.Rectangle(-62, -47, 124, 94));
         int top = Add(job, Rounded(-55, -40, 55, 40, 5));
         int bottom = Add(job, Rounded(-60, -45, 60, 45, 5));
-        int open = Add(job, Rounded(-5, 25, 15, 50, 4));
         int slot = Add(job, Rounded(5, -34, 40, -26, 3.99));
         int hole20 = Add(job, Contour.Circle(new Point2(-12, 0), 10));
         // CAM-LIMITE3D-01: rebaixo Ø40 da calota (X27 Y6), limite do acabamento 3D
@@ -198,11 +197,14 @@ internal static class F1Part
             PocketParams = new PocketParams(60, 0, 1) { Entry = PocketEntry.Helix, HelixDiameter = 18, HelixPitch = 1.5 },
         });
 
-        // 6. bolsão aberto 20 × 15 saindo pela borda (cantos R4: T2): o filtro Automático acusa "limite misto" (achado); vai como bolsão
-        // fechado até Y50 (no ar)
-        ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Inside, open), 2, Levels(0, -8, 4), "BOLSAO ABERTO") with
+        // 6. bolsão aberto 20 × 15 saindo pela borda Y+ (cantos R4: T2), pela face do fundo (Z−8) com o filtro Automático: borda
+        // parcialmente aberta (CAM-ABERTO-01; antes "limite misto" e um contorno desenhado até Y50)
+        MeshFace openFloor = f.Faces.Where(p => p.Kind == FaceKind.Plane && p.Normal.Z > 0.99 && Math.Abs(p.Center.Z + 8) < 0.01)
+            .OrderBy(p => Math.Abs(p.Center.X - 5) + Math.Abs(p.Center.Y - 32.5)).First();
+        CamOperationSpec openPocket = FacePocket(job, f, openFloor);
+        ops.Add(Ready(openPocket, 2, Levels(0, -8, 4), "BOLSAO ABERTO") with
         {
-            PocketParams = new PocketParams(60, 0, 1) { Entry = PocketEntry.Ramp, RampAngle = 3 },
+            PocketParams = openPocket.PocketParams! with { StepOverPercent = 60, FinishAllowance = 0, LeadRadius = 1, Entry = PocketEntry.Ramp, RampAngle = 3 },
         });
 
         // 7. desbaste 3D da calota com fresa de topo (topo no bruto, Z2: com topo 0 o Core recusa, a malha tem Z máx. 2,8e−14; achado).
@@ -223,9 +225,9 @@ internal static class F1Part
             },
         });
 
-        // 9. canal fechado de 8 mm: contorno por dentro com T2 Ø6
+        // 9. canal fechado de 8 mm: contorno por dentro com T2 Ø6, entrada em rampa de 3° pelo percurso (CAM-RAMPA-CONT-01)
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Inside, slot), 2, Levels(0, -6, 2), "CANAL 8")
-            with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) });
+            with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) { RampAngle = 3 } });
 
         // 10. acabamento 3D com esférica Ø6, só dentro do rebaixo Ø40 (ferramenta inteira dentro)
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Finish3D, ContourSide.Outside, -1), 6, Levels(0, -10, 10), "ACABAMENTO 3D CALOTA") with

@@ -40,6 +40,16 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 3. Trocar o Limite para "Peça inteira": a operação volta a varrer a peça toda (como antes da ficha). Não salvar.
 4. A operação 7 (desbaste 3D) fica sem limite: a Ø16 não cabe entre a calota e a parede do rebaixo.
 
+## G. Rampa no contorno (desde a CAM-RAMPA-CONT-01)
+1. No `F1.casillas-job`, clicar em "9 · CANAL 8" → aba Estratégia: Entrada = "Rampa no contorno", Ângulo da rampa do contorno 3°. Sem o aviso "desce na vertical".
+2. Código NC: igual ao `F1.nc`; em cada passe, `G1 Z` só até o fundo do passe anterior e depois a descida inclinada ao longo do canal (ex.: `X36.01 Z-0.708`).
+3. Trocar a Entrada para "Vertical": volta o mergulho vertical e o aviso. Não salvar.
+
+## H. Bolsão aberto num lado (desde a CAM-ABERTO-01)
+1. No `F1.casillas-job`, clicar em "6 · BOLSAO ABERTO" → aba Estratégia: lista de laços com "borda parcialmente aberta" (laranja), sem o erro de limite misto.
+2. Código NC: igual ao `F1.nc`; a operação 6 fica entre X−2 e X12 e de Y28 a Y48 (passa a borda Y40 da peça até o bruto + raio + 1 mm); não corta as paredes X−5, X15 e Y25.
+3. Opcional, num trabalho novo: clicar na face do fundo do bolsão aberto (Z−8) → Bolsão: gera sem erro.
+
 ## Depois
 - Não salvar os trabalhos no .exe (a referência é a do repositório).
 - Anotar na Volta do PR: o que bateu, o que mudou e os prints.

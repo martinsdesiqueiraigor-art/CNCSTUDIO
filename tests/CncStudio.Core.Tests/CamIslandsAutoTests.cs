@@ -146,9 +146,10 @@ public class CamIslandsAutoTests
     }
 
     [Fact]
-    public void Limite_misto_explica()
+    public void Limite_misto_gera_saindo_pelos_lados_sem_parede()
     {
-        // fundo Z−10 de 0..40; parede sobe só em Y=40; borda Y=0 desce
+        // fundo Z−10 de 0..40; parede sobe só em Y=40; os outros lados não têm nada acima do fundo
+        // (CAM-ABERTO-01: antes dava "Limite misto: ainda não suportado")
         var t = new List<(Point3, Point3, Point3)>();
         Quad(t, P(0, 0, -10), P(40, 0, -10), P(40, 40, -10), P(0, 40, -10));
         Quad(t, P(0, 40, -10), P(40, 40, -10), P(40, 40, 0), P(0, 40, 0));
@@ -160,8 +161,19 @@ public class CamIslandsAutoTests
         CamJobFromGeometry.Add(job, JobOpKind.Pocket, f, [FaceAt(f, -10)], [], 0);
         Fill(job, 10);
         Assert.Equal(PocketBorder.Mixed, job.Operations[0].Geometry!.Border);
+
+        // sem a malha da peça não dá para saber os trechos abertos
+        Assert.Contains(CamJobBuilder.Build(job, null).Errors, e => e.Contains(PocketOpenSides.NeedsMesh, StringComparison.Ordinal));
+
+        job.PartMesh = mesh;
         JobBuild build = CamJobBuilder.Build(job, null);
-        Assert.Contains(build.Errors, e => e.Contains(CamJobBuilder.MixedBorderError, StringComparison.Ordinal));
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        IReadOnlyList<ToolMove> cut = [.. build.Operations[0].Moves.Where(m => m.Kind != MoveKind.Rapid && m.Z < -9.5)];
+        // a parede Y40 é limite: o centro da Ø10 fica até Y35
+        Assert.All(cut, m => Assert.True(m.Y <= 35 + 1e-6, $"passou da parede: Y{m.Y}"));
+        // pelo lado Y0 (sem parede) passa para fora da peça, até o bruto + raio + folga (bruto em Y−5)
+        Assert.Contains(cut, m => m.Y < -5);
+        Assert.All(cut, m => Assert.True(m.Y >= -5 - 6 - 0.5 - 1e-6, $"longe demais: Y{m.Y}"));
     }
 
     [Fact]
