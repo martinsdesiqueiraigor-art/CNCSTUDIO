@@ -128,6 +128,7 @@ public partial class JobView
         return s.Verdict switch
         {
             CamStockVerdict.Gouge => ("gouge", "bad", $"Cortou além da peça: {Cm3(s.GougeVolume)} (indicativo, nunca garantia)."),
+            CamStockVerdict.SmallGouge => ("gouge pequeno", "pending", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
             CamStockVerdict.Excess => ("excesso", "pending", $"Ainda sobra {Cm3(s.ExcessVolume)} acima da peça. É esperado no meio do programa."),
             CamStockVerdict.Ok => ("ok", "ok", "Dentro da tolerância da peça (indicativo)."),
             _ => null,
@@ -148,6 +149,23 @@ public partial class JobView
             yield return $"Gouge na operação {name}: cortou {Cm3(s.GougeVolume)} além da peça (verificação indicativa, confira na simulação).";
         }
     }
+
+    /// <summary>CAM-ACHADOS-02: uma linha por operação com gouge desprezível, para o console (nível Conferir).</summary>
+    private IEnumerable<string> CompareChecks()
+    {
+        if (!_compareOn || _compareSummary is not { } list)
+        {
+            yield break;
+        }
+
+        foreach (CamStockCompareSummary s in list.Where(x => x.Verdict == CamStockVerdict.SmallGouge))
+        {
+            string name = s.Index < _job.Operations.Count ? CamJobInfo.OpTitle(s.Index, _job.Operations[s.Index]) : $"Operação {s.Index + 1}";
+            yield return $"Gouge pequeno na operação {name}: {Mm3(s.GougeVolume)} além da peça (diferença de malha ou de grade): confira na simulação.";
+        }
+    }
+
+    private static string Mm3(double mm3) => mm3.ToString("0.##", Br) + " mm³";
 
     /// <summary>Retângulo da região escolhida em "Ver no 3D", no referencial do desenho, para somar aos laços da cena.</summary>
     private IReadOnlyList<(IReadOnlyList<Point3> Points, uint Color)> CompareFocusLoops()

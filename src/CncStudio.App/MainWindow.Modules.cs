@@ -181,9 +181,15 @@ public partial class MainWindow
         {
             IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Peça em STEP",
+                Title = "Peça (STEP ou STL)",
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("Modelo STEP") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP"] }],
+                // CAM-ACHADOS-02: a peça do Trabalho também pode ser STL (lida em mm pelo Core)
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Modelo 3D (STEP, STL)") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP", "*.stl", "*.STL"] },
+                    new FilePickerFileType("Modelo STEP") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP"] },
+                    new FilePickerFileType("Modelo STL") { Patterns = ["*.stl", "*.STL"] },
+                ],
             });
 
             // o trabalho guarda o caminho: só arquivo com caminho no computador serve
