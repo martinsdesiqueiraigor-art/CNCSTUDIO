@@ -48,13 +48,16 @@ public class T1CodeTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Achado 3 da TESTE-T1-01: levado sozinho (sem o .casillas-cam), o programa do torno não traz a posição da barra no comentário do
-    /// bruto (`(BRUTO D50 X 90)`, sem o "EM Z…" que a fresa ganhou na CODE-CAM-01), e o Code não monta a barra pelo comentário.
+    /// Achado 3 da TESTE-T1-01, resolvido na TORNO-FERR-01 (Skip tirado, autorizado na ficha): levado sozinho (sem o .casillas-cam), o
+    /// programa traz a barra com a posição da face (`(BRUTO D50 X 90 EM Z1)`) e o Code monta a barra Ø50 × 90 no lugar certo.
     /// </summary>
-    [Fact(Skip = "Achado 3 da TESTE-T1-01: o comentário do bruto do torno não traz a posição; sem o pacote o Code não monta a barra.")]
+    [Fact]
     public void Code_abre_o_T1_sem_pacote()
     {
         T1Sim sim = T1Sim.Run(T1Part.Read("T1.nc"));
         Assert.True(sim.Simulator.IsFinished);
+        Assert.Equal((50.0, 90.0, -89.0), (sim.Package.Stock!.Diameter, sim.Package.Stock.Height, sim.Package.Stock.Z));
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        Assert.Equal(CamHandoff.LatheStockInProgram(job), sim.Package.Stock);
     }
 }
