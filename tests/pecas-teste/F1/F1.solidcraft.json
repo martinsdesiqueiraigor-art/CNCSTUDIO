@@ -1,0 +1,46 @@
+{"commands": [
+  {"command": "sketch.create", "params": {"plane": "XY", "offset": -40, "name": "Base"}},
+  {"command": "sketch.rectangle.rounded", "params": {"p0": [-60, -45], "p1": [60, 45], "radius": 5}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"distance": 30, "direction": "positive", "body_name": "F1"}},
+
+  {"command": "sketch.create", "params": {"plane": "XY", "offset": -10, "name": "Ressalto"}},
+  {"command": "sketch.rectangle.rounded", "params": {"p0": [-55, -40], "p1": [55, 40], "radius": 5}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"distance": 10, "direction": "positive", "operation": "join", "targets": ["F1"]}},
+
+  {"command": "sketch.create", "params": {"plane": "XY", "offset": 0, "name": "Bolsao"}},
+  {"command": "sketch.rectangle.rounded", "params": {"p0": [-50, -20], "p1": [0, 20], "radius": 3}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"sketch": "Bolsao", "distance": -12, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [-35, 0, -12], "radius": 8, "height": 12, "operation": "join", "targets": ["F1"]}},
+
+  {"command": "sketch.create", "params": {"plane": "XY", "offset": 0, "name": "BolsaoAberto"}},
+  {"command": "sketch.rectangle.rounded", "params": {"p0": [-5, 25], "p1": [15, 50], "radius": 4}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"sketch": "BolsaoAberto", "distance": -8, "operation": "cut", "targets": ["F1"]}},
+
+  {"command": "sketch.create", "params": {"plane": "XY", "offset": 0, "name": "Canal"}},
+  {"command": "sketch.rectangle.rounded", "params": {"p0": [5, -34], "p1": [40, -26], "radius": 3.99}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "solid.extrude", "params": {"sketch": "Canal", "distance": -6, "operation": "cut", "targets": ["F1"]}},
+
+  {"command": "solid.cylinder", "params": {"base": [27, 6, -10], "radius": 20, "height": 11, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.sphere", "params": {"center": [27, 6, -16.25], "radius": 16.25, "body_name": "Calota"}},
+  {"command": "solid.box", "params": {"corner": [5, -16, -40], "length": 44, "width": 44, "height": 30, "operation": "cut", "targets": ["Calota"]}},
+  {"command": "solid.combine", "params": {"target": "F1", "tools": ["Calota"], "operation": "join"}},
+
+  {"command": "solid.cylinder", "params": {"base": [-12, 0, -41], "radius": 10, "height": 30, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [-47, 32, -41], "radius": 4.5, "height": 42, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [-47, -32, -41], "radius": 4.5, "height": 42, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [47, 32, -41], "radius": 4.5, "height": 42, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [47, -32, -41], "radius": 4.5, "height": 42, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [-35, 30, -15], "radius": 3.4, "height": 16, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [-15, 30, -15], "radius": 3.4, "height": 16, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [48, 20, -25], "axis": "X", "radius": 3, "height": 13, "operation": "cut", "targets": ["F1"]}},
+  {"command": "solid.cylinder", "params": {"base": [48, -20, -25], "axis": "X", "radius": 3, "height": 13, "operation": "cut", "targets": ["F1"]}},
+
+  {"command": "solid.fillet", "params": {"body": "F1", "edges": [[42, 6, -10]], "radius": 3}},
+  {"command": "solid.chamfer", "params": {"edges": [[-2, 0, -12]], "distance": 1}},
+  {"command": "solid.chamfer", "params": {"edges": [[55, 0, 0], [-55, 0, 0], [35, 40, 0], [-30, 40, 0], [0, -40, 0]], "distance": 1}}
+]}
