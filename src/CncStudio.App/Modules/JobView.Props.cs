@@ -190,6 +190,17 @@ public partial class JobView
                 Check(i, "Compensação no controle (G41/G42)", c.ControllerComp, (x, b) => x with { ContourParams = x.ContourParams! with { ControllerComp = b } });
                 Num(i, "Sobremetal", "mm", c.Allowance, (x, v) => x with { ContourParams = x.ContourParams! with { Allowance = v } });
                 Num(i, "Raio de entrada", "mm", c.LeadRadius, (x, v) => x with { ContourParams = x.ContourParams! with { LeadRadius = v } });
+                // CAM-RAMPA-CONT-01: entrada vertical (como sempre) ou em rampa pelo próprio percurso
+                bool ramped = CamJobInfo.ContourRamped(s);
+                Pick(i, "Entrada", ["Vertical", "Rampa no contorno"], ramped ? 1 : 0, (x, n) => n == 1
+                    ? CamJobInfo.SetMissing(x, CamJobInfo.ContourRampField, x.ContourParams!.RampAngle <= 0)
+                    : CamJobInfo.SetMissing(x with { ContourParams = x.ContourParams! with { RampAngle = 0 } }, CamJobInfo.ContourRampField, false), rebuild: true);
+                if (ramped)
+                {
+                    Num(i, CamJobInfo.ContourRampField, "°", c.RampAngle, (x, v) => x with { ContourParams = x.ContourParams! with { RampAngle = v } },
+                        check: v => v <= 0 || v > CamOperations.MaxContourRamp ? $"De mais de 0 até {CamOperations.MaxContourRamp:0}°." : null);
+                }
+
                 break;
             case JobOpKind.Chamfer when s.Chamfer is { } ch:
                 Section("Chanfro (fresa em V)");

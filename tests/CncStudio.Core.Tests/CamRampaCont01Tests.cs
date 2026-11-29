@@ -126,4 +126,14 @@ public class CamRampaCont01Tests
         CamJob again = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
         Assert.Equal(3, again.Operations[i].ContourParams!.RampAngle);
     }
+
+    [Fact]
+    public void Rampa_escolhida_sem_angulo_fica_pendente()
+    {
+        CamOperationSpec s = CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Inside, 0);
+        Assert.False(CamJobInfo.ContourRamped(s));
+        s = CamJobInfo.SetMissing(s, CamJobInfo.ContourRampField, true);
+        Assert.True(CamJobInfo.ContourRamped(s));
+        Assert.Contains(CamJobInfo.ContourRampField, CamJobInfo.MissingError(s));
+    }
 }
