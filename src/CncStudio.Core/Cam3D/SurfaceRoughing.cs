@@ -26,7 +26,15 @@ public static class SurfaceRoughing
     /// varrendo a área <paramref name="area"/> em XY (o bruto do trabalho); fora do modelo, corta até o fundo. Null = caixa do modelo.
     /// </summary>
     public static OperationResult Run(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p, CutterShape shape, double corner,
-        (double MinX, double MinY, double MaxX, double MaxY)? area)
+        (double MinX, double MinY, double MaxX, double MaxY)? area) =>
+        Run(model, tool, levels, p, shape, corner, area, null);
+
+    /// <summary>
+    /// CAM-LIMITE3D-01: como acima, mas só onde o centro da ferramenta fica dentro de <paramref name="region"/> (polígono em XY, já
+    /// deslocado pela contenção e pela folga); a área varrida passa a ser a caixa do limite. Null = como antes.
+    /// </summary>
+    public static OperationResult Run(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p, CutterShape shape, double corner,
+        (double MinX, double MinY, double MaxX, double MaxY)? area, IReadOnlyList<Point2>? region)
     {
         string? error = tool.Validate() ?? levels.Validate();
         if (error is not null)
@@ -63,7 +71,8 @@ public static class SurfaceRoughing
         var warnings = new List<string>
         {
             $"Desbaste por níveis com fresa {kind} D{tool.Diameter:0.##}: sobra de {p.RadialStock:0.##} mm nas paredes e {p.AxialStock:0.##} mm no fundo para o acabamento.",
-            area is null ? "Bruto = prisma do tamanho do modelo em XY, do topo ao fundo; material fora dele não é visto."
+            region is not null ? "Área em XY = o limite; dentro dele, fora da peça, o desbaste vai até o fundo."
+                : area is null ? "Bruto = prisma do tamanho do modelo em XY, do topo ao fundo; material fora dele não é visto."
                 : "Área em XY = o bruto do trabalho; fora da peça o desbaste vai até o fundo.",
         };
         if (!model.IsClosed)
@@ -75,7 +84,9 @@ public static class SurfaceRoughing
         // a sobra radial engrossa a ferramenta inteira (o raio de canto da toroidal também)
         ITipCutter cutter = SurfaceCutters.Create(model, shape, tool.Radius + p.RadialStock, shape == CutterShape.BullNose ? corner + p.RadialStock : 0);
         Bounds3 mb = model.Bounds;
-        (double x0b, double y0b, double x1b, double y1b) = area is { } ar ? (ar.MinX, ar.MinY, ar.MaxX, ar.MaxY) : (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
+        (double x0b, double y0b, double x1b, double y1b) = region is not null
+            ? (region.Min(q => q.X), region.Min(q => q.Y), region.Max(q => q.X), region.Max(q => q.Y))
+            : area is { } ar ? (ar.MinX, ar.MinY, ar.MaxX, ar.MaxY) : (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
         double floor = levels.BottomZ;
         int lines = (int)Math.Ceiling(((y1b - y0b) / p.StepOver) - 1e-9) + 1;
         int samples = (int)Math.Ceiling(((x1b - x0b) / p.SampleStep) - 1e-9) + 1;
@@ -93,6 +104,12 @@ public static class SurfaceRoughing
             height[line] = new double[samples];
             for (int i = 0; i < samples; i++)
             {
+                if (region is not null && !CamOperations.PointInside(region, new Point2(xs[i], ys[line])))
+                {
+                    height[line][i] = double.PositiveInfinity; // fora do limite: nunca corta
+                    continue;
+                }
+
                 double? z = cutter.TipHeight(xs[i], ys[line]);
                 height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
             }

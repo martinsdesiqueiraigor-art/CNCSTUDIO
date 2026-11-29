@@ -12,6 +12,25 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     public string? ToolType { get; init; }
 
     public double CornerRadius { get; init; }
+
+    /// <summary>
+    /// CAM-LIMITE3D-01: como a ferramenta respeita o limite (o contorno de <see cref="CamOperationSpec.ContourIndex"/>; −1 = peça
+    /// inteira). Campo opcional do arquivo; ausente = <see cref="BoundaryContainment.Inside"/>.
+    /// </summary>
+    public BoundaryContainment Containment { get; init; } = BoundaryContainment.Inside;
+
+    /// <summary>CAM-LIMITE3D-01: folga do limite em mm (+ afasta para fora, − para dentro). Campo opcional do arquivo; ausente = 0.</summary>
+    public double BoundaryOffset { get; init; }
+}
+
+/// <summary>CAM-LIMITE3D-01: contenção da ferramenta no limite ("Tool containment" do Fusion).</summary>
+public enum BoundaryContainment
+{
+    /// <summary>A ferramenta inteira fica dentro do limite (o centro anda um raio para dentro).</summary>
+    Inside,
+
+    /// <summary>O centro da ferramenta anda até o limite.</summary>
+    Center,
 }
 
 /// <summary>CAM-3D-01: geração das operações 3D do Trabalho sobre a malha da peça (<see cref="CamJob.PartMesh"/>).</summary>
@@ -56,25 +75,80 @@ public static class CamSurface3D
             return new OperationResult(null, "Desbaste 3D: a toroidal precisa do raio de canto no banco (maior que zero e menor que o raio).");
         }
 
+        IReadOnlyList<Point2>? region = null;
+        if (s.ContourIndex >= 0)
+        {
+            (region, string? why) = Region(job, s, p);
+            if (region is null)
+            {
+                return new OperationResult(null, why);
+            }
+        }
+
+        OperationResult result;
         if (s.Kind == JobOpKind.Finish3D)
         {
-            return CamSurfaceFinishAdapter.Run(mesh, s, p);
+            result = CamSurfaceFinishAdapter.Run(mesh, s, p, region);
         }
-
-        // área em XY: o bruto do trabalho, alargada para a ferramenta começar cada passada fora do material
-        (double, double, double, double)? area = null;
-        if (CamJobStock.Check(job).Solid is { } b && b.Kind != StockSolidKind.Step)
+        else
         {
-            double grow = s.Tool.Radius + 1;
-            area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
+            // área em XY: o limite, ou o bruto do trabalho alargado para a ferramenta começar cada passada fora do material
+            (double, double, double, double)? area = null;
+            if (region is null && CamJobStock.Check(job).Solid is { } b && b.Kind != StockSolidKind.Step)
+            {
+                double grow = s.Tool.Radius + 1;
+                area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
+            }
+
+            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep), shape,
+                p.CornerRadius, area, region);
         }
 
-        return SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep), shape, p.CornerRadius, area);
+        if (region is not null && result.Operation is { } op)
+        {
+            string how = p.Containment == BoundaryContainment.Inside ? "ferramenta inteira dentro" : "centro da ferramenta até o limite";
+            result = result with
+            {
+                Operation = op with { Warnings = [.. op.Warnings, $"Limite: contorno {s.ContourIndex + 1} ({how}, folga {p.BoundaryOffset:0.##} mm); fora dele não corta."] },
+            };
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// CAM-LIMITE3D-01: o caminho do centro da ferramenta permitido em XY (polígono), a partir do contorno do limite, da contenção e
+    /// da folga; null com o motivo quando não dá.
+    /// </summary>
+    public static (IReadOnlyList<Point2>? Region, string? Error) Region(CamJob job, CamOperationSpec s, Surface3DParams p)
+    {
+        if (s.ContourIndex < 0 || s.ContourIndex >= job.Contours.Count)
+        {
+            return (null, "Operação 3D: o contorno do limite não existe no desenho.");
+        }
+
+        Contour c = job.Contours[s.ContourIndex];
+        if (!c.IsClosed)
+        {
+            return (null, "Operação 3D: o limite precisa ser um contorno fechado.");
+        }
+
+        double d = p.BoundaryOffset - (p.Containment == BoundaryContainment.Inside ? s.Tool.Radius : 0);
+        OffsetResult off = c.OffsetOutside(d);
+        if (off.Contour is not { } path)
+        {
+            return (null, "Operação 3D: a ferramenta não cabe dentro do limite (" + off.Error + ")");
+        }
+
+        List<Point2> poly = path.Sample(0.01);
+        return poly.Count < 3 || Math.Abs(path.SignedArea) < 1e-6
+            ? (null, "Operação 3D: a ferramenta não cabe dentro do limite.")
+            : (poly, null);
     }
 }
 
 internal static class CamSurfaceFinishAdapter
 {
-    public static OperationResult Run(TriangleMesh mesh, CamOperationSpec s, Surface3DParams p) =>
-        SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep));
+    public static OperationResult Run(TriangleMesh mesh, CamOperationSpec s, Surface3DParams p, IReadOnlyList<Point2>? region) =>
+        SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep), region);
 }

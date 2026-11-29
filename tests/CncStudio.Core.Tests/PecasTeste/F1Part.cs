@@ -167,6 +167,8 @@ internal static class F1Part
         int open = Add(job, Rounded(-5, 25, 15, 50, 4));
         int slot = Add(job, Rounded(5, -34, 40, -26, 3.99));
         int hole20 = Add(job, Contour.Circle(new Point2(-12, 0), 10));
+        // CAM-LIMITE3D-01: rebaixo Ø40 da calota (X27 Y6), limite do acabamento 3D
+        int calota = Add(job, Contour.Circle(new Point2(27, 6), 20));
 
         var ops = new List<CamOperationSpec>();
 
@@ -203,7 +205,9 @@ internal static class F1Part
             PocketParams = new PocketParams(60, 0, 1) { Entry = PocketEntry.Ramp, RampAngle = 3 },
         });
 
-        // 7. desbaste 3D da calota com fresa de topo (topo no bruto, Z2: com topo 0 o Core recusa, a malha tem Z máx. 2,8e−14; achado)
+        // 7. desbaste 3D da calota com fresa de topo (topo no bruto, Z2: com topo 0 o Core recusa, a malha tem Z máx. 2,8e−14; achado).
+        // Sem limite (CAM-LIMITE3D-01): a Ø16 não cabe entre a calota e a parede do rebaixo (3,75 mm); na peça inteira ela desbasta o
+        // bolsão e alimenta o resto da operação 8
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Rough3D, ContourSide.Outside, -1), 1, Levels(2, -10, 2.5), "DESBASTE 3D CALOTA") with
         {
             Surface3D = new Surface3DParams(8, 0, 0.3, 0.3) { ToolType = "topo" },
@@ -223,9 +227,10 @@ internal static class F1Part
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Inside, slot), 2, Levels(0, -6, 2), "CANAL 8")
             with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) { RampAngle = 3 } });
 
-        // 10. acabamento 3D com esférica Ø6
+        // 10. acabamento 3D com esférica Ø6, só dentro do rebaixo Ø40 (ferramenta inteira dentro)
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Finish3D, ContourSide.Outside, -1), 6, Levels(0, -10, 10), "ACABAMENTO 3D CALOTA") with
         {
+            ContourIndex = calota,
             Surface3D = new Surface3DParams(1.5, 0.02, 0, 0) { ToolType = "esferica" },
         });
 

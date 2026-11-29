@@ -279,8 +279,34 @@ public partial class JobView
                 break;
             case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is { } sf:
                 // CAM-3D-01: desbaste e acabamento 3D sobre a peça do Trabalho
+                // CAM-LIMITE3D-01: limite de área (contorno do desenho), contenção e folga
+                Section("Limite de área");
+                var limit = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+                limit.Items.Add(new ComboBoxItem { Content = "Peça inteira" });
+                for (int c = 0; c < _job.Contours.Count; c++)
+                {
+                    limit.Items.Add(new ComboBoxItem { Content = CamJobInfo.ContourTitle(_job.Contours[c], c) });
+                }
+
+                limit.SelectedIndex = Math.Clamp(s.ContourIndex + 1, 0, Math.Max(0, limit.Items.Count - 1));
+                limit.SelectionChanged += (_, _) =>
+                {
+                    int chosen = limit.SelectedIndex - 1;
+                    if (chosen != s.ContourIndex)
+                    {
+                        Edit(i, x => x with { ContourIndex = chosen }, rebuild: true);
+                    }
+                };
+                PropsPanel.Children.Add(limit);
+                if (s.ContourIndex >= 0)
+                {
+                    Pick(i, "Contenção", ["Ferramenta dentro", "Centro no limite"], (int)sf.Containment, (x, n) => x with { Surface3D = x.Surface3D! with { Containment = (BoundaryContainment)n } });
+                    Num(i, "Folga do limite", "mm", sf.BoundaryOffset, (x, v) => x with { Surface3D = x.Surface3D! with { BoundaryOffset = v } });
+                    PropsPanel.Children.Add(new TextBlock { Text = "Folga: + afasta para fora, − para dentro. Fora do limite não corta.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+
                 Section(s.Kind == JobOpKind.Rough3D ? "Desbaste 3D por níveis" : "Acabamento 3D por varredura");
-                PropsPanel.Children.Add(new TextBlock { Text = "Superfície: a peça 3D inteira. " + (s.Kind == JobOpKind.Rough3D ? "Área em XY: o bruto do trabalho (fora da peça vai até o fundo). Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                PropsPanel.Children.Add(new TextBlock { Text = "Superfície: a peça 3D. " + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 Num(i, CamJobInfo.Surface3DStepOverField, "mm", sf.StepOver, (x, v) => x with { Surface3D = x.Surface3D! with { StepOver = v } },
                     check: v => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null);
                 if (s.Kind == JobOpKind.Rough3D)

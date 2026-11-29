@@ -437,6 +437,17 @@ public static class CamJobJson
                 node["cornerRadius"] = sf.CornerRadius;
             }
 
+            // CAM-LIMITE3D-01: só sai o que difere do padrão (arquivo sem limite fica igual ao de antes)
+            if (sf.Containment != BoundaryContainment.Inside)
+            {
+                node["contencao"] = "centro";
+            }
+
+            if (sf.BoundaryOffset != 0)
+            {
+                node["folgaLimite"] = sf.BoundaryOffset;
+            }
+
             o["surface3d"] = node;
         }
 
@@ -846,6 +857,8 @@ public static class CamJobJson
                 {
                     ToolType = sf["toolType"] is not null ? Str(sf, "toolType") : null,
                     CornerRadius = sf["cornerRadius"] is not null ? Num(sf, "cornerRadius") : 0,
+                    Containment = sf["contencao"] is not null && Str(sf, "contencao") == "centro" ? BoundaryContainment.Center : BoundaryContainment.Inside,
+                    BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                 },
             };
         }

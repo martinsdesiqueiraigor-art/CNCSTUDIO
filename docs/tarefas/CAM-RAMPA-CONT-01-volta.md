@@ -1,6 +1,6 @@
 # CAM-RAMPA-CONT-01 — Volta (entrada em rampa no contorno)
 
-Ficha G aprovada pelo Igor (29/11, 05:51; plano aprovado às 05:51). Base: `dev` em `f278a7b`, sem o #241. Quando o #241 entrar, este ramo precisa de rebase e as referências da F1 precisam ser regravadas de novo (as duas fichas mexem no `F1.nc`). Commits: a (Core), b (tela), c (F1 e roteiro). Os 8 G-codes de referência e o `F1-lateral.nc` não mudaram. O formato do arquivo é o mesmo (um campo opcional).
+Ficha G aprovada pelo Igor (29/11, 05:51; plano aprovado às 05:51). Base: `dev` em `f278a7b`; depois do merge do #241 (`024c059`), o `dev` foi mesclado no ramo (sem reescrever o histórico) e as referências da F1 foram regravadas sobre ele. Commits: a (Core), b (tela), c (F1 e roteiro). Os 8 G-codes de referência e o `F1-lateral.nc` não mudaram. O formato do arquivo é o mesmo (um campo opcional).
 
 ## Fatia a: Core
 - `ContourParams.RampAngle` (graus; 0 = vertical, como antes). No arquivo vai como `rampa` em `contourParams`, só quando é maior que 0.
@@ -20,7 +20,7 @@ Ficha G aprovada pelo Igor (29/11, 05:51; plano aprovado às 05:51). Base: `dev`
 - Aba Estratégia do contorno: "Entrada" (Vertical / Rampa no contorno). Com rampa aparece "Ângulo da rampa do contorno" (°), que nasce vazio (pendente) até ser digitado. Voltar a "Vertical" zera o ângulo.
 
 ## Fatia c: F1
-- Operação 9 (CANAL 8) com rampa de 3°. Só ela mudou no `F1.nc` e no `F1-unico.nc`. Antes: `G1 Z-2.` vertical em cada passe. Agora, por exemplo, `G1 Z0.` e depois `X36.01 Z-0.708` … `X14.488 Z-2.` (rampa de 38 mm), seguidas de uma volta inteira em Z−2. O `F1.nc` passou de 8916 para 8943 linhas.
+- Operação 9 (CANAL 8) com rampa de 3°. Só ela mudou no `F1.nc` e no `F1-unico.nc`. Antes: `G1 Z-2.` vertical em cada passe. Agora, por exemplo, `G1 Z0.` e depois `X36.01 Z-0.708` … `X14.488 Z-2.` (rampa de 38 mm), seguidas de uma volta inteira em Z−2. Sobre o `dev` com o #241, o `F1.nc` passou de 6066 para 6093 linhas e o `F1-unico.nc` de 6085 para 6112; nada além da operação 9 mudou.
 - Roteiro: nova parte G.
 - Core 2323 verdes no portão; teste mestre intacto; F1 sem rápido no material nem gouge.
 
