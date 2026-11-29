@@ -9,7 +9,11 @@ Ficha P aprovada pelo Igor (29/11, 03:30). Base `8488257`. Só tela (`src/CncStu
 
 ## Teste no .exe (Claude, PR 238, 1º commit, 29/11, 03:47–03:51)
 - F1 aberta com o banco F1: 13 prontas. Trocar para "Ferramentas fresa": o resto acusa a forma desconhecida (esperado). **Voltar para "F1 aluminio": 13 prontas sozinhas, bruto 13 calculados, sem liga/desliga.** Achado 12 resolvido.
-- Os avisos da peça não apareceram (o refazer limpa o canal): corrigido no 2º commit, falta ver no .exe.
+- Os avisos da peça não apareceram (o refazer limpa o canal): corrigido no 2º commit.
+
+## Teste no .exe (Claude, PR 238, 2º commit, 29/11, 03:59–04:02)
+- F1 aberta dos recentes: 13 prontas; console com Conferir "Peça em STL lida em mm…" e Info "Peça achada ao lado do trabalho: C:\Users\Usuario\Desktop\Missoes Casillas\pecas-teste\F1\F1.stl…". Nenhum gouge.
+- Enviado ao Code e simulado até o fim: 8892 blocos, 8916 movimentos, T1–T6, ≈17 min 59 s, **0 erros**, 13 avisos; 3D no fim com o bolsão e a ilha Ø16, furo Ø20, bolsão aberto, canal, calota, 4 × Ø9 e 2 × Ø6,8.
 
 ## Testes
 - App compila sem avisos. Core **2311 verdes** (nada mudou nele); 8 G-codes intactos. Nenhum teste novo nem alterado (só tela).
