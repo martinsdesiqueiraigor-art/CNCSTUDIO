@@ -228,7 +228,7 @@ public partial class JobView
 
         if (s.Face is not null)
         {
-            PropsPanel.Children.Add(StartNoteText("Face girada: o bruto é calculado em voxel e o topo fica o digitado."));
+            PropsPanel.Children.Add(StartNoteText("Face girada: o topo fica o digitado (começar no material vale nas operações de topo, também com o bruto em voxel)."));
             return;
         }
 
