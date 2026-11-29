@@ -93,7 +93,7 @@ public partial class JobView
         }
 
         // CAM-ILHAS-02: no Automático, uma linha por papel ("1 ilha", "8 furos ignorados", "borda aberta") na cor do 3D
-        foreach (IGrouping<LoopRole, LoopItem> g in AutoLoops(opIndex).GroupBy(l => l.Role).OrderBy(g => g.Key switch { LoopRole.Island => 0, LoopRole.Ignored => 1, LoopRole.OpenBorder or LoopRole.ClosedBorder => 2, _ => 3 }))
+        foreach (IGrouping<LoopRole, LoopItem> g in AutoLoops(opIndex).GroupBy(l => l.Role).OrderBy(g => g.Key switch { LoopRole.Island => 0, LoopRole.Ignored => 1, LoopRole.OpenBorder or LoopRole.ClosedBorder or LoopRole.PartlyOpenBorder => 2, _ => 3 }))
         {
             int n = g.Count();
             string text = g.Key switch
@@ -102,6 +102,7 @@ public partial class JobView
                 LoopRole.Ignored => n == 1 ? "1 furo ignorado" : $"{n} furos ignorados",
                 LoopRole.OpenBorder => "borda aberta",
                 LoopRole.ClosedBorder => "bolsão fechado",
+                LoopRole.PartlyOpenBorder => "borda parcialmente aberta",
                 _ => n == 1 ? "1 laço misto" : $"{n} laços mistos",
             };
             Grid row = TreeRow(text, null, LoopSwatch(g.Key), null, "Passe o mouse para acender no 3D");
@@ -411,7 +412,7 @@ public partial class JobView
     private static Control LoopSwatch(LoopRole role)
     {
         IBrush brush = LoopBrush(role);
-        bool dashed = role is LoopRole.Ignored or LoopRole.OpenBorder;
+        bool dashed = role is LoopRole.Ignored or LoopRole.OpenBorder or LoopRole.PartlyOpenBorder;
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Width = 14 };
         if (dashed)
         {
@@ -438,7 +439,9 @@ public partial class JobView
         string summary = PocketLoopReport.Summary(items);
         string detail = items.Any(l => l.Role == LoopRole.OpenBorder)
             ? "A borda vai até o bruto + raio da fresa + 1 mm."
-            : items.Any(l => l.Role == LoopRole.Mixed) ? "Limite misto: escolha Todos ou Só o de fora." : "A fresa fica dentro da parede de fora.";
+            : items.Any(l => l.Role == LoopRole.PartlyOpenBorder)
+                ? "Borda parcialmente aberta: os trechos sem parede vão até o bruto + raio da fresa + 1 mm; as paredes continuam limite."
+                : items.Any(l => l.Role == LoopRole.Mixed) ? "Laço de dentro misto (parte sobe, parte desce): escolha Todos ou Só o de fora." : "A fresa fica dentro da parede de fora.";
         PropsPanel.Children.Add(UiKit.StatusNote(summary + ". " + detail, items.Any(l => l.Role == LoopRole.Mixed) ? "bad" : "info"));
         foreach (LoopGroup g in PocketLoopReport.Group(items))
         {

@@ -583,7 +583,6 @@ public static class CamJobBuilder
     /// <summary>Folga além do bruto na borda aberta (mm), somada ao raio da ferramenta: a fresa passa toda para fora do material.</summary>
     public const double OpenBorderClearance = 1;
 
-    public const string MixedBorderError = "Limite misto (parte sobe, parte desce): ainda não suportado; escolha Todos ou Só o de fora.";
 
     public const string OpenBorderStockError = "Borda aberta precisa de bruto bloco, cilindro ou tubo.";
 
@@ -593,14 +592,30 @@ public static class CamJobBuilder
     /// </summary>
     private static OperationResult AutoPocket(CamJob job, CamOperationSpec s, Contour part, GeoSource geo)
     {
-        if (geo.Border == PocketBorder.Mixed)
-        {
-            return new OperationResult(null, MixedBorderError);
-        }
-
         List<Contour> islands = [.. geo.Owned.Skip(1).Where(i => i >= 0 && i < job.Contours.Count).Select(i => job.Contours[i])];
         Contour boundary = part;
-        if (geo.Border == PocketBorder.Open)
+        if (geo.Border == PocketBorder.Mixed)
+        {
+            // CAM-ABERTO-01: os trechos sem parede vão até o bruto + raio + folga; os com parede continuam limite
+            if (job.PartMesh is not { } mesh)
+            {
+                return new OperationResult(null, PocketOpenSides.NeedsMesh);
+            }
+
+            if (StockSection(job, s.Levels.BottomZ, (s.Tool.Diameter / 2) + OpenBorderClearance) is not { } grown)
+            {
+                return new OperationResult(null, OpenBorderStockError);
+            }
+
+            (Contour? extended, string? why) = PocketOpenSides.Extend(part, mesh, s.Levels.BottomZ, grown);
+            if (extended is null)
+            {
+                return new OperationResult(null, why);
+            }
+
+            boundary = extended;
+        }
+        else if (geo.Border == PocketBorder.Open)
         {
             if (StockSection(job, s.Levels.BottomZ, (s.Tool.Diameter / 2) + OpenBorderClearance) is not { } section)
             {

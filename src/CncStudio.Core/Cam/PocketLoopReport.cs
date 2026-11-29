@@ -18,8 +18,11 @@ public enum LoopRole
     /// <summary>Laço de fora cuja parede sobe: parede do bolsão.</summary>
     ClosedBorder,
 
-    /// <summary>Parte sobe, parte desce: não suportado.</summary>
+    /// <summary>Laço de dentro em que parte sobe, parte desce: não suportado.</summary>
     Mixed,
+
+    /// <summary>CAM-ABERTO-01: laço de fora com parede em parte: os trechos sem parede vão até o bruto.</summary>
+    PartlyOpenBorder,
 }
 
 /// <summary>Um laço da face com o papel no bolsão automático e o nome curto ("Furo Ø10", "Ilha 40 × 20").</summary>
@@ -47,7 +50,7 @@ public static class PocketLoopReport
                 bool outer = k == 0;
                 LoopRole role = l.Side switch
                 {
-                    LoopSide.Mixed => LoopRole.Mixed,
+                    LoopSide.Mixed => outer ? LoopRole.PartlyOpenBorder : LoopRole.Mixed,
                     LoopSide.Up => outer ? LoopRole.ClosedBorder : LoopRole.Island,
                     _ => outer ? LoopRole.OpenBorder : LoopRole.Ignored,
                 };
@@ -88,6 +91,10 @@ public static class PocketLoopReport
         {
             parts.Add("borda aberta");
         }
+        else if (items.Any(i => i.Role == LoopRole.PartlyOpenBorder))
+        {
+            parts.Add("borda parcialmente aberta");
+        }
         else if (items.Any(i => i.Role == LoopRole.ClosedBorder))
         {
             parts.Add("bolsão fechado");
@@ -106,7 +113,7 @@ public static class PocketLoopReport
     {
         LoopRole.Island => 0x3DBE6A,
         LoopRole.Ignored => 0x8A939E,
-        LoopRole.OpenBorder => 0xF08A24,
+        LoopRole.OpenBorder or LoopRole.PartlyOpenBorder => 0xF08A24,
         LoopRole.ClosedBorder => 0x4C9BE8,
         _ => 0xE05A5A,
     };
@@ -130,7 +137,7 @@ public static class PocketLoopReport
 
     private static int Order(LoopRole role) => role switch
     {
-        LoopRole.OpenBorder or LoopRole.ClosedBorder => 0,
+        LoopRole.OpenBorder or LoopRole.ClosedBorder or LoopRole.PartlyOpenBorder => 0,
         LoopRole.Island => 1,
         LoopRole.Ignored => 2,
         _ => 3,
@@ -150,6 +157,7 @@ public static class PocketLoopReport
         LoopRole.Ignored => many ? "descem · ignorados" : "desce · ignorado",
         LoopRole.OpenBorder => "desce · aberta",
         LoopRole.ClosedBorder => "sobe · parede",
+        LoopRole.PartlyOpenBorder => "parte sobe · parcialmente aberta",
         _ => "misto · não suportado",
     };
 }
