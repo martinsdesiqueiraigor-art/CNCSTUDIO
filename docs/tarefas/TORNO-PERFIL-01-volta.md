@@ -116,13 +116,22 @@ G70 P300 Q306
   - `LatheT1PrepTests`: não precisou mudar.
 - **Resultado:** suíte do Core com 2400 verdes e 2 em Skip. Teste mestre (8 G-codes) igual.
 
-## O que o Igor confere no .exe
-Roteiro T1, parte G nova (`docs/testes/T1-roteiro.md`):
-1. A árvore com Peça e os 3 contornos, e as 10 operações.
-2. Desbaste nos trechos 2 a 5 com Z de trás −30.
-3. O INTERNO D18 no código e no Code.
-4. Trechos salteados deixam a operação Incompleta e o Salvar continua funcionando.
-5. Um trabalho antigo gera igual.
+## Teste no Linux (Igor, 29/11, 19:15: o Claude testa no Linux, sem o .exe)
+O App sem tela (Avalonia headless, janela de 1280×720) abriu o `T1.casillas-job` do ramo e fez a parte G do roteiro. As ações foram feitas pelos mesmos métodos da tela. Os 11 pontos passaram:
+1. **G1:** os três contornos (fora com 7 trechos, furo com 5, face com 5), as 10 operações e a árvore com "Contorno de fora (7 trechos)", "Furo (5 trechos)" e "Face".
+2. **G2:**
+   - trechos 2 a 5: o desbaste, que ia até Z−71,6, para em Z−45,68 (ponta teórica com R0,8);
+   - linha Info: "desbaste dos trechos 2 a 5 (Z−1 a Z−45), compensação no computador R0,8 (ponta teórica)";
+   - com Z de trás −30, o desbaste para em Z−30,8.
+3. **G3:** o INTERNO D18 sai com `T0707`, `U-0.4`, `X19.8` e `X12.8 Z-15.`.
+4. **G4:**
+   - trechos 1 e 3: a operação fica Incompleta, e o arquivo salva e abre de novo, com "Trechos seguidos";
+   - marcando o 2 também, ela volta a gerar.
+5. **G5:** o `torno-eixo` (trabalho antigo) gera igual ao `torno-eixo.nc` de referência.
+
+Fotos: árvore, trechos com Z−30 e interno.
+
+**Não testado no Linux:** o 3D do CAM e do Code, e o .exe do Windows. A compilação do Windows roda no check `windows` do PR.
 
 ## Pendências e observações
 - O desenho não tem zoom (como o `CamPreview` de antes).
