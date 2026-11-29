@@ -78,6 +78,17 @@ public static class LatheJobJson
             root["profile"] = CamJobJson.SegmentsToJson(p.Segments);
         }
 
+        // TORNO-PERFIL-01: só quando há (arquivo antigo regrava igual)
+        if (job.Bore is { } bore)
+        {
+            root["bore"] = CamJobJson.SegmentsToJson(bore.Segments);
+        }
+
+        if (job.FaceProfile is { } face)
+        {
+            root["faceProfile"] = CamJobJson.SegmentsToJson(face.Segments);
+        }
+
         // campo opcional: arquivo sem ele (antigo ou sem fixação) abre com a fixação "não informada"
         if (job.Fixation is { } fx)
         {
@@ -328,6 +339,19 @@ public static class LatheJobJson
             {
                 job.Profile = LatheProfile.From(CamJobJson.SegmentsFrom(root["profile"], "Perfil inválido no arquivo."), out string? error)
                     ?? throw new CamJobJson.FormatException(error ?? "Perfil inválido no arquivo.");
+            }
+
+            if (root["bore"] is not null)
+            {
+                job.Bore = LatheProfile.From(CamJobJson.SegmentsFrom(root["bore"], "Furo inválido no arquivo."), out string? error)
+                    ?? throw new CamJobJson.FormatException(error ?? "Furo inválido no arquivo.");
+            }
+
+            if (root["faceProfile"] is not null)
+            {
+                // a face tem Z igual nas pontas: guarda como está (do contorno de fora para o furo)
+                IReadOnlyList<Segment2> fs = CamJobJson.SegmentsFrom(root["faceProfile"], "Face inválida no arquivo.");
+                job.FaceProfile = fs.Count > 0 ? new LatheProfile(fs) : throw new CamJobJson.FormatException("Face inválida no arquivo.");
             }
 
             // fixação estragada não impede de abrir (igual à fresa): fica "não informada" e vira aviso

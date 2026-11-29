@@ -118,8 +118,14 @@ public sealed class LatheJob
     /// <summary>Trabalho novo da tela: Programa nº, G5x e refrigeração vazios (nada suposto).</summary>
     public static LatheJob Blank(string name = "TORNO") => new() { Name = name, ProgramNumber = null, WorkOffset = null, Coolant = null };
 
-    /// <summary>Perfil da peça (null = ainda não definido).</summary>
+    /// <summary>Perfil da peça: o contorno de fora (null = ainda não definido).</summary>
     public LatheProfile? Profile { get; set; }
+
+    /// <summary>TORNO-PERFIL-01: furo da peça, da face rumo ao fundo (null = não há).</summary>
+    public LatheProfile? Bore { get; set; }
+
+    /// <summary>TORNO-PERFIL-01: face da frente, do contorno de fora para o furo (null = não há). Só desenho: o Faceamento não usa.</summary>
+    public LatheProfile? FaceProfile { get; set; }
 
     /// <summary>Z0 do programa (TORNO-T5): face pronta ou face oposta; null = Z0 do perfil (arquivo antigo, programa igual).</summary>
     public LatheZeroFace? ZeroFace { get; set; }
