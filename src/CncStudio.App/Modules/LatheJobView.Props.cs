@@ -142,6 +142,12 @@ public partial class LatheJobView
 
         Num(i, "Ferramenta (T)", "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } });
         Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Desbaste CNMG", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
+        // TORNO-FERR-01: o que veio do banco ao escolher, só para ler (é a cópia do trabalho: mudar o banco não muda; escolher de novo atualiza)
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = s.Tool.HasBankData ? "Do banco: " + ToolBankPick.LatheCopySummary(s.Tool) : "Sem dados do banco: escolha a ferramenta no banco para trazer código ISO, raio, lado, referência e corretor.",
+            Opacity = s.Tool.HasBankData ? 0.9 : 0.6, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
         In("corte");
         Num(i, "Velocidade de corte (G96)", "m/min", s.Tool.SurfaceSpeed, (x, v) => x with { Tool = x.Tool with { SurfaceSpeed = v } });
         Num(i, "Rotação máxima", "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
