@@ -231,4 +231,14 @@ public class TornoTnr01Tests
         Assert.Equal(NoseCompensation.Computer, LatheJobInfo.NewBlank(LatheOpKind.Turning, false).Turning!.Compensation);
         Assert.Equal(NoseCompensation.None, LatheJobInfo.NewOperation(LatheOpKind.Turning, false).Turning!.Compensation);
     }
+
+    [Fact]
+    public void Linha_Info_da_operacao()
+    {
+        var t2 = new LatheTool(2) { NoseRadius = 0.4, Reference = LatheToolReference.TheoreticalTip };
+        Assert.Equal("compensação no computador R0,4 (ponta teórica)", NoseCompensations.Info(NoseCompensation.Computer, t2, false));
+        Assert.Equal("compensação no comando (G41, R0,4 no corretor, só no acabamento)", NoseCompensations.Info(NoseCompensation.Controller, t2, true));
+        Assert.StartsWith("sem compensação", NoseCompensations.Info(NoseCompensation.None, t2, false));
+        Assert.Contains("falta o raio", NoseCompensations.Info(NoseCompensation.Computer, new LatheTool(2), false));
+    }
 }

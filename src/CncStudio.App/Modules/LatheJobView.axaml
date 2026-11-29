@@ -101,6 +101,10 @@
             <ToggleButton x:Name="View3DButton" Content="3D" Padding="12,4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" />
             <modules:ViewCube x:Name="Cube" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,48,8,0" IsVisible="False" />
             <TextBlock x:Name="PreviewHint" Text="Informe o perfil da peça (faixa Arquivo › Abrir DXF, ou os pontos na Preparação) para começar." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+            <!-- TORNO-TNR-01: linha Info sob o desenho (tela Torno-Operacao do quadro), só a parte da compensação -->
+            <Border x:Name="OpInfo" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,3" CornerRadius="4" Background="#CC16181C" IsVisible="False">
+              <TextBlock x:Name="OpInfoText" FontSize="11" TextWrapping="Wrap" MaxWidth="560" />
+            </Border>
           </Grid>
           <modules:ToolLibrary x:Name="Library" Grid.Column="1" />
           </Grid>

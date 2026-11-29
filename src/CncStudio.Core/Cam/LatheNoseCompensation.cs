@@ -40,6 +40,24 @@ public static class NoseCompensations
         _ => "Nenhuma",
     };
 
+    /// <summary>
+    /// Linha Info da operação (tela Torno-Operacao): "compensação no computador R0,8 (ponta teórica)", "compensação no comando (G42, R0,4
+    /// no corretor)" ou "sem compensação do raio da ponta". O raio e a referência vêm da cópia da ferramenta; o que falta não aparece.
+    /// </summary>
+    public static string Info(NoseCompensation c, LatheTool tool, bool isInternal)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        string r = tool.NoseRadius is { } nr ? "R" + nr.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) : "";
+        return c switch
+        {
+            NoseCompensation.Computer when tool.NoseRadius is null || tool.Reference is null =>
+                "compensação no computador: falta o raio da ponta ou a referência da ferramenta (escolha no banco)",
+            NoseCompensation.Computer => $"compensação no computador {r} ({LatheToolCodes.Label(tool.Reference!.Value).ToLowerInvariant()})",
+            NoseCompensation.Controller => $"compensação no comando ({(isInternal ? "G41" : "G42")}{(r.Length > 0 ? ", " + r : "")} no corretor, só no acabamento)",
+            _ => "sem compensação do raio da ponta: cone e arco fora da medida",
+        };
+    }
+
     /// <summary>Direção da ponta no corretor do Fanuc: 3 no externo (rumo à placa), 2 no interno.</summary>
     public static int TipDirection(bool isInternal) => isInternal ? 2 : 3;
 }
