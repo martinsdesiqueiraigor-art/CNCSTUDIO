@@ -9,7 +9,7 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 
 ## A. Banco e trabalho F1
 1. CAM → Ferramentas → Importar banco → `F1.casillas-ferramentas`. Esperado: "Banco "F1 aluminio" importado", 7 ferramentas (T5 "Broca de centro (só cadastro)").
-2. Início → Abrir trabalho → `F1.casillas-job`. Na faixa, Banco ativo = **F1 aluminio**. Esperado: os avisos de conflito de T somem.
+2. Início → Abrir trabalho → `F1.casillas-job`. Na faixa, Banco ativo = **F1 aluminio**. Esperado: os avisos de conflito de T somem e, em poucos segundos, o bruto por operação e o resto se refazem sozinhos (desde a CAM-ACHADOS-03; antes era preciso desligar e ligar "Bruto por operação").
 3. O trabalho aponta `F1.stl` (a mesma malha dos testes). Esperado: a peça é achada sozinha ao lado do trabalho (console: Info "Peça achada ao lado do trabalho"; desde a CAM-ACHADOS-02), "Pronto para gerar: 13 operações", árvore com 13 operações, todas com bruto ✓, e o Conferir "Peça em STL lida em mm".
 4. Operações: o 3D mostra a peça; clicar em "4 · BOLSAO ADAPTATIVO" → linhas Geometria (ilha Ø16). **print** do 3D com o bruto depois da operação 8 (resto).
 

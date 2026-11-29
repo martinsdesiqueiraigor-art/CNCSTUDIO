@@ -247,8 +247,7 @@ public partial class JobView
         Refresh(keep: true);
         // DESK-01: abre o 3D já com a peça enquadrada
         View3DButton.IsChecked = true;
-        Errors.Text = $"• {(CamJobPart.IsStl(path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.{height} Clique nas faces no 3D para criar operações."
-            + (CamJobPart.IsStl(path) ? "\n• " + CamJobPart.StlUnitNote : "");
+        Errors.Text = $"• {(CamJobPart.IsStl(path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.{height} Clique nas faces no 3D para criar operações.";
     }
 
     /// <summary>Lê o STEP já escolhido só para o 3D. Se mudou desde que foi aberto (caixa diferente), não usa.</summary>
@@ -279,7 +278,7 @@ public partial class JobView
                 SetPartMesh(part.Path, raw);
             }
 
-            message = $"• STEP da peça lido em {seconds.ToString("0.0", Br)} s.";
+            message = $"• {(CamJobPart.IsStl(part.Path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.";
             if (open3D)
             {
                 // STEP-OPS: com peça STEP o 3D é a tela principal do Trabalho (a peça enquadrada, faces para clicar)
