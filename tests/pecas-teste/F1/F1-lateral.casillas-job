@@ -159,7 +159,7 @@
       },
       "face": {
         "axis": "B",
-        "angle": 90,
+        "angle": -90,
         "axisToFace": 60
       }
     },
