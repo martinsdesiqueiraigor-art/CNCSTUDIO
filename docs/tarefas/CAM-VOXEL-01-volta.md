@@ -24,6 +24,13 @@ Ficha G aprovada pelo Igor (29/11, 04:27). Base: ramo da TESTE-F1-02 (#239, `233
 2. Código NC igual ao `F1-unico.nc`.
 3. Verificação: aviso "vista de cima", sem gouge. Code: 0 erros, furos laterais na face X+.
 
+## Conferido no .exe (29/11, 05:03, `Testar PR.cmd 240`)
+- Parte E: `F1-unico` abre com 15 operações prontas e bruto por operação calculado (voxel). Resto (op. 8) gera: 9,2 cm³ tirados. Faceamento com "Material (bruto que sobrou)" sem recusa.
+- Código NC copiado da tela: idêntico ao `F1-unico.nc` (8935 linhas).
+- Verificação: aviso amarelo "comparação vista de cima"; fim do programa com gouge 0,0 cm³ e 96,2% dentro da tolerância.
+- Enviado ao Code: 0 erros; no fim, a peça inteira com os 2 furos Ø6 na face X+.
+- Parte D (#239): `F1-lateral` com 2 operações prontas; G-code idêntico ao `F1-lateral.nc` (G0 B-90.).
+
 ## Limites
 - Resto e "começar no material" ainda não valem em operação de face girada.
 - Peça × bruto com voxel só de cima: gouge em parede lateral não aparece.
