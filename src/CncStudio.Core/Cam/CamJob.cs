@@ -316,6 +316,11 @@ public sealed class CamJob
                 errors.Add(at + "escolha um contorno do desenho.");
             }
 
+            if (s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D && s.ContourIndex >= Contours.Count)
+            {
+                errors.Add(at + "o contorno do limite não existe no desenho.");
+            }
+
             if (s.Kind == JobOpKind.Drilling && s.ContourIndex >= Contours.Count)
             {
                 errors.Add(at + "o contorno escolhido não existe.");
