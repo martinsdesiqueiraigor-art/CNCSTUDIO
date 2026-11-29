@@ -263,7 +263,7 @@ public sealed class CamStockTimeline
             // CAM-RESTO-01: o desbaste de resto gera agora, sobre o bruto depois das operações anteriores
             if (job.Operations[i].PocketParams is { Rest: true } && item.Error == CamOperations.RestUnavailable)
             {
-                item = RestInMaterial(job, machine, i, item, map, initialMap, states, knownShape, cutBy, zero);
+                item = RestInMaterial(job, machine, i, item, map, initialMap, stock, initialVoxels, states, knownShape, cutBy, zero);
                 built[i] = item;
             }
 
@@ -277,7 +277,7 @@ public sealed class CamStockTimeline
 
             if (job.Operations[i].TopFromStock && job.Operations[i].PocketParams is not { Rest: true })
             {
-                (item, StockStart? start, string? note) = StartInMaterial(job, machine, i, item, map, initialMap, states, knownShape, cutBy, zero);
+                (item, StockStart? start, string? note) = StartInMaterial(job, machine, i, item, map, initialMap, stock, initialVoxels, states, knownShape, cutBy, zero);
                 built[i] = item;
                 startOf = (start, note);
             }
@@ -351,7 +351,8 @@ public sealed class CamStockTimeline
     /// ajustadas. Qualquer dúvida (voxel, forma de ferramenta desconhecida, tipo que não usa, sem material) mantém o topo digitado.
     /// </summary>
     private static (JobOpResult Item, StockStart? Start, string? Note) StartInMaterial(CamJob job, MachineProfile? machine, int i, JobOpResult item,
-        HeightMap? map, HeightMap.Snapshot? initialMap, List<CamStockState> states, HashSet<int> knownShape, List<int> cutBy, Point3 zero)
+        HeightMap? map, HeightMap.Snapshot? initialMap, VoxelStock? stock, ulong[]? initialVoxels, List<CamStockState> states, HashSet<int> knownShape,
+        List<int> cutBy, Point3 zero)
     {
         CamOperationSpec spec = job.Operations[i];
         if (!CamStockStart.Applies(spec.Kind))
@@ -359,9 +360,9 @@ public sealed class CamStockTimeline
             return (item, null, CamStockStart.KeptNote(i, "só Faceamento, Contorno e Bolsão"));
         }
 
-        if (map is null)
+        if (map is null && (stock is null || spec.Face is not null))
         {
-            return (item, null, CamStockStart.KeptNote(i, "bruto em voxel: eixo rotativo ou cilindro deitado"));
+            return (item, null, CamStockStart.KeptNote(i, FacedNote));
         }
 
         foreach (int t in cutBy.Append(spec.Tool.Number))
@@ -373,9 +374,9 @@ public sealed class CamStockTimeline
         }
 
         CamStockState? last = LastReady(states);
-        map.Restore(last?.MapSnapshot ?? initialMap!);
-        double? top = CamStockStart.MaterialTop(map, item.Result!.Operation!, zero, spec.Levels.SafeZ);
-        StockStart start = CamStockStart.Adjust(spec.Levels, top, CamStockStart.ClearanceFor(map)) with { FromOperation = last?.Index ?? -1 };
+        HeightMap view = TopBefore(map, initialMap, stock, initialVoxels, last);
+        double? top = CamStockStart.MaterialTop(view, item.Result!.Operation!, zero, spec.Levels.SafeZ);
+        StockStart start = CamStockStart.Adjust(spec.Levels, top, CamStockStart.ClearanceFor(view)) with { FromOperation = last?.Index ?? -1 };
         if (!start.Adjusted)
         {
             // CAM-ACHADOS-01: material acima do topo digitado também diz o motivo (antes ficava sem texto e a tela dizia só "não aplicado")
@@ -395,11 +396,12 @@ public sealed class CamStockTimeline
     /// ferramenta de forma desconhecida antes (o bruto simulado poderia ficar mais baixo que o real), não gera: erro na operação.
     /// </summary>
     private static JobOpResult RestInMaterial(CamJob job, MachineProfile? machine, int i, JobOpResult item, HeightMap? map,
-        HeightMap.Snapshot? initialMap, List<CamStockState> states, HashSet<int> knownShape, List<int> cutBy, Point3 zero)
+        HeightMap.Snapshot? initialMap, VoxelStock? stock, ulong[]? initialVoxels, List<CamStockState> states, HashSet<int> knownShape,
+        List<int> cutBy, Point3 zero)
     {
-        if (map is null)
+        if (map is null && (stock is null || job.Operations[i].Face is not null))
         {
-            return new JobOpResult(i, false, new OperationResult(null, "Desbaste de resto: resto indisponível com o bruto em voxel (eixo rotativo ou cilindro deitado)."));
+            return new JobOpResult(i, false, new OperationResult(null, "Desbaste de resto: " + FacedNote + "."));
         }
 
         foreach (int t in cutBy)
@@ -411,11 +413,39 @@ public sealed class CamStockTimeline
         }
 
         CamStockState? last = LastReady(states);
-        map.Restore(last?.MapSnapshot ?? initialMap!);
+        HeightMap view = TopBefore(map, initialMap, stock, initialVoxels, last);
         CamOperationSpec spec = job.Operations[i];
-        var rest = RestStock.From(map, zero);
+        var rest = RestStock.From(view, zero);
         return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine));
     }
+
+    /// <summary>
+    /// CAM-VOXEL-01: com voxel, resto e "começar no material" valem em operação sem face girada (vista de cima do bruto); em face
+    /// girada ainda não.
+    /// </summary>
+    internal const string FacedNote = "em face girada (ou com o bruto em voxel sem vista de cima) ainda não vale; fica pelo digitado";
+
+    /// <summary>
+    /// Material antes da operação visto de cima: a grade restaurada ou, com voxel, a vista de cima do voxel no estado da última
+    /// operação com estado (CAM-VOXEL-01).
+    /// </summary>
+    private static HeightMap TopBefore(HeightMap? map, HeightMap.Snapshot? initialMap, VoxelStock? stock, ulong[]? initialVoxels, CamStockState? last)
+    {
+        if (map is not null)
+        {
+            map.Restore(last?.MapSnapshot ?? initialMap!);
+            return map;
+        }
+
+        stock!.Restore(last?.VoxelSnapshot ?? initialVoxels!);
+        return stock.TopMap();
+    }
+
+    /// <summary>
+    /// CAM-VOXEL-01: o material como está agora visto de cima: a própria grade ou, com voxel, a vista de cima tirada dele (nova a
+    /// cada chamada). Null sem bruto.
+    /// </summary>
+    public HeightMap? TopView() => Map ?? Voxels?.TopMap();
 
     private static CamStockTimeline Empty(CamJob job, string problem, Func<int, ToolProfile> profiles)
     {

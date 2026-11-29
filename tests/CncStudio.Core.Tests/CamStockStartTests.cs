@@ -152,13 +152,15 @@ public class CamStockStartTests(ITestOutputHelper output)
         CamJob job = Load("fresa-3mais2");
         (MachineProfile? machine, string? error) = MachineProfileJson.Parse(Read("fresa-3mais2.maquina.json"));
         Assert.Null(error);
-        int i = job.Operations.FindIndex(o => o.Enabled && CamStockStart.Applies(o.Kind));
+        // CAM-VOXEL-01 (alterado com autorização do Igor, 29/11, 04:36): com voxel, a operação de topo usa a vista de cima; a que
+        // fica pelo digitado é a de face girada (o Contorno A90 C45)
+        int i = job.Operations.FindIndex(o => o.Enabled && CamStockStart.Applies(o.Kind) && o.Face is not null);
         Assert.True(i >= 0);
         JobBuild typed = CamJobBuilder.Build(job, machine);
         job.Operations[i] = job.Operations[i] with { TopFromStock = true };
         JobBuild start = CamJobBuilder.Build(job, machine);
         Assert.Equal(typed.Program, start.Program);
-        Assert.Contains(start.Warnings, w => w.Contains("voxel"));
+        Assert.Contains(start.Warnings, w => w.Contains("em face girada"));
     }
 
     [Fact]

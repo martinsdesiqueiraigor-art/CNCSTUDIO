@@ -205,6 +205,26 @@ public sealed class HeightMap
         Reset();
     }
 
+    /// <summary>
+    /// CAM-VOXEL-01: carrega alturas prontas (uma por célula, linha por linha) e as colunas sem material (null = todas com
+    /// material). Usado para a vista de cima do bruto em voxel (<see cref="VoxelStock.TopMap"/>).
+    /// </summary>
+    internal void Load(float[] heights, bool[]? empty)
+    {
+        ArgumentNullException.ThrowIfNull(heights);
+        if (heights.Length != _heights.Length || (empty is not null && empty.Length != _heights.Length))
+        {
+            throw new ArgumentException("Tamanho diferente da grade.", nameof(heights));
+        }
+
+        _empty = empty;
+        Array.Copy(heights, _heights, heights.Length);
+        Array.Clear(_cutBy);
+        Version++;
+        Array.Fill(_tileVersion, Version);
+        Array.Fill(_haloVersion, Version);
+    }
+
     /// <summary>Volta todo o material para o topo do bruto.</summary>
     public void Reset()
     {

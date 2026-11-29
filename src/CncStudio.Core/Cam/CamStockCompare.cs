@@ -134,6 +134,9 @@ public sealed class CamStockCompare
 
     public const string VoxelUnavailable = "Verificação indisponível com eixo rotativo ou cilindro deitado (voxel).";
 
+    /// <summary>CAM-VOXEL-01: com o bruto em voxel a comparação é a vista de cima.</summary>
+    public const string VoxelTopOnly = "Bruto em voxel (eixo rotativo ou cilindro deitado): comparação vista de cima; furos e paredes laterais não entram.";
+
     /// <summary>CAM-ACHADOS-02: abaixo deste volume (mm³) o gouge é desprezível.</summary>
     public const double SmallGougeVolume = 1;
 
@@ -167,13 +170,8 @@ public sealed class CamStockCompare
             return null;
         }
 
-        if (timeline.UsesVoxels)
-        {
-            problem = VoxelUnavailable;
-            return null;
-        }
-
-        if (timeline.Map is not { } map)
+        // CAM-VOXEL-01: com voxel compara a vista de cima (furos e paredes laterais não entram)
+        if (timeline.TopView() is not { } map)
         {
             problem = "Sem bruto calculado.";
             return null;
@@ -198,7 +196,7 @@ public sealed class CamStockCompare
     /// <summary>Compara o bruto depois da operação <paramref name="index"/> (−1 = bruto inteiro). Null se a operação não tem estado.</summary>
     public CamStockCompareResult? After(int index)
     {
-        if (_timeline.Map is not { } map || !_timeline.ShowAfter(index))
+        if (!_timeline.ShowAfter(index) || _timeline.TopView() is not { } map)
         {
             return null;
         }

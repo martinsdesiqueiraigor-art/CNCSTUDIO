@@ -170,13 +170,14 @@ public partial class JobView
     /// <summary>Retângulo da região escolhida em "Ver no 3D", no referencial do desenho, para somar aos laços da cena.</summary>
     private IReadOnlyList<(IReadOnlyList<Point3> Points, uint Color)> CompareFocusLoops()
     {
-        if (!_compareOn || _compareFocus is not { } r || _stockTimeline?.Map is not { } map)
+        // CAM-VOXEL-01: com voxel, o topo do bruto em voxel
+        if (!_compareOn || _compareFocus is not { } r || (_stockTimeline?.Map?.TopZ ?? _stockTimeline?.Voxels?.Bounds.Max.Z) is not { } top)
         {
             return [];
         }
 
         Point3 zero = CamJobZero.Position(_job) ?? default;
-        double z = map.TopZ + zero.Z;
+        double z = top + zero.Z;
         Point3[] box =
         [
             new(r.MinX + zero.X, r.MinY + zero.Y, z), new(r.MaxX + zero.X, r.MinY + zero.Y, z),
@@ -201,7 +202,8 @@ public partial class JobView
             }
 
             CamStockCompareResult? result = compare.After(index);
-            return (material, result is null ? null : Overlay(result, timeline.Map!), result);
+            // CAM-VOXEL-01: com voxel, as alturas da vista de cima (no mesmo estado que a comparação deixou)
+            return (material, result is null ? null : Overlay(result, timeline.Map ?? timeline.TopView()!), result);
         }
     }
 
@@ -308,6 +310,12 @@ public partial class JobView
         }
 
         string pt(double v) => v.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        // CAM-VOXEL-01: com voxel a comparação é a vista de cima
+        if (_stockTimeline?.UsesVoxels == true)
+        {
+            panel.Children.Add(UiKit.StatusNote(CamStockCompare.VoxelTopOnly, "pending"));
+        }
+
         panel.Children.Add(Line("Tolerância", pt(r.Tolerance) + " mm"));
         panel.Children.Add(Line("Gouge", Cm3(r.GougeVolume)));
         panel.Children.Add(Line("Excesso", Cm3(r.ExcessVolume)));

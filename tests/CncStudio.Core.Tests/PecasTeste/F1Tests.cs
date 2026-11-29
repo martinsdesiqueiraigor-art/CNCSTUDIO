@@ -13,10 +13,12 @@ public class F1Tests(Xunit.Abstractions.ITestOutputHelper output)
     [Theory]
     [InlineData(F1Part.MainName)]
     [InlineData(F1Part.SideName)]
+    [InlineData(F1Part.UnicoName)]
     public void Trabalho_F1_gera_igual_a_referencia_sem_rapido_no_material_nem_gouge(string name)
     {
-        bool side = name == F1Part.SideName;
-        CamJob built = side ? F1Part.SideJob() : F1Part.MainJob();
+        // CAM-VOXEL-01: o F1-unico junta o F1 e o lateral (face girada: bruto em voxel, resto pela vista de cima)
+        bool side = name != F1Part.MainName;
+        CamJob built = name == F1Part.SideName ? F1Part.SideJob() : name == F1Part.UnicoName ? F1Part.UnicoJob() : F1Part.MainJob();
         ToolBank bank = F1Part.Bank();
         MachineProfile? machine = side ? F1Part.SideMachine() : null;
         if (F1Part.Rewrite)
@@ -82,7 +84,7 @@ public class F1Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Empty(timeline.RapidNotes);
         output.WriteLine($"bruto {timeline.InitialVolume:0} mm³ → {timeline.States[^1].Volume:0} mm³ (peça {F1Part.Mesh.Volume:0} mm³)");
 
-        // TESTE-F1-02: o lateral fura a face X+ (furo Ø6 de X60 a X48 em Y ±20, Z−25) e não a X−
+        // TESTE-F1-02: o lateral (e o único) fura a face X+ (furo Ø6 de X60 a X48 em Y ±20, Z−25) e não a X−
         if (side)
         {
             VoxelStock v = timeline.Voxels!;
@@ -96,8 +98,7 @@ public class F1Tests(Xunit.Abstractions.ITestOutputHelper output)
             });
         }
 
-        // peça × bruto no fim do programa (só na grade de alturas; o trabalho lateral é voxel: indisponível)
-        if (!timeline.UsesVoxels)
+        // peça × bruto no fim do programa (com voxel, vista de cima: CAM-VOXEL-01)
         {
             CamStockCompare compare = CamStockCompare.Create(timeline, job, F1Part.Mesh, out string? problem)!;
             Assert.Null(problem);
