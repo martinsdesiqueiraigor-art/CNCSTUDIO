@@ -22,7 +22,7 @@ Ficha G aprovada pelo Igor (29/11, 05:51; plano aprovado às 05:51). Base: `dev`
 ## Fatia c: F1
 - Operação 9 (CANAL 8) com rampa de 3°. Só ela mudou no `F1.nc` e no `F1-unico.nc`. Antes: `G1 Z-2.` vertical em cada passe. Agora, por exemplo, `G1 Z0.` e depois `X36.01 Z-0.708` … `X14.488 Z-2.` (rampa de 38 mm), seguidas de uma volta inteira em Z−2. Sobre o `dev` com o #241, o `F1.nc` passou de 6066 para 6093 linhas e o `F1-unico.nc` de 6085 para 6112; nada além da operação 9 mudou.
 - Roteiro: nova parte G.
-- Core 2323 verdes no portão; teste mestre intacto; F1 sem rápido no material nem gouge.
+- Core 2323 verdes no portão; depois do merge do `dev` com o #241, 2328 verdes; teste mestre intacto; F1 sem rápido no material nem gouge.
 
 ## Limites
 - A rampa segue o percurso de acabamento; não há rampa separada fora dele.
