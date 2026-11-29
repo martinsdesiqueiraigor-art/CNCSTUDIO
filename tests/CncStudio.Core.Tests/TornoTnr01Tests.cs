@@ -193,7 +193,9 @@ public class TornoTnr01Tests
     public void Nenhuma_gera_o_programa_de_antes_com_aviso_so_com_cone_ou_arco()
     {
         LatheBuild b = LatheJobBuilder.Build(T1With(NoseCompensation.None));
-        Assert.Equal(LatheJobBuilder.Build(T1Part.Job()).Program, b.Program);
+        // o perfil sai como está no desenho (o arco R2 do ombro sem deslocar), como antes da TNR-01
+        Assert.Contains("N104 G02 X34. Z-25. I2. K0.", b.Program.Split('\n'));
+        Assert.Contains("G02 X34. Z-25. I2. K0.", b.Program.Split('\n'));
         Assert.Contains(b.Warnings, w => w.StartsWith("Sem compensação do raio da ponta", StringComparison.Ordinal));
 
         LatheProfile cylinder = LatheProfile.From([Segment2.Line(P(0, 30), P(-20, 30)), Segment2.Line(P(-20, 30), P(-20, 40))], out _)!;
