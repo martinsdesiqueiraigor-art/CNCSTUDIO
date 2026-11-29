@@ -252,7 +252,7 @@ public static class LatheJobBuilder
     /// Gera o programa. <paramref name="maxSpindleRpm"/>: limite do fuso do perfil da máquina; com ele, o sangramento com limite de
     /// rotação acima do fuso não gera (TORNO-T3). Nas outras operações a rotação acima do fuso continua só aviso.
     /// </summary>
-    public static LatheBuild Build(LatheJob job, double? maxSpindleRpm = null)
+    public static LatheBuild Build(LatheJob job, double? maxSpindleRpm = null, ToolBank? bank = null)
     {
         IReadOnlyList<string> structure = job.Validate();
         if (structure.Count > 0)
@@ -279,7 +279,11 @@ public static class LatheJobBuilder
         // TORNO-T5: Z0 na face escolhida desloca só o programa (o que foi digitado fica no desenho do perfil)
         double dz = LatheZero.Shift(job);
         ops = ops.Select(o => LatheZero.Apply(o, dz)).ToList();
-        string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) { ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoff.LatheStockInProgram(job)?.CommentText() });
+        string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) {
+            ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoff.LatheStockInProgram(job)?.CommentText(),
+            // CODE-CAM-01: tipo e raio da ponta do banco, quando o T está nele (sem o banco, a linha só traz o T: não sai)
+            ToolNotes = [.. CamHandoff.CreateLathe(job, "", null, bank).Tools.Where(t => t.Type is not null || t.CornerRadius is > 0).Select(CamHandoffProgram.ToolNote)],
+        });
         return new LatheBuild(program, ops, items, errors, warnings);
     }
 

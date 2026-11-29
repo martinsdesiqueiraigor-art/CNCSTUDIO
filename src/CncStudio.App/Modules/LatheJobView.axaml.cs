@@ -134,6 +134,26 @@ public partial class LatheJobView : UserControl
                 await CopyText(_build.Program);
             }
         };
+        // CODE-CAM-01b: salvar o programa com o pacote do CAM ao lado; travado junto com o Copiar
+        CopyButton.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEnabledProperty)
+            {
+                SaveProgramButton.IsEnabled = CopyButton.IsEnabled;
+            }
+        };
+        SaveProgramButton.Click += async (_, _) =>
+        {
+            if (_build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
+            {
+                string program = _build.Program;
+                string? saved = await save(CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect), program, CamHandoff.CreateLathe(_job, program, MachineSource?.Invoke(), ActiveBank));
+                if (saved is not null)
+                {
+                    Errors.Text = "• " + JobView.SavedNote(saved);
+                }
+            }
+        };
         UsePoints();
         SetTab(1);
     }
@@ -165,6 +185,9 @@ public partial class LatheJobView : UserControl
     public Func<MachineProfile?>? MachineSource { get; set; }
 
     public Func<string, Task>? CopyText { get; set; }
+
+    /// <summary>CODE-CAM-01b: como no Trabalho fresa (<see cref="JobView.SaveProgram"/>).</summary>
+    public Func<string, string, CamHandoff, Task<string?>>? SaveProgram { get; set; }
 
     /// <summary>Guarda as larguras (árvore, painel) nas preferências do app (as mesmas da fresa).</summary>
     public Action<double, double>? SavePanes
@@ -475,7 +498,7 @@ public partial class LatheJobView : UserControl
         {
             NameBox.Text = _job.Name;
             DialectCombo.SelectedIndex = _job.Dialect == CamDialect.Siemens ? 1 : 0;
-            _build = LatheJobBuilder.Build(_job, MachineSource?.Invoke()?.MaxSpindleRpm);
+            _build = LatheJobBuilder.Build(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank);
             BuildTree(keepOp, keepTag);
         }
         finally

@@ -376,7 +376,7 @@ public static class CamJobBuilder
             return new JobBuild("", [], [], structure, []);
         }
 
-        return Assemble(job, machine, Sequence(job, machine, bank));
+        return Assemble(job, machine, Sequence(job, machine, bank), bank);
     }
 
     /// <summary>
@@ -384,7 +384,7 @@ public static class CamJobBuilder
     /// cálculo), sem simular de novo. <paramref name="timeline"/> null ou sem bruto: gera pelo topo digitado e avisa nas operações
     /// que começam no material. Sem nenhuma, é igual ao <see cref="Build"/>.
     /// </summary>
-    public static JobBuild BuildFrom(CamJob job, MachineProfile? machine, CamStockTimeline? timeline)
+    public static JobBuild BuildFrom(CamJob job, MachineProfile? machine, CamStockTimeline? timeline, ToolBank? bank = null)
     {
         IReadOnlyList<string> structure = job.Validate();
         if (structure.Count > 0)
@@ -392,8 +392,8 @@ public static class CamJobBuilder
             return new JobBuild("", [], [], structure, []);
         }
 
-        return !InOrder(job) ? Assemble(job, machine, (BuildOperations(job, machine), []))
-            : Assemble(job, machine, FromTimeline(job, machine, timeline));
+        return !InOrder(job) ? Assemble(job, machine, (BuildOperations(job, machine), []), bank)
+            : Assemble(job, machine, FromTimeline(job, machine, timeline), bank);
     }
 
     /// <summary>
@@ -406,7 +406,7 @@ public static class CamJobBuilder
         return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
     }
 
-    private static JobBuild Assemble(CamJob job, MachineProfile? machine, (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) built)
+    private static JobBuild Assemble(CamJob job, MachineProfile? machine, (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) built, ToolBank? bank)
     {
         (IReadOnlyList<JobOpResult> items, IReadOnlyList<string> startNotes) = built;
         var errors = items.Where(x => !x.Ok).Select(x => $"Operação {x.Index + 1}: {x.Error}").ToList();
@@ -450,7 +450,12 @@ public static class CamJobBuilder
         int number = job.ProgramNumber ?? 0;
         // zero da peça (UX-04g PR B): translação das operações já geradas; o Z digitado segue medido do topo da peça pronta
         IReadOnlyList<CamOperation> placed = CamJobZero.Translate(ops, CamJobZero.Position(job)!.Value);
-        var options = new PostOptions(job.Dialect, job.Name, number, job.WorkOffset!.Value, job.Coolant, machine) { ZeroNote = CamJobZero.HeaderNote(job), StockNote = HandoffStock.InProgram(job)?.CommentText() };
+        var options = new PostOptions(job.Dialect, job.Name, number, job.WorkOffset!.Value, job.Coolant, machine) {
+            ZeroNote = CamJobZero.HeaderNote(job),
+            // CODE-CAM-01: o bruto leva a posição e cada ferramenta o tipo e as medidas (do banco, quando o T está nele sem conflito)
+            StockNote = CamHandoffProgram.StockNote(HandoffStock.InProgram(job)),
+            ToolNotes = [.. CamHandoff.Create(job, "", machine, bank).Tools.Select(CamHandoffProgram.ToolNote)],
+        };
         string program = CamPost.Generate(placed, options);
         return new JobBuild(program, ops, items, errors, warnings);
     }

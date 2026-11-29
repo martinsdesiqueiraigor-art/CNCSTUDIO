@@ -159,6 +159,26 @@ public partial class JobView : UserControl
                 await CopyText(_build.Program);
             }
         };
+        // CODE-CAM-01b: salvar o programa com o pacote do CAM ao lado (o mesmo do "Enviar ao Code"); travado junto com o Copiar
+        CopyButton.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEnabledProperty)
+            {
+                SaveProgramButton.IsEnabled = CopyButton.IsEnabled;
+            }
+        };
+        SaveProgramButton.Click += async (_, _) =>
+        {
+            if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
+            {
+                string program = _build.Program;
+                string? saved = await save(CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect), program, CamHandoff.Create(_job, program, MachineSource?.Invoke(), ActiveBank));
+                if (saved is not null)
+                {
+                    Errors.Text = "• " + SavedNote(saved);
+                }
+            }
+        };
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
         NameBox.Text = _job.Name;
         Refresh();
@@ -308,6 +328,16 @@ public partial class JobView : UserControl
     public Action<string, string, CamHandoff>? OpenWithPackage { get; set; }
 
     public Func<string, Task>? CopyText { get; set; }
+
+    /// <summary>
+    /// CODE-CAM-01b: salva o programa (nome sugerido, texto, pacote) e devolve o caminho gravado; null = cancelado ou falhou (a casca
+    /// já avisou).
+    /// </summary>
+    public Func<string, string, CamHandoff, Task<string?>>? SaveProgram { get; set; }
+
+    /// <summary>Linha do console depois de salvar o programa com o pacote ao lado.</summary>
+    internal static string SavedNote(string path) =>
+        $"Programa salvo: {path} e, ao lado, {System.IO.Path.GetFileName(CamHandoff.FileNameFor(path))} (bruto, zero, fixação e ferramentas para o Code).";
 
     /// <summary>Bancos de ferramentas carregados (UX-04h B2). O Trabalho fresa lê o banco ativo daqui.</summary>
     public Func<IReadOnlyList<ToolBank>>? BanksSource { get; set; }
