@@ -209,6 +209,43 @@ public class TornoFerr01Tests
         Assert.Equal(p.Tools, back.Tools);
     }
 
+    // ── F2: limpeza do pós (achado 7, decisão 3) ──
+
+    private static string Post(params LatheMove[] moves) =>
+        LathePost.Generate([new LatheOperation("OP", new LatheTool(1), 50, 40, moves, null, [])], new LathePostOptions(CamDialect.Fanuc, Coolant: false));
+
+    [Fact]
+    public void Rapido_repetido_e_G1_parado_nao_saem()
+    {
+        string program = Post(
+            new(MoveKind.Rapid, 3, 27), new(MoveKind.Rapid, 3, 27), new(MoveKind.Rapid, 0, 27),
+            new(MoveKind.Feed, 0, 0, 0.15), new(MoveKind.Feed, 0, 0, 0.15), new(MoveKind.Feed, 0.5, 0.5, 0.2), new(MoveKind.Rapid, 50, 40));
+        string[] lines = program.Split('\n');
+        Assert.Single(lines, l => l == "G00 X54. Z3.");
+        Assert.Single(lines, l => l.StartsWith("G1 X0. Z0.", StringComparison.Ordinal));
+        Assert.Contains("G1 X1. Z0.5 F0.2", lines);
+        // o último rápido do programa ia para onde a ferramenta já estava (Z50, Ø80): não sai
+        Assert.Equal("M5", lines[Array.IndexOf(lines, "M30") - 1]);
+    }
+
+    [Fact]
+    public void G1_parado_nao_leva_o_avanco_embora()
+    {
+        string[] lines = Post(new(MoveKind.Rapid, 0, 27), new(MoveKind.Feed, 0, 27, 0.3), new(MoveKind.Feed, 0, 0, 0.15)).Split('\n');
+        Assert.Contains("G1 X0. Z0. F0.15", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("F0.3", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Depois_da_troca_de_ferramenta_o_rapido_fica()
+    {
+        var a = new LatheOperation("A", new LatheTool(1), 50, 40, [new(MoveKind.Rapid, 50, 40)], null, []);
+        var b = new LatheOperation("B", new LatheTool(2), 50, 40, [new(MoveKind.Rapid, 50, 40)], null, []);
+        string[] lines = LathePost.Generate([a, b], new LathePostOptions(CamDialect.Fanuc, Coolant: false)).Split('\n');
+        int t2 = Array.IndexOf(lines, "T0202 (FERRAMENTA 2)");
+        Assert.Equal("G00 X80. Z50.", lines[t2 + 3]); // depois do T e do G50/G96: o corretor mudou a referência
+    }
+
     [Fact]
     public void Resumo_da_aba_Ferramenta()
     {
