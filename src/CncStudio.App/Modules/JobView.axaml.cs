@@ -432,14 +432,7 @@ public partial class JobView : UserControl
 
         LoadJob(loaded.Job!);
         // avisos do arquivo (ex.: fixação inválida, que abre como "não definida")
-        IEnumerable<string> notes = loaded.Warnings;
-        if (_partFoundBeside is { } found)
-        {
-            notes = notes.Append($"Peça achada ao lado do trabalho: {found}. Salve o trabalho para guardar o caminho novo.");
-        }
-
-        Errors.Text = string.Join("\n", notes.Select(w => "• " + w));
-        _openNotes = _job.PartStep is { FileProblem: null } ? Errors.Text : null;
+        Errors.Text = string.Join("\n", loaded.Warnings.Select(w => "• " + w));
         return null;
     }
 
@@ -450,6 +443,14 @@ public partial class JobView : UserControl
     public string? JobPath { get; set; }
 
     private string? _partFoundBeside;
+
+    /// <summary>
+    /// CAM-ACHADOS-03: avisos fixos da peça no console (o canal de mensagens é limpo a cada refazer, então o que tem de ficar vai
+    /// aqui): Info da peça achada ao lado do trabalho (até salvar) e Conferir da peça em STL.
+    /// </summary>
+    private (IReadOnlyList<string> Checks, IReadOnlyList<string> Infos) PartNotes() =>
+        (_job.PartStep is { } p && CamJobPart.IsStl(p.Path) ? [CamJobPart.StlUnitNote] : [],
+         _partFoundBeside is { } found && _job.PartStep?.Path == found ? [$"Peça achada ao lado do trabalho: {found}. Salve o trabalho para guardar o caminho novo."] : []);
 
     /// <summary>
     /// CAM-ACHADOS-02: o perfil da máquina mudou (escolhido ou editado): refaz o trabalho aberto na hora (nó Máquina, programa e bruto
@@ -704,8 +705,10 @@ public partial class JobView : UserControl
         List<(string? Error, string? Check)> depth = AdaptiveDepths();
         // CAM-RESTO-01: o resumo do resto só informa
         static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
-        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)), [.. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
-            _build.Warnings.Where(IsRestInfo));
+        (IReadOnlyList<string> partChecks, IReadOnlyList<string> partInfos) = PartNotes();
+        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)),
+            [.. partChecks, .. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
+            [.. partInfos, .. _build.Warnings.Where(IsRestInfo)]);
         // CAM-RAPIDO-01: rápido (G0) no material que as operações anteriores deixaram (Erro, sem travar, como o gouge)
         IReadOnlyList<string> rapids = _stockOn && !_stockBusy && _stockTimeline is { } tl ? tl.RapidNotes : [];
         AvisosBox.SetDerivedErrors([.. CompareErrors(), .. rapids, .. depth.Select(d => d.Error).OfType<string>()]);
