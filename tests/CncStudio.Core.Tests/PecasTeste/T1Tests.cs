@@ -17,6 +17,7 @@ public class T1Tests(Xunit.Abstractions.ITestOutputHelper output)
         {
             File.WriteAllText(T1Part.PathOf("T1.casillas-ferramentas"), ToolBankJson.ToJson(bank));
             File.WriteAllText(T1Part.PathOf("T1.casillas-job"), LatheJobJson.ToJson(built));
+            File.WriteAllText(T1Part.PathOf("T1.dxf"), T1Part.Dxf());
         }
 
         string json = T1Part.Read("T1.casillas-job");
@@ -47,6 +48,29 @@ public class T1Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         Assert.Equal(e.Length, a.Length);
 
+    }
+
+    /// <summary>O DXF do .exe dá o mesmo perfil do trabalho (rota do "Abrir DXF" do torno); o STL da peça é uma malha fechada.</summary>
+    [Fact]
+    public void Dxf_e_stl_da_peca()
+    {
+        Assert.Equal(T1Part.Read("T1.dxf"), T1Part.Dxf());
+        DxfImportResult r = DxfImporter.ParseInMillimeters(T1Part.Read("T1.dxf"));
+        List<Segment2> chain = [.. r.OpenChains.OrderByDescending(c => c.Sum(s => s.Length)).First()];
+        LatheProfile fromDxf = LatheProfile.From(chain, out string? error)!;
+        Assert.Null(error);
+        LatheProfile expected = T1Part.Profile();
+        Assert.Equal(expected.Segments.Count, fromDxf.Segments.Count);
+        for (int i = 0; i < expected.Segments.Count; i++)
+        {
+            Segment2 a = expected.Segments[i], b = fromDxf.Segments[i];
+            Assert.True(a.Start.DistanceTo(b.Start) < 1e-6 && a.End.DistanceTo(b.End) < 1e-6 && a.IsArc == b.IsArc, $"trecho {i + 1} diferente");
+        }
+
+        Cam3D.TriangleMesh mesh = Cam3D.StlReader.Read(File.ReadAllBytes(T1Part.PathOf("T1.stl"))).Mesh!;
+        Assert.True(mesh.IsClosed);
+        output.WriteLine($"STL: {mesh.TriangleCount} triângulos, volume {mesh.Volume:0} mm³");
+        Assert.InRange(mesh.Volume, 75000, 75700);
     }
 
     /// <summary>

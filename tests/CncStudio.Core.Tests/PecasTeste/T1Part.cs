@@ -71,6 +71,30 @@ internal static class T1Part
         return LatheProfile.From(chain, out string? error) ?? throw new InvalidOperationException(error);
     }
 
+    /// <summary>
+    /// O perfil como DXF de meio perfil (X = Z, Y = raio, mm), como a tela do torno lê ("Abrir DXF" sem "Y em diâmetro"): LINE e ARC.
+    /// </summary>
+    public static string Dxf()
+    {
+        static string N(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+        foreach (Segment2 g in Profile().Segments)
+        {
+            if (!g.IsArc)
+            {
+                sb.Append($"0\nLINE\n8\nPERFIL\n10\n{N(g.Start.X)}\n20\n{N(g.Start.Y)}\n30\n0\n11\n{N(g.End.X)}\n21\n{N(g.End.Y)}\n31\n0\n");
+                continue;
+            }
+
+            // ARC do DXF é sempre anti-horário: o arco horário vai do fim ao início
+            (Point2 from, Point2 to) = g.Ccw ? (g.Start, g.End) : (g.End, g.Start);
+            double a0 = Math.Atan2(from.Y - g.Center.Y, from.X - g.Center.X) * 180 / Math.PI, a1 = Math.Atan2(to.Y - g.Center.Y, to.X - g.Center.X) * 180 / Math.PI;
+            sb.Append($"0\nARC\n8\nPERFIL\n10\n{N(g.Center.X)}\n20\n{N(g.Center.Y)}\n30\n0\n40\n{N(g.Radius)}\n50\n{N((a0 + 360) % 360)}\n51\n{N((a1 + 360) % 360)}\n");
+        }
+
+        return sb.Append("0\nENDSEC\n0\nEOF\n").ToString();
+    }
+
     private static LatheOperationSpec Op(LatheOpKind kind, int t, string label, double surfaceSpeed = 250, double rpm = 0) =>
         ToolBankPick.ApplyLathe(new LatheOperationSpec(kind, new LatheTool(t, "", surfaceSpeed, 3000, rpm)), Bank().Tools.Single(x => x.Number == t))
             with { Label = label, SafeZ = 50, SafeDiameter = 80, Clearance = 2 };
