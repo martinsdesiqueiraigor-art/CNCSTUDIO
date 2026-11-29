@@ -344,6 +344,11 @@ public static class CamJobJson
         if (s.ContourParams is { } c)
         {
             o["contourParams"] = new JsonObject { ["side"] = c.Side.ToString(), ["climb"] = c.Climb, ["comp"] = c.ControllerComp, ["allowance"] = c.Allowance, ["lead"] = c.LeadRadius };
+            if (c.RampAngle > 0)
+            {
+                // CAM-RAMPA-CONT-01: só sai com rampa (sem versão nova)
+                o["contourParams"]!["rampa"] = c.RampAngle;
+            }
         }
 
         if (s.Chamfer is { } ch)
@@ -756,7 +761,13 @@ public static class CamJobJson
         };
         if (o["contourParams"] is JsonObject c)
         {
-            spec = spec with { ContourParams = new ContourParams(Enum<ContourSide>(Str(c, "side"), "lado do contorno"), Bool(c, "climb"), Bool(c, "comp"), Num(c, "allowance"), Num(c, "lead")) };
+            spec = spec with
+            {
+                ContourParams = new ContourParams(Enum<ContourSide>(Str(c, "side"), "lado do contorno"), Bool(c, "climb"), Bool(c, "comp"), Num(c, "allowance"), Num(c, "lead"))
+                {
+                    RampAngle = c["rampa"] is not null ? Num(c, "rampa") : 0,
+                },
+            };
         }
 
         if (o["chamfer"] is JsonObject chamfer)
