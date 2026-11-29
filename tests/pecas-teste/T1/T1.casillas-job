@@ -59,6 +59,70 @@
       23
     ]
   ],
+  "bore": [
+    [
+      0,
+      9.5,
+      -0.5,
+      9
+    ],
+    [
+      -0.5,
+      9,
+      -15,
+      9
+    ],
+    [
+      -15,
+      9,
+      -15,
+      6
+    ],
+    [
+      -15,
+      6,
+      -30,
+      6
+    ],
+    [
+      -30,
+      6,
+      -33.605,
+      0
+    ]
+  ],
+  "faceProfile": [
+    [
+      0,
+      14,
+      0,
+      13.5
+    ],
+    [
+      0,
+      13.5,
+      -3,
+      13.5
+    ],
+    [
+      -3,
+      13.5,
+      -3,
+      10.5
+    ],
+    [
+      -3,
+      10.5,
+      0,
+      10.5
+    ],
+    [
+      0,
+      10.5,
+      0,
+      9.5
+    ]
+  ],
   "operations": [
     {
       "kind": "Facing",
@@ -271,6 +335,43 @@
         "bottomZ": -30,
         "peck": 6,
         "feed": 0.12
+      }
+    },
+    {
+      "kind": "Turning",
+      "enabled": true,
+      "label": "INTERNO D18",
+      "safeZ": 50,
+      "safeDiameter": 80,
+      "clearance": 2,
+      "tool": {
+        "number": 7,
+        "name": "Barra interna R0.4",
+        "surfaceSpeed": 200,
+        "maxRpm": 3000,
+        "rpm": 0,
+        "type": "desbaste-interno",
+        "noseRadius": 0.4,
+        "hand": "direita",
+        "reference": "ponta-teorica",
+        "holderCode": "S16Q-SCLCR09"
+      },
+      "turning": {
+        "stockDiameter": 12,
+        "internal": true,
+        "rough": true,
+        "finish": true,
+        "depthOfCut": 1,
+        "retract": 0.5,
+        "allowanceR": 0.2,
+        "allowanceZ": 0.1,
+        "roughFeed": 0.15,
+        "finishFeed": 0.08,
+        "compensation": "computador",
+        "region": {
+          "from": 1,
+          "to": 3
+        }
       }
     },
     {

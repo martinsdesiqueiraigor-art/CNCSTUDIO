@@ -3,16 +3,16 @@
 Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` (cópia em `Missoes Casillas\pecas-teste\T1`). O que não bater: anotar com o passo e a operação.
 
 ## A. Abrir e gerar
-1. CAM → Torno → Abrir trabalho → `T1.casillas-job`. Faixa: perfil com 7 trechos (chanfro, Ø30, arco R2, face, Ø40, cone, Ø46), barra Ø50 × 90 com 1 mm na face, 9 operações.
+1. CAM → Torno → Abrir trabalho → `T1.casillas-job`. Faixa: perfil com 7 trechos (chanfro, Ø30, arco R2, face, Ø40, cone, Ø46), barra Ø50 × 90 com 1 mm na face, 10 operações (desde a TORNO-PERFIL-01: Peça com contorno de fora, furo e face; operação 8 "INTERNO D18").
 2. Banco de torno: Ferramentas → Importar banco → `T1.casillas-ferramentas`; ativo no trabalho.
 3. Código NC → Copiar: igual ao `T1.nc` (182 linhas desde a TORNO-TNR-01).
 4. Avisos esperados: canal de face e sangramento "G-code novo, nunca rodado em máquina"; sangramento até o centro (a peça cai).
 
 ## B. DXF
-1. Num trabalho de torno novo, "Abrir DXF" → `T1.dxf` (sem "Y em diâmetro"): o mesmo perfil do item A1.
+1. Num trabalho de torno novo, "Abrir DXF" → `T1.dxf` (sem "Y em diâmetro"): o contorno de fora do item A1, o furo (5 trechos) e a face (camadas FORA, FURO e FACE).
 
 ## C. Code
-1. "Enviar ao Code para simular" → ⏭ (fim) → 3D: barra Ø50 com o perfil, canal de alívio, rosca, furo Ø12, canal de face e a peça sangrada em Z−70.
+1. "Enviar ao Code para simular" → ⏭ (fim) → 3D: barra Ø50 com o perfil, canal de alívio, rosca, interno Ø18 × 15, furo Ø12, canal de face e a peça sangrada em Z−70.
 2. Esperado hoje (achados): rápido marcado no material na linha 26 (recuo do faceamento: o simulador só corta na ponta); o canal de alívio só aparece no começo (o pacote já leva a largura do bedame desde a TORNO-FERR-01, mas o simulador ainda corta só no ponto: CODE-TORNO-01).
 
 ## D. Achados conhecidos (TESTE-T1-01)
@@ -21,7 +21,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 3. ~~O comentário do bruto do torno não traz a posição~~: resolvido na TORNO-FERR-01 (`(BRUTO D50 X 90 EM Z1)`; parte E).
 4. Bedame: a largura já vai no pacote e no cabeçalho (TORNO-FERR-01); o simulador ainda corta o canal só no ponto programado (CODE-TORNO-01).
 5. Rosca sem canal de alívio não avisa (sugestão).
-6. Um perfil só por trabalho: não há torneamento interno com perfil próprio nem escolha de trecho (TORNO-PERFIL-01).
+6. ~~Um perfil só por trabalho~~: resolvido na TORNO-PERFIL-01 (contorno de fora, furo e face; trechos e limites por operação; parte G).
 7. ~~Rápido repetido e G1 parado~~: resolvido na TORNO-FERR-01 (o `G1 X10. Z-70.` do sangramento não é parado: desce de Ø10,4 a Ø10 depois do quebra-cavaco).
 
 ## E. Ferramenta de torno (TORNO-FERR-01)
@@ -48,3 +48,11 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 5. Banco: T2 com raio 0,8 → Aplicar; na operação 3, escolha a T2 de novo: só o acabamento muda (arco `I1.2`). Desfaça (raio 0,4 e escolher de novo).
 6. Operação de torneamento nova (Operações ▾ → torneamento): nasce com **No computador**; sem ferramenta do banco com raio e referência, fica com o erro "Falta o raio da ponta ou a referência…".
 7. No Code (achado 1, ainda aberto): o cone simulado fica em Ø42,5 no meio, porque o simulador corta só pela ponta programada; na máquina a pastilha deixa Ø43.
+
+## G. Contornos, trechos e limites (TORNO-PERFIL-01)
+1. Abra o `T1.casillas-job`: na árvore, "Peça" com Contorno de fora (7 trechos), Furo (5 trechos) e Face, e as 10 operações; no desenho, o contorno de fora em azul, o furo em verde, a face em lilás e a barra tracejada.
+2. Operação 2 (DESBASTE EXTERNO) → aba **Geometria** → "Selecionar trechos" e marque 2 a 5 (ou clique nos trechos no desenho): os mesmos trechos ficam em laranja, com "início", "fim" e a área em laranja claro; a linha Info diz "desbaste dos trechos 2 a 5 (Z−1 a Z−45)…". No código, o desbaste só corta entre Z−1 e Z−45. Em "Z de trás" digite −30: a linha tracejada aparece e o corte para em Z−30. Volte para "Perfil completo" e apague o −30.
+3. Operação 8 (INTERNO D18, T7): modo Interno, trechos 1 a 3 do furo (chanfro, Ø18 e ombro). No código, `T0707`, `G71` com `U-0.4` e o perfil de `X19.8` até `X12.8 Z-15.`; o Code mostra o Ø18 × 15 e o Ø12 da broca depois dele.
+4. Na operação 2, marque só os trechos 1 e 3: a operação fica amarela com "Os trechos escolhidos precisam ser seguidos" e o rodapé "Falta Trechos seguidos"; Salvar continua funcionando. Marque o 2 também: volta a gerar.
+5. Abra um trabalho antigo (`torno-eixo` dos exemplos): perfil completo, gera igual ao de antes.
+

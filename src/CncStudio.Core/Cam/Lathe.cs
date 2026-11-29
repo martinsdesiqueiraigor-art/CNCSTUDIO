@@ -192,6 +192,9 @@ public sealed record TurningParams(
     /// a operação nova da tela nasce <see cref="NoseCompensation.Computer"/> (decisão 5a do Igor).
     /// </summary>
     public NoseCompensation Compensation { get; init; }
+
+    /// <summary>TORNO-PERFIL-01: trechos e limites de Z do contorno (null = perfil completo, como antes).</summary>
+    public LatheRegion? Region { get; init; }
 }
 
 /// <summary>Operações de torno 2D. Saídas neutras; o pós-processador escreve o G-code.</summary>
@@ -234,6 +237,19 @@ public static class LatheOperations
         if (p.AllowanceR < 0 || p.AllowanceZ < 0)
         {
             return Fail("O sobremetal não pode ser negativo.");
+        }
+
+        // TORNO-PERFIL-01: só o pedaço escolhido (trechos e limites de Z); a compensação usa o contorno inteiro nos cantos da borda
+        LatheRegionPiece? region = null;
+        if (p.Region is { IsFull: false } r)
+        {
+            region = LatheRegions.Cut(profile, r, p.Internal, out string? regionError);
+            if (region is null)
+            {
+                return Fail(regionError!);
+            }
+
+            profile = region.Piece;
         }
 
         // Em Z o perfil precisa avançar sempre rumo à placa. O raio pode ir e voltar (rebaixo): G71 tipo II / CYCLE95 com rebaixo.
@@ -297,7 +313,9 @@ public static class LatheOperations
                     return Fail("Falta o raio da ponta ou a referência da ferramenta para a compensação no computador: escolha a ferramenta no banco (com raio e referência) ou mude a compensação.");
                 }
 
-                NoseCompensationResult comp = LatheNoseCompensation.Apply(profile, nose, p.Internal, reference);
+                NoseCompensationResult comp = region is null
+                    ? LatheNoseCompensation.Apply(profile, nose, p.Internal, reference)
+                    : LatheNoseCompensation.Apply(region.Split, nose, p.Internal, reference, region.First, region.Last, region.AtStart, region.AtEnd);
                 if (comp.Profile is null)
                 {
                     return Fail(comp.Error!);

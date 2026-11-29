@@ -40,8 +40,12 @@ public class T1CodeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.InRange(got, d - tol, d + tol);
         }
 
-        double bore = 2 * At(bar, -15).Inner;
-        output.WriteLine($"furo em Z−15: Ø{bore:0.###}");
+        // TORNO-PERFIL-01 (autorizado na ficha): o interno Ø18 × 15 (trechos 1 a 3 do furo) e o Ø12 da broca depois dele
+        double bore18 = 2 * At(bar, -8).Inner;
+        output.WriteLine($"interno em Z−8: Ø{bore18:0.###}");
+        Assert.InRange(bore18, 17.5, 18.1);
+        double bore = 2 * At(bar, -20).Inner;
+        output.WriteLine($"furo em Z−20: Ø{bore:0.###}");
         Assert.InRange(bore, 11.9, 12.1);
 
         // a rosca tira material do Ø30 (fundo da rosca Ø28,16 no programa)

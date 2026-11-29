@@ -8,8 +8,7 @@ namespace CncStudio.Core.Tests.PecasTeste;
 /// só são regravados com a variável de ambiente <c>T1_REGRAVAR=1</c> (depois de uma mudança intencional, conferida à mão).
 /// </summary>
 /// <remarks>
-/// O torno tem um perfil só por trabalho, e o torneamento usa ele inteiro (achado: não há perfil interno nem escolha de trecho por
-/// operação, TORNO-PERFIL-01). Por isso o torneamento interno Ø12 → Ø18 fica fora do trabalho e vira achado na Volta.
+/// TORNO-PERFIL-01: o trabalho tem contorno de fora, furo e face; o torneamento interno Ø18 usa os trechos 1 a 3 do furo.
 /// </remarks>
 internal static class T1Part
 {
@@ -73,24 +72,56 @@ internal static class T1Part
     }
 
     /// <summary>
+    /// TORNO-PERFIL-01: furo da peça em (Z, raio), da face rumo ao fundo: chanfro 0,5 × 45°, Ø18 × 15, ombro, Ø12 da broca e a ponta
+    /// de 118° (como o <c>gera_T1_stl.py</c>).
+    /// </summary>
+    public static LatheProfile BoreProfile()
+    {
+        static Point2 R(double z, double r) => new(z, r);
+        return new LatheProfile(
+        [
+            Segment2.Line(R(0, 9.5), R(-0.5, 9)),
+            Segment2.Line(R(-0.5, 9), R(-15, 9)),
+            Segment2.Line(R(-15, 9), R(-15, 6)),
+            Segment2.Line(R(-15, 6), R(-30, 6)),
+            Segment2.Line(R(-30, 6), R(-33.605, 0)),
+        ]);
+    }
+
+    /// <summary>TORNO-PERFIL-01: face da frente, do contorno de fora (Ø28) para o furo (Ø19), com o canal de face Ø21 a Ø27 × 3.</summary>
+    public static LatheProfile FaceProfile()
+    {
+        static Point2 R(double z, double r) => new(z, r);
+        return new LatheProfile(
+        [
+            Segment2.Line(R(0, 14), R(0, 13.5)),
+            Segment2.Line(R(0, 13.5), R(-3, 13.5)),
+            Segment2.Line(R(-3, 13.5), R(-3, 10.5)),
+            Segment2.Line(R(-3, 10.5), R(0, 10.5)),
+            Segment2.Line(R(0, 10.5), R(0, 9.5)),
+        ]);
+    }
+
+    /// <summary>
     /// O perfil como DXF de meio perfil (X = Z, Y = raio, mm), como a tela do torno lê ("Abrir DXF" sem "Y em diâmetro"): LINE e ARC.
     /// </summary>
     public static string Dxf()
     {
         static string N(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
-        foreach (Segment2 g in Profile().Segments)
+        // TORNO-PERFIL-01: camadas FORA, FURO e FACE
+        foreach ((string layer, Segment2 g) in Profile().Segments.Select(x => ("FORA", x)).Concat(BoreProfile().Segments.Select(x => ("FURO", x))).Concat(FaceProfile().Segments.Select(x => ("FACE", x))))
         {
             if (!g.IsArc)
             {
-                sb.Append($"0\nLINE\n8\nPERFIL\n10\n{N(g.Start.X)}\n20\n{N(g.Start.Y)}\n30\n0\n11\n{N(g.End.X)}\n21\n{N(g.End.Y)}\n31\n0\n");
+                sb.Append($"0\nLINE\n8\n{layer}\n10\n{N(g.Start.X)}\n20\n{N(g.Start.Y)}\n30\n0\n11\n{N(g.End.X)}\n21\n{N(g.End.Y)}\n31\n0\n");
                 continue;
             }
 
             // ARC do DXF é sempre anti-horário: o arco horário vai do fim ao início
             (Point2 from, Point2 to) = g.Ccw ? (g.Start, g.End) : (g.End, g.Start);
             double a0 = Math.Atan2(from.Y - g.Center.Y, from.X - g.Center.X) * 180 / Math.PI, a1 = Math.Atan2(to.Y - g.Center.Y, to.X - g.Center.X) * 180 / Math.PI;
-            sb.Append($"0\nARC\n8\nPERFIL\n10\n{N(g.Center.X)}\n20\n{N(g.Center.Y)}\n30\n0\n40\n{N(g.Radius)}\n50\n{N((a0 + 360) % 360)}\n51\n{N((a1 + 360) % 360)}\n");
+            sb.Append($"0\nARC\n8\n{layer}\n10\n{N(g.Center.X)}\n20\n{N(g.Center.Y)}\n30\n0\n40\n{N(g.Radius)}\n50\n{N((a0 + 360) % 360)}\n51\n{N((a1 + 360) % 360)}\n");
         }
 
         return sb.Append("0\nENDSEC\n0\nEOF\n").ToString();
@@ -106,7 +137,7 @@ internal static class T1Part
         var job = new LatheJob
         {
             Name = "CASILLAS T1", ProgramNumber = 2001, WorkOffset = 54, Coolant = true, Dialect = CamDialect.Fanuc,
-            Stock = new LatheJobStock(50, 90, 1), ZeroFace = LatheZeroFace.Finished, Profile = Profile(),
+            Stock = new LatheJobStock(50, 90, 1), ZeroFace = LatheZeroFace.Finished, Profile = Profile(), Bore = BoreProfile(), FaceProfile = FaceProfile(),
         };
 
         // 1. faceamento: Z+1 → Z0
@@ -140,13 +171,21 @@ internal static class T1Part
         job.Operations.Add(Op(LatheOpKind.Drilling, 5, "FURO DE CENTRO", 0, 1500) with { Drill = new LatheDrillSpec(0, -3, 3, 0.08) });
         job.Operations.Add(Op(LatheOpKind.Drilling, 6, "FURO D12", 0, 1200) with { Drill = new LatheDrillSpec(0, -30, 6, 0.12) });
 
-        // 8. canal de face na face Z0: anel Ø21 a Ø27, 3 mm de profundidade (bedame de face 3 mm, faixa Ø20 a Ø40)
+        // 8. torneamento interno Ø18 × 15 com o chanfro 0,5: trechos 1 a 3 do furo (o furo inteiro desce até a ponta da broca), pré-furo
+        // Ø12, barra interna T7 R0,4, desbaste e acabamento com a compensação no computador (TORNO-PERFIL-01)
+        job.Operations.Add(Op(LatheOpKind.Turning, 7, "INTERNO D18", 200) with
+        {
+            Turning = new TurningParams(12, true, Rough: true, Finish: true, Clearance: 2, DepthOfCut: 1, Retract: 0.5, AllowanceR: 0.2, AllowanceZ: 0.1, RoughFeed: 0.15, FinishFeed: 0.08)
+            { Compensation = NoseCompensation.Computer, Region = new LatheRegion(1, 3) },
+        });
+
+        // 9. canal de face na face Z0: anel Ø21 a Ø27, 3 mm de profundidade (bedame de face 3 mm, faixa Ø20 a Ø40)
         job.Operations.Add(Op(LatheOpKind.FaceGrooving, 8, "CANAL DE FACE", 120) with
         {
             FaceGroove = new FaceGroovingParams(27, 21, 0, -3, 3, 1, 0.5, 0.05, 0.05, 21, 0, 20, 40),
         });
 
-        // 9. sangramento em Z−70 (aresta de maior Z do bedame: a peça fica com 70), do Ø50 ao centro, avanço reduzido do Ø10 para dentro
+        // 10. sangramento em Z−70 (aresta de maior Z do bedame: a peça fica com 70), do Ø50 ao centro, avanço reduzido do Ø10 para dentro
         job.Operations.Add(Op(LatheOpKind.Parting, 9, "SANGRAR", 120) with
         {
             Parting = new PartingParams(-70, 50, 0, 3, 0.08, 0.04, 10, 5, 0.5),
