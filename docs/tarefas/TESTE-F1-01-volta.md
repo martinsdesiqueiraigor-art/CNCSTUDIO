@@ -9,8 +9,20 @@ Ficha G aprovada pelo Igor (28/11, 23:10; corte para 4 testes 29/11, 00:22). Fat
 - **Montagem** (`PecasTeste/F1Part.cs`): pela rota da tela onde existe no Core: bolsões por `CamJobFromGeometry.Add` na face do fundo (Automático); furação por `HoleRecognizer` + `CamJobPart.AddDrilling`; ferramentas por `ToolBankPick.Apply`; o resto em código. Peça STEP com "topo em Z0" desligado (o modelo já vem com topo em Z0 e centro em X0 Y0); zero "Origem do desenho", Z0 no topo. Regravar a referência: `F1_REGRAVAR=1` (só depois de mudança intencional conferida).
 - **Por que dois trabalhos:** a face girada passa o bruto por operação do trabalho inteiro para voxel, e no voxel o desbaste de resto e o "começar no material" não valem (achado 1).
 
-## Teste (1, com 2 casos)
+## Teste da fatia a (1, com 2 casos)
 `F1Tests.Trabalho_F1_gera_igual_a_referencia_sem_rapido_no_material_nem_gouge` (`F1`, `F1-lateral`): o trabalho montado é igual ao arquivo salvo; o arquivo aberto gera, linha a linha, o `.nc` de referência; nenhum rápido anda e muda Z junto nem anda abaixo do topo da operação (antes do giro); nenhum rápido no material operação por operação; peça × bruto no fim sem gouge (só no `F1`; o lateral é voxel). Core **2301 verdes** (2299 + 2 casos), 8 G-codes intactos. Nenhum teste existente mudou. ≈9 s o caso `F1`.
+
+## Fatia b: edição (2 testes, `PecasTeste/F1EditTests.cs`)
+Autorizada pelo Igor (29/11, 01:00, "Concordo" ao plano: seguir com b e c).
+- `Trocar_o_diametro_da_T2_refaz_as_3_operacoes_dela_e_so_elas`: como a tela (Ø mudado numa operação vale para todo o T, `ApplyToolGeometry`), T2 Ø6 → Ø5 no trabalho e no banco: as 3 operações da T2 (bolsão aberto, resto, canal) são refeitas e as outras 10 saem idênticas; o cabeçalho leva `TOPO D5`; sem rápido no material e sem gouge.
+- `Apagar_o_bolsao_do_meio_refaz_o_resto_e_acusa_o_rapido_no_furo_D20`: Remover o bolsão adaptativo: o resto refaz (3966 → 4942 movimentos; 9,3 → 11,3 cm³ tirados) e o bruto das seguintes é refeito: o furo Ø20, que vinha depois do bolsão, passa a descer em rápido no material (X−11 Y0 Z−10) e é acusado.
+- Observação: o desbaste 3D (área = bruto inteiro, achado 5) já desbasta o bolsão até a sobra; por isso o resto tira só +2 cm³ quando o bolsão some.
+- Core **2303 verdes**; 8 G-codes intactos; nenhum teste existente mudou. Os 2 testes levam ≈20 s cada (bruto por operação da peça inteira).
+
+## Teste no .exe (Claude, PR 236, 29/11, 00:52–00:57)
+- **F1:** banco F1 importado e ativo; a peça teve de ser apontada à mão ("Localizar de novo": o trabalho guarda só `F1.step`, sem pasta). 13 operações prontas. Código NC **igual ao `F1.nc` em tudo, menos o acabamento 3D** (op. 10): no .exe a malha vem do STEP (OpenCASCADE), no teste do STL; Z difere em centésimos (8818 × 8917 linhas). Da op. 10 em diante o console mostra "Gouge … 0,0 cm³" como Erro.
+- **F1-lateral:** perfil "F1: 4o eixo B na mesa" criado na tela; código **idêntico ao `F1-lateral.nc`**. Enviado ao Code: 0 erros, mas o Code estava em "Máquina: Automático" (sem o B): furou no ar; o lado dos furos não foi conferido.
+- O ajuste "trabalho com a peça em STL" não dá sem mexer em `src/`: o Trabalho só aceita STEP (`PickPartStep`, `StepMeshReader`). Vai para a CAM-ACHADOS-02.
 
 ## Achados (nenhum corrigido aqui; cada um pede ficha própria)
 1. **Face girada desliga resto e "começar no material" do trabalho inteiro.** Uma só operação 3+2 põe todo o bruto por operação em voxel (`CamStockTimeline.NeedsVoxels`); o resto dá erro e o topo do material volta ao digitado. Num CAM de mercado a peça F1 sai num trabalho só. Aqui precisou de dois.
@@ -19,6 +31,10 @@ Ficha G aprovada pelo Igor (28/11, 23:10; corte para 4 testes 29/11, 00:22). Fat
 4. **Topo do desbaste 3D em Z0 recusado**: o STL tem Z máx. 2,8 × 10⁻¹⁴ e o Core exige topo ≥ ponto mais alto, sem tolerância. Usado topo Z2 (o bruto).
 5. **Operações 3D sem limite de área**: desbaste e acabamento passam pela peça inteira (o acabamento esférico da calota varre os 120 × 90). O Fusion tem "Machining boundary". Aumenta o programa (3600 linhas só no acabamento, passo 1,5).
 6. **Canal por dentro desce na vertical** (aviso do próprio Core). Sem rampa no contorno por dentro.
+7. **Caminho da peça sem pasta**: o .exe não acha `F1.step` ao lado do trabalho (só caminho completo).
+8. **Acabamento 3D depende da malha** (STEP no .exe, STL no teste): a referência automática não bate com o .exe nessa operação; o Trabalho não aceita STL como peça.
+9. **Gouge de 0,0 cm³ vira Erro** no console (comparação com a malha do STEP).
+10. **Trocar o perfil de máquina com o trabalho aberto não atualiza** a árvore ("sem perfil") nem o código, até reabrir o trabalho.
 
 Programação (não é defeito do produto): o chanfro do Ø20 com centro Ø10 e ponta 2 mm abaixo tocava a parede do bolsão (borda do furo a 2 mm dela); a peça × bruto acusou 142 mm³ de gouge. Ficou T5 Ø6 e ponta 3 mm abaixo.
 
@@ -30,4 +46,4 @@ Programação (não é defeito do produto): o chanfro do Ø20 com centro Ø10 e 
 ## Limites
 - Nada em máquina. Sentido do giro B e pivô (Z−25 em X0) escolhidos para o teste, não medidos.
 - O bruto do lateral é a caixa da peça (aproxima o estado depois do F1; os bolsões não entram).
-- Fatias b (edição, 2 testes), c (Code, 1 teste) e d (roteiro) ainda não feitas.
+- Fatias c (Code, 1 teste) e d (roteiro) ainda não feitas.
