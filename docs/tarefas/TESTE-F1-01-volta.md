@@ -19,6 +19,10 @@ Autorizada pelo Igor (29/11, 01:00, "Concordo" ao plano: seguir com b e c).
 - Observação: o desbaste 3D (área = bruto inteiro, achado 5) já desbasta o bolsão até a sobra; por isso o resto tira só +2 cm³ quando o bolsão some.
 - Core **2303 verdes**; 8 G-codes intactos; nenhum teste existente mudou. Os 2 testes levam ≈20 s cada (bruto por operação da peça inteira).
 
+## Fatia c: Code (1 teste, `PecasTeste/F1CodeTests.cs`)
+- `Code_abre_o_F1_sem_pacote_e_simula_ate_o_fim_como_o_CAM`: pela rota do desktop sem `.casillas-cam` (`CamHandoffProgram.Read` → `FillStock` → `ApplyDiameters` → perfis do pacote): bruto 124 × 94 × 42 em X−62 Y−47 Z−40; T1–T6 com o mesmo tipo, Ø e ângulo que o pacote levaria (T5 só faz chanfro: vai como fresa em V 90°, regra da OPS-A-02); análise sem erro; simulação até o fim sem rápido no material; volume no fim **igual** ao do bruto por operação do CAM (359 912 mm³, 0,00%; tolerância ±1%).
+- Core **2304 verdes**; 8 G-codes intactos; nenhum teste existente mudou.
+
 ## Teste no .exe (Claude, PR 236, 29/11, 00:52–00:57)
 - **F1:** banco F1 importado e ativo; a peça teve de ser apontada à mão ("Localizar de novo": o trabalho guarda só `F1.step`, sem pasta). 13 operações prontas. Código NC **igual ao `F1.nc` em tudo, menos o acabamento 3D** (op. 10): no .exe a malha vem do STEP (OpenCASCADE), no teste do STL; Z difere em centésimos (8818 × 8917 linhas). Da op. 10 em diante o console mostra "Gouge … 0,0 cm³" como Erro.
 - **F1-lateral:** perfil "F1: 4o eixo B na mesa" criado na tela; código **idêntico ao `F1-lateral.nc`**. Enviado ao Code: 0 erros, mas o Code estava em "Máquina: Automático" (sem o B): furou no ar; o lado dos furos não foi conferido.
@@ -46,4 +50,4 @@ Programação (não é defeito do produto): o chanfro do Ø20 com centro Ø10 e 
 ## Limites
 - Nada em máquina. Sentido do giro B e pivô (Z−25 em X0) escolhidos para o teste, não medidos.
 - O bruto do lateral é a caixa da peça (aproxima o estado depois do F1; os bolsões não entram).
-- Fatias c (Code, 1 teste) e d (roteiro) ainda não feitas.
+- Fatia d (roteiro do .exe) ainda não feita.
