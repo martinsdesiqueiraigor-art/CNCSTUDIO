@@ -219,9 +219,9 @@ internal static class F1Part
             },
         });
 
-        // 9. canal fechado de 8 mm: contorno por dentro com T2 Ø6
+        // 9. canal fechado de 8 mm: contorno por dentro com T2 Ø6, entrada em rampa de 3° pelo percurso (CAM-RAMPA-CONT-01)
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Inside, slot), 2, Levels(0, -6, 2), "CANAL 8")
-            with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) });
+            with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) { RampAngle = 3 } });
 
         // 10. acabamento 3D com esférica Ø6
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Finish3D, ContourSide.Outside, -1), 6, Levels(0, -10, 10), "ACABAMENTO 3D CALOTA") with
