@@ -900,6 +900,10 @@ public partial class JobView
                 {
                     BuildProps();
                 }
+
+                // CAM-ACHADOS-03: logo depois do evento, refaz o trabalho com o banco novo (bruto por operação, resto e programa),
+                // como o "refazer" da barra; antes o resto ficava com a forma da ferramenta do banco anterior
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => Refresh(keep: true));
             }
         };
         var box = new StackPanel { Spacing = 3 };

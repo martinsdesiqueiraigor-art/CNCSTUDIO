@@ -439,6 +439,7 @@ public partial class JobView : UserControl
         }
 
         Errors.Text = string.Join("\n", notes.Select(w => "• " + w));
+        _openNotes = _job.PartStep is { FileProblem: null } ? Errors.Text : null;
         return null;
     }
 

@@ -279,7 +279,7 @@ public partial class JobView
                 SetPartMesh(part.Path, raw);
             }
 
-            message = $"• STEP da peça lido em {seconds.ToString("0.0", Br)} s.";
+            message = $"• {(CamJobPart.IsStl(part.Path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.";
             if (open3D)
             {
                 // STEP-OPS: com peça STEP o 3D é a tela principal do Trabalho (a peça enquadrada, faces para clicar)
@@ -288,9 +288,20 @@ public partial class JobView
             }
         }
 
+        if (raw is not null && CamJobPart.IsStl(part.Path))
+        {
+            message += "\n• " + CamJobPart.StlUnitNote;
+        }
+
         Refresh(keep: true);
-        Errors.Text = message;
+        // CAM-ACHADOS-03: as linhas do abrir (avisos do arquivo, peça achada ao lado) continuam no console depois da leitura
+        string? opened = _openNotes;
+        _openNotes = null;
+        Errors.Text = string.IsNullOrWhiteSpace(opened) ? message : opened.TrimEnd() + "\n" + message;
     }
+
+    /// <summary>CAM-ACHADOS-03: linhas do console ao abrir o trabalho, somadas à leitura da peça que termina depois.</summary>
+    private string? _openNotes;
 
     /// <summary>Guarda a malha na posição e lê as faces em segundo plano (para o clique).</summary>
     private async void SetPartMesh(string path, TriangleMesh raw)
