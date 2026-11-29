@@ -163,6 +163,12 @@ public static class LatheJobJson
                 ["roughFeed"] = t.RoughFeed,
                 ["finishFeed"] = t.FinishFeed,
             };
+            // TORNO-TNR-01: só grava quando há compensação (ausente = nenhuma, o arquivo antigo grava igual)
+            if (t.Compensation != NoseCompensation.None)
+            {
+                o["turning"]!["compensation"] = NoseCompensations.Code(t.Compensation);
+            }
+
         }
 
         if (s.Facing is { } f)
@@ -394,7 +400,11 @@ public static class LatheJobJson
                 Turning = new TurningParams(
                     CamJobJson.Num(tu, "stockDiameter"), CamJobJson.Bool(tu, "internal"), CamJobJson.Bool(tu, "rough"), CamJobJson.Bool(tu, "finish"), spec.Clearance,
                     CamJobJson.Num(tu, "depthOfCut"), CamJobJson.Num(tu, "retract"), CamJobJson.Num(tu, "allowanceR"), CamJobJson.Num(tu, "allowanceZ"),
-                    CamJobJson.Num(tu, "roughFeed"), CamJobJson.Num(tu, "finishFeed")),
+                    CamJobJson.Num(tu, "roughFeed"), CamJobJson.Num(tu, "finishFeed"))
+                {
+                    Compensation = tu["compensation"] is null ? NoseCompensation.None
+                        : NoseCompensations.From(CamJobJson.Str(tu, "compensation")) ?? throw new CamJobJson.FormatException("Compensação do raio da ponta desconhecida."),
+                },
             };
         }
 

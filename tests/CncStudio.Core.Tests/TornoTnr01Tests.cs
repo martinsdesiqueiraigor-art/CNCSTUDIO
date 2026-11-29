@@ -93,4 +93,142 @@ public class TornoTnr01Tests
     {
         Assert.NotNull(LatheNoseCompensation.Apply(T1Part.Profile(), 0.4, false, LatheToolReference.FrontEdge).Error);
     }
+
+    // ── F2: operação, arquivo e pós ──
+
+    /// <summary>O trabalho da T1 com a compensação dada nas operações de torneamento (desbaste T1 R0,8 e acabamento T2 R0,4).</summary>
+    private static LatheJob T1With(NoseCompensation c, CamDialect dialect = CamDialect.Fanuc)
+    {
+        LatheJob job = T1Part.Job();
+        job.Dialect = dialect;
+        for (int i = 0; i < job.Operations.Count; i++)
+        {
+            if (job.Operations[i].Turning is { } t)
+            {
+                job.Operations[i] = job.Operations[i] with { Turning = t with { Compensation = c } };
+            }
+        }
+
+        return job;
+    }
+
+    private static string[] Lines(LatheBuild b) => b.Program.Split('\n');
+
+    [Fact]
+    public void No_computador_o_ciclo_leva_o_perfil_deslocado_da_ponta_teorica()
+    {
+        LatheBuild none = LatheJobBuilder.Build(T1With(NoseCompensation.None));
+        LatheBuild comp = LatheJobBuilder.Build(T1With(NoseCompensation.Computer));
+        Assert.True(comp.Ok, string.Join("; ", comp.Errors));
+        LatheCycle finish = comp.Operations.Select(o => o.Cycle).OfType<LatheCycle>().Single(c => !c.Rough);
+        LatheProfile expected = LatheNoseCompensation.Apply(T1Part.Profile(), 0.4, false, LatheToolReference.TheoreticalTip).Profile!;
+        Assert.Equal(expected.Segments.Count, finish.Profile.Segments.Count);
+        Assert.NotEqual(none.Program, comp.Program);
+        Assert.DoesNotContain(comp.Warnings, w => w.Contains("Sem compensação", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(comp), l => l.StartsWith("G4", StringComparison.Ordinal) && l.Length == 3);
+        // só o desbaste e o acabamento mudam: faceamento, canal, rosca, furos e sangramento ficam iguais
+        string Rest(LatheBuild b) => string.Join("\n", Lines(b).SkipWhile(l => !l.Contains("CANAL", StringComparison.OrdinalIgnoreCase) && !l.Contains("ALIVIO", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(Rest(none), Rest(comp));
+    }
+
+    [Fact]
+    public void No_computador_sem_raio_ou_referencia_nao_gera_e_diz_o_motivo()
+    {
+        LatheJob job = T1With(NoseCompensation.Computer);
+        int i = job.Operations.FindIndex(o => o.Tool.Number == 2);
+        job.Operations[i] = job.Operations[i] with { Tool = job.Operations[i].Tool with { NoseRadius = null } };
+        LatheBuild b = LatheJobBuilder.Build(job);
+        Assert.False(b.Ok);
+        Assert.Contains(b.Errors, e => e.Contains("Falta o raio da ponta", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void No_comando_Fanuc_G42_so_no_acabamento_e_linha_do_corretor()
+    {
+        LatheBuild b = LatheJobBuilder.Build(T1With(NoseCompensation.Controller));
+        Assert.True(b.Ok, string.Join("; ", b.Errors));
+        string[] l = Lines(b);
+        int g71 = Array.FindIndex(l, x => x.StartsWith("G71 P", StringComparison.Ordinal));
+        Assert.DoesNotContain(l.Take(g71), x => x == "G42");
+        // acabamento só (T2) em movimentos simples: G42 antes do perfil, G40 depois
+        int on = Array.IndexOf(l, "G42"), off = Array.IndexOf(l, "G40");
+        Assert.True(on > g71 && off > on, b.Program);
+        Assert.Contains("(T2 COMPENSACAO NO COMANDO: R0.4 NO CORRETOR, PONTA 3)", l);
+        Assert.DoesNotContain(l, x => x.StartsWith("(T1 COMPENSACAO", StringComparison.Ordinal)); // T1 só desbasta
+        // o perfil sai igual ao "Nenhuma" (o comando compensa)
+        Assert.Equal(LatheJobBuilder.Build(T1With(NoseCompensation.None)).Program.Split('\n').Count(x => x.StartsWith("G01", StringComparison.Ordinal)),
+            l.Count(x => x.StartsWith("G01", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void No_comando_G70_fica_entre_G42_e_G40_e_o_interno_usa_G41()
+    {
+        LatheJob job = T1With(NoseCompensation.Controller);
+        int i = job.Operations.FindIndex(o => o.Turning is { Rough: true });
+        job.Operations[i] = job.Operations[i] with { Turning = job.Operations[i].Turning! with { Finish = true } };
+        string[] l = Lines(LatheJobBuilder.Build(job));
+        int g70 = Array.FindIndex(l, x => x.StartsWith("G70", StringComparison.Ordinal));
+        Assert.Equal(("G42", "G40"), (l[g70 - 1], l[g70 + 1]));
+
+        var cycle = new LatheCycle(T1Part.Profile(), true, true, true, 2, 5, 1, 0.5, 0.2, 0, 0.2, 0.1) { ControllerCompensation = true };
+        string internalProgram = LathePost.Generate([new LatheOperation("I", new LatheTool(7), 50, 2, [], cycle, [])], new LathePostOptions(CamDialect.Fanuc, Coolant: false));
+        Assert.Contains("G41", internalProgram.Split('\n'));
+    }
+
+    [Fact]
+    public void No_comando_Siemens_desbaste_e_acabamento_separados()
+    {
+        LatheJob job = T1With(NoseCompensation.Controller, CamDialect.Siemens);
+        int i = job.Operations.FindIndex(o => o.Turning is { Rough: true });
+        job.Operations[i] = job.Operations[i] with { Turning = job.Operations[i].Turning! with { Finish = true } };
+        string[] l = Lines(LatheJobBuilder.Build(job));
+        int on = Array.IndexOf(l, "G42");
+        Assert.Contains(",1,,,", l[on - 1]);
+        Assert.StartsWith("CYCLE95", l[on - 1]);
+        Assert.Contains(",5,,,", l[on + 1]);
+        Assert.Equal("G40", l[on + 2]);
+    }
+
+    [Fact]
+    public void Nenhuma_gera_o_programa_de_antes_com_aviso_so_com_cone_ou_arco()
+    {
+        LatheBuild b = LatheJobBuilder.Build(T1With(NoseCompensation.None));
+        Assert.Equal(LatheJobBuilder.Build(T1Part.Job()).Program, b.Program);
+        Assert.Contains(b.Warnings, w => w.StartsWith("Sem compensação do raio da ponta", StringComparison.Ordinal));
+
+        LatheProfile cylinder = LatheProfile.From([Segment2.Line(P(0, 30), P(-20, 30)), Segment2.Line(P(-20, 30), P(-20, 40))], out _)!;
+        LatheResult r = LatheOperations.Turning(cylinder, new LatheTool(1), 50, 40, new TurningParams(50));
+        Assert.DoesNotContain(r.Operation!.Warnings, w => w.StartsWith("Sem compensação", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Ferramenta_esquerda_avisa()
+    {
+        var tool = new LatheTool(1) { NoseRadius = 0.4, Reference = LatheToolReference.TheoreticalTip, Hand = LatheToolHand.Left };
+        LatheResult r = LatheOperations.Turning(T1Part.Profile(), tool, 50, 40, new TurningParams(50) { Compensation = NoseCompensation.Computer });
+        Assert.Contains(r.Operation!.Warnings, w => w.Contains("Ferramenta esquerda", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Arquivo_grava_a_compensacao_e_o_antigo_abre_nenhuma()
+    {
+        LatheJob job = T1With(NoseCompensation.Computer);
+        string json = LatheJobJson.ToJson(job);
+        Assert.Contains("\"compensation\": \"computador\"", json);
+        LatheJob back = LatheJobJson.FromJson(json).Job!;
+        Assert.All(back.Operations.Where(o => o.Turning is not null), o => Assert.Equal(NoseCompensation.Computer, o.Turning!.Compensation));
+        Assert.Equal(json, LatheJobJson.ToJson(back));
+
+        string old = LatheJobJson.ToJson(T1With(NoseCompensation.None));
+        Assert.DoesNotContain("compensation", old);
+        Assert.All(LatheJobJson.FromJson(old).Job!.Operations.Where(o => o.Turning is not null), o => Assert.Equal(NoseCompensation.None, o.Turning!.Compensation));
+        Assert.False(LatheJobJson.FromJson(json.Replace("\"computador\"", "\"talvez\"")).Ok);
+    }
+
+    [Fact]
+    public void Operacao_nova_da_tela_nasce_no_computador()
+    {
+        Assert.Equal(NoseCompensation.Computer, LatheJobInfo.NewBlank(LatheOpKind.Turning, false).Turning!.Compensation);
+        Assert.Equal(NoseCompensation.None, LatheJobInfo.NewOperation(LatheOpKind.Turning, false).Turning!.Compensation);
+    }
 }
