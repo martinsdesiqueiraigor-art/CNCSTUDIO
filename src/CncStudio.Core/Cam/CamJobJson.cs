@@ -422,6 +422,19 @@ public static class CamJobJson
             }
         }
 
+        // CAM-3D-01: desbaste e acabamento 3D (sem versão nova: regra de 28/11)
+        if (s.Surface3D is { } sf)
+        {
+            var node = new JsonObject { ["stepOver"] = sf.StepOver, ["tolerance"] = sf.Tolerance, ["wallStock"] = sf.WallStock, ["floorStock"] = sf.FloorStock };
+            if (sf.ToolType is { } type)
+            {
+                node["toolType"] = type;
+                node["cornerRadius"] = sf.CornerRadius;
+            }
+
+            o["surface3d"] = node;
+        }
+
         if (s.Wrap is { } w)
         {
             o["wrap"] = new JsonObject
@@ -812,6 +825,18 @@ public static class CamJobJson
             {
                 spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit"), TipAngle = Num(d, "tipAngle") } };
             }
+        }
+
+        if (o["surface3d"] is JsonObject sf)
+        {
+            spec = spec with
+            {
+                Surface3D = new Surface3DParams(Num(sf, "stepOver"), Num(sf, "tolerance"), Num(sf, "wallStock"), Num(sf, "floorStock"))
+                {
+                    ToolType = sf["toolType"] is not null ? Str(sf, "toolType") : null,
+                    CornerRadius = sf["cornerRadius"] is not null ? Num(sf, "cornerRadius") : 0,
+                },
+            };
         }
 
         if (o["wrap"] is JsonObject w)

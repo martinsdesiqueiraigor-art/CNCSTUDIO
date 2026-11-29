@@ -3,7 +3,7 @@ using CncStudio.Core.Generators;
 namespace CncStudio.Core.Cam;
 
 /// <summary>Tipo da operação de fresa guardada no Job.</summary>
-public enum JobOpKind { Contour, Pocket, Facing, Drilling, WrapText, Chamfer }
+public enum JobOpKind { Contour, Pocket, Facing, Drilling, WrapText, Chamfer, Rough3D, Finish3D }
 
 /// <summary>
 /// Face girada no 4º eixo (mesa): letra do eixo (A ou B), ângulo e distância do centro do eixo até a face virada para cima.
@@ -126,6 +126,9 @@ public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Le
 
     public DrillSpec? Drill { get; init; }
 
+    /// <summary>CAM-3D-01: desbaste e acabamento 3D (<see cref="JobOpKind.Rough3D"/>, <see cref="JobOpKind.Finish3D"/>).</summary>
+    public Surface3DParams? Surface3D { get; init; }
+
     /// <summary>
     /// CAM-AR-01: topo a partir do material (como o "Stock top" do Fusion, mas com o bruto que sobrou das operações anteriores).
     /// False = topo digitado, como sempre. Só vale para Faceamento, Contorno e Bolsão na grade de alturas (<see cref="CamStockStart"/>).
@@ -208,6 +211,12 @@ public sealed class CamJob
 
     /// <summary>Peça em STEP (M3D-1); null = peça só pelo DXF (como antes). Uma fonte só: com STEP, os contornos nascem das faces.</summary>
     public JobPartStep? PartStep { get; set; }
+
+    /// <summary>
+    /// CAM-3D-01: malha da peça já posta no referencial do trabalho, para as operações 3D. Vem da casca (o STEP só abre no desktop);
+    /// não vai para o arquivo. Null = sem peça 3D aberta (operação 3D dá erro).
+    /// </summary>
+    public Cam3D.TriangleMesh? PartMesh { get; set; }
 
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
@@ -295,6 +304,9 @@ public sealed class CamJob
                     break;
                 case JobOpKind.WrapText when s.Wrap is null:
                     errors.Add(at + "faltam os dados do texto no cilindro.");
+                    break;
+                case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is null:
+                    errors.Add(at + "faltam os dados da operação 3D.");
                     break;
             }
 
@@ -692,6 +704,8 @@ public static class CamJobBuilder
                 return d.TipThrough && drilled.Operation is { } op
                     ? new OperationResult(op with { Warnings = [.. op.Warnings, CamJobInfo.DrillThroughNote(d, s.Tool.Diameter)] }, null)
                     : drilled;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D:
+                return CamSurface3D.Build(job, s);
             default:
                 return new OperationResult(null, "Tipo de operação sem gerador: " + s.Kind + ".");
         }

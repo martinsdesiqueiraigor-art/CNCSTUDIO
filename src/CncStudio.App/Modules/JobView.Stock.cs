@@ -104,6 +104,7 @@ public partial class JobView
             }
 
             copy = again.Job!;
+            copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
             copy.Contours.Clear();
             copy.Contours.AddRange(_job.Contours);
         }

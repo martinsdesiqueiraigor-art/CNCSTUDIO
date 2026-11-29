@@ -7,7 +7,7 @@ namespace CncStudio.Core.Cam3D;
 /// em que a esfera não penetra o modelo (testa as faces, as arestas e os vértices dos triângulos).
 /// Considera só a esfera (a haste não é verificada). Triângulos ficam numa grade para ser rápido.
 /// </summary>
-public sealed class DropCutter
+public sealed class DropCutter : ITipCutter
 {
     private readonly TriangleMesh _mesh;
     private readonly double _r;

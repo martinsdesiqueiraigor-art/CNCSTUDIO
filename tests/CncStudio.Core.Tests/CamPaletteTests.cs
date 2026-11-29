@@ -9,7 +9,8 @@ public class CamPaletteTests
     [Fact]
     public void Faixa_tem_as_mesmas_operacoes_da_lista_antiga_uma_vez_cada()
     {
-        var visible = CamPalette.VisibleGroups.SelectMany(CamPalette.OperationItems).ToList();
+        // CAM-3D-01 (autorizado pelo Igor, 28/11): os dois botões 3D não estão na lista antiga
+        var visible = CamPalette.VisibleGroups.SelectMany(CamPalette.OperationItems).Where(i => i.Kind is not (JobOpKind.Rough3D or JobOpKind.Finish3D)).ToList();
         Assert.Equal(CamJobInfo.NewKinds.Count, visible.Count);
         foreach ((string _, JobOpKind kind, ContourSide side) in CamJobInfo.NewKinds)
         {
@@ -20,12 +21,15 @@ public class CamPaletteTests
     [Fact]
     public void Grupos_na_ordem_e_3D_definido_mas_oculto()
     {
-        Assert.Equal(["Arquivo", "Fixação", "2D", "Furação", "4º eixo"], CamPalette.VisibleGroups.Select(g => g.Title));
+        // CAM-3D-01 (autorizado pelo Igor, 28/11): o grupo 3D aparece, com o desbaste e o acabamento; apagados sem a peça 3D
+        Assert.Equal(["Arquivo", "Fixação", "2D", "Furação", "4º eixo", "3D"], CamPalette.VisibleGroups.Select(g => g.Title));
         CamPaletteGroup g3d = CamPalette.Groups.Single(g => g.Id == "3d");
-        Assert.False(g3d.Visible);
-        Assert.All(g3d.Items, i => Assert.Null(i.Kind));
-        Assert.Null(CamPalette.NewOperation(g3d.Items[0], 0));
-        Assert.NotNull(CamPalette.Unavailable(g3d.Items[0], new CamJob(), 0));
+        Assert.True(g3d.Visible);
+        Assert.Equal([JobOpKind.Rough3D, JobOpKind.Finish3D], g3d.Items.Select(i => i.Kind!.Value));
+        Assert.Contains("peça 3D", CamPalette.Unavailable(g3d.Items[0], new CamJob(), -1));
+        Assert.Null(CamPalette.Unavailable(g3d.Items[1], new CamJob { PartMesh = new Cam3D.TriangleMesh([]) }, -1));
+        Assert.Equal(JobOpKind.Finish3D, CamPalette.NewOperation(g3d.Items[1], 0)!.Kind);
+        Assert.Equal(-1, CamPalette.NewOperation(g3d.Items[1], 0)!.ContourIndex);
     }
 
     [Fact]

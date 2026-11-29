@@ -194,6 +194,12 @@ public static class ToolBankPick
             s = CamJobInfo.SetMissing(s with { Drill = drill with { TipAngle = angle } }, CamJobInfo.TipAngleField, false);
         }
 
+        // CAM-3D-01: operação 3D guarda a forma da ferramenta do banco (tipo e raio de canto)
+        if (s.Surface3D is { } surface)
+        {
+            s = s with { Surface3D = surface with { ToolType = t.Type is { } type ? BankToolTypes.Code(type) : null, CornerRadius = t.CornerRadius ?? 0 } };
+        }
+
         return s with { Tool = tool };
     }
 

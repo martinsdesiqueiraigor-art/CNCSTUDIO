@@ -85,11 +85,11 @@ public static class CamPalette
         [
             new("texto-cilindro", "Texto no cilindro", "texto-cilindro", JobOpKind.WrapText, ContourSide.Outside, "Grava texto em volta do cilindro. Precisa de eixo rotativo no perfil da máquina."),
         ]),
-        // 3D: definido e oculto até o Modelo 3D entrar na árvore (hoje varredura e desbaste ficam na aba Modelo 3D)
-        new("3d", "3D", false,
+        // CAM-3D-01: desbaste e acabamento 3D na árvore do Trabalho, sobre a peça STEP/STL
+        new("3d", "3D", true,
         [
-            new("varredura", "Varredura", "varredura", null, ContourSide.Outside, "Acabamento 3D com fresa esférica."),
-            new("desbaste-niveis", "Desbaste por níveis", "desbaste-niveis", null, ContourSide.Outside, "Desbaste 3D em níveis de Z."),
+            new("desbaste-niveis", "Desbaste 3D por níveis", "desbaste-niveis", JobOpKind.Rough3D, ContourSide.Outside, "Desbaste 3D em níveis de Z sobre a peça 3D, com fresa de topo, toroidal ou esférica."),
+            new("varredura", "Acabamento 3D por varredura", "varredura", JobOpKind.Finish3D, ContourSide.Outside, "Acabamento 3D em passadas paralelas sobre a peça 3D, com fresa esférica."),
         ]),
     ];
 
@@ -146,6 +146,9 @@ public static class CamPalette
                 return CamOperations.HolesFromCircles(job.Contours).Count == 0 ? "Nenhum círculo no desenho para furar." : null;
             case JobOpKind.WrapText:
                 return null;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D:
+                // CAM-3D-01: precisa da malha da peça (STEP ou STL lido no Trabalho)
+                return job.PartMesh is null ? "Abra a peça 3D (STEP ou STL) no item Peça: as operações 3D cortam a superfície dela." : null;
         }
 
         if (targetContour < 0 || targetContour >= job.Contours.Count)
@@ -248,7 +251,7 @@ public static class CamPalette
     /// <summary>Operação nova do botão (a mesma de <see cref="CamJobInfo.NewOperation"/>); null para item sem operação no Trabalho.</summary>
     public static CamOperationSpec? NewOperation(CamPaletteItem item, int targetContour, CamTool? tool = null)
     {
-        CamOperationSpec? s = item.Kind is { } kind ? CamJobInfo.NewOperation(kind, item.Side, kind is JobOpKind.Drilling or JobOpKind.WrapText ? -1 : targetContour, tool) : null;
+        CamOperationSpec? s = item.Kind is { } kind ? CamJobInfo.NewOperation(kind, item.Side, kind is JobOpKind.Drilling or JobOpKind.WrapText or JobOpKind.Rough3D or JobOpKind.Finish3D ? -1 : targetContour, tool) : null;
         return s is null ? null : item.Id == AdaptiveId ? AsAdaptive(s) : item.Id == RestId ? AsRest(s) : s;
     }
 
