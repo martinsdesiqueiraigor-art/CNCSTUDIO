@@ -329,6 +329,17 @@
     ],
     [
       [
+        47,
+        6,
+        47,
+        6,
+        27,
+        6,
+        1
+      ]
+    ],
+    [
+      [
         -49.94991683959961,
         -17.545888900756836,
         -49.789363861083984,
@@ -1794,7 +1805,7 @@
       "kind": "Pocket",
       "enabled": true,
       "label": "BOLSAO ADAPTATIVO",
-      "contour": 6,
+      "contour": 7,
       "tool": {
         "number": 1,
         "diameter": 16,
@@ -1828,8 +1839,8 @@
       "geometry": {
         "loops": "Auto",
         "owned": [
-          6,
-          7
+          7,
+          8
         ],
         "refs": [
           {
@@ -1946,7 +1957,7 @@
       "kind": "Pocket",
       "enabled": true,
       "label": "RESTO BOLSAO",
-      "contour": 8,
+      "contour": 9,
       "tool": {
         "number": 2,
         "diameter": 6,
@@ -1982,8 +1993,8 @@
       "geometry": {
         "loops": "Auto",
         "owned": [
-          8,
-          9
+          9,
+          10
         ],
         "refs": [
           {
@@ -2037,7 +2048,7 @@
       "kind": "Finish3D",
       "enabled": true,
       "label": "ACABAMENTO 3D CALOTA",
-      "contour": -1,
+      "contour": 6,
       "tool": {
         "number": 6,
         "diameter": 6,
@@ -2111,10 +2122,10 @@
         "stepDown": 40
       },
       "contours": [
-        10,
         11,
         12,
-        13
+        13,
+        14
       ],
       "drill": {
         "cycle": "Peck",
@@ -2146,8 +2157,8 @@
         "stepDown": 15
       },
       "contours": [
-        14,
-        15
+        15,
+        16
       ],
       "drill": {
         "cycle": "Peck",
@@ -2176,8 +2187,8 @@
         "stepDown": 12
       },
       "contours": [
-        17,
-        18
+        18,
+        19
       ],
       "drill": {
         "cycle": "Peck",
@@ -2194,7 +2205,7 @@
       "kind": "Chamfer",
       "enabled": true,
       "label": "CHANFRO RESSALTO",
-      "contour": 16,
+      "contour": 17,
       "tool": {
         "number": 5,
         "diameter": 6,

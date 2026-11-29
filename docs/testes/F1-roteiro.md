@@ -34,6 +34,12 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 3. Aba Verificação de uma operação: aviso amarelo "comparação vista de cima"; sem gouge no fim.
 4. Enviar ao Code: 0 erros; no fim, a peça inteira com os 2 furos Ø6 na face X+.
 
+## F. Limite nas operações 3D (desde a CAM-LIMITE3D-01)
+1. No `F1.casillas-job`, clicar em "10 · ACABAMENTO 3D CALOTA" → aba Estratégia: Limite = o círculo Ø40 da calota; Contenção "Ferramenta dentro"; Folga 0. Na árvore, selo "limite".
+2. Código NC: igual ao `F1.nc` (a operação 10 tem ≈750 linhas, antes ≈3600); no 3D a varredura fica só dentro do Ø40.
+3. Trocar o Limite para "Peça inteira": a operação volta a varrer a peça toda (como antes da ficha). Não salvar.
+4. A operação 7 (desbaste 3D) fica sem limite: a Ø16 não cabe entre a calota e a parede do rebaixo.
+
 ## Depois
 - Não salvar os trabalhos no .exe (a referência é a do repositório).
 - Anotar na Volta do PR: o que bateu, o que mudou e os prints.
