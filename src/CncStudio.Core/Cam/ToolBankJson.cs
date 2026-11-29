@@ -50,6 +50,16 @@ public static class ToolBankJson
             Put(o, "insertWidth", t.InsertWidth);
             Put(o, "isoCode", t.IsoCode);
             Put(o, "noseRadius", t.NoseRadius);
+            // TORNO-FERR-01: só gravam quando informados (banco antigo grava igual; a versão segue 1)
+            Put(o, "hand", t.Hand is { } hand ? LatheToolCodes.Code(hand) : null);
+            Put(o, "reference", t.Reference is { } reference ? LatheToolCodes.Code(reference) : null);
+            Put(o, "holderCode", t.HolderCode);
+            Put(o, "leadAngle", t.LeadAngle);
+            if (t.Offset is { } offset)
+            {
+                o["offset"] = offset;
+            }
+
             Put(o, "toolMaterial", t.ToolMaterial);
             Put(o, "rpm", t.Rpm);
             Put(o, "feedXY", t.FeedXY);
@@ -146,6 +156,13 @@ public static class ToolBankJson
         }
 
         double? flutes = Opt(o, "flutes");
+        double? offset = Opt(o, "offset");
+        LatheToolHand? hand = OptStr(o, "hand") is { } h
+            ? LatheToolCodes.HandFrom(h) ?? (future ? null : throw new CamJobJson.FormatException($"Lado da ferramenta desconhecido: \"{h}\"."))
+            : null;
+        LatheToolReference? reference = OptStr(o, "reference") is { } r
+            ? LatheToolCodes.ReferenceFrom(r) ?? (future ? null : throw new CamJobJson.FormatException($"Referência da ferramenta desconhecida: \"{r}\"."))
+            : null;
         return new BankTool((int)n)
         {
             Name = OptStr(o, "name"),
@@ -161,6 +178,11 @@ public static class ToolBankJson
             InsertWidth = Opt(o, "insertWidth"),
             IsoCode = OptStr(o, "isoCode"),
             NoseRadius = Opt(o, "noseRadius"),
+            Hand = hand,
+            Reference = reference,
+            HolderCode = OptStr(o, "holderCode"),
+            LeadAngle = Opt(o, "leadAngle"),
+            Offset = offset is { } of ? (of == Math.Floor(of) && of is >= 0 and <= 1000 ? (int)of : throw new CamJobJson.FormatException("O corretor precisa ser inteiro.")) : null,
             ToolMaterial = OptStr(o, "toolMaterial"),
             Rpm = Opt(o, "rpm"),
             FeedXY = Opt(o, "feedXY"),

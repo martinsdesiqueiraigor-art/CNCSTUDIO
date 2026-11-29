@@ -211,9 +211,9 @@ public class LatheT1PrepTests
         job.Operations.Add(LatheJobInfo.NewOperation(LatheOpKind.Facing, false));
         string before = LatheJobBuilder.Build(job).Program;
         job.Stock = new LatheJobStock(60, 200, 3);
-        // DESK-01: o bruto entra só como a linha de comentário (BRUTO D60 X 200)
+        // DESK-01: o bruto entra só como a linha de comentário; TORNO-FERR-01 (autorizado pelo Igor em 29/11): com a face em Z3
         string after = LatheJobBuilder.Build(job).Program;
-        Assert.Contains("(BRUTO D60 X 200)", after);
+        Assert.Contains("(BRUTO D60 X 200 EM Z3)", after);
         Assert.Equal(StockLine.Without(before), StockLine.Without(after));
         Assert.Equal(40, job.Operations[0].Facing!.StockDiameter);
     }

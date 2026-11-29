@@ -35,21 +35,22 @@ internal static class T1Part
 
     public static bool Rewrite => Environment.GetEnvironmentVariable("T1_REGRAVAR") == "1";
 
-    // ---- banco da peça (T1.casillas-ferramentas, torno)
+    // ---- banco da peça (T1.casillas-ferramentas, torno). TORNO-FERR-01: lado, referência e suporte nas ferramentas de pastilha e
+    // nos bedames; as brocas ficam sem (não se aplicam); o corretor fica vazio em todas (igual ao T)
 
     public static ToolBank Bank() => new("t1-banco", "T1 aluminio", ToolBankMachine.Lathe)
     {
         Tools =
         [
-            new BankTool(1) { Name = "Desbaste ext. R0.8", Type = BankToolType.TurnExternal, NoseRadius = 0.8, IsoCode = "DCMT 11T308" },
-            new BankTool(2) { Name = "Acabamento ext. R0.4", Type = BankToolType.TurnExternal, NoseRadius = 0.4, IsoCode = "VCMT 160404" },
-            new BankTool(3) { Name = "Bedame canal 3", Type = BankToolType.PartExternal, InsertWidth = 3 },
-            new BankTool(4) { Name = "Rosca ext. 60", Type = BankToolType.ThreadExternal, TipAngle = 60 },
+            new BankTool(1) { Name = "Desbaste ext. R0.8", Type = BankToolType.TurnExternal, NoseRadius = 0.8, IsoCode = "DCMT 11T308", Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "SDJCR 2525M11" },
+            new BankTool(2) { Name = "Acabamento ext. R0.4", Type = BankToolType.TurnExternal, NoseRadius = 0.4, IsoCode = "VCMT 160404", Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "SVJCR 2525M16" },
+            new BankTool(3) { Name = "Bedame canal 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
+            new BankTool(4) { Name = "Rosca ext. 60", Type = BankToolType.ThreadExternal, TipAngle = 60, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "SER 2525M16" },
             new BankTool(5) { Name = "Broca de centro D6", Type = BankToolType.Drill, Diameter = 6, TipAngle = 90 },
             new BankTool(6) { Name = "Broca D12", Type = BankToolType.Drill, Diameter = 12, TipAngle = 118 },
-            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4 },
-            new BankTool(8) { Name = "Bedame de face 3", Type = BankToolType.PartExternal, InsertWidth = 3 },
-            new BankTool(9) { Name = "Bedame sangrar 3", Type = BankToolType.PartExternal, InsertWidth = 3 },
+            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "S16Q-SCLCR09" },
+            new BankTool(8) { Name = "Bedame de face 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
+            new BankTool(9) { Name = "Bedame sangrar 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
         ],
     };
 

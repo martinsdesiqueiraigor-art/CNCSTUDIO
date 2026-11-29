@@ -6,11 +6,55 @@ namespace CncStudio.Core.Cam;
 /// </summary>
 public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed = 200, double MaxRpm = 3000, double Rpm = 0)
 {
+    // TORNO-FERR-01: cópia do que veio do banco ao escolher a ferramenta (null = não informado; nada suposto). Mudar o banco depois
+    // não muda o trabalho: só escolher de novo atualiza (ToolBankPick.ApplyLathe).
+
+    /// <summary>Tipo do banco (desbaste, bedame, broca...).</summary>
+    public BankToolType? Type { get; init; }
+
+    /// <summary>Código ISO da pastilha.</summary>
+    public string? IsoCode { get; init; }
+
+    /// <summary>Raio da ponta (mm). Só guardado e escrito no cabeçalho: a compensação é da TORNO-TNR-01.</summary>
+    public double? NoseRadius { get; init; }
+
+    /// <summary>Largura do bedame (mm).</summary>
+    public double? InsertWidth { get; init; }
+
+    /// <summary>Ø da broca (mm).</summary>
+    public double? Diameter { get; init; }
+
+    /// <summary>Ângulo da ponta (broca, rosca).</summary>
+    public double? TipAngle { get; init; }
+
+    public LatheToolHand? Hand { get; init; }
+
+    public LatheToolReference? Reference { get; init; }
+
+    /// <summary>Código do suporte (texto).</summary>
+    public string? HolderCode { get; init; }
+
+    /// <summary>Ângulo de posição (graus), só cadastro.</summary>
+    public double? LeadAngle { get; init; }
+
+    /// <summary>Corretor (1 a 99); null = igual ao T (T0202 / T2 D1, como antes).</summary>
+    public int? Offset { get; init; }
+
+    /// <summary>Algum dado copiado do banco (tipo, medidas, lado, referência, suporte, ângulo de posição ou corretor)?</summary>
+    public bool HasBankData =>
+        Type is not null || IsoCode is not null || NoseRadius is not null || InsertWidth is not null || Diameter is not null || TipAngle is not null
+        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null;
+
     public string? Validate()
     {
         if (Number < 1 || Number > 99)
         {
             return "O número da ferramenta de torno vai de 1 a 99.";
+        }
+
+        if (Offset is < 1 or > 99)
+        {
+            return "O corretor da ferramenta vai de 1 a 99.";
         }
 
         if (Rpm <= 0 && SurfaceSpeed <= 0)

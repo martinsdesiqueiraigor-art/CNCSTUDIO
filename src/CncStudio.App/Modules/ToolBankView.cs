@@ -31,6 +31,8 @@ public sealed class ToolBankView : UserControl
 
     private static bool Mill(ToolBankMachine m, BankToolType? _) => m == ToolBankMachine.Mill;
 
+    private const string HolderLabel = "CÓDIGO DO SUPORTE", OffsetLabel = "POSIÇÃO / CORRETOR";
+
     private static readonly Field[] Fields =
     [
         new("NOME", 0, t => t.Name, (t, v) => t with { Name = v }, (_, _) => true),
@@ -46,6 +48,10 @@ public sealed class ToolBankView : UserControl
         new("LARGURA DO INSERTO", 1, t => Fmt(t.InsertWidth), (t, v) => t with { InsertWidth = Num(v) }, (_, y) => BankToolTypes.IsParting(y)),
         new("CÓDIGO ISO DO INSERTO", 1, t => t.IsoCode, (t, v) => t with { IsoCode = v }, (m, _) => m == ToolBankMachine.Lathe),
         new("RAIO DE PONTA", 1, t => Fmt(t.NoseRadius), (t, v) => t with { NoseRadius = Num(v) }, (m, _) => m == ToolBankMachine.Lathe),
+        // TORNO-FERR-01: suporte, ângulo de posição e corretor (lado e referência são listas, em LatheChoices)
+        new(HolderLabel, 1, t => t.HolderCode, (t, v) => t with { HolderCode = v }, (m, _) => m == ToolBankMachine.Lathe),
+        new("ÂNGULO DE POSIÇÃO (°)", 1, t => Fmt(t.LeadAngle), (t, v) => t with { LeadAngle = Num(v) }, (m, _) => m == ToolBankMachine.Lathe),
+        new(OffsetLabel, 1, t => t.Offset?.ToString(CultureInfo.InvariantCulture), (t, v) => t with { Offset = Int(v) }, (m, _) => m == ToolBankMachine.Lathe),
         new("ROTAÇÃO (rpm)", 2, t => Fmt(t.Rpm), (t, v) => t with { Rpm = Num(v) }, (_, _) => true),
         new("AVANÇO XY (mm/min)", 2, t => Fmt(t.FeedXY), (t, v) => t with { FeedXY = Num(v) }, (_, _) => true),
         new("AVANÇO Z (mm/min)", 2, t => Fmt(t.FeedZ), (t, v) => t with { FeedZ = Num(v) }, (_, _) => true),
@@ -349,18 +355,32 @@ public sealed class ToolBankView : UserControl
             type.SelectedIndex = choices.IndexOf(d.Type);
             type.SelectionChanged += (_, _) =>
             {
-                _draft = d with { Type = choices[Math.Max(0, type.SelectedIndex)] };
+                BankToolType? chosen = choices[Math.Max(0, type.SelectedIndex)];
+                // TORNO-FERR-01: a referência que não vale para o tipo novo (aresta × ponta) volta a ausente
+                _draft = _draft! with { Type = chosen, Reference = _draft.Reference is { } r && !LatheToolCodes.Fits(chosen, r) ? null : _draft.Reference };
                 BuildDetail();
             };
             grid.Children.Add(Labeled("TIPO", type));
         }
 
+        TextBlock? tCode = null;
+        if (_detailTab == 1 && machine == ToolBankMachine.Lathe)
+        {
+            LatheChoices(grid, d);
+            tCode = Muted11("");
+        }
+
         foreach (Field f in Fields.Where(f => f.Tab == _detailTab && f.Show(machine, d.Type)))
         {
-            grid.Children.Add(Input(f.Label, f.Label));
+            grid.Children.Add(Input(f.Label, f.Label, tCode is null ? null : () => tCode.Text = TCodeText()));
         }
 
         _detail.Children.Add(grid);
+        if (tCode is not null)
+        {
+            tCode.Text = TCodeText();
+            _detail.Children.Add(tCode);
+        }
         if (_detailTab == 0)
         {
             var active = new ToggleButton2("Ativa", d.Active, Editable, v => _draft = _draft! with { Active = v }, BuildDetail);
@@ -382,11 +402,40 @@ public sealed class ToolBankView : UserControl
         _detail.Children.Add(buttons);
     }
 
-    private Control Input(string label, string key)
+    private Control Input(string label, string key, Action? changed = null)
     {
-        var box = new TextBox { Text = _texts.GetValueOrDefault(key), Watermark = "ausente", IsReadOnly = !Editable, FontSize = 12 };
-        box.TextChanged += (_, _) => _texts[key] = box.Text;
+        var box = new TextBox { Text = _texts.GetValueOrDefault(key), Watermark = key == OffsetLabel ? "igual ao T" : "ausente", IsReadOnly = !Editable, FontSize = 12 };
+        box.TextChanged += (_, _) =>
+        {
+            _texts[key] = box.Text;
+            changed?.Invoke();
+        };
         return Labeled(label, box);
+    }
+
+    /// <summary>TORNO-FERR-01: Lado e Referência como listas (ausente primeiro; a referência só com as do tipo: aresta no bedame, ponta nos outros).</summary>
+    private void LatheChoices(UniformGrid grid, BankTool d)
+    {
+        var hands = new List<LatheToolHand?> { null, LatheToolHand.Right, LatheToolHand.Left };
+        var hand = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = Editable, ItemsSource = hands.Select(h => h is { } x ? LatheToolCodes.Label(x) : "ausente").ToList() };
+        hand.SelectedIndex = hands.IndexOf(d.Hand);
+        hand.SelectionChanged += (_, _) => _draft = _draft! with { Hand = hands[Math.Max(0, hand.SelectedIndex)] };
+
+        var refs = new List<LatheToolReference?> { null };
+        refs.AddRange(Enum.GetValues<LatheToolReference>().Where(r => LatheToolCodes.Fits(d.Type, r)).Select(r => (LatheToolReference?)r));
+        var reference = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = Editable, ItemsSource = refs.Select(r => r is { } x ? LatheToolCodes.Label(x) : "ausente").ToList() };
+        reference.SelectedIndex = Math.Max(0, refs.IndexOf(d.Reference));
+        reference.SelectionChanged += (_, _) => _draft = _draft! with { Reference = refs[Math.Max(0, reference.SelectedIndex)] };
+        grid.Children.AddRange([Labeled("LADO", hand), Labeled("REFERÊNCIA", reference)]);
+    }
+
+    /// <summary>"No programa: T0101" com o T e o corretor digitados (corretor vazio = igual ao T).</summary>
+    private string TCodeText()
+    {
+        bool okT = int.TryParse(_texts.GetValueOrDefault("T")?.Trim().TrimStart('T', 't'), out int number) && number is >= 1 and <= 99;
+        string? text = _texts.GetValueOrDefault(OffsetLabel)?.Trim();
+        int? offset = string.IsNullOrEmpty(text) ? null : int.TryParse(text, out int o) && o is >= 1 and <= 99 ? o : -1;
+        return !okT || offset == -1 ? "No programa: confira o T e o corretor (1 a 99)." : $"No programa: {ToolBankPick.LatheTCode(number, offset)} (corretor vazio = igual ao T)";
     }
 
     // ── ações ──
@@ -715,6 +764,9 @@ public sealed class ToolBankView : UserControl
             : "M22,4 h26 v30 h-26 Z " + body;
         return new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Stroke = Brush.Parse(Orange), StrokeThickness = 1.6, Fill = Brush.Parse("#2b1a0a"), Width = 70, Height = 104 };
     }
+
+    private static int? Int(string? text) =>
+        text is null ? null : int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : throw new FormatException();
 
     private static string? Fmt(double? v) => v?.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"));
 

@@ -92,7 +92,40 @@ public static class CamHandoffJson
         return o;
     }
 
-    private static JsonObject ToolToJson(HandoffTool t) => new()
+    private static JsonObject ToolToJson(HandoffTool t)
+    {
+        JsonObject o = BaseToolToJson(t);
+        // TORNO-FERR-01: chaves do torno só quando informadas (pacote da fresa grava igual; a versão segue 1)
+        PutOpt(o, "raioPonta", t.NoseRadius);
+        PutOpt(o, "larguraInserto", t.InsertWidth);
+        PutOpt(o, "codigoIso", t.IsoCode);
+        PutOpt(o, "lado", t.Hand);
+        PutOpt(o, "referencia", t.Reference);
+        if (t.Offset is { } offset)
+        {
+            o["corretor"] = offset;
+        }
+
+        return o;
+    }
+
+    private static void PutOpt(JsonObject o, string key, double? v)
+    {
+        if (v is { } x)
+        {
+            o[key] = x;
+        }
+    }
+
+    private static void PutOpt(JsonObject o, string key, string? v)
+    {
+        if (!string.IsNullOrEmpty(v))
+        {
+            o[key] = v;
+        }
+    }
+
+    private static JsonObject BaseToolToJson(HandoffTool t) => new()
     {
         ["t"] = t.Number,
         ["diametro"] = t.Diameter,
@@ -223,6 +256,12 @@ public static class CamHandoffJson
             TipAngle = OptNum(o, "anguloPonta"),
             CutLength = OptNum(o, "comprimentoCorte"),
             Holder = OptStr(o, "suporte"),
+            NoseRadius = OptNum(o, "raioPonta"),
+            InsertWidth = OptNum(o, "larguraInserto"),
+            IsoCode = OptStr(o, "codigoIso"),
+            Hand = OptStr(o, "lado"),
+            Reference = OptStr(o, "referencia"),
+            Offset = OptNum(o, "corretor") is { } c ? (int)c : null,
         };
     }
 
