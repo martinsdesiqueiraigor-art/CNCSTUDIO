@@ -1,5 +1,33 @@
 import { mountToolEditor } from './tools-ui.js';
 // Casillas Code: configurador de setup no celular. O SVG é uma projeção ilustrativa, não geometria de colisão.
+// Estilo da tela larga (1000 px ou mais). Os blocos têm estilo inline, por isso o !important.
+function ensureSetupStyle() {
+  if (document.getElementById('sx-style')) return;
+  const st = document.createElement('style'); st.id = 'sx-style';
+  st.textContent = [
+    '@media (min-width:1000px){',
+    '.sx-root.sx-wide{display:flex!important;flex-direction:column;padding:20px 28px 0!important}',
+    '.sx-wide>h2,.sx-wide>p,.sx-body,.sx-footer>*{width:100%;max-width:1100px;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}',
+    '.sx-body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;align-items:start;flex:1 0 auto;padding-bottom:16px}',
+    '.sx-left{position:sticky;top:0;max-height:calc(100vh - 170px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px}',
+    '.sx-left>section{margin:0!important}',
+    '.sx-left svg{max-height:none!important}',
+    '.sx-wide .sx-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px!important}',
+    '.sx-wide .sx-fields>label{grid-template-columns:minmax(0,1fr) minmax(88px,100px)!important;gap:8px!important}',
+    '.sx-wide .sx-fields .sx-wide-row,.sx-wide .sx-info{grid-column:1/-1}',
+    '.sx-tool>div{display:grid!important;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:10px 16px!important}',
+    '.sx-tool>div>*{grid-column:1/-1}',
+    '.sx-tool>div>svg{grid-column:1;grid-row:4;align-self:start}',
+    '.sx-tool>div>div:last-child{grid-column:2;grid-row:4}',
+    '.sx-tool>div>div:last-child>label{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr)!important;gap:8px!important}',
+    '.sx-tool>div>div:last-child>label:first-child{grid-template-columns:minmax(0,1fr)!important;gap:4px!important}',
+    '.sx-footer{position:sticky;bottom:0;z-index:2;background:#0d1117;border-top:1px solid #303d4b;margin:0 -28px;padding:10px 28px 14px}',
+    '.sx-footer button{flex:none!important;min-width:190px}',
+    '.sx-footer>div:last-child{justify-content:flex-end}',
+    '}',
+  ].join('');
+  document.head.append(st);
+}
 export function openSetup(json, hasMyTools, contextJson) {
   return new Promise(resolve => {
     let data;
@@ -26,7 +54,7 @@ export function openSetup(json, hasMyTools, contextJson) {
     };
     const old = data.Fixtures?.[0];
     const fixture = old ? {...old} : {Kind:0,Name:'',X:0,Y:0,Z:-30,Width:150,Depth:110,Height:30,JawOpening:60,JawThickness:12,Rotation:0};
-    const root = document.createElement('div');
+    const root = document.createElement('div'); root.className = 'sx-root';
     root.style.cssText = 'position:fixed;inset:0;z-index:10030;background:#0d1117;color:#e6edf3;overflow-y:auto;overscroll-behavior:contain;font:15px system-ui,sans-serif;padding:14px 14px 50px;box-sizing:border-box';
     const heading = document.createElement('h2'); heading.textContent='Setup de Usinagem'; heading.style.margin='0 0 10px';
     const subtitle = document.createElement('p'); subtitle.textContent=lathe?'Torno: barra (ou tubo) no eixo Z, presa na placa. A imagem muda antes de salvar.':'Configure o bruto e a fixação. A imagem muda antes de salvar.';subtitle.style.cssText='color:#9baab9;font-size:13px;margin:0 0 14px';
@@ -71,16 +99,16 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(followProgram)applyProgram();
       select(programBox,'Origem do bruto',['Do programa (BRUTO '+ctx.programStockText+')','Outro bruto'],followProgram?0:1,v=>{followProgram=v===0;if(followProgram)applyProgram();});
       programBox.append(programText);}
-    const stockFields=document.createElement('div');stockFields.style.cssText='display:flex;flex-direction:column;gap:8px';stockBox.append(stockFields);
+    const stockFields=document.createElement('div');stockFields.className='sx-fields';stockFields.style.cssText='display:flex;flex-direction:column;gap:8px';stockBox.append(stockFields);
     const fixtureBox=section('02 · Fixação');
     let fixKind=old ? Number(old.Kind)+1 : 0;
     if(lathe){if(fixKind!==0&&fixKind!==3)fixKind=3;select(fixtureBox,'Dispositivo',['Sem fixação','Placa de três castanhas'],fixKind===3?1:0,v=>{fixKind=v?3:0});}
     else select(fixtureBox,'Dispositivo',['Sem fixação','Morsa','Grampo','Placa de três castanhas'],fixKind,v=>{fixKind=v});
-    const fixFields=document.createElement('div');fixFields.style.cssText='display:flex;flex-direction:column;gap:8px';fixtureBox.append(fixFields);
+    const fixFields=document.createElement('div');fixFields.className='sx-fields';fixFields.style.cssText='display:flex;flex-direction:column;gap:8px';fixtureBox.append(fixFields);
     const originBox=section('03 · Posição no programa');
-    const info=document.createElement('p');info.textContent=lathe?'X0 é o centro da barra. Informe onde fica a face do bruto em Z (zero na face = 0; com sobra para facear, por exemplo 1).':'Coordenadas do programa (zero de peça = 0). O bruto e a fixação compartilham o mesmo centro XY.';info.style.cssText='color:#9baab9;font-size:12px;margin:0';originBox.append(info);
-    const originFields=document.createElement('div');originFields.style.cssText='display:flex;flex-direction:column;gap:8px';originBox.append(originFields);
-    const toolBox=section('04 · Ferramenta');
+    const info=document.createElement('p');info.className='sx-info';info.textContent=lathe?'X0 é o centro da barra. Informe onde fica a face do bruto em Z (zero na face = 0; com sobra para facear, por exemplo 1).':'Coordenadas do programa (zero de peça = 0). O bruto e a fixação compartilham o mesmo centro XY.';info.style.cssText='color:#9baab9;font-size:12px;margin:0';originBox.append(info);
+    const originFields=document.createElement('div');originFields.className='sx-fields';originFields.style.cssText='display:flex;flex-direction:column;gap:8px';originBox.append(originFields);
+    const toolBox=section('04 · Ferramenta');toolBox.className='sx-tool';
     const toolEditor = mountToolEditor(toolBox, data);
     // Minhas ferramentas: guardadas neste aparelho; todo programa sem setup salvo começa com elas.
     const mineRow=document.createElement('label');mineRow.style.cssText='display:flex;gap:10px;align-items:center;min-height:44px;color:#e6edf3;font-size:14px';
@@ -95,7 +123,27 @@ export function openSetup(json, hasMyTools, contextJson) {
     const button=(label,color)=>{const el=document.createElement('button');el.type='button';el.textContent=label;el.style.cssText='flex:1;min-height:48px;border:1px solid #4a5665;border-radius:8px;background:'+color+';color:white;font-weight:700;font-size:15px';actions.append(el);return el;};
     const cancel=button('Cancelar','#30363d'),save=button('Salvar setup','#b45b1f');
     form.append(error,actions);root.append(heading,subtitle,preview,form);document.body.append(root);
-    const close=value=>{root.remove();resolve(value)};
+    // Computador (1000 px ou mais): duas colunas (montagem e referência dimensional à esquerda, formulário à direita)
+    // e Cancelar/Salvar presos no rodapé. Celular e telas médias ficam como antes: só reordena os mesmos elementos.
+    ensureSetupStyle();
+    const wideMq=window.matchMedia('(min-width:1000px)');
+    const wideBody=document.createElement('div');wideBody.className='sx-body';
+    const leftCol=document.createElement('div');leftCol.className='sx-left';
+    const rightCol=document.createElement('div');rightCol.className='sx-right';
+    const footer=document.createElement('div');footer.className='sx-footer';
+    wideBody.append(leftCol,rightCol);
+    function layoutSetup(){
+      if(wideMq.matches){
+        leftCol.append(preview,dimensionCard);rightCol.append(form);footer.append(error,actions);
+        root.append(wideBody,footer);root.classList.add('sx-wide');
+      }else{
+        root.classList.remove('sx-wide');wideBody.remove();footer.remove();
+        fixtureBox.after(dimensionCard);form.append(error,actions);root.append(preview,form);
+      }
+    }
+    if(wideMq.matches)layoutSetup();
+    wideMq.addEventListener('change',layoutSetup);
+    const close=value=>{wideMq.removeEventListener('change',layoutSetup);root.remove();resolve(value)};
     cancel.addEventListener('click',()=>close(null));
     function renderFields(){
       stockFields.replaceChildren();fixFields.replaceChildren();originFields.replaceChildren();
