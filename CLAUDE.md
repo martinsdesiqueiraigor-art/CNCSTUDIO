@@ -30,6 +30,18 @@ Respostas em português, curtas. Repositório público: nada de preço, estraté
 - Entrega: relatório em `docs/tarefas/<ID>-volta.md` (formato do modelo do PR) e `gh pr create --draft --base dev --body-file` desse arquivo.
 - `docs/ESTADO.md`: atualizar só se a ficha pedir.
 
+## Como trabalhar (regras de fluxo; toda ficha repete estas linhas na seção "Como trabalhar")
+- Durante a fatia: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). No portão de cada fatia: a suíte do Core **uma vez** e o teste mestre (`CamJobGoldenTests`, 8 G-codes). Nunca a suíte inteira para conferir ajuste de uma linha.
+- Não reduzir teste por economia: G-code novo e formato de arquivo sempre têm teste. Fatia só de tela: poucos testes, só do que mudou.
+- Teste existente só muda se a ficha listar qual e por quê; a Volta lista cada um e quem autorizou. Sem autorização escrita, parar e perguntar.
+- Um commit por fatia, com o nome dela no título; uma fatia de cada vez. Fatia G vai em PR próprio.
+- Parar em commit limpo se bater o limite de uso ou algo não fechar; abrir o PR rascunho com o que está pronto e dizer na Volta onde parou.
+- O `dev` não muda sem ordem do Igor: PR rascunho, sem merge, sem tag, sem workflow à mão.
+- Peças de teste: F1 (fresa) e T1 (torno) rodam no fim de cada tarefa da área, pelo roteiro em `docs/testes/`. Achado vira ficha própria; o teste da peça não conserta `src/`.
+- Teste no Linux (App sem tela, fotos 1280×720); a Volta diz o que não deu para testar (3D, STEP, .exe do Windows).
+- Mudança de tela começa por uma imagem de referência aprovada pelo Igor.
+- Volta em `docs/tarefas/<ID>-volta.md`: o que mudou por fatia, o que foi conferido, o que não deu para conferir, testes alterados, decisões pendentes.
+
 ## Nunca (só o Igor, com ordem específica)
 Merge, push em `main`/`dev`, force push, apagar ramo ou arquivo, tag, publicar web ou instalador, rodar workflow à mão, Supabase, conta, licença, termos, página de vendas, NuGet no Core.
 Arquivos protegidos (a guarda bloqueia; pedir liberação em `.claude/liberados.local`): `account.js`, `manifest.webmanifest`, `service-worker.js`, `.github/workflows/`, `supabase/`, `PlatformModules.cs`, `.claude/`.
