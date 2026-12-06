@@ -11,6 +11,8 @@ public sealed class TurningStock
 {
     private readonly float[] _outer;
     private readonly float[] _inner;
+    private readonly ushort[] _outerTool;
+    private readonly ushort[] _innerTool;
     private readonly float _initialOuter;
     private readonly float _initialInner;
 
@@ -24,6 +26,8 @@ public sealed class TurningStock
         _initialInner = (float)Math.Max(0, boreRadius);
         _outer = new float[Slices];
         _inner = new float[Slices];
+        _outerTool = new ushort[Slices];
+        _innerTool = new ushort[Slices];
         Reset();
     }
 
@@ -44,15 +48,27 @@ public sealed class TurningStock
 
     public float InitialInner => _initialInner;
 
+    /// <summary>Número T de quem cortou por último o externo da fatia (0 = ninguém ou sem número). SIM-COR-01.</summary>
+    public ReadOnlySpan<ushort> OuterTool => _outerTool;
+
+    /// <summary>Número T de quem cortou por último o furo da fatia (0 = ninguém ou sem número). SIM-COR-01.</summary>
+    public ReadOnlySpan<ushort> InnerTool => _innerTool;
+
     public double SliceCenter(int slice) => MinZ + (slice + 0.5) * SliceLength;
 
-    /// <summary>Cópia do perfil atual, para voltar a ele sem refazer o corte.</summary>
-    public (float[] Outer, float[] Inner) TakeSnapshot() => ((float[])_outer.Clone(), (float[])_inner.Clone());
+    /// <summary>Perfil guardado (raios e quem cortou), para voltar a ele sem refazer o corte.</summary>
+    public sealed record Snapshot(float[] Outer, float[] Inner, ushort[] OuterTool, ushort[] InnerTool);
 
-    public void Restore((float[] Outer, float[] Inner) snapshot)
+    /// <summary>Cópia do perfil atual, para voltar a ele sem refazer o corte.</summary>
+    public Snapshot TakeSnapshot() =>
+        new((float[])_outer.Clone(), (float[])_inner.Clone(), (ushort[])_outerTool.Clone(), (ushort[])_innerTool.Clone());
+
+    public void Restore(Snapshot snapshot)
     {
         Array.Copy(snapshot.Outer, _outer, _outer.Length);
         Array.Copy(snapshot.Inner, _inner, _inner.Length);
+        Array.Copy(snapshot.OuterTool, _outerTool, _outerTool.Length);
+        Array.Copy(snapshot.InnerTool, _innerTool, _innerTool.Length);
         Version++;
     }
 
@@ -60,6 +76,8 @@ public sealed class TurningStock
     {
         Array.Fill(_outer, _initialOuter);
         Array.Fill(_inner, _initialInner);
+        Array.Clear(_outerTool);
+        Array.Clear(_innerTool);
         Version++;
     }
 
@@ -91,10 +109,11 @@ public sealed class TurningStock
     /// Remove material com a ponta da ferramenta em (z, r), largura "halfWidth" em Z (raio da ponta).
     /// Ferramenta mais perto do externo = torneamento externo (baixa o raio externo); mais perto do
     /// furo = interno (aumenta o furo). No eixo (r ≈ 0) é furação: abre o furo com "drillRadius".
-    /// Retorna true se removeu algo.
+    /// Retorna true se removeu algo. "tool" é o número T de quem corta (para colorir por ferramenta).
     /// </summary>
-    public bool Cut(double z, double r, double halfWidth, double drillRadius)
+    public bool Cut(double z, double r, double halfWidth, double drillRadius, int tool = 0)
     {
+        ushort cutter = (ushort)Math.Clamp(tool, 0, ushort.MaxValue);
         r = Math.Abs(r);
         bool drilling = r < 1e-6;
         double width = drilling ? 0 : halfWidth;
@@ -116,6 +135,7 @@ public sealed class TurningStock
                 if (bore > inner + 1e-4f)
                 {
                     _inner[i] = bore;
+                    _innerTool[i] = cutter;
                     changed = true;
                 }
 
@@ -131,10 +151,12 @@ public sealed class TurningStock
             if (outer - r <= r - inner)
             {
                 _outer[i] = (float)r;   // externo
+                _outerTool[i] = cutter;
             }
             else
             {
                 _inner[i] = (float)r;   // interno (mandrilar)
+                _innerTool[i] = cutter;
             }
 
             changed = true;

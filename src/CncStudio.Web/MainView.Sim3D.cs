@@ -318,8 +318,7 @@ public partial class MainView
 
         LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD;
         MillViews.IsVisible = !lathe || _view3D;
-        // Cores por ferramenta: hoje só a fresa guarda quem cortou cada ponto (o torno vem na SIM-COR-01)
-        ToolColorsButton.IsVisible = _view3D && !lathe;
+        ToolColorsButton.IsVisible = _view3D; // SIM-COR-01: torno, 4º eixo e 3+2 também pintam por ferramenta
         UpdateToolLegend();
     }
 
@@ -328,9 +327,8 @@ public partial class MainView
     /// <summary>Legenda T1 ■ T2 ■ … das ferramentas do programa, com as cores do modo técnico.</summary>
     private void UpdateToolLegend()
     {
-        bool lathe = _analysis?.ToolPath.Machine == MachineKind.Lathe;
         int[] tools = _analysis is { } a ? a.Statistics.Tools.Select(t => t.Tool).Where(t => t > 0).Distinct().Order().ToArray() : [];
-        ToolLegend.IsVisible = _technical && _view3D && !lathe && tools.Length > 0;
+        ToolLegend.IsVisible = _technical && _view3D && tools.Length > 0;
         ToolLegend.Children.Clear();
         if (!ToolLegend.IsVisible)
         {
