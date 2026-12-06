@@ -48,13 +48,30 @@ public sealed record SceneCamera(Point3 Target, double Distance, double Azimuth,
         }
 
         var center = Point3.Lerp(box.Min, box.Max, 0.5);
-        double radius = Math.Max(box.Min.DistanceTo(box.Max) / 2, 1);
-        double half = fieldOfView / 2 * Math.PI / 180;
+        var camera = new SceneCamera(center, 1, azimuth, Math.Clamp(elevation, -MaxElevation, MaxElevation), fieldOfView);
+        (Point3 right, Point3 up, Point3 back) = camera.Axes();
 
-        // A esfera que envolve a caixa cabe na menor abertura (vertical, ou horizontal com a tela em pé)
-        double distance = radius / Math.Sin(half) / Math.Min(1, Math.Max(aspect, 0.1)) * 1.02;
-        return new SceneCamera(center, distance, azimuth, Math.Clamp(elevation, -MaxElevation, MaxElevation), fieldOfView);
+        // WEB-UI-01: enquadra pelos 8 cantos da caixa vistos desta direção (não pela esfera que a envolve),
+        // então a peça ocupa a tela também com o celular em pé. FitFill deixa uma folga nas bordas.
+        double tanV = Math.Tan(fieldOfView / 2 * Math.PI / 180) * FitFill;
+        double tanH = tanV * Math.Max(aspect, 0.1);
+        double distance = 1;
+        foreach (double x in new[] { box.Min.X, box.Max.X })
+        foreach (double y in new[] { box.Min.Y, box.Max.Y })
+        foreach (double z in new[] { box.Min.Z, box.Max.Z })
+        {
+            var p = new Point3(x - center.X, y - center.Y, z - center.Z);
+            double px = Dot(p, right), py = Dot(p, up), pz = Dot(p, back);
+            distance = Math.Max(distance, Math.Max(pz + Math.Abs(px) / tanH, pz + Math.Abs(py) / tanV));
+        }
+
+        return camera with { Distance = distance };
     }
+
+    /// <summary>Parte da tela que a caixa ocupa no "ajustar" (o resto é folga nas bordas).</summary>
+    public const double FitFill = 0.9;
+
+    private static double Dot(Point3 a, Point3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
     /// <summary>Direção unitária do alvo para o olho.</summary>
     public Point3 ToEye
