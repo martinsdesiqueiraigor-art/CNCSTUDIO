@@ -342,6 +342,7 @@ public partial class MainView : UserControl
 
         // 3D: volta como estava (só carrega o motor 3D se a pessoa deixou aberto)
         _technical = Stored("cc.technical") == "1";
+        ToolColorsButton.IsChecked = _technical;
         PlotMode savedMode = Stored("cc.mode") switch
         {
             "3d" => PlotMode.ThreeD,
@@ -381,21 +382,34 @@ public partial class MainView : UserControl
             menu.Items.Add(item);
         }
 
-        Add("Conta…", OpenAccountAsync);
-        menu.Items.Add(new Separator());
-        Add("Biblioteca…", OpenLibraryAsync);
+        // WEB-UI-01: os mesmos itens, em blocos com título (Arquivo, Ferramentas do programa, Conta)
+        void Title(string text)
+        {
+            if (menu.Items.Count > 0)
+            {
+                menu.Items.Add(new Separator());
+            }
+
+            var header = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold };
+            header.Bind(TextBlock.ForegroundProperty, header.GetResourceObservable("BrandOrange"));
+            menu.Items.Add(new MenuItem { Header = header, IsHitTestVisible = false, Focusable = false, MinHeight = 24 });
+        }
+
+        Title("ARQUIVO");
+        Add("Abrir…", OpenFromDeviceAsync);
+        Add("Novo programa (colar ou digitar)…", NewFromPasteAsync);
         Add("Salvar", SaveAsync);
         Add("Salvar como…", SaveAsAsync);
         Add("Compartilhar / exportar", ShareCurrentAsync);
-        menu.Items.Add(new Separator());
-        Add("Novo programa (colar ou digitar)…", NewFromPasteAsync);
-        menu.Items.Add(new Separator());
+        Add("Biblioteca…", OpenLibraryAsync);
+        menu.Items.Add(BuildExamplesMenu());
+        Title("FERRAMENTAS DO PROGRAMA");
         Add("Comparar com outro programa…", () => { OpenCompare(); return Task.CompletedTask; });
         // Geradores (Macro), Academy e Otimizador abrem pela barra inferior da plataforma
         Add("Estatísticas", () => { OpenStats(); return Task.CompletedTask; });
         Add("Folha de setup…", OpenSetupSheetAsync);
-
-        menu.Items.Add(BuildExamplesMenu());
+        Title("CONTA");
+        Add("Conta…", OpenAccountAsync);
     }
 
     /// <summary>Grupos do menu Exemplos: pasta em samples/exemplos → título.</summary>
@@ -881,6 +895,15 @@ public partial class MainView : UserControl
         return version == "1.0.0" ? "dev" : "v" + version;
     }
 
+    // WEB-UI-01: quebra de linha do código. Sem escolha salva, liga só na tela estreita (celular).
+    private bool WrapWanted => Stored("cc.wrap") is { } wrap ? wrap == "1" : _narrow == true;
+
+    private void SetWrap(bool on)
+    {
+        Store("cc.wrap", on ? "1" : "0");
+        Editor.WordWrap = on;
+    }
+
     private static string? Stored(string key)
     {
         try
@@ -1017,7 +1040,7 @@ public partial class MainView : UserControl
         legend.Children.Add(Row(0xFF7A1A, "Corte (avanço)"));
         legend.Children.Add(Row(0x4AA3FF, "Rápido (G00)"));
         legend.Children.Add(Row(0xE5484D, "Rápido que encosta no material"));
-        legend.Children.Add(Row(ScenePalette.ToolColors[0], "Modo técnico: uma cor por ferramenta (T1, T2…)"));
+        legend.Children.Add(Row(ScenePalette.ToolColors[0], "Cores por ferramenta: uma cor por T (legenda embaixo do 3D)"));
         return legend;
     }
 
@@ -1031,6 +1054,20 @@ public partial class MainView : UserControl
         }
 
         var panel = new StackPanel { Spacing = 2, Margin = new Thickness(4), MinWidth = 250 };
+        // WEB-UI-01: as opções em blocos com título (Gráfico, 3D, Código, Aparência)
+        void Title(string text)
+        {
+            if (panel.Children.Count > 0)
+            {
+                panel.Children.Add(new Separator { Margin = new Thickness(0, 4) });
+            }
+
+            var header = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 2, 4, 0) };
+            header.Bind(TextBlock.ForegroundProperty, header.GetResourceObservable("BrandOrange"));
+            panel.Children.Add(header);
+        }
+
+        Title("GRÁFICO");
         panel.Children.Add(Option("Trajetória", true, v =>
         {
             SetPath3D(v);
@@ -1048,11 +1085,21 @@ public partial class MainView : UserControl
         panel.Children.Add(Option("Painel de controle (posição, G ativos)", Stored("cc.panel") != "0", SetPanelWanted));
         _sectionOption = Option("Meia seção (torno)", true, SetQuarterSection);
         panel.Children.Add(_sectionOption);
-        panel.Children.Add(Option("Modo técnico (corte na cor de cada ferramenta)", Stored("cc.technical") == "1", SetTechnical3D));
-        panel.Children.Add(Option("Material transparente (3D)", false, SetTransparent3D));
-        panel.Children.Add(Option("Fundo claro (3D)", Stored("cc.bg3d") == "1", SetLightBackground3D));
         panel.Children.Add(Option("Percurso à frente (na simulação)", true, v => Backplot.ShowAhead = v));
-        panel.Children.Add(new Separator { Margin = new Thickness(0, 4) });
+        Title("3D");
+        _technicalOption = Option("Cores por ferramenta (modo técnico)", Stored("cc.technical") == "1", v =>
+        {
+            if (v != _technical)
+            {
+                SetTechnical3D(v);
+            }
+        });
+        panel.Children.Add(_technicalOption);
+        panel.Children.Add(Option("Material transparente", false, SetTransparent3D));
+        panel.Children.Add(Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D));
+        Title("CÓDIGO");
+        panel.Children.Add(Option("Quebrar linhas longas", WrapWanted, SetWrap));
+        Title("APARÊNCIA");
         panel.Children.Add(Option("Modo claro do app (oficina com muita luz)", Stored("cc.theme") == "light", v =>
         {
             ApplyTheme(v);
@@ -1918,6 +1965,7 @@ public partial class MainView : UserControl
         }
 
         _narrow = narrow;
+        Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
         PageSwitch.IsVisible = narrow && _compact != true;
         HeaderPages.IsVisible = narrow && _compact == true;
@@ -1990,7 +2038,8 @@ public partial class MainView : UserControl
         double buttonWidth = phonePortrait ? 38 : 44;
         OpenButton.MinWidth = buttonWidth;
         ExamplesButton.MinWidth = buttonWidth;
-        OpenButton.Padding = ExamplesButton.Padding = phonePortrait ? new Thickness(6, 6) : new Thickness(12, 6);
+        ExamplesButton.Padding = phonePortrait ? new Thickness(6, 6) : new Thickness(12, 6);
+        OpenButton.Padding = phonePortrait ? new Thickness(6, 2) : new Thickness(12, 2); // ícone + "Abrir" embaixo (WEB-UI-01)
         DialectCombo.MinWidth = phonePortrait ? 0 : 100;
         BrandText.IsVisible = !(narrow && compact); // deitado no celular: só o símbolo
         HeaderGrid.Margin = compact ? new Thickness(10, 5) : phonePortrait ? new Thickness(10, 6) : new Thickness(12, 10);
