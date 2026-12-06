@@ -14,6 +14,11 @@ public sealed class VoxelStock
     public const int TileSize = 16;
 
     private ulong[] _bits;
+
+    // SIM-COR-01: número T de quem tirou cada voxel (1 byte; criado no primeiro corte com número T).
+    // Não entra no Snapshot: um voxel só sai uma vez, e o que volta a ser material ao voltar a simulação
+    // não tem a cor lida (só o voxel vazio pinta a face); se for cortado de novo, o número é regravado.
+    private byte[]? _cutBy;
     private readonly int[] _tileVersion;
     private readonly Func<double, double, double, bool>? _shape;
     private int _version;
@@ -204,6 +209,11 @@ public sealed class VoxelStock
     public void Reset()
     {
         Array.Clear(_bits);
+        if (_cutBy is not null)
+        {
+            Array.Clear(_cutBy);
+        }
+
         for (int z = 0; z < Nz; z++)
         {
             for (int y = 0; y < Ny; y++)
@@ -240,12 +250,23 @@ public sealed class VoxelStock
         MarkAllDirty();
     }
 
+    /// <summary>Número T de quem tirou o voxel (0 = ninguém, sem número ou fora da grade). Acima de 255 fica 255.</summary>
+    public int CutBy(int x, int y, int z) =>
+        _cutBy is null || x < 0 || y < 0 || z < 0 || x >= Nx || y >= Ny || z >= Nz ? 0 : _cutBy[Index(x, y, z)];
+
     /// <summary>
     /// Remove o material tocado pela ferramenta: eixo de "tip" na direção "dir" (unitária, apontando para
     /// o cabo), até "length" de comprimento, com o perfil da ponta. Retorna true se tirou algo.
+    /// "tool" é o número T de quem corta (para colorir por ferramenta).
     /// </summary>
-    public bool Carve(Point3 tip, Point3 dir, ToolProfile profile, double length)
+    public bool Carve(Point3 tip, Point3 dir, ToolProfile profile, double length, int tool = 0)
     {
+        byte cutter = (byte)Math.Clamp(tool, 0, byte.MaxValue);
+        if (cutter > 0 && _cutBy is null)
+        {
+            _cutBy = new byte[(long)Nx * Ny * Nz];
+        }
+
         double r = profile.Radius;
         // Caixa do cilindro: a ponta e a outra extremidade, abertas pelo raio em cada eixo
         Point3 end = new(tip.X + (dir.X * length), tip.Y + (dir.Y * length), tip.Z + (dir.Z * length));
@@ -296,6 +317,10 @@ public sealed class VoxelStock
                     }
 
                     _bits[i >> 6] &= ~mask;
+                    if (_cutBy is not null)
+                    {
+                        _cutBy[i] = cutter;
+                    }
                     minX = Math.Min(minX, x);
                     maxX = Math.Max(maxX, x);
                     minY = Math.Min(minY, y);

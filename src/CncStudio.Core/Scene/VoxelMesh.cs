@@ -110,13 +110,13 @@ public sealed class VoxelMesh : IMaterialMesh
                     {
                         // Funde faces iguais vizinhas ao longo de u; cada voxel é avaliado uma vez só
                         c[u] = lo[u];
-                        Face? current = FaceAt(s, c, a, sign, stockColor, cutColor);
+                        Face? current = FaceAt(s, c, a, sign, stockColor, cutColor, palette);
                         while (c[u] < hi[u])
                         {
                             if (current is null)
                             {
                                 c[u]++;
-                                current = c[u] < hi[u] ? FaceAt(s, c, a, sign, stockColor, cutColor) : null;
+                                current = c[u] < hi[u] ? FaceAt(s, c, a, sign, stockColor, cutColor, palette) : null;
                                 continue;
                             }
 
@@ -125,7 +125,7 @@ public sealed class VoxelMesh : IMaterialMesh
                             while (true)
                             {
                                 c[u]++;
-                                next = c[u] < hi[u] ? FaceAt(s, c, a, sign, stockColor, cutColor) : null;
+                                next = c[u] < hi[u] ? FaceAt(s, c, a, sign, stockColor, cutColor, palette) : null;
                                 if (next is not null && next == current)
                                 {
                                     continue;
@@ -152,7 +152,7 @@ public sealed class VoxelMesh : IMaterialMesh
 
     // Face do voxel c virada para o eixo a (sinal): só existe se o voxel tem material e o vizinho não.
     // A normal de luz é o gradiente da densidade ao redor (janela de 5³), o que alisa os degraus dos voxels
-    private static Face? FaceAt(VoxelStock s, int[] c, int a, int sign, uint stockColor, uint cutColor)
+    private static Face? FaceAt(VoxelStock s, int[] c, int a, int sign, uint stockColor, uint cutColor, ScenePalette palette)
     {
         if (!s.IsSolid(c[0], c[1], c[2]))
         {
@@ -172,7 +172,9 @@ public sealed class VoxelMesh : IMaterialMesh
             return null;
         }
 
-        uint color = s.WasOriginallySolid(nx, ny, nz) ? cutColor : stockColor;
+        // Modo técnico: a face cortada pega a cor de quem tirou o voxel vizinho (SIM-COR-01)
+        int tool = palette.ColorByTool ? s.CutBy(nx, ny, nz) : 0;
+        uint color = !s.WasOriginallySolid(nx, ny, nz) ? stockColor : tool > 0 ? palette.Machined(0.35, tool) : cutColor;
 
         // Gradiente da densidade numa janela 5×5×5 (fileiras de 5 voxels em X lidas de uma vez)
         double gx = 0, gy = 0, gz = 0;

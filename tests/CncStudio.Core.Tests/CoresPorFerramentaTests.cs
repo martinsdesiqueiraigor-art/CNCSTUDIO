@@ -1,5 +1,6 @@
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Geometry;
 using CncStudio.Core.Parsing;
 using CncStudio.Core.Rendering;
 using CncStudio.Core.Scene;
@@ -100,5 +101,55 @@ public class CoresPorFerramentaTests
             novo.RunToMove(alvo);
             Assert.True(novo.Stock.OuterTool.SequenceEqual(sim.Stock.OuterTool), $"cores diferentes ao voltar para {alvo}");
         }
+    }
+
+    // ── 4º eixo e 3+2 (voxels) ──
+
+    private static bool AlgumBlocoTemCor(VoxelStock v, ScenePalette palette, uint rgb)
+    {
+        for (int t = 0; t < v.TileCount; t++)
+        {
+            if (TemCor(VoxelMesh.BuildTile(v, palette, t), rgb))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [Fact]
+    public void VoxelGuardaQuemTirouEPintaAFaceComACorDaFerramenta()
+    {
+        var v = new VoxelStock(Bounds3.Empty.Include(new Point3(0, 0, -10)).Include(new Point3(20, 20, 0)), 0.5);
+        Assert.True(v.Carve(new Point3(5, 5, -4), new Point3(0, 0, 1), ToolProfile.Flat(4), 20, tool: 1));
+        Assert.True(v.Carve(new Point3(15, 15, -6), new Point3(1, 0, 0), ToolProfile.Flat(4), 20, tool: 2)); // de lado
+        Assert.Equal(1, v.CutBy(10, 10, 14)); // centro do furo de T1 (x=5, y=5, z=-3)
+        Assert.Equal(0, v.CutBy(-1, 0, 0));
+
+        uint t1 = ScenePalette.Technical.Machined(0.35, 1), t2 = ScenePalette.Technical.Machined(0.35, 2);
+        Assert.True(AlgumBlocoTemCor(v, ScenePalette.Technical, t1));
+        Assert.True(AlgumBlocoTemCor(v, ScenePalette.Technical, t2));
+        Assert.False(AlgumBlocoTemCor(v, ScenePalette.Technical, ScenePalette.Technical.Machined(0.35, 3)));
+
+        // No metal (padrão) a cor do usinado não depende de quem cortou
+        Assert.False(AlgumBlocoTemCor(v, ScenePalette.Realistic, t1));
+
+        v.Reset();
+        Assert.Equal(0, v.CutBy(10, 10, 14));
+    }
+
+    [Fact]
+    public void VoxelVoltarEAvancarMantemAsCores()
+    {
+        var v = new VoxelStock(Bounds3.Empty.Include(new Point3(0, 0, -10)).Include(new Point3(20, 20, 0)), 0.5);
+        v.Carve(new Point3(5, 5, -4), new Point3(0, 0, 1), ToolProfile.Flat(4), 20, tool: 1);
+        ulong[] antes = v.TakeSnapshot();
+        v.Carve(new Point3(5, 5, -8), new Point3(0, 0, 1), ToolProfile.Flat(4), 20, tool: 2);
+        v.Restore(antes);
+        Assert.False(AlgumBlocoTemCor(v, ScenePalette.Technical, ScenePalette.Technical.Machined(0.35, 2)));
+        v.Carve(new Point3(5, 5, -8), new Point3(0, 0, 1), ToolProfile.Flat(4), 20, tool: 2);
+        Assert.True(AlgumBlocoTemCor(v, ScenePalette.Technical, ScenePalette.Technical.Machined(0.35, 2)));
+        Assert.True(AlgumBlocoTemCor(v, ScenePalette.Technical, ScenePalette.Technical.Machined(0.35, 1)));
     }
 }
