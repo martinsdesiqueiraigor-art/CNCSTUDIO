@@ -54,6 +54,13 @@ public partial class MainView
         Mode2DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoD);
         Mode2D3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoDPlus3D, startAtBeginning: true);
         Mode3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.ThreeD, startAtBeginning: true);
+        ToolColorsButton.IsCheckedChanged += (_, _) =>
+        {
+            if ((ToolColorsButton.IsChecked == true) != _technical)
+            {
+                SetTechnical3D(ToolColorsButton.IsChecked == true);
+            }
+        };
         GraphHost.SizeChanged += (_, _) => ApplyPlotsLayout();
         Backplot.SizeChanged += (_, _) =>
         {
@@ -311,6 +318,40 @@ public partial class MainView
 
         LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD;
         MillViews.IsVisible = !lathe || _view3D;
+        // Cores por ferramenta: hoje só a fresa guarda quem cortou cada ponto (o torno vem na SIM-COR-01)
+        ToolColorsButton.IsVisible = _view3D && !lathe;
+        UpdateToolLegend();
+    }
+
+    private CheckBox? _technicalOption;
+
+    /// <summary>Legenda T1 ■ T2 ■ … das ferramentas do programa, com as cores do modo técnico.</summary>
+    private void UpdateToolLegend()
+    {
+        bool lathe = _analysis?.ToolPath.Machine == MachineKind.Lathe;
+        int[] tools = _analysis is { } a ? a.Statistics.Tools.Select(t => t.Tool).Where(t => t > 0).Distinct().Order().ToArray() : [];
+        ToolLegend.IsVisible = _technical && _view3D && !lathe && tools.Length > 0;
+        ToolLegend.Children.Clear();
+        if (!ToolLegend.IsVisible)
+        {
+            return;
+        }
+
+        foreach (int tool in tools)
+        {
+            uint rgb = ScenePalette.ToolColors[(tool - 1) % ScenePalette.ToolColors.Count];
+            var item = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Avalonia.Thickness(0, 0, 10, 2) };
+            item.Children.Add(new Border
+            {
+                Width = 10,
+                Height = 10,
+                CornerRadius = new Avalonia.CornerRadius(2),
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(0xFF000000 | rgb)),
+            });
+            item.Children.Add(new TextBlock { Text = "T" + tool, FontSize = 11 });
+            ToolLegend.Children.Add(item);
+        }
     }
 
     /// <summary>Recria a simulação 3D para o programa analisado (programa, setup ou tela mudaram).</summary>
@@ -596,6 +637,14 @@ public partial class MainView
     {
         _technical = on;
         Store("cc.technical", on ? "1" : "0");
+        // WEB-UI-01: o botão da barra e a opção do menu Ver andam juntos
+        ToolColorsButton.IsChecked = on;
+        if (_technicalOption is not null)
+        {
+            _technicalOption.IsChecked = on;
+        }
+
+        UpdateToolLegend();
         if (_scene is not null)
         {
             _scene.Palette = on ? ScenePalette.Technical : ScenePalette.Realistic;

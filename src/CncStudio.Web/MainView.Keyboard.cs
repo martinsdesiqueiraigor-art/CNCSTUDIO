@@ -51,7 +51,10 @@ public partial class MainView
 
     private void UpdateBalloonToggle()
     {
-        BalloonToggle.Content = BalloonOn ? "Balão: sim" : "Balão: não";
+        // WEB-UI-01: botão só com ícone; o estado vai na cor (laranja = ligado) e no nome para leitor de tela
+        string state = BalloonOn ? "Balão: ligado" : "Balão: desligado";
+        Avalonia.Automation.AutomationProperties.SetName(BalloonToggle, state);
+        ToolTip.SetTip(BalloonToggle, state + ". Toque para " + (BalloonOn ? "desligar" : "ligar") + " o balão que explica o código tocado.");
         BalloonToggle.Classes.Set("primary", BalloonOn);
     }
 

@@ -163,7 +163,13 @@
           </StackPanel>
           <Button x:Name="InstallButton" Classes="bar install" Content="Instalar" IsVisible="False"
                   ToolTip.Tip="Instalar o Casillas Code como app neste aparelho" />
-          <Button x:Name="OpenButton" Classes="bar" MinWidth="44" ToolTip.Tip="Abrir um programa do aparelho" AutomationProperties.Name="Abrir"><PathIcon Data="{StaticResource IconOpenFile}" Width="18" Height="18" /></Button>
+          <!-- WEB-UI-01: o nome "Abrir" embaixo do ícone (quem chega pela primeira vez acha sem procurar) -->
+          <Button x:Name="OpenButton" Classes="bar" MinWidth="44" Padding="8,2" ToolTip.Tip="Abrir um programa do aparelho" AutomationProperties.Name="Abrir">
+            <StackPanel Spacing="0" HorizontalAlignment="Center">
+              <PathIcon Data="{StaticResource IconOpenFile}" Width="17" Height="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Abrir" FontSize="10" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button x:Name="ExamplesButton" Classes="bar" MinWidth="44" ToolTip.Tip="Arquivos: biblioteca, salvar, compartilhar e exemplos" AutomationProperties.Name="Arquivos"><PathIcon Data="{StaticResource IconMenu}" Width="18" Height="18" /></Button>
           <ComboBox x:Name="DialectCombo" MinHeight="36" SelectedIndex="0" ToolTip.Tip="Dialeto do comando">
             <ComboBoxItem Content="Fanuc" />
@@ -216,11 +222,18 @@
           </Border>
 
           <!-- Balão ligado/desligado e, no celular, o teclado próprio do editor (letras do G-code e números) -->
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,10,8">
-            <Button x:Name="BalloonToggle" Classes="bar" Padding="12,4" MinHeight="36" CornerRadius="18" Focusable="False"
-                    ToolTip.Tip="Ligar ou desligar o balão que explica o código tocado" />
-            <Button x:Name="KeyboardToggle" IsVisible="False" Classes="bar primary" Content="Teclado" Padding="12,4" MinHeight="36" CornerRadius="18" Focusable="False"
-                    ToolTip.Tip="Teclado do código: letras do G-code e números" />
+          <!-- WEB-UI-01: dois botões redondos pequenos, só com ícone, para não cobrir o código -->
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,8,8">
+            <Button x:Name="BalloonToggle" Classes="bar round" Width="40" Height="40" Padding="0" CornerRadius="20" Focusable="False"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Ligar ou desligar o balão que explica o código tocado">
+              <PathIcon Width="18" Height="18" Data="M4,4 H20 A2,2 0 0 1 22,6 V15 A2,2 0 0 1 20,17 H10 L5,21 V17 H4 A2,2 0 0 1 2,15 V6 A2,2 0 0 1 4,4 Z M6,8 V10 H18 V8 Z M6,12 V14 H14 V12 Z" />
+            </Button>
+            <Button x:Name="KeyboardToggle" IsVisible="False" Classes="bar primary round" Width="40" Height="40" Padding="0" CornerRadius="20" Focusable="False"
+                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Teclado do código: letras do G-code e números" AutomationProperties.Name="Teclado">
+              <PathIcon Width="20" Height="20" Data="M3,6 H21 A1,1 0 0 1 22,7 V17 A1,1 0 0 1 21,18 H3 A1,1 0 0 1 2,17 V7 A1,1 0 0 1 3,6 Z M5,9 V11 H7 V9 Z M9,9 V11 H11 V9 Z M13,9 V11 H15 V9 Z M17,9 V11 H19 V9 Z M5,13 V15 H7 V13 Z M9,13 V15 H15 V13 Z M17,13 V15 H19 V13 Z" />
+            </Button>
           </StackPanel>
 
           <web:EditorKeyboard x:Name="Keyboard" Grid.Row="2" IsVisible="False"
@@ -263,6 +276,9 @@
             <TextBlock Text="Torno · plano ZX" FontSize="12" Opacity="0.85" />
           </Border>
           <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <!-- WEB-UI-01: cores por ferramenta (modo técnico) na própria barra, só no 3D -->
+            <ToggleButton x:Name="ToolColorsButton" Classes="view icon" IsVisible="False" ToolTip.Tip="Cores por ferramenta: cada T corta de uma cor (modo técnico)"
+                          AutomationProperties.Name="Cores por ferramenta"><PathIcon Data="M12,3 A9,9 0 0 0 12,21 A2,2 0 0 0 13.5,17.7 A1.5,1.5 0 0 1 14.6,15.2 H17 A4,4 0 0 0 21,11.2 C21,6.6 17,3 12,3 Z M6.5,12 A1.5,1.5 0 1 1 6.5,9 A1.5,1.5 0 0 1 6.5,12 Z M9.5,8 A1.5,1.5 0 1 1 9.5,5 A1.5,1.5 0 0 1 9.5,8 Z M14.5,8 A1.5,1.5 0 1 1 14.5,5 A1.5,1.5 0 0 1 14.5,8 Z M17.5,12 A1.5,1.5 0 1 1 17.5,9 A1.5,1.5 0 0 1 17.5,12 Z" /></ToggleButton>
             <Button x:Name="SetupButton" Classes="view icon" ToolTip.Tip="Setup: bruto, G54 e fixação" AutomationProperties.Name="Setup"><PathIcon Data="{StaticResource IconSetup}" /></Button>
             <Button x:Name="FitButton" Classes="view icon" ToolTip.Tip="Ajustar: mostra a peça inteira (ou duplo toque no gráfico)" AutomationProperties.Name="Ajustar"><PathIcon Data="{StaticResource IconFit}" /></Button>
             <Button x:Name="DisplayButton" Classes="view" Content="Ver" MinHeight="40" ToolTip.Tip="O que aparece no gráfico" />
@@ -322,8 +338,10 @@
 
             <!-- Informações (toque fora da trajetória esconde/mostra) -->
             <StackPanel x:Name="GraphInfo" Spacing="1" IsHitTestVisible="False">
+              <!-- WEB-UI-01: legenda das cores por ferramenta (T1 ■ T2 ■ …), com o modo técnico ligado no 3D -->
+              <WrapPanel x:Name="ToolLegend" IsVisible="False" Orientation="Horizontal" />
               <TextBlock x:Name="SimPositionText" FontSize="11" Opacity="0.95" TextWrapping="Wrap" />
-              <TextBlock x:Name="GraphStatusText" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="GraphStatusText" FontSize="11" Opacity="0.8" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </StackPanel>
         </Border>
