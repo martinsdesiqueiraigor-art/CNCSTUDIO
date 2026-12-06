@@ -75,6 +75,8 @@ export function openSetup(json, hasMyTools, contextJson) {
     const section=(title)=>{const fieldset=document.createElement('fieldset');fieldset.style.cssText='border:1px solid #303d4b;border-radius:9px;padding:12px;margin:0;display:flex;flex-direction:column;gap:9px';const legend=document.createElement('legend');legend.textContent=title;legend.style.cssText='color:#f0883e;font-weight:700;padding:0 5px';fieldset.append(legend);form.append(fieldset);return fieldset;};
     const select=(parent,label,items,value,onChange)=>{const row=document.createElement('label');row.style.cssText='display:flex;flex-direction:column;gap:5px;color:#aab7c6';row.textContent=label;const el=document.createElement('select');el.style.cssText='width:100%;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:16px';items.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=item;el.append(opt)});el.value=String(value);el.addEventListener('change',()=>{onChange(+el.value);renderFields();draw()});row.append(el);parent.append(row);return el;};
     const field=(parent,label,obj,key,positive=false)=>{const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,1fr);align-items:center;gap:12px;min-height:46px';const text=document.createElement('span');text.textContent=label;const input=document.createElement('input');input.type='number';input.dataset.setupKey=key;input.inputMode='decimal';input.step='any';input.required=true;input.value=String(obj[key]??0);input.style.cssText='min-width:0;width:100%;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:17px';input.addEventListener('input',()=>{obj[key]=input.value===''?NaN:Number(input.value);draw()});if(positive)input.min='0.001';row.append(text,input);parent.append(row);return input;};
+    // Campo opcional: vazio fica ausente (nada suposto)
+    const optionalField=(parent,label,obj,key,hint)=>{const input=field(parent,label,obj,key,true);input.required=false;input.placeholder=hint||'';input.value=obj[key]==null?'':String(obj[key]);input.addEventListener('input',()=>{if(input.value==='')delete obj[key];});return input;};
     const stockBox=section('01 · Bruto');
     let stockKind=Number(stock.Kind??0);
     // Torno: ordem na tela → tipo do modelo (1 redonda, 2 tubo, 0 quadrada/retangular, 3 sextavada)
@@ -154,7 +156,9 @@ export function openSetup(json, hasMyTools, contextJson) {
         else if(stockKind===3)field(stockFields,'Medida entre faces, chave (mm)',stock,'Width',true);
         else{field(stockFields,'Diâmetro (mm)',stock,'Diameter',true);if(stockKind===2)field(stockFields,'Diâmetro interno (mm)',stock,'InnerDiameter',true);}
         field(stockFields,'Comprimento (mm)',stock,'Height',true);
-        if(fixKind===3){for(const [l,k] of [['Diâmetro da placa (mm)','Width'],['Espessura da placa (mm)','Height'],['Abertura das castanhas (mm)','JawOpening'],['Largura da castanha (mm)','JawThickness']])field(fixFields,l,fixture,k,true);}
+        if(fixKind===3){for(const [l,k] of [['Diâmetro da placa (mm)','Width'],['Espessura da placa (mm)','Height'],['Abertura das castanhas (mm)','JawOpening'],['Largura da castanha (mm)','JawThickness']])field(fixFields,l,fixture,k,true);
+          // WEB-SETUP-TORNO-01: quanto da barra fica dentro das castanhas (o resto é o balanço)
+          optionalField(fixFields,'Comprimento preso na placa (mm)',fixture,'GripLength','vazio = estimado');}
         renderProgram();draw();return;
       }
       const lying=stockKind!==0&&axis!==0;
@@ -236,16 +240,20 @@ export function openSetup(json, hasMyTools, contextJson) {
       const face=zx(faceZ), back=face-length*scale, r=diameter*scale/2;
       const rect=(x,y,w,h,fill,stroke)=>'<rect x="'+x+'" y="'+y+'" width="'+Math.max(0,w)+'" height="'+Math.max(0,h)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5"/>';
       let o='<rect width="360" height="225" fill="#121d29"/>';
-      // Placa: corpo atrás do fim da barra e castanhas mordendo a barra
-      const grip=Math.min(length*scale*.35,Math.max(8,(+fixture.JawThickness||12)*scale*1.2));
-      if(fix===3){const R=chuckD*scale/2,L=Math.max(10,chuckL*scale*.6);o+=rect(back-L+grip*.5,cy-R,L,R*2,'#526879','#a9b7c6')+'<path d="M'+(back-L+grip*.5+L*.35)+' '+(cy-R)+'v'+(R*2)+'" stroke="#3a4d5c"/>';}
+      // Placa: corpo atrás do fim da barra; as castanhas saem da face e prendem o comprimento preso
+      const held=+fixture.GripLength>0&&+fixture.GripLength<length?+fixture.GripLength:null;
+      const grip=held!=null?held*scale:Math.min(length*scale*.35,Math.max(8,(+fixture.JawThickness||12)*scale*1.2));
+      if(fix===3){const R=chuckD*scale/2,L=Math.max(10,chuckL*scale*.6);o+=rect(back-L,cy-R,L,R*2,'#526879','#a9b7c6')+'<path d="M'+(back-L*.65)+' '+(cy-R)+'v'+(R*2)+'" stroke="#3a4d5c"/>';}
       // Barra: corpo, brilho em cima, sextavado com as arestas, tubo com o furo tracejado
       const half=kind===0?Math.max(+stock.Width||0,+stock.Depth||0)*scale/2:kind===3?(+stock.Width||diameter)*scale/2:r;
       o+=rect(back,cy-half,face-back,half*2,'#216a68','#78d4c7');
       o+=rect(back+1,cy-half+1,face-back-2,half*.45,'#2b8278','none');
       if(kind===3)o+='<path d="M'+back+' '+(cy-half/2)+'H'+face+'M'+back+' '+(cy+half/2)+'H'+face+'" stroke="#78d4c7" stroke-opacity=".6"/>';
       if(kind===2){const ri=Math.min(.95,Math.max(0,(+stock.InnerDiameter||0)/Math.max(diameter,1)))*half;o+='<path d="M'+back+' '+(cy-ri)+'H'+face+'M'+back+' '+(cy+ri)+'H'+face+'" stroke="#9fe7dc" stroke-dasharray="5 4"/>';}
-      if(fix===3){const jw=Math.max(6,grip),jh=Math.max(6,Math.min(26,(chuckD-diameter)*scale/2));o+=rect(back,cy-half-jh,jw,jh,'#a4b2bd','#d4dce3')+rect(back,cy+half,jw,jh,'#a4b2bd','#d4dce3');}
+      if(fix===3){const jw=Math.max(6,grip),jh=Math.max(6,Math.min(26,(chuckD-diameter)*scale/2));o+=rect(back,cy-half-jh,jw,jh,'#a4b2bd','#d4dce3')+rect(back,cy+half,jw,jh,'#a4b2bd','#d4dce3');
+        if(held!=null){const yb=Math.min(196,cy+half+jh+14),mid=back+grip;
+          o+='<path d="M'+back+' '+yb+'H'+mid+'M'+back+' '+(yb-4)+'v8M'+mid+' '+(yb-4)+'v8" stroke="#d4dce3"/><text x="'+(back+2)+'" y="'+(yb+13)+'" fill="#d4dce3" font-size="10">preso '+fmt(held)+'</text>';
+          o+='<path d="M'+mid+' '+yb+'H'+face+'M'+face+' '+(yb-4)+'v8" stroke="#9fe7dc"/><text x="'+(mid+4)+'" y="'+(yb-5)+'" fill="#9fe7dc" font-size="10">balanço '+fmt(length-held)+'</text>';}}
       // Linha de centro (eixo Z) e Z0
       o+='<path d="M14 '+cy+'H346" stroke="#58a6ff" stroke-opacity=".55" stroke-dasharray="10 4 2 4"/>';
       const z0=zx(0);o+='<path d="M'+z0+' 22V186" stroke="#f0883e" stroke-dasharray="4 4"/><text x="'+(z0+4)+'" y="32" fill="#f0883e" font-size="11">Z0</text>';
@@ -294,6 +302,8 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(!positive(stock.Height,...(stockKind===0?[stock.Width,stock.Depth]:stockKind===3?[stock.Width]:[stock.Diameter]))){error.textContent='Informe dimensões positivas do bruto.';return;}
       if(stockKind===2&&!(Number.isFinite(stock.InnerDiameter)&&stock.InnerDiameter>0&&stock.InnerDiameter<stock.Diameter)){error.textContent='O diâmetro interno deve ser menor que o externo.';return;}
       if(fixKind!==0&&!positive(fixture.Width,fixture.Height,fixture.JawThickness,...(fixKind===3?[]:[fixture.Depth]),...(fixKind===2?[]:[fixture.JawOpening]))){error.textContent='Confira as dimensões da fixação.';return;}
+      if(lathe&&fixKind===3&&fixture.GripLength!=null&&!(Number.isFinite(+fixture.GripLength)&&+fixture.GripLength>0&&+fixture.GripLength<+stock.Height)){error.textContent='O comprimento preso na placa deve ser maior que zero e menor que o comprimento da barra.';return;}
+      if(!lathe||fixKind!==3)delete fixture.GripLength;
       const toolError = toolEditor.validate(); if(toolError){error.textContent=toolError;return;}
       if(ctx.programStock&&!followProgram)stock.OverridesProgram=true;else delete stock.OverridesProgram;
       stock.Kind=stockKind;
