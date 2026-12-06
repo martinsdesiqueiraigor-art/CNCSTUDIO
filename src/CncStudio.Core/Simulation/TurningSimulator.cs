@@ -31,7 +31,7 @@ public sealed class TurningSimulator : IMaterialSimulation
     }
 
     // Pontos de retorno (ver MaterialSimulator): o perfil no início de alguns movimentos
-    private sealed record Checkpoint((float[] Outer, float[] Inner) Profile, double Travelled, int[] RapidCollisions, Point3 ToolPosition);
+    private sealed record Checkpoint(TurningStock.Snapshot Profile, double Travelled, int[] RapidCollisions, Point3 ToolPosition);
 
     private const int MaxCheckpoints = 16;
     private readonly SortedList<int, Checkpoint> _checkpoints = [];
@@ -222,7 +222,7 @@ public sealed class TurningSimulator : IMaterialSimulation
         for (int k = first; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
-            removed |= _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius);
+            removed |= _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
         }
 
         return removed;

@@ -118,14 +118,14 @@ public static class SceneMeshes
     public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette)
     {
         var mesh = SolidMesh.Create(stock.Slices * 4);
-        uint machined = palette.Machined(0.35, 0);
+        // Modo técnico: cada superfície usinada com a cor da ferramenta que a cortou (SIM-COR-01)
         // Peça em coordenadas da cena (eixo deitado, raio para cima)
-        LatheSolidRenderer.EmitQuads(stock, quarterSection, (a, b, c, d, n, surface) =>
+        LatheSolidRenderer.EmitQuads(stock, quarterSection, (a, b, c, d, n, surface, tool) =>
             mesh.AddQuad(LatheToWorld(a), LatheToWorld(b), LatheToWorld(c), LatheToWorld(d), LatheToWorld(n), surface switch
             {
                 LatheSurface.Stock => palette.Stock,
                 LatheSurface.Section => palette.Section,
-                _ => machined,
+                _ => palette.Machined(0.35, tool),
             }));
         return mesh;
     }

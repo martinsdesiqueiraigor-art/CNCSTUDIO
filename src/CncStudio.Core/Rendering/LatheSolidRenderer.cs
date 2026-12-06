@@ -55,7 +55,14 @@ public static class LatheSolidRenderer
     /// Superfície da peça de revolução como quadriláteros (a, b, c, d em ordem, normal para fora,
     /// tipo de superfície). A mesma geometria serve ao rasterizador por CPU e à malha para GPU.
     /// </summary>
-    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface> quad)
+    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface> quad) =>
+        EmitQuads(stock, quarterSection, (a, b, c, d, n, surface, _) => quad(a, b, c, d, n, surface));
+
+    /// <summary>
+    /// Igual ao de cima, com o número T de quem cortou cada superfície usinada (0 = sem número),
+    /// para colorir por ferramenta no modo técnico (SIM-COR-01).
+    /// </summary>
+    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad)
     {
         // Ângulos desenhados: volta inteira, ou de 90° a 360° (sem o quarto de cima/frente)
         double start = quarterSection ? Math.PI / 2 : 0;
@@ -64,6 +71,8 @@ public static class LatheSolidRenderer
 
         ReadOnlySpan<float> outer = stock.Outer;
         ReadOnlySpan<float> inner = stock.Inner;
+        ReadOnlySpan<ushort> outerTool = stock.OuterTool;
+        ReadOnlySpan<ushort> innerTool = stock.InnerTool;
         int n = stock.Slices;
         double length = stock.SliceLength;
 
@@ -71,7 +80,7 @@ public static class LatheSolidRenderer
         int first = 0;
         for (int i = 1; i <= n; i++)
         {
-            if (i < n && outer[i] == outer[first] && inner[i] == inner[first])
+            if (i < n && outer[i] == outer[first] && inner[i] == inner[first] && outerTool[i] == outerTool[first] && innerTool[i] == innerTool[first])
             {
                 continue;
             }
@@ -82,10 +91,10 @@ public static class LatheSolidRenderer
             if (ro > ri)
             {
                 LatheSurface surface = ro < stock.InitialOuter - 1e-4 ? LatheSurface.Machined : LatheSurface.Stock;
-                Cylinder(quad, z0, z1, a => Clip(stock, ro, a), start, step, segments, surface, outward: true);
+                Cylinder(quad, z0, z1, a => Clip(stock, ro, a), start, step, segments, surface, outerTool[first], outward: true);
                 if (ri > 0)
                 {
-                    Cylinder(quad, z0, z1, _ => ri, start, step, segments, LatheSurface.Machined, outward: false);
+                    Cylinder(quad, z0, z1, _ => ri, start, step, segments, LatheSurface.Machined, innerTool[first], outward: false);
                 }
 
                 if (quarterSection)
@@ -94,9 +103,9 @@ public static class LatheSolidRenderer
                     // Normais apontam para o quarto removido (+Y na face θ = 0, +X na face θ = 90°)
                     double ro0 = Clip(stock, ro, 0), ro90 = Clip(stock, ro, Math.PI / 2);
                     quad(new Point3(ri, 0, z0), new Point3(ro0, 0, z0), new Point3(ro0, 0, z1), new Point3(ri, 0, z1),
-                        new Point3(0, 1, 0), LatheSurface.Section);
+                        new Point3(0, 1, 0), LatheSurface.Section, 0);
                     quad(new Point3(0, ri, z0), new Point3(0, ro90, z0), new Point3(0, ro90, z1), new Point3(0, ri, z1),
-                        new Point3(1, 0, 0), LatheSurface.Section);
+                        new Point3(1, 0, 0), LatheSurface.Section, 0);
                 }
             }
 
@@ -112,17 +121,26 @@ public static class LatheSolidRenderer
             if (rightOuter <= rightInner) { rightOuter = 0; rightInner = 0; }
             double z = stock.MinZ + i * length;
 
-            // Anel externo: entre os dois raios externos; anel do furo: entre os dois furos
-            Ring(quad, z, Math.Min(leftOuter, rightOuter), Math.Max(leftOuter, rightOuter), start, step, segments, leftOuter > rightOuter ? 1 : -1, stock);
-            Ring(quad, z, Math.Min(leftInner, rightInner), Math.Max(leftInner, rightInner), start, step, segments, leftInner < rightInner ? 1 : -1, stock);
+            // Anel externo: entre os dois raios externos; anel do furo: entre os dois furos.
+            // Quem cortou o anel: a fatia mais rebaixada (externo menor; furo maior); fatia vazia = quem a esvaziou.
+            int leftTool = i > 0 ? SliceTool(stock, i - 1) : 0, rightTool = i < n ? SliceTool(stock, i) : 0;
+            int outerRingTool = leftOuter < rightOuter ? (i > 0 && outer[i - 1] > inner[i - 1] ? outerTool[i - 1] : leftTool)
+                : (i < n && outer[i] > inner[i] ? outerTool[i] : rightTool);
+            int innerRingTool = leftInner > rightInner ? (i > 0 ? innerTool[i - 1] : 0) : (i < n ? innerTool[i] : 0);
+            Ring(quad, z, Math.Min(leftOuter, rightOuter), Math.Max(leftOuter, rightOuter), start, step, segments, leftOuter > rightOuter ? 1 : -1, stock, outerRingTool);
+            Ring(quad, z, Math.Min(leftInner, rightInner), Math.Max(leftInner, rightInner), start, step, segments, leftInner < rightInner ? 1 : -1, stock, innerRingTool);
         }
     }
+
+    /// <summary>Quem mexeu na fatia por último que se sabe: o furo (vazia por furação ou sangramento) ou o externo.</summary>
+    private static int SliceTool(TurningStock stock, int slice) =>
+        stock.InnerTool[slice] != 0 ? stock.InnerTool[slice] : stock.OuterTool[slice];
 
     /// <summary>Raio desenhado no ângulo: o da fatia, limitado pela borda da barra quadrada, retangular ou sextavada (WEB-01 S6).</summary>
     private static double Clip(TurningStock stock, double radius, double angle) =>
         stock.Section is { } section ? Math.Min(radius, section.RadiusAt(angle)) : radius;
 
-    private static void Cylinder(Action<Point3, Point3, Point3, Point3, Point3, LatheSurface> quad, double z0, double z1, Func<double, double> radiusAt, double start, double step, int segments, LatheSurface surface, bool outward)
+    private static void Cylinder(Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad, double z0, double z1, Func<double, double> radiusAt, double start, double step, int segments, LatheSurface surface, int tool, bool outward)
     {
         for (int k = 0; k < segments; k++)
         {
@@ -138,11 +156,11 @@ public static class LatheSolidRenderer
             double len = Math.Sqrt((nx * nx) + (ny * ny));
             double sign = outward ? 1 : -1;
             Point3 normal = len < 1e-12 ? new Point3(sign * Math.Cos(a0 + step / 2), sign * Math.Sin(a0 + step / 2), 0) : new Point3(sign * nx / len, sign * ny / len, 0);
-            quad(p0, p1, p2, p3, normal, surface);
+            quad(p0, p1, p2, p3, normal, surface, tool);
         }
     }
 
-    private static void Ring(Action<Point3, Point3, Point3, Point3, Point3, LatheSurface> quad, double z, double r0, double r1, double start, double step, int segments, int direction, TurningStock stock)
+    private static void Ring(Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad, double z, double r0, double r1, double start, double step, int segments, int direction, TurningStock stock, int tool)
     {
         if (r1 - r0 < 1e-6)
         {
@@ -163,7 +181,7 @@ public static class LatheSolidRenderer
             quad(
                 new Point3(r0a * Math.Cos(a0), r0a * Math.Sin(a0), z), new Point3(r1a * Math.Cos(a0), r1a * Math.Sin(a0), z),
                 new Point3(r1b * Math.Cos(a1), r1b * Math.Sin(a1), z), new Point3(r0b * Math.Cos(a1), r0b * Math.Sin(a1), z),
-                normal, surface);
+                normal, surface, tool);
         }
     }
 }
