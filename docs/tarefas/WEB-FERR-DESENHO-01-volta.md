@@ -15,7 +15,8 @@ _Requested by **Igor** · [project thread](https://claude.ai/code/project/chan_0
 **Testes:**
 - Aprovados: build da web (0 erros; os 5 avisos já existiam no dev).
 - Reprovados: nenhum
-- Não executados: suíte do Core e teste mestre (o Core não mudou; fica com a Prévia).
+- Não executados: suíte do Core (o Core não mudou; fica com a Prévia).
+- Teste mestre (8 G-codes): não rodado (o Core não mudou).
 - Testes alterados: nenhum. Sem teste novo: a mudança é só da web (fora da .sln) e de tela.
 
 **Conferido na nuvem:** web publicada e aberta no Chromium 1280×720, sem conta. T1: Ø50 e Comprimento 90 no 3D. F1: X 124, Y 94, Z 42. Cadastro: toroidal R7 em Ø10 mostra o erro e marca o campo; rosca externa no desenho aprovado. Fotos em /mnt/project-files/web-ferr-desenho-01/ (fora do repositório).
