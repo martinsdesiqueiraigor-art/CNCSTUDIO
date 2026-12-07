@@ -39,6 +39,13 @@ public sealed record MachineSettings
     public Point3 StartPosition { get; init; } = Point3.Origin;
 
     /// <summary>
+    /// SIM-INICIO-01: a posição antes do primeiro movimento é desconhecida (o programa não diz). O primeiro movimento reto
+    /// começa no próprio destino: a ferramenta aparece no primeiro ponto programado, sem traço vindo de <see cref="StartPosition"/>
+    /// (no torno, o zero da peça é o centro da face: a ferramenta começava encostada na peça).
+    /// </summary>
+    public bool StartUnknown { get; init; }
+
+    /// <summary>
     /// Zeros de peça G54–G59 (código → deslocamento). Não informados = zero.
     /// Com todos em zero, o desenho fica nas coordenadas do programa.
     /// </summary>

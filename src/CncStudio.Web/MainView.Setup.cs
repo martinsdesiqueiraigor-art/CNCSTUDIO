@@ -150,5 +150,5 @@ public partial class MainView
     }
 
     /// <summary>Ferramentas e bruto mudaram: refaz a trajetória (compensação G41/G42) mantendo a vista.</summary>
-    private void OnMachiningSetupChanged() => Analyze(keepView: true);
+    private void OnMachiningSetupChanged() => Analyze(keepView: true, keepStep: true);
 }
