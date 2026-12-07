@@ -52,8 +52,9 @@ public partial class MainView
     private void Wire3D()
     {
         Mode2DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoD);
-        Mode2D3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoDPlus3D, startAtBeginning: true);
-        Mode3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.ThreeD, startAtBeginning: true);
+        // SIM-INICIO-01: trocar de vista não mexe na simulação (fica no passo em que estava)
+        Mode2D3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoDPlus3D);
+        Mode3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.ThreeD);
         ToolColorsButton.IsCheckedChanged += (_, _) =>
         {
             if ((ToolColorsButton.IsChecked == true) != _technical)
@@ -365,6 +366,7 @@ public partial class MainView
         _scene = null;
         _collisionsShown = 0;
         _collisionsReported = 0;
+        _scenePending = false;
         RapidsButton.IsVisible = false;
         if (_analysis is not { } analysis || analysis.ToolPath.Moves.Count == 0)
         {
@@ -385,11 +387,21 @@ public partial class MainView
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
-        _scene3DView.SetScene(_scene);
+        // SIM-INICIO-01: a cena nova só aparece depois de chegar ao passo atual. Antes o 3D cortava a peça do zero
+        // na frente da pessoa (abrir o Code, voltar do setup), parecendo que a simulação tinha começado sozinha.
+        _scenePending = !_driver.AtTarget && _driver.Target > 0;
+        if (!_scenePending)
+        {
+            _scene3DView.SetScene(_scene);
+        }
+
         _sceneView = SceneView.Isometric;
     }
 
     /// <summary>Movimentos já executados no passo atual (todos quando a simulação está completa).</summary>
+    /// <summary>SIM-INICIO-01: cena recriada ainda chegando ao passo atual (fora da tela até chegar).</summary>
+    private bool _scenePending;
+
     private int TargetMoves()
     {
         int total = _analysis?.ToolPath.Moves.Count ?? 0;
@@ -495,8 +507,21 @@ public partial class MainView
             return;
         }
 
+        bool sceneReady = false;
         if (_driver.Run(SimulationDriver.DefaultBudget))
         {
+            if (_scenePending)
+            {
+                if (!_driver.AtTarget)
+                {
+                    ShowSimPosition(); // rodapé mostra "3D nn%" enquanto prepara
+                    return;
+                }
+
+                _scenePending = false;
+                sceneReady = true;
+            }
+
             IMaterialSimulation sim = _material.Simulation;
             _scene.Refresh();
             _scene.SetTool(sim.CurrentTool, sim.ToolPosition, sim.CurrentMoveIndex);
@@ -526,6 +551,12 @@ public partial class MainView
         if (_animTip is { } tip && _driver.AtTarget && _animTimer?.IsEnabled == true)
         {
             _scene.SetTool(_animTool, tip);
+        }
+
+        if (sceneReady)
+        {
+            _scene3DView.SetScene(_scene); // já no passo certo; SetScene envia e enquadra
+            return;
         }
 
         _scene3DView.Sync();

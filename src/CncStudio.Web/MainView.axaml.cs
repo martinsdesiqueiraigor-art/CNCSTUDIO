@@ -279,7 +279,7 @@ public partial class MainView : UserControl
             UpdateEditorStatus();
             if (!_loading)
             {
-                Analyze(keepView: true);
+                Analyze(keepView: true, keepStep: true);
             }
         };
         Backplot.LineRequested += (_, line) => GoToLine(line);
@@ -951,6 +951,8 @@ public partial class MainView : UserControl
         Store("cc.page", GraphPageButton.IsChecked == true ? "graph" : "code");
         Store("cc.view", Backplot.MillView.ToString());
         Store("cc.speed", ((int)Math.Round(SpeedSlider.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // SIM-INICIO-01: ao reabrir, a simulação volta pausada no mesmo passo
+        Store("cc.step", _step >= _stepEnds.Length ? "fim" : _step.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private void ScheduleSave()
@@ -988,6 +990,11 @@ public partial class MainView : UserControl
             if (Enum.TryParse(Stored("cc.view"), out MillView view))
             {
                 SetMillView(view);
+            }
+
+            if (int.TryParse(Stored("cc.step"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int savedStep) && savedStep < _stepEnds.Length)
+            {
+                SetStep(savedStep);
             }
 
             if (int.TryParse(Stored("cc.speed"), out int speed))
@@ -1389,14 +1396,17 @@ public partial class MainView : UserControl
         _analysisTimer.Start();
     }
 
-    private void Analyze(bool keepView)
+    /// <param name="keepStep">SIM-INICIO-01: setup ou comando mudou, o programa é o mesmo: a simulação fica no passo em que estava (pausada).</param>
+    private void Analyze(bool keepView, bool keepStep = false)
     {
+        int previousStep = _step;
+        bool wasComplete = _step >= _stepEnds.Length;
         Dialect dialect = CurrentDialect;
         _colorizer.Dialect = dialect;
 
         try
         {
-            _analysis = ProgramAnalyzer.Analyze(Editor.Text, dialect, _machiningSetup.ApplyTo(MachineSettings.Default) with { PartFrame = _camPartFrame });
+            _analysis = ProgramAnalyzer.Analyze(Editor.Text, dialect, _machiningSetup.ApplyTo(MachineSettings.Default) with { PartFrame = _camPartFrame, StartUnknown = true });
         }
         catch (Exception ex)
         {
@@ -1420,6 +1430,11 @@ public partial class MainView : UserControl
         _lineMotion.Update(_analysis.ToolPath);
         _lineMotion.ExecutingLine = 0;
         BuildSteps();
+        if (keepStep && !wasComplete)
+        {
+            SetStep(previousStep);
+        }
+
         ScheduleSave();
         _diagnosticMarks.Update(_analysis.Diagnostics);
         _problemIndex = -1;
