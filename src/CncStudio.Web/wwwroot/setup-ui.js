@@ -75,6 +75,8 @@ export function openSetup(json, hasMyTools, contextJson) {
     const section=(title)=>{const fieldset=document.createElement('fieldset');fieldset.style.cssText='border:1px solid #303d4b;border-radius:9px;padding:12px;margin:0;display:flex;flex-direction:column;gap:9px';const legend=document.createElement('legend');legend.textContent=title;legend.style.cssText='color:#f0883e;font-weight:700;padding:0 5px';fieldset.append(legend);form.append(fieldset);return fieldset;};
     const select=(parent,label,items,value,onChange)=>{const row=document.createElement('label');row.style.cssText='display:flex;flex-direction:column;gap:5px;color:#aab7c6';row.textContent=label;const el=document.createElement('select');el.style.cssText='width:100%;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:16px';items.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=item;el.append(opt)});el.value=String(value);el.addEventListener('change',()=>{onChange(+el.value);renderFields();draw()});row.append(el);parent.append(row);return el;};
     const field=(parent,label,obj,key,positive=false)=>{const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,1fr);align-items:center;gap:12px;min-height:46px';const text=document.createElement('span');text.textContent=label;const input=document.createElement('input');input.type='number';input.dataset.setupKey=key;input.inputMode='decimal';input.step='any';input.required=true;input.value=String(obj[key]??0);input.style.cssText='min-width:0;width:100%;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:17px';input.addEventListener('input',()=>{obj[key]=input.value===''?NaN:Number(input.value);draw()});if(positive)input.min='0.001';row.append(text,input);parent.append(row);return input;};
+    // Campo opcional: vazio fica ausente (nada suposto)
+    const optionalField=(parent,label,obj,key,hint)=>{const input=field(parent,label,obj,key,true);input.required=false;input.placeholder=hint||'';input.value=obj[key]==null?'':String(obj[key]);input.addEventListener('input',()=>{if(input.value==='')delete obj[key];});return input;};
     const stockBox=section('01 · Bruto');
     let stockKind=Number(stock.Kind??0);
     // Torno: ordem na tela → tipo do modelo (1 redonda, 2 tubo, 0 quadrada/retangular, 3 sextavada)
@@ -154,7 +156,9 @@ export function openSetup(json, hasMyTools, contextJson) {
         else if(stockKind===3)field(stockFields,'Medida entre faces, chave (mm)',stock,'Width',true);
         else{field(stockFields,'Diâmetro (mm)',stock,'Diameter',true);if(stockKind===2)field(stockFields,'Diâmetro interno (mm)',stock,'InnerDiameter',true);}
         field(stockFields,'Comprimento (mm)',stock,'Height',true);
-        if(fixKind===3){for(const [l,k] of [['Diâmetro da placa (mm)','Width'],['Espessura da placa (mm)','Height'],['Abertura das castanhas (mm)','JawOpening'],['Largura da castanha (mm)','JawThickness']])field(fixFields,l,fixture,k,true);}
+        if(fixKind===3){for(const [l,k] of [['Diâmetro da placa (mm)','Width'],['Espessura da placa (mm)','Height'],['Abertura das castanhas (mm)','JawOpening'],['Largura da castanha (mm)','JawThickness']])field(fixFields,l,fixture,k,true);
+          // WEB-SETUP-TORNO-01: quanto da barra fica dentro das castanhas (o resto é o balanço)
+          optionalField(fixFields,'Comprimento preso na placa (mm)',fixture,'GripLength','vazio = estimado');}
         renderProgram();draw();return;
       }
       const lying=stockKind!==0&&axis!==0;
@@ -204,12 +208,19 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(isPrism)dim('B','Depth',depth,42,y-dd/2,42,y+dd/2,10,107);
       if(stockKind===2)dim('C','InnerDiameter',stock.InnerDiameter,x-+stock.InnerDiameter*scale/2,y,x+stock.InnerDiameter*scale/2,y,142,116);
       s+='<path d="M12 218H348" stroke="#30445a"/><text x="12" y="237" fill="#9baab9" font-size="11">'+(lathe?'LATERAL · COMPRIMENTO EM Z':'ELEVAÇÃO · X / Z')+'</text>';
+      if(lathe){
+        // Barra deitada: comprimento D na horizontal, diâmetro na vertical, face à direita
+        const L=Math.min(250,Math.max(20,h*Math.min(scale,250/Math.max(h,1)))),Hh=Math.min(46,Math.max(8,ww*.4)),x0=60,cyl=276;
+        s+=rect(x0,cyl-Hh/2,L,Hh,'#277d89','#73c9e8')+'<path d="M40 '+cyl+'H'+(x0+L+20)+'" stroke="#58a6ff" stroke-opacity=".55" stroke-dasharray="10 4 2 4"/>';
+        dim('D','Height',h,x0,cyl+Hh/2+8,x0+L,cyl+Hh/2+8,x0+L/2-20,cyl+Hh/2+24);
+      }else{
       const frontW=Math.min(240,ww),frontH=Math.min(55,Math.max(5,h*scale*.55));
       const z=295;
       if(fixKind)s+=rect(x-fww/2,z, fww,Math.min(18,Math.max(5,+fixture.Height*scale*.3)),'#526879','#b3c2cf');
       s+=rect(x-frontW/2,z-frontH,frontW,frontH,'#277d89','#73c9e8');
       dim('D','Height',h,315,z-frontH,315,z,280,z-frontH/2);
       if(fixKind)dim('E','fixture.Width',fw,x-fww/2,254,x+fww/2,254,143,250);
+      }
       dimensionSvg.innerHTML=s;
       dimensionSvg.querySelectorAll('[data-dim]').forEach(g=>g.addEventListener('click',()=>{
         const pair=dims.find(v=>v[0]===g.getAttribute('data-dim'));if(!pair)return;
@@ -219,6 +230,37 @@ export function openSetup(json, hasMyTools, contextJson) {
         const target=inputs.find(el=>el.dataset.setupKey===property);
         if(target){target.focus();target.select();target.scrollIntoView({behavior:'smooth',block:'center'});}
       }));
+    }
+    // WEB-SETUP-TORNO-01: torno visto de lado, barra deitada no eixo Z, placa à esquerda, face e Z0 à direita, X para cima
+    function latheMontage(kind,fix,diameter,length){
+      const chuckD=fix===3?Math.max(diameter,+fixture.Width||diameter*2):0, chuckL=fix===3?Math.max(1,+fixture.Height||diameter*.6):0;
+      const faceZ=Number.isFinite(+origin.Z)?+origin.Z:0, over=Math.max(0,faceZ);
+      const scale=Math.min(3,250/Math.max(1,length+chuckL*.6+over+10),130/Math.max(1,chuckD,diameter));
+      const cy=104, zx=z=>300-(over-z)*scale; // Z0 perto da direita; face em faceZ
+      const face=zx(faceZ), back=face-length*scale, r=diameter*scale/2;
+      const rect=(x,y,w,h,fill,stroke)=>'<rect x="'+x+'" y="'+y+'" width="'+Math.max(0,w)+'" height="'+Math.max(0,h)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5"/>';
+      let o='<rect width="360" height="225" fill="#121d29"/>';
+      // Placa: corpo atrás do fim da barra; as castanhas saem da face e prendem o comprimento preso
+      const held=+fixture.GripLength>0&&+fixture.GripLength<length?+fixture.GripLength:null;
+      const grip=held!=null?held*scale:Math.min(length*scale*.35,Math.max(8,(+fixture.JawThickness||12)*scale*1.2));
+      if(fix===3){const R=chuckD*scale/2,L=Math.max(10,chuckL*scale*.6);o+=rect(back-L,cy-R,L,R*2,'#526879','#a9b7c6')+'<path d="M'+(back-L*.65)+' '+(cy-R)+'v'+(R*2)+'" stroke="#3a4d5c"/>';}
+      // Barra: corpo, brilho em cima, sextavado com as arestas, tubo com o furo tracejado
+      const half=kind===0?Math.max(+stock.Width||0,+stock.Depth||0)*scale/2:kind===3?(+stock.Width||diameter)*scale/2:r;
+      o+=rect(back,cy-half,face-back,half*2,'#216a68','#78d4c7');
+      o+=rect(back+1,cy-half+1,face-back-2,half*.45,'#2b8278','none');
+      if(kind===3)o+='<path d="M'+back+' '+(cy-half/2)+'H'+face+'M'+back+' '+(cy+half/2)+'H'+face+'" stroke="#78d4c7" stroke-opacity=".6"/>';
+      if(kind===2){const ri=Math.min(.95,Math.max(0,(+stock.InnerDiameter||0)/Math.max(diameter,1)))*half;o+='<path d="M'+back+' '+(cy-ri)+'H'+face+'M'+back+' '+(cy+ri)+'H'+face+'" stroke="#9fe7dc" stroke-dasharray="5 4"/>';}
+      if(fix===3){const jw=Math.max(6,grip),jh=Math.max(6,Math.min(26,(chuckD-diameter)*scale/2));o+=rect(back,cy-half-jh,jw,jh,'#a4b2bd','#d4dce3')+rect(back,cy+half,jw,jh,'#a4b2bd','#d4dce3');
+        if(held!=null){const yb=Math.min(196,cy+half+jh+14),mid=back+grip;
+          o+='<path d="M'+back+' '+yb+'H'+mid+'M'+back+' '+(yb-4)+'v8M'+mid+' '+(yb-4)+'v8" stroke="#d4dce3"/><text x="'+(back+2)+'" y="'+(yb+13)+'" fill="#d4dce3" font-size="10">preso '+fmt(held)+'</text>';
+          o+='<path d="M'+mid+' '+yb+'H'+face+'M'+face+' '+(yb-4)+'v8" stroke="#9fe7dc"/><text x="'+(mid+4)+'" y="'+(yb-5)+'" fill="#9fe7dc" font-size="10">balanço '+fmt(length-held)+'</text>';}}
+      // Linha de centro (eixo Z) e Z0
+      o+='<path d="M14 '+cy+'H346" stroke="#58a6ff" stroke-opacity=".55" stroke-dasharray="10 4 2 4"/>';
+      const z0=zx(0);o+='<path d="M'+z0+' 22V186" stroke="#f0883e" stroke-dasharray="4 4"/><text x="'+(z0+4)+'" y="32" fill="#f0883e" font-size="11">Z0</text>';
+      if(Math.abs(face-z0)>2)o+='<text x="'+(face+4)+'" y="'+(cy-half-6)+'" fill="#9fe7dc" font-size="10">face</text>';
+      // Eixos do torno: Z para a direita (sai da placa), X para cima (diâmetro)
+      o+='<path d="M22 200h35m-35 0v-31" stroke="#58a6ff" stroke-width="2"/><text x="62" y="204" fill="#58a6ff" font-size="11">Z</text><text x="14" y="163" fill="#58a6ff" font-size="11">X</text><text x="12" y="17" fill="#c9d1d9" font-size="12">Montagem ilustrativa · torno</text>';
+      return o;
     }
     function draw(){
       const kind=stockKind, fix=fixKind;
@@ -233,6 +275,7 @@ export function openSetup(json, hasMyTools, contextJson) {
       const ell=(x,y,rx,ry,fill,stroke)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5"/>';
       const rect=(x,y,w,h,fill,stroke)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5"/>';
       let parts='<rect width="360" height="225" fill="#121d29"/><path d="M15 196H345 M180 20V205" stroke="#243849" stroke-dasharray="3 6"/>';
+      if(lathe){svg.innerHTML=latheMontage(kind,fix,sw,sh);finishDraw(kind,fix);return;}
       if(fix===1){parts+=rect(cx-fx/2,base-6,fx,Math.max(9,fixture.Height*scale*.4),'#526879','#a9b7c6');const jaw=Math.max(3,Math.min(22,+fixture.JawThickness*scale));const gap=Math.max(3,Math.min(Math.max(3,fy-jaw*2),Math.max(5,+fixture.JawOpening*scale)));const jy=base-14;parts+=rect(cx-gap/2-jaw,jy-14,jaw,29,'#91a2b0','#c2ccd6')+rect(cx+gap/2,jy-14,jaw,29,'#91a2b0','#c2ccd6');}
       if(fix===2){parts+=rect(cx-fx/2,base,fx,Math.max(7,fixture.Height*scale*.4),'#526879','#a9b7c6');parts+=rect(cx-fx*.25,base-18,fx*.5,Math.max(5,fixture.JawThickness*scale*.35),'#91a2b0','#c2ccd6');}
       if(fix===3){const r=fx/2;parts+=ell(cx,base+Math.max(6,fixture.Height*scale*.2),r,r*.48,'#3a4d5c','#a9b7c6');parts+=ell(cx,base,r,r*.48,'#526879','#a9b7c6');parts+=ell(cx,base,r*.65,r*.3,'#213a4a','#a9b7c6');}
@@ -244,6 +287,9 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(fix===3){const r=fx/2;const contact=(kind===0?Math.max(sw,sy):sx)/2;const jawWidth=Math.max(4,Math.min(24,(+fixture.JawThickness||10)*scale));const jawRadius=Math.max(0,Math.min(Math.max(0,r-jawWidth/2),Math.max(contact+jawWidth/2,(+fixture.JawOpening||0)*scale/2)));for(let i=0;i<3;i++){const a=(i*120+(+fixture.Rotation||0))*Math.PI/180;const x=cx+Math.cos(a)*jawRadius,y=base-12+Math.sin(a)*jawRadius*.48;const jawHeight=Math.max(9,Math.min(18,sh*scale*.3));parts+=rect(x-jawWidth/2,y-jawHeight/2,jawWidth,jawHeight,'#a4b2bd','#d4dce3');parts+='<path d="M'+(x-jawWidth/2)+' '+(y-jawHeight/2+3)+'h'+jawWidth+'" stroke="#e6edf3" stroke-width="1"/>';}}
       parts+='<path d="M22 195h35m-35 0v-31" stroke="#58a6ff" stroke-width="2"/><text x="62" y="200" fill="#58a6ff" font-size="11">X</text><text x="14" y="158" fill="#58a6ff" font-size="11">Y</text><text x="12" y="17" fill="#c9d1d9" font-size="12">Montagem ilustrativa</text>';
       svg.innerHTML=parts;
+      finishDraw(kind,fix);
+    }
+    function finishDraw(kind,fix){
       const stockText=kind===0?fmt(stock.Width)+' × '+fmt(stock.Depth)+' × '+fmt(stock.Height):kind===3?'chave '+fmt(stock.Width)+' × '+fmt(stock.Height):'Ø'+fmt(stock.Diameter)+(kind===2?' / Ø'+fmt(stock.InnerDiameter):'')+' × '+fmt(stock.Height);
       drawDimensions();
       note.textContent=(['Prisma','Redondo','Tubo','Sextavado'][kind])+' · '+stockText+' mm · '+(['Sem fixação','Morsa','Grampo','Placa 3 castanhas'][fix])+(lathe?' · face em Z '+fmt(origin.Z):' · centro XY compartilhado');
@@ -256,6 +302,8 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(!positive(stock.Height,...(stockKind===0?[stock.Width,stock.Depth]:stockKind===3?[stock.Width]:[stock.Diameter]))){error.textContent='Informe dimensões positivas do bruto.';return;}
       if(stockKind===2&&!(Number.isFinite(stock.InnerDiameter)&&stock.InnerDiameter>0&&stock.InnerDiameter<stock.Diameter)){error.textContent='O diâmetro interno deve ser menor que o externo.';return;}
       if(fixKind!==0&&!positive(fixture.Width,fixture.Height,fixture.JawThickness,...(fixKind===3?[]:[fixture.Depth]),...(fixKind===2?[]:[fixture.JawOpening]))){error.textContent='Confira as dimensões da fixação.';return;}
+      if(lathe&&fixKind===3&&fixture.GripLength!=null&&!(Number.isFinite(+fixture.GripLength)&&+fixture.GripLength>0&&+fixture.GripLength<+stock.Height)){error.textContent='O comprimento preso na placa deve ser maior que zero e menor que o comprimento da barra.';return;}
+      if(!lathe||fixKind!==3)delete fixture.GripLength;
       const toolError = toolEditor.validate(); if(toolError){error.textContent=toolError;return;}
       if(ctx.programStock&&!followProgram)stock.OverridesProgram=true;else delete stock.OverridesProgram;
       stock.Kind=stockKind;
