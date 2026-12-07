@@ -383,6 +383,7 @@ public partial class MainView
             : _material.Voxels is { } voxels
                 ? SimulationScene.ForVoxels(voxels, analysis.ToolPath, _material.Profiles, simSetup, palette)
                 : SimulationScene.ForMill(_material.Map!, analysis.ToolPath, _material.Profiles, simSetup, palette);
+        _scene3DView.Dimensions = StockDimensions.For(simSetup, analysis.ToolPath.Machine, Editor.Text, analysis.ToolPath.CuttingBounds, _material.Voxels is not null);
         _scene.QuarterSection = _quarterSection;
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
