@@ -175,11 +175,14 @@ function turningInsert() {
 // WEB-FERR-ISO-01: pastilha pelo código ISO (forma e tamanho) e posição pelo estilo do suporte (ângulo de posição κ).
 // Letra da forma → ângulo da ponta; os dois dígitos seguintes ≈ comprimento da aresta em mm (R: diâmetro).
 const ISO_SHAPES = { C: 80, D: 55, K: 55, V: 35, S: 90, T: 60, W: 80, R: 0 };
-const ISO_NAMES = { C: 'rômbica 80°', D: 'rômbica 55°', K: 'paralelogramo 55°', V: 'rômbica 35°', S: 'quadrada 90°', T: 'triangular 60°', W: 'trigonal 80°', R: 'redonda' };
+export const ISO_NAMES = { C: 'rômbica 80°', D: 'rômbica 55°', K: 'paralelogramo 55°', V: 'rômbica 35°', S: 'quadrada 90°', T: 'triangular 60°', W: 'trigonal 80°', R: 'redonda' };
 // Estilo do suporte (3ª letra, ex.: SDJCR → J) → ângulo de posição κ em graus
 const HOLDER_KAPPA = { A: 90, B: 75, D: 45, E: 60, G: 90, H: 107.5, J: 93, K: 75, L: 95, M: 50, N: 63, Q: 107.5, R: 75, S: 45, T: 60, U: 93, V: 72.5, Y: 85 };
 /** "DCMT11T308" → { shape, angle, edge, nose } ou null (código que não é de pastilha de torneamento). */
 export function parseInsertIso(code) {
+  // WEB-FERR-ISO-02: código curto das listas do cadastro (forma + tamanho, ex.: "D11"), igual ao Core
+  const s = /^([CDKRSTVW])(\d{2})$/.exec(String(code || '').trim().toUpperCase());
+  if (s) return +s[2] > 0 ? { code: s[0], short: true, shape: s[1], angle: ISO_SHAPES[s[1]], edge: +s[2], nose: null } : null;
   const m = /^([CDKRSTVW])([A-Z])([A-Z])([A-Z])(\d{2})([0-9T]\d)(\d{2})?/.exec(String(code || '').trim().toUpperCase());
   if (!m) return null;
   const edge = +m[5];
@@ -188,6 +191,9 @@ export function parseInsertIso(code) {
 }
 /** "SDJCR2525M11", "S16Q-SCLCR09", "PCLNR" → { style, kappa } ou null. */
 export function parseHolderCode(code) {
+  // WEB-FERR-ISO-02: a lista do cadastro grava só o ângulo κ (ex.: "93", "107.5")
+  const k = /^(\d{2,3}(?:[.,]\d)?)°?$/.exec(String(code || '').trim());
+  if (k) { const kappa = +k[1].replace(',', '.'); return kappa >= 30 && kappa <= 120 ? { style: null, kappa, code: null } : null; }
   const m = /([A-Z])([CDKRSTVW])([ABDEGHJKLMNQRSTUVY])([A-Z])([RLN])/.exec(String(code || '').toUpperCase());
   return m ? { style: m[3], kappa: HOLDER_KAPPA[m[3]], code: m[0] } : null;
 }
@@ -257,7 +263,7 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
     holders = [hull([...seat, [xTop, zMin], [xTop, zMin + SHANK]]), rect(xTop - 0.5, CROP, zMin, zMin + SHANK)];
     circles = [[ins.center[0], ins.center[1], Math.max(1.6, ins.ic * 0.2)], [ins.center[0], ins.center[1], Math.max(0.7, ins.ic * 0.08)]];
     part = [[-10, -24], [2.5, -24], [2.5, -2.2], [0, 0], [0, 24], [-10, 24]];
-    isoCaption = 'Pastilha ' + iso.code.slice(0, 4) + ' ' + ISO_NAMES[iso.shape] + (holder ? ' · suporte ' + holder.code + ' (κ ' + String(holder.kappa).replace('.', ',') + '°)' : ' · suporte não informado'); caption = isoCaption;
+    isoCaption = 'Pastilha ' + (iso.short ? iso.shape + ' ' + iso.edge + ' mm' : iso.code.slice(0, 4)) + ' ' + ISO_NAMES[iso.shape] + (holder ? ' · suporte ' + (holder.code ? holder.code + ' (κ ' + String(holder.kappa).replace('.', ',') + '°)' : 'κ ' + String(holder.kappa).replace('.', ',') + '°') : ' · suporte não informado'); caption = isoCaption;
   } else {
     insert = turningInsert();
     holders = [[[2.0, 1.8], [24, 1.0], [CROP, 1.0], [CROP, 26], [24, 26], [2.4, 14.0]]];
