@@ -47,7 +47,10 @@ public static class CamJobJson
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = CamJobInfo.NeedsVersion7(job) ? 7
+        int version = JobGeometry.NeedsVersion10(job) ? 10
+            : JobGeometry.NeedsVersion9(job) ? 9
+            : JobGeometry.NeedsVersion8(job) ? 8
+            : CamJobInfo.NeedsVersion7(job) ? 7
             : JobGeometry.NeedsVersion6(job) ? 6
             : job.Operations.Any(o => o.MissingFields.Count > 0) ? 5
             : CamJobPart.NeedsVersion4(job) ? 4
@@ -341,6 +344,11 @@ public static class CamJobJson
         if (s.ContourParams is { } c)
         {
             o["contourParams"] = new JsonObject { ["side"] = c.Side.ToString(), ["climb"] = c.Climb, ["comp"] = c.ControllerComp, ["allowance"] = c.Allowance, ["lead"] = c.LeadRadius };
+            if (c.RampAngle > 0)
+            {
+                // CAM-RAMPA-CONT-01: só sai com rampa (sem versão nova)
+                o["contourParams"]!["rampa"] = c.RampAngle;
+            }
         }
 
         if (s.Chamfer is { } ch)
@@ -362,11 +370,32 @@ public static class CamJobJson
                 pocketNode["helixPitch"] = p.HelixPitch;
             }
 
+            // CAM-ADAPT-01 (versão 10): só no desbaste adaptativo
+            if (p.Strategy == PocketStrategy.Adaptive)
+            {
+                pocketNode["optimalLoad"] = p.OptimalLoad;
+                pocketNode["minRadius"] = p.MinRadius;
+                pocketNode["bothWays"] = p.BothWays;
+                pocketNode["floorAllowance"] = p.FloorAllowance;
+                // CAM-RESTO-01: só no desbaste de resto (sem versão nova: regra de 28/11)
+                if (p.Rest)
+                {
+                    pocketNode["rest"] = true;
+                    pocketNode["restThin"] = p.RestThin;
+                }
+            }
+
             o["pocketParams"] = pocketNode;
             if (s.Islands)
             {
                 o["islands"] = true;
             }
+        }
+
+        // CAM-AR-01 (versão 9): só sai quando ligado; desligado, o texto do arquivo fica como antes
+        if (s.TopFromStock)
+        {
+            o["topFromStock"] = true;
         }
 
         if (s.Kind == JobOpKind.Facing)
@@ -389,6 +418,37 @@ public static class CamJobJson
         if (s.Drill is { } d)
         {
             o["drill"] = new JsonObject { ["cycle"] = d.Cycle.ToString(), ["peck"] = d.Peck, ["dwell"] = d.DwellSeconds };
+            if (d.TipThrough)
+            {
+                // CAM-FURO-02: furo passante (ponta passa do fundo)
+                o["drill"]!["through"] = true;
+                o["drill"]!["exit"] = d.Exit;
+                o["drill"]!["tipAngle"] = d.TipAngle;
+            }
+        }
+
+        // CAM-3D-01: desbaste e acabamento 3D (sem versão nova: regra de 28/11)
+        if (s.Surface3D is { } sf)
+        {
+            var node = new JsonObject { ["stepOver"] = sf.StepOver, ["tolerance"] = sf.Tolerance, ["wallStock"] = sf.WallStock, ["floorStock"] = sf.FloorStock };
+            if (sf.ToolType is { } type)
+            {
+                node["toolType"] = type;
+                node["cornerRadius"] = sf.CornerRadius;
+            }
+
+            // CAM-LIMITE3D-01: só sai o que difere do padrão (arquivo sem limite fica igual ao de antes)
+            if (sf.Containment != BoundaryContainment.Inside)
+            {
+                node["contencao"] = "centro";
+            }
+
+            if (sf.BoundaryOffset != 0)
+            {
+                node["folgaLimite"] = sf.BoundaryOffset;
+            }
+
+            o["surface3d"] = node;
         }
 
         if (s.Wrap is { } w)
@@ -648,7 +708,7 @@ public static class CamJobJson
     private static JsonObject GeometryToJson(GeoSource g)
     {
         static JsonArray P(Geometry.Point3 p) => new(p.X, p.Y, p.Z);
-        return new JsonObject
+        var o = new JsonObject
         {
             ["loops"] = g.Loops.ToString(),
             ["owned"] = new JsonArray([.. g.Owned.Select(i => (JsonNode)i)]),
@@ -661,6 +721,12 @@ public static class CamJobJson
                 ["size"] = r.Size,
             })]),
         };
+        if (g.Loops == LoopFilter.Auto)
+        {
+            o["border"] = g.Border.ToString(); // versão 8
+        }
+
+        return o;
     }
 
     private static GeoSource GeometryFrom(JsonObject g)
@@ -687,7 +753,8 @@ public static class CamJobJson
             owned.Add(n is JsonValue v && v.TryGetValue(out int i) ? i : throw new FormatException("Geometria da operação inválida no arquivo."));
         }
 
-        return new GeoSource(refs, Enum<LoopFilter>(Str(g, "loops"), "filtro de laços"), owned);
+        PocketBorder border = g["border"] is JsonValue b ? Enum<PocketBorder>(b.GetValue<string>(), "borda do bolsão") : PocketBorder.Closed;
+        return new GeoSource(refs, Enum<LoopFilter>(Str(g, "loops"), "filtro de laços"), owned) { Border = border };
     }
 
     private static CamOperationSpec OpFrom(JsonObject o)
@@ -705,7 +772,13 @@ public static class CamJobJson
         };
         if (o["contourParams"] is JsonObject c)
         {
-            spec = spec with { ContourParams = new ContourParams(Enum<ContourSide>(Str(c, "side"), "lado do contorno"), Bool(c, "climb"), Bool(c, "comp"), Num(c, "allowance"), Num(c, "lead")) };
+            spec = spec with
+            {
+                ContourParams = new ContourParams(Enum<ContourSide>(Str(c, "side"), "lado do contorno"), Bool(c, "climb"), Bool(c, "comp"), Num(c, "allowance"), Num(c, "lead"))
+                {
+                    RampAngle = c["rampa"] is not null ? Num(c, "rampa") : 0,
+                },
+            };
         }
 
         if (o["chamfer"] is JsonObject chamfer)
@@ -728,7 +801,28 @@ public static class CamJobJson
                 };
             }
 
+            if (p["optimalLoad"] is not null)
+            {
+                pocket = pocket with
+                {
+                    OptimalLoad = Num(p, "optimalLoad"),
+                    MinRadius = Num(p, "minRadius"),
+                    BothWays = Bool(p, "bothWays"),
+                    FloorAllowance = Num(p, "floorAllowance"),
+                };
+            }
+
+            if (p["rest"] is not null)
+            {
+                pocket = pocket with { Rest = Bool(p, "rest"), RestThin = Num(p, "restThin") };
+            }
+
             spec = spec with { PocketParams = pocket, Islands = o["islands"] is not null && Bool(o, "islands") };
+        }
+
+        if (o["topFromStock"] is not null)
+        {
+            spec = spec with { TopFromStock = Bool(o, "topFromStock") };
         }
 
         if (o["facingStepOver"] is not null)
@@ -749,6 +843,24 @@ public static class CamJobJson
         if (o["drill"] is JsonObject d)
         {
             spec = spec with { Drill = new DrillSpec(Enum<DrillCycleKind>(Str(d, "cycle"), "ciclo de furação"), Num(d, "peck"), Num(d, "dwell")) };
+            if (d["through"] is not null && Bool(d, "through"))
+            {
+                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit"), TipAngle = Num(d, "tipAngle") } };
+            }
+        }
+
+        if (o["surface3d"] is JsonObject sf)
+        {
+            spec = spec with
+            {
+                Surface3D = new Surface3DParams(Num(sf, "stepOver"), Num(sf, "tolerance"), Num(sf, "wallStock"), Num(sf, "floorStock"))
+                {
+                    ToolType = sf["toolType"] is not null ? Str(sf, "toolType") : null,
+                    CornerRadius = sf["cornerRadius"] is not null ? Num(sf, "cornerRadius") : 0,
+                    Containment = sf["contencao"] is not null && Str(sf, "contencao") == "centro" ? BoundaryContainment.Center : BoundaryContainment.Inside,
+                    BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
+                },
+            };
         }
 
         if (o["wrap"] is JsonObject w)

@@ -210,6 +210,23 @@ function ensureHomeStyle() {
     '.pl-grid{flex:none!important;align-content:flex-start!important}.pl-card{flex:0 0 calc((100% - 32px)/5);aspect-ratio:1/0.95;max-height:none!important;height:auto!important}',
     '.pl-card strong{font-size:11.5px!important}}',
     '@media (min-width:600px) and (min-height:700px){.pl-sub{display:-webkit-box!important}}',
+    // computador (tela larga, 1000 px ou mais): cabeçalho em cima, faixa do Consultor larga e 9 cartões em grade 3×3;
+    // cada cartão tem o ícone à esquerda e nome + descrição inteira à direita (sem cartão sozinho, sem texto cortado)
+    '@media (min-width:1000px){',
+    '.pl-wrap{flex-direction:column!important;align-items:stretch!important;flex:1!important;max-width:1200px!important;gap:0!important;min-height:0}',
+    '.pl-left{flex:none!important}',
+    '.pl-head{margin-bottom:10px!important}',
+    '.pl-banner{min-height:150px!important;padding:16px 16px 16px 24px!important;margin-bottom:14px!important}',
+    '.pl-banner strong{font-size:20px!important}.pl-banner span{font-size:14px!important;max-width:560px}',
+    '.pl-banner button{min-height:42px!important;font-size:14px!important;padding:0 18px!important}',
+    '.pl-mascots img:first-child{height:clamp(110px,16vh,150px)!important}.pl-mascots img:last-child{height:clamp(104px,15vh,140px)!important}',
+    '.pl-right{flex:1!important;min-height:0}',
+    '.pl-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:14px;flex:1!important;align-content:stretch!important}',
+    '.pl-card{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr auto auto 1fr;column-gap:22px;row-gap:4px;align-items:center;text-align:left!important;aspect-ratio:auto!important;height:auto!important;min-height:96px;padding:10px 18px 10px 14px!important;border-radius:16px!important}',
+    '.pl-card>div:first-child{grid-column:1;grid-row:1/5;width:clamp(76px,min(15vh,13vw),190px)!important;height:clamp(76px,min(15vh,13vw),190px)!important;flex:none}',
+    '.pl-card strong{grid-column:2;grid-row:2;font-size:clamp(16px,2.4vh,21px)!important;align-self:end}',
+    '.pl-card .pl-sub{grid-column:2;grid-row:3;display:-webkit-box!important;font-size:clamp(12px,1.7vh,14px)!important;-webkit-line-clamp:3!important;align-self:start}',
+    '}',
   ].join('');
   document.head.append(homeStyle);
 }

@@ -261,7 +261,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
             Point3 dir = new(up.X - tip.X, up.Y - tip.Y, up.Z - tip.Z);
             double len = Math.Sqrt((dir.X * dir.X) + (dir.Y * dir.Y) + (dir.Z * dir.Z));
             dir = new Point3(dir.X / len, dir.Y / len, dir.Z / len);
-            _stock.Carve(tip, dir, _profile, CutLength);
+            _stock.Carve(tip, dir, _profile, CutLength, move.Tool);
         }
     }
 }

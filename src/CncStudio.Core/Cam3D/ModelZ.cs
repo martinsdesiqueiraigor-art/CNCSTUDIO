@@ -12,6 +12,12 @@ namespace CncStudio.Core.Cam3D;
 public sealed record ModelZ(double SafeZ, double ClearanceZ)
 {
     /// <summary>
+    /// CAM-ACHADOS-02: folga na comparação com o ponto mais alto do modelo (o STL da peça com topo em Z0 pode vir com Z máx.
+    /// 2,8e−14); topo digitado até 0,001 mm abaixo dele vale como "na altura".
+    /// </summary>
+    public const double TopTolerance = 0.001;
+
+    /// <summary>
     /// Motivo se as alturas são incoerentes; null se servem. <paramref name="modelTopZ"/>: ponto mais alto do modelo (o deslocamento
     /// tem que passar acima dele). <paramref name="workTopZ"/>: topo da região trabalhada (a aproximação tem que ficar acima dele).
     /// </summary>

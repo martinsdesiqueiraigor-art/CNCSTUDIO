@@ -64,6 +64,31 @@ public sealed class MillJobSceneView : Grid
     private const string PartId = "peca-step";
 
     private int _partVersion = 1;
+
+    // CAM-STOCK-02: bruto depois de uma operação (malha do material, no referencial do programa); null = o bruto inteiro de antes
+    private IReadOnlyList<SceneObjectState>? _material;
+    private Point3 _materialZero;
+    private int _materialVersion = 1;
+
+    // CAM-STOCK-03b: gouge e excesso sobre o material (malhas de cor, no referencial do programa); null = sem cores
+    private IReadOnlyList<SceneObjectState>? _compare;
+    private Point3 _compareZero;
+    private int _compareVersion = 1;
+
+    private readonly StackPanel _stepBar = new()
+    {
+        Orientation = Orientation.Horizontal,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(8),
+        Spacing = 2,
+        IsVisible = false,
+    };
+
+    private readonly ToggleButton _whole = StepButton("Bruto inteiro", "Mostra o bruto antes de qualquer operação.");
+    private readonly ToggleButton _before = StepButton("Antes da operação", "Mostra o bruto antes da operação escolhida.");
+    private readonly ToggleButton _after = StepButton("Depois da operação", "Mostra o bruto depois da operação escolhida.");
+    private readonly ToggleButton _compareChip = StepButton("Peça × bruto", "Pinta onde o bruto passou da peça (gouge, vermelho) e onde ainda sobra material (excesso, âmbar). Verificação indicativa, nunca garantia.");
     private bool _failed;
     private bool _syncing;
 
@@ -72,6 +97,35 @@ public sealed class MillJobSceneView : Grid
         Children.Add(_gl);
         Children.Add(_status);
         Children.Add(_bar);
+        _stepBar.Children.Add(_whole);
+        _stepBar.Children.Add(_before);
+        _stepBar.Children.Add(_after);
+        _stepBar.Children.Add(new Border { Width = 1, Margin = new Thickness(4, 3), Background = Brush.Parse("#3a3f47") });
+        _stepBar.Children.Add(_compareChip);
+        _compareChip.Click += (_, _) =>
+        {
+            if (!_syncing)
+            {
+                CompareToggled?.Invoke(this, _compareChip.IsChecked == true);
+            }
+        };
+        Children.Add(new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(8),
+            Padding = new Thickness(3),
+            CornerRadius = new CornerRadius(6),
+            Background = Brush.Parse("#e61b1d22"),
+            BorderBrush = Brush.Parse("#2c3037"),
+            BorderThickness = new Thickness(1),
+            Child = _stepBar,
+            [!IsVisibleProperty] = _stepBar[!IsVisibleProperty],
+        });
+        _whole.Click += (_, _) => PickStep(StockStep.Whole);
+        _before.Click += (_, _) => PickStep(StockStep.Before);
+        _after.Click += (_, _) => PickStep(StockStep.After);
+        SyncSteps();
         _gl.Failed += (_, message) =>
         {
             _failed = true;
@@ -92,9 +146,12 @@ public sealed class MillJobSceneView : Grid
             ("Sólido", () => Set(_options with { Stock = StockDisplay.Solid }), () => _options.Stock == StockDisplay.Solid, null),
             ("Transparente", () => Set(_options with { Stock = StockDisplay.Transparent }), () => _options.Stock == StockDisplay.Transparent, null),
             ("Oculto", () => Set(_options with { Stock = StockDisplay.Hidden }), () => _options.Stock == StockDisplay.Hidden, null));
+        // CAM-ILHAS-02: com peça STEP, Sólida e Transparente valem; só com contornos 2D ficam apagadas com a dica
+        Func<string?> noSolid = () => _part is null ? CamViewOptions.MissingPartHeight : null;
         _partChip.Flyout = Menu(
-            ("Sólida", () => Set(_options with { Part = PartDisplay.Solid }), () => _options.Part == PartDisplay.Solid, CamViewOptions.MissingPartHeight),
-            ("Aramado", () => Set(_options with { Part = PartDisplay.Wireframe }), () => _options.EffectivePart(hasSolidPart: false) == PartDisplay.Wireframe, null),
+            ("Sólida", () => Set(_options with { Part = PartDisplay.Solid }), () => ShownPart == PartDisplay.Solid, noSolid),
+            ("Transparente", () => Set(_options with { Part = PartDisplay.Transparent }), () => ShownPart == PartDisplay.Transparent, noSolid),
+            ("Aramado", () => Set(_options with { Part = PartDisplay.Wireframe }), () => ShownPart == PartDisplay.Wireframe, null),
             ("Oculta", () => Set(_options with { Part = PartDisplay.Hidden }), () => _options.Part == PartDisplay.Hidden, null));
 
         _edgesChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Edges = _edgesChip.IsChecked == true });
@@ -118,6 +175,86 @@ public sealed class MillJobSceneView : Grid
 
     /// <summary>Avisa quando o usuário muda um chip (para guardar no config).</summary>
     public event EventHandler<CamViewOptions>? OptionsChanged;
+
+    /// <summary>Qual bruto a barra de baixo pede (CAM-STOCK-02): inteiro, antes ou depois da operação escolhida.</summary>
+    public StockStep Step { get; private set; } = StockStep.After;
+
+    /// <summary>A barra de baixo mudou o passo do bruto.</summary>
+    public event EventHandler<StockStep>? StepChanged;
+
+    /// <summary>Mostra ou esconde a barra Bruto inteiro, Antes e Depois (só com bruto por operação ligado e uma operação escolhida).</summary>
+    public bool StepBarVisible
+    {
+        get => _stepBar.IsVisible;
+        set => _stepBar.IsVisible = value && !_failed;
+    }
+
+    /// <summary>
+    /// Material do bruto depois de uma operação (CAM-STOCK-02), no referencial do programa; <paramref name="zero"/> o leva ao
+    /// referencial do desenho, como a trajetória. Null volta ao bruto inteiro de antes. Só mostra: simulação é verificação.
+    /// </summary>
+    public void SetMaterial(IReadOnlyList<SceneObjectState>? material, Point3 zero)
+    {
+        if (material is null && _material is null)
+        {
+            return;
+        }
+
+        _material = material;
+        _materialZero = zero;
+        _materialVersion++;
+        SyncChips();
+        Rebuild();
+    }
+
+    /// <summary>O chip "Peça × bruto" da barra foi ligado ou desligado.</summary>
+    public event EventHandler<bool>? CompareToggled;
+
+    /// <summary>Estado do chip "Peça × bruto" (sem avisar de volta) e se ele pode ser usado; <paramref name="why"/> é a dica quando não pode.</summary>
+    public void SyncCompareChip(bool on, bool enabled, string? why)
+    {
+        _syncing = true;
+        _compareChip.IsChecked = on && enabled;
+        _compareChip.IsEnabled = enabled;
+        ToolTip.SetTip(_compareChip, enabled
+            ? "Pinta onde o bruto passou da peça (gouge, vermelho) e onde ainda sobra material (excesso, âmbar). Verificação indicativa, nunca garantia."
+            : why);
+        _syncing = false;
+    }
+
+    /// <summary>
+    /// CAM-STOCK-03b: cores do gouge e do excesso sobre o material (malhas planas, no referencial do programa); <paramref name="zero"/>
+    /// as leva ao referencial do desenho, como o material. Null apaga. Só mostra.
+    /// </summary>
+    public void SetCompare(IReadOnlyList<SceneObjectState>? overlay, Point3 zero)
+    {
+        if (overlay is null && _compare is null)
+        {
+            return;
+        }
+
+        _compare = overlay;
+        _compareZero = zero;
+        _compareVersion++;
+        Rebuild();
+    }
+
+    /// <summary>Escolhe o passo do bruto por fora (botões Ver antes e Ver depois das propriedades).</summary>
+    public void ChooseStep(StockStep step) => PickStep(step);
+
+    private void PickStep(StockStep step)
+    {
+        Step = step;
+        SyncSteps();
+        StepChanged?.Invoke(this, step);
+    }
+
+    private void SyncSteps()
+    {
+        _whole.IsChecked = Step == StockStep.Whole;
+        _before.IsChecked = Step == StockStep.Before;
+        _after.IsChecked = Step == StockStep.After;
+    }
 
     /// <summary>Lê a trajetória do programa (segundo plano) e mostra bruto, peça e trajetória sem simular.</summary>
     public async void Render(string program, Dialect dialect, StockSolid? stock, IReadOnlyList<Contour> contours, Point3 zero = default)
@@ -196,6 +333,7 @@ public sealed class MillJobSceneView : Grid
         bool newPart = part is not null && !ReferenceEquals(part, _part);
         _part = part;
         _selected = [.. selectedTriangles];
+        SyncChips();
         Rebuild();
         if (newPart)
         {
@@ -203,6 +341,45 @@ public sealed class MillJobSceneView : Grid
             Dispatcher.UIThread.Post(() => _gl.Fit(SceneView.Isometric), DispatcherPriority.Background);
         }
     }
+
+    private (float[] Positions, uint Color)[] _loops = [];
+
+    /// <summary>
+    /// CAM-ILHAS-02: laços da face do bolsão automático, cada um na cor do papel (ilha, ignorado, borda aberta, misto).
+    /// Linhas por cima de tudo; vazio apaga. Só mostra.
+    /// </summary>
+    public void SetLoops(IReadOnlyList<(IReadOnlyList<Point3> Points, uint Color)> loops)
+    {
+        _loops = [.. loops.GroupBy(l => l.Color).Select(g =>
+        {
+            var segs = new List<float>();
+            foreach ((IReadOnlyList<Point3> pts, uint _) in g)
+            {
+                for (int k = 0; k < pts.Count; k++)
+                {
+                    Point3 a = pts[k], b = pts[(k + 1) % pts.Count];
+                    // um fio acima da face, para não sumir dentro dela
+                    segs.AddRange([(float)a.X, (float)a.Y, (float)(a.Z + 0.05), (float)b.X, (float)b.Y, (float)(b.Z + 0.05)]);
+                }
+            }
+
+            return (segs.ToArray(), g.Key);
+        })];
+        Rebuild();
+    }
+
+    /// <summary>Modo da peça na tela: com o bruto de uma operação na tela, a peça sólida vira transparente para não esconder o material.</summary>
+    private PartDisplay ShownPart
+    {
+        get
+        {
+            PartDisplay mode = _options.EffectivePart(hasSolidPart: _part is not null);
+            return mode == PartDisplay.Solid && _material is not null && _part is not null ? PartDisplay.Transparent : mode;
+        }
+    }
+
+    /// <summary>Opacidade da peça transparente e do aramado da peça STEP (as arestas continuam desenhadas).</summary>
+    private const float PartTransparentOpacity = 0.3f, PartWireOpacity = 0.06f;
 
     private void Rebuild()
     {
@@ -212,26 +389,64 @@ public sealed class MillJobSceneView : Grid
         }
 
         SceneSnapshot scene = CamJobScene.BuildResolved(_stock, _contours, _path, _options, zero: _zero);
-        if (_part is { TriangleCount: > 0 } part && _options.Part != PartDisplay.Hidden)
+        if (_material is { } material && _options.Stock != StockDisplay.Hidden)
         {
-            // peça STEP: opaca mesmo com o bruto transparente (papel de fixação só para a opacidade); faces escolhidas em laranja
+            // CAM-STOCK-02: o material simulado no lugar do bloco inteiro (mesma posição: programa + zero)
+            var objects = scene.Objects.Where(o => o.Id != CamJobScene.StockId).ToList();
+            Point3 shift = new(_materialZero.X, _materialZero.Y, _materialZero.Z);
+            Bounds3 b = scene.Bounds;
+            foreach (SceneObjectState m in material)
+            {
+                objects.Add(m with { Id = "bruto-passo/" + m.Id, Version = _materialVersion, Offset = shift });
+            }
+
+            scene = scene with { Objects = objects, Bounds = b };
+        }
+        if (_compare is { Count: > 0 } overlay && _material is not null)
+        {
+            var objects = scene.Objects.ToList();
+            Point3 shift = new(_compareZero.X, _compareZero.Y, _compareZero.Z);
+            foreach (SceneObjectState m in overlay)
+            {
+                objects.Add(m with { Id = "compara/" + m.Id, Version = _compareVersion, Offset = shift });
+            }
+
+            scene = scene with { Objects = objects };
+        }
+
+        PartDisplay partMode = ShownPart;
+        if (_part is { TriangleCount: > 0 } part && partMode != PartDisplay.Hidden)
+        {
+            // peça STEP: sólida (papel de fixação, opaca mesmo com o bruto transparente), transparente sobre o material ou quase
+            // invisível no aramado (papel peça, CAM-ILHAS-02); faces escolhidas em laranja, sempre opacas
+            SceneRole role = partMode == PartDisplay.Solid ? SceneRole.Fixture : SceneRole.Part;
             var objects = scene.Objects.ToList();
             if (_selected.Length == 0)
             {
-                objects.Add(new SceneObjectState(PartId, SceneRole.Fixture, part.ToSolidMesh(), _partVersion, Point3.Origin, true));
+                objects.Add(new SceneObjectState(PartId, role, part.ToSolidMesh(), _partVersion, Point3.Origin, true));
             }
             else
             {
-                objects.Add(new SceneObjectState(PartId, SceneRole.Fixture, part.Subset(_selected, invert: true).ToSolidMesh(), _partVersion, Point3.Origin, true));
+                objects.Add(new SceneObjectState(PartId, role, part.Subset(_selected, invert: true).ToSolidMesh(), _partVersion, Point3.Origin, true));
                 objects.Add(new SceneObjectState(PartId + "/selecao", SceneRole.Fixture, part.Subset(_selected).ToSolidMesh(0xFF9F1C), _partVersion, Point3.Origin, true));
             }
 
             Bounds3 b = scene.Bounds.Include(part.Bounds.Min).Include(part.Bounds.Max);
-            scene = scene with { Objects = objects, Bounds = b };
+            scene = scene with
+            {
+                Objects = objects,
+                Bounds = b,
+                PartOpacity = partMode == PartDisplay.Wireframe ? PartWireOpacity : PartTransparentOpacity,
+            };
             if (_edgeLines.Length > 0)
             {
                 scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _edgeLines, 0xFF9F1C)] };
             }
+        }
+
+        if (_loops.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, .. _loops.Select(l => new SceneLinesState(SceneRole.Highlight, l.Positions, l.Color))] };
         }
 
         _partVersion++;
@@ -269,9 +484,8 @@ public sealed class MillJobSceneView : Grid
     {
         _syncing = true;
         _stockChip.Content = "Bruto: " + _options.Stock switch { StockDisplay.Solid => "Sólido", StockDisplay.Hidden => "Oculto", _ => "Transparente" } + " ▾";
-        // a peça sólida ainda não existe (falta a altura): mostra o que está na tela
-        PartDisplay shown = _options.EffectivePart(hasSolidPart: false);
-        _partChip.Content = "Peça: " + shown switch { PartDisplay.Solid => "Sólida", PartDisplay.Hidden => "Oculta", _ => "Aramado" } + " ▾";
+        // mostra o que está na tela: sem peça STEP não há sólido (os contornos 2D viram aramado)
+        _partChip.Content = "Peça: " + ShownPart switch { PartDisplay.Solid => "Sólida", PartDisplay.Hidden => "Oculta", PartDisplay.Transparent => "Transparente", _ => "Aramado" } + " ▾";
         _edgesChip.IsChecked = _options.Edges;
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;
@@ -281,31 +495,28 @@ public sealed class MillJobSceneView : Grid
         _syncing = false;
     }
 
-    private MenuFlyout Menu(params (string Text, Action Pick, Func<bool> Current, string? DisabledTip)[] items)
+    private static MenuFlyout Menu(params (string Text, Action Pick, Func<bool> Current, Func<string?>? DisabledTip)[] items)
     {
         var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        var entries = new List<(MenuItem Item, Func<bool> Current, string Text)>();
-        foreach ((string text, Action pick, Func<bool> current, string? disabledTip) in items)
+        var entries = new List<(MenuItem Item, Func<bool> Current, string Text, Func<string?>? DisabledTip)>();
+        foreach ((string text, Action pick, Func<bool> current, Func<string?>? disabledTip) in items)
         {
             var item = new MenuItem { Header = text, FontSize = 13 };
-            if (disabledTip is not null)
-            {
-                // fica apagado com a dica do porquê
-                item.IsEnabled = false;
-                item.Header = text + " (contornos do DXF: em breve)";
-                ToolTip.SetTip(item, disabledTip);
-                ToolTip.SetShowOnDisabled(item, true);
-            }
-
             item.Click += (_, _) => pick();
-            entries.Add((item, current, text));
+            entries.Add((item, current, text, disabledTip));
             flyout.Items.Add(item);
         }
 
         flyout.Opening += (_, _) =>
         {
-            foreach ((MenuItem item, Func<bool> current, string _) in entries)
+            foreach ((MenuItem item, Func<bool> current, string text, Func<string?>? disabledTip) in entries)
             {
+                // apagado com a dica do porquê enquanto não dá (ex.: peça sólida sem STEP)
+                string? why = disabledTip?.Invoke();
+                item.IsEnabled = why is null;
+                item.Header = why is null ? text : text + " (contornos do DXF: em breve)";
+                ToolTip.SetTip(item, why);
+                ToolTip.SetShowOnDisabled(item, why is not null);
                 item.Icon = current() && item.IsEnabled ? new TextBlock { Text = "✓", FontSize = 13 } : null;
             }
         };
@@ -323,6 +534,21 @@ public sealed class MillJobSceneView : Grid
         BorderThickness = new Thickness(1),
     };
 
+    private static ToggleButton StepButton(string text, string tip)
+    {
+        var t = new ToggleButton
+        {
+            Content = text,
+            Padding = new Thickness(10, 3),
+            MinHeight = 26,
+            FontSize = 11.5,
+            CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(0),
+        };
+        ToolTip.SetTip(t, tip);
+        return t;
+    }
+
     private static ToggleButton Toggle(string text, string tip)
     {
         var t = new ToggleButton
@@ -339,4 +565,17 @@ public sealed class MillJobSceneView : Grid
         ToolTip.SetShowOnDisabled(t, true);
         return t;
     }
+}
+
+/// <summary>Qual bruto mostrar com bruto por operação (CAM-STOCK-02).</summary>
+public enum StockStep
+{
+    /// <summary>Depois da operação escolhida (padrão).</summary>
+    After,
+
+    /// <summary>Antes da operação escolhida (depois da anterior com estado).</summary>
+    Before,
+
+    /// <summary>O bruto inteiro, antes de qualquer operação.</summary>
+    Whole,
 }

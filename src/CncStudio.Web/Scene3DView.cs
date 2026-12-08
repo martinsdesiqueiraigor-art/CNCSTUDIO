@@ -69,6 +69,9 @@ internal static partial class Scene3DInterop
     [JSImport("setSimBar", Module)]
     public static partial void SetSimBar(JSObject host, bool playing, int step, int max, string speedText);
 
+    [JSImport("setDimensions", Module)]
+    public static partial void SetDimensions(JSObject host, string json);
+
     [JSImport("setSimBarVisible", Module)]
     public static partial void SetSimBarVisible(JSObject host, bool visible);
 }
@@ -97,6 +100,26 @@ internal sealed class Scene3DView : NativeControlHost
     private Action<string, double>? _barHandler;
     private (bool Playing, int Step, int Max, string Speed) _barState = (false, 0, 1, "5/s");
     private bool _barVisible;
+    private string _dimensions = "";
+
+    /// <summary>WEB-FERR-DESENHO-01: cotas do bruto (JSON de <see cref="StockDimensions"/>); aparecem junto com a cena.</summary>
+    public string Dimensions
+    {
+        get => _dimensions;
+        set
+        {
+            _dimensions = value ?? "";
+            PushDimensions();
+        }
+    }
+
+    private void PushDimensions()
+    {
+        if (_host is { } host)
+        {
+            Scene3DInterop.SetDimensions(host, _scene is null ? "" : _dimensions);
+        }
+    }
 
     /// <summary>Recebe os comandos da barra flutuante: start, back, play, step, end, seek (valor = passo), slower, faster.</summary>
     public Action<string, double>? SimBarCommand
@@ -157,6 +180,7 @@ internal sealed class Scene3DView : NativeControlHost
         _sentLines.Clear();
         Sync();
         PushBar();
+        PushDimensions();
         return new JSObjectControlHandle(_host);
     }
 
@@ -192,6 +216,7 @@ internal sealed class Scene3DView : NativeControlHost
         _fitPending = true;
         Sync();
         SyncLines();
+        PushDimensions();
     }
 
     public bool LightTheme

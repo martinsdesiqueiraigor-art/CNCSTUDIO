@@ -108,6 +108,7 @@ public partial class LatheJobView
     private void BuildProps()
     {
         PropsPanel.Children.Clear();
+        OpInfo.IsVisible = false;
         _opTabs = null;
         _fieldBoxes.Clear();
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
@@ -124,8 +125,21 @@ public partial class LatheJobView
         PropsPanel.Children.Add(new TextBlock { Text = LatheJobInfo.OpTitle(i, s), Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 });
         Text(i, "Nome", s.Label, "padrão", (x, v) => x with { Label = v.Trim() });
 
-        // UI-PRO-P1b: as mesmas abas da fresa; no torno a terceira se chama Segurança
-        _opTabs = new OpTabs([("ferramenta", "Ferramenta"), ("corte", "Corte"), ("seguranca", "Segurança"), ("estrategia", "Estratégia")], _opTab, k => _opTab = k);
+        // TORNO-PERFIL-01: abas como a tela Torno-Operacao do quadro: Ferramenta (com o corte), Geometria (só no torneamento), Alturas e Passes
+        List<(string, string)> tabs = [("ferramenta", "Ferramenta")];
+        if (s.Kind == LatheOpKind.Turning)
+        {
+            tabs.Add(("geometria", "Geometria"));
+        }
+
+        tabs.Add(("alturas", "Alturas"));
+        tabs.Add(("passes", "Passes"));
+        if (!tabs.Any(x => x.Item1 == _opTab))
+        {
+            _opTab = "ferramenta";
+        }
+
+        _opTabs = new OpTabs(tabs, _opTab, k => _opTab = k);
         PropsPanel.Children.Add(_opTabs.Root);
         void In(string key)
         {
@@ -142,7 +156,13 @@ public partial class LatheJobView
 
         Num(i, "Ferramenta (T)", "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } });
         Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Desbaste CNMG", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
-        In("corte");
+        // TORNO-FERR-01: o que veio do banco ao escolher, só para ler (é a cópia do trabalho: mudar o banco não muda; escolher de novo atualiza)
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = s.Tool.HasBankData ? "Do banco: " + ToolBankPick.LatheCopySummary(s.Tool) : "Sem dados do banco: escolha a ferramenta no banco para trazer código ISO, raio, lado, referência e corretor.",
+            Opacity = s.Tool.HasBankData ? 0.9 : 0.6, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+        Section("Corte");
         Num(i, "Velocidade de corte (G96)", "m/min", s.Tool.SurfaceSpeed, (x, v) => x with { Tool = x.Tool with { SurfaceSpeed = v } });
         Num(i, "Rotação máxima", "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
         Num(i, "Rotação fixa (0 = G96)", "rpm", s.Tool.Rpm, (x, v) => x with { Tool = x.Tool with { Rpm = v } });
@@ -182,15 +202,22 @@ public partial class LatheJobView
                 break;
         }
 
-        In("seguranca");
+        if (s.Kind == LatheOpKind.Turning && s.Turning is { } geo)
+        {
+            In("geometria");
+            GeometryTab(i, s, geo);
+        }
+
+        In("alturas");
         Num(i, "Z seguro", "mm", s.SafeZ, (x, v) => x with { SafeZ = v });
         Num(i, "Ø seguro (troca)", "mm", s.SafeDiameter, (x, v) => x with { SafeDiameter = v });
         Num(i, "Folga de aproximação", "mm", s.Clearance, (x, v) => x with { Clearance = v });
 
-        In("estrategia");
+        In("passes");
         switch (s.Kind)
         {
             case LatheOpKind.Turning when s.Turning is { } t:
+                CompensationSection(i, s, t);
                 Section(s.IsInternal ? "Torneamento interno" : "Torneamento externo");
                 Num(i, s.IsInternal ? "Ø do pré-furo" : "Ø do bruto", "mm", t.StockDiameter, (x, v) => x with { Turning = x.Turning! with { StockDiameter = v } });
                 Check(i, "Desbaste", t.Rough, (x, b) => x with { Turning = x.Turning! with { Rough = b } });
@@ -272,7 +299,7 @@ public partial class LatheJobView
         RefreshTabMarks(i);
     }
 
-    private static readonly string[] TabOrder = ["ferramenta", "corte", "seguranca", "estrategia"];
+    private static readonly string[] TabOrder = ["ferramenta", "geometria", "alturas", "passes"];
 
     /// <summary>Marca a aba que tem campo vazio da operação (o motivo vai na dica da aba).</summary>
     private void RefreshTabMarks(int i)
@@ -436,6 +463,47 @@ public partial class LatheJobView
     // ---------------------------------------------------------------- campos
 
     private void Section(string title) => CamShell.AddSection(PropsPanel, title);
+
+    /// <summary>
+    /// TORNO-TNR-01: compensação do raio da ponta como na tela Torno-Passes-Sequencia do quadro: três botões lado a lado (o escolhido em
+    /// laranja) e a linha de ajuda. Atualiza também a linha Info sob o desenho (tela Torno-Operacao).
+    /// </summary>
+    private void CompensationSection(int i, LatheOperationSpec s, TurningParams t)
+    {
+        Section("Compensação do raio da ponta");
+        var seg = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), Margin = new Avalonia.Thickness(0, 2, 0, 0) };
+        NoseCompensation[] modes = [NoseCompensation.Computer, NoseCompensation.Controller, NoseCompensation.None];
+        for (int k = 0; k < modes.Length; k++)
+        {
+            NoseCompensation mode = modes[k];
+            bool on = t.Compensation == mode;
+            var b = new Button
+            {
+                Content = NoseCompensations.Label(mode), FontSize = 11, Padding = new Avalonia.Thickness(1, 5), MinWidth = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
+                Background = Avalonia.Media.Brush.Parse(on ? "#3A2A18" : "#23262C"),
+                BorderBrush = Avalonia.Media.Brush.Parse(on ? "#F08A24" : "#3A3F47"), BorderThickness = new Avalonia.Thickness(1),
+                Foreground = Avalonia.Media.Brush.Parse(on ? "#FFFFFF" : "#C3C8CE"),
+                CornerRadius = new Avalonia.CornerRadius(k == 0 ? 4 : 0, k == modes.Length - 1 ? 4 : 0, k == modes.Length - 1 ? 4 : 0, k == 0 ? 4 : 0),
+            };
+            Avalonia.Automation.AutomationProperties.SetName(b, "Compensação do raio: " + NoseCompensations.Label(mode));
+            b.Click += (_, _) => Edit(i, x => x with { Turning = x.Turning! with { Compensation = mode } }, rebuild: true);
+            Grid.SetColumn(b, k);
+            seg.Children.Add(b);
+        }
+
+        PropsPanel.Children.Add(seg);
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = "No comando: G41/G42 só no acabamento, com o raio no corretor. Nenhuma: aviso amarelo.",
+            FontSize = 11, Opacity = 0.65, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+
+        OpInfoText.Text = "Info: " + InfoText(_job, s, t) + ".";
+        OpInfoText.Foreground = Avalonia.Media.Brush.Parse(t.Compensation == NoseCompensation.None
+            || (t.Compensation == NoseCompensation.Computer && (s.Tool.NoseRadius is null || s.Tool.Reference is null)) ? "#E8B33A" : "#C3C8CE");
+        OpInfo.IsVisible = true;
+    }
 
     private static Grid Row(string label, Control field, string unit = "")
     {

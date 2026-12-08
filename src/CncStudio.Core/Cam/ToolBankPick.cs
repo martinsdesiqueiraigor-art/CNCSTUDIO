@@ -129,9 +129,74 @@ public static class ToolBankPick
     /// <summary>
     /// Escolher a ferramenta do banco numa operação de torno: copia T e nome (sem nome no banco = vazio), e a rotação só se cadastrada
     /// (senão a operação fica como estava), como a escolha da tabela antiga fazia. Velocidade de corte e rotação máxima são da operação.
+    /// TORNO-FERR-01: copia também tipo, código ISO, raio da ponta, largura, Ø, ângulo da ponta, lado, referência, suporte, ângulo de
+    /// posição e corretor, como estão no banco (vazio no banco = vazio na operação). É uma cópia: mudar o banco depois não muda o trabalho.
     /// </summary>
     public static LatheOperationSpec ApplyLathe(LatheOperationSpec s, BankTool t) =>
-        s with { Tool = s.Tool with { Number = t.Number, Name = t.Name ?? "", Rpm = t.Rpm is { } rpm && rpm > 0 ? rpm : s.Tool.Rpm } };
+        s with
+        {
+            Tool = s.Tool with
+            {
+                Number = t.Number, Name = t.Name ?? "", Rpm = t.Rpm is { } rpm && rpm > 0 ? rpm : s.Tool.Rpm,
+                Type = t.Type, IsoCode = t.IsoCode, NoseRadius = t.NoseRadius, InsertWidth = t.InsertWidth, Diameter = t.Diameter,
+                TipAngle = t.TipAngle, Hand = t.Hand, Reference = t.Reference, HolderCode = t.HolderCode, LeadAngle = t.LeadAngle, Offset = t.Offset,
+            },
+        };
+
+    /// <summary>
+    /// Resumo só para ler da ferramenta copiada na operação (TORNO-FERR-01, aba Ferramenta): "CNMG 120408 · R0,8 · direita · ponta
+    /// teórica · T0101". Campo ausente não aparece; o T e o corretor sempre (corretor vazio = igual ao T).
+    /// </summary>
+    public static string LatheCopySummary(LatheTool t)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(t.IsoCode))
+        {
+            parts.Add(t.IsoCode!);
+        }
+
+        if (t.Diameter is { } d)
+        {
+            parts.Add("Ø" + N(d));
+        }
+
+        if (t.NoseRadius is { } r)
+        {
+            parts.Add("R" + N(r));
+        }
+
+        if (t.InsertWidth is { } w)
+        {
+            parts.Add("largura " + N(w));
+        }
+
+        if (t.TipAngle is { } a)
+        {
+            parts.Add(N(a) + "°");
+        }
+
+        if (t.Hand is { } h)
+        {
+            parts.Add(LatheToolCodes.Label(h).ToLowerInvariant());
+        }
+
+        if (t.Reference is { } rf)
+        {
+            parts.Add(LatheToolCodes.Label(rf).ToLowerInvariant());
+        }
+
+        if (!string.IsNullOrWhiteSpace(t.HolderCode))
+        {
+            parts.Add("suporte " + t.HolderCode);
+        }
+
+        parts.Add(LatheTCode(t.Number, t.Offset));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>T e corretor como o Fanuc escreve: T2 sem corretor → "T0202"; T2 com corretor 12 → "T0212".</summary>
+    public static string LatheTCode(int number, int? offset) =>
+        $"T{number.ToString("00", CultureInfo.InvariantCulture)}{(offset ?? number).ToString("00", CultureInfo.InvariantCulture)}";
 
     /// <summary>Nome do campo de avanço no plano conforme a operação (o texto no cilindro chama de superfície).</summary>
     public static string FeedXYField(CamOperationSpec s) => s.Kind == JobOpKind.WrapText ? "Avanço na superfície" : "Avanço no plano";
@@ -186,6 +251,18 @@ public static class ToolBankPick
         {
             s = CamJobInfo.SetFieldState(s, FeedZField, false, false);
             tool = tool with { FeedZ = z };
+        }
+
+        // CAM-FURO-02: a Furação guarda o ângulo da ponta do banco (usado em "ponta passa")
+        if (s.Kind == JobOpKind.Drilling && s.Drill is { } drill && t.TipAngle is { } angle && angle > 0 && angle < 180)
+        {
+            s = CamJobInfo.SetMissing(s with { Drill = drill with { TipAngle = angle } }, CamJobInfo.TipAngleField, false);
+        }
+
+        // CAM-3D-01: operação 3D guarda a forma da ferramenta do banco (tipo e raio de canto)
+        if (s.Surface3D is { } surface)
+        {
+            s = s with { Surface3D = surface with { ToolType = t.Type is { } type ? BankToolTypes.Code(type) : null, CornerRadius = t.CornerRadius ?? 0 } };
         }
 
         return s with { Tool = tool };

@@ -13,7 +13,14 @@ public sealed record SurfaceParams(double StepOver, double Tolerance = 0.02, dou
 /// </summary>
 public static class SurfaceFinish
 {
-    public static OperationResult Raster(TriangleMesh model, CamTool tool, CamLevels levels, SurfaceParams p)
+    public static OperationResult Raster(TriangleMesh model, CamTool tool, CamLevels levels, SurfaceParams p) =>
+        Raster(model, tool, levels, p, null);
+
+    /// <summary>
+    /// CAM-LIMITE3D-01: varredura só onde o centro da ferramenta fica dentro de <paramref name="region"/> (polígono em XY, já
+    /// deslocado pela contenção e pela folga); null = caixa do modelo inteira, como antes.
+    /// </summary>
+    public static OperationResult Raster(TriangleMesh model, CamTool tool, CamLevels levels, SurfaceParams p, IReadOnlyList<Point2>? region)
     {
         string? error = tool.Validate();
         if (error is not null)
@@ -36,7 +43,7 @@ public static class SurfaceFinish
             return new OperationResult(null, "Tolerância e distância entre amostras precisam ser maiores que zero.");
         }
 
-        if (levels.ClearanceZ < model.Bounds.Max.Z || levels.SafeZ < levels.ClearanceZ)
+        if (levels.ClearanceZ < model.Bounds.Max.Z - ModelZ.TopTolerance || levels.SafeZ < levels.ClearanceZ)
         {
             return new OperationResult(null, "As alturas de aproximação e segura precisam ficar acima do ponto mais alto do modelo.");
         }
@@ -51,9 +58,20 @@ public static class SurfaceFinish
         }
 
         var cutter = new DropCutter(model, r);
-        Bounds3 b = model.Bounds;
-        int lines = (int)Math.Ceiling(((b.Max.Y - b.Min.Y) / p.StepOver) - 1e-9) + 1;
-        int samples = (int)Math.Ceiling(((b.Max.X - b.Min.X) / p.SampleStep) - 1e-9) + 1;
+        Bounds3 mb = model.Bounds;
+        (double MinX, double MinY, double MaxX, double MaxY) b = (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
+        if (region is not null)
+        {
+            b = (Math.Max(b.MinX, region.Min(q => q.X)), Math.Max(b.MinY, region.Min(q => q.Y)),
+                Math.Min(b.MaxX, region.Max(q => q.X)), Math.Min(b.MaxY, region.Max(q => q.Y)));
+            if (b.MinX > b.MaxX || b.MinY > b.MaxY)
+            {
+                return new OperationResult(null, "O limite não envolve nenhuma parte do modelo.");
+            }
+        }
+
+        int lines = (int)Math.Ceiling(((b.MaxY - b.MinY) / p.StepOver) - 1e-9) + 1;
+        int samples = (int)Math.Ceiling(((b.MaxX - b.MinX) / p.SampleStep) - 1e-9) + 1;
         double floor = levels.BottomZ;
         var moves = new List<ToolMove>();
         bool leftToRight = true;
@@ -61,13 +79,13 @@ public static class SurfaceFinish
 
         for (int line = 0; line < lines; line++)
         {
-            double y = lines == 1 ? b.Min.Y : b.Min.Y + ((b.Max.Y - b.Min.Y) * line / (lines - 1));
+            double y = lines == 1 ? b.MinY : b.MinY + ((b.MaxY - b.MinY) * line / (lines - 1));
             // Amostras da linha (null = fora do modelo)
             var pts = new List<(double X, double? Z)>(samples);
             for (int i = 0; i < samples; i++)
             {
-                double x = samples == 1 ? b.Min.X : b.Min.X + ((b.Max.X - b.Min.X) * i / (samples - 1));
-                double? z = cutter.TipHeight(x, y);
+                double x = samples == 1 ? b.MinX : b.MinX + ((b.MaxX - b.MinX) * i / (samples - 1));
+                double? z = region is null || CamOperations.PointInside(region, new Point2(x, y)) ? cutter.TipHeight(x, y) : null;
                 pts.Add((x, z is { } v ? Math.Max(v, floor) : null));
             }
 
@@ -115,7 +133,8 @@ public static class SurfaceFinish
 
         if (moves.Count == 0)
         {
-            return new OperationResult(null, "Nenhuma parte do modelo ficou ao alcance da ferramenta.");
+            return new OperationResult(null, region is null ? "Nenhuma parte do modelo ficou ao alcance da ferramenta."
+                : "Nenhuma parte do modelo ficou ao alcance da ferramenta dentro do limite.");
         }
 
         moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));

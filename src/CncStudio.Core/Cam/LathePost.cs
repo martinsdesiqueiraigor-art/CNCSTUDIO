@@ -11,6 +11,9 @@ public sealed record LathePostOptions(CamDialect Dialect, string ProgramName = "
 
     /// <summary>DESK-01: comentário do bruto ("BRUTO D30 X 125"), logo depois do zero; null = sem a linha.</summary>
     public string? StockNote { get; init; }
+
+    /// <summary>CODE-CAM-01: uma linha por ferramenta ("FERRAMENTA T1 DESBASTE-EXTERNO RC0.4"), depois do bruto; vazio = nenhuma.</summary>
+    public IReadOnlyList<string> ToolNotes { get; init; } = [];
 }
 
 /// <summary>
@@ -47,6 +50,20 @@ public static class LathePost
         string Comment(string t) => fanuc ? $"({Clean(t)})" : $"; {Clean(t)}";
         string Rapid(double z, double r) => $"{(fanuc ? "G00" : "G0")} X{N(2 * r)} Z{N(z)}";
 
+        // TORNO-FERR-01 (achado 7, decisão 3): posição conhecida no texto do programa ("X.. Z.."); null depois da troca de
+        // ferramenta (o corretor muda a referência) e dos ciclos (G71/G70/G76/CYCLE). Rápido e G1 até onde a ferramenta já está
+        // não saem: o movimento da máquina é o mesmo, só somem linhas.
+        string? at = null;
+        void Move(double z, double r)
+        {
+            string target = $"X{N(2 * r)} Z{N(z)}";
+            if (target != at)
+            {
+                Line(Rapid(z, r));
+                at = target;
+            }
+        }
+
         if (fanuc)
         {
             Line("%");
@@ -72,6 +89,11 @@ public static class LathePost
             Line(Comment(stock));
         }
 
+        foreach (string note in o.ToolNotes)
+        {
+            Line(Comment(note));
+        }
+
         foreach (LatheOperation op in operations)
         {
             Line(Comment(op.Name));
@@ -88,9 +110,11 @@ public static class LathePost
                     Line("M5");
                 }
 
-                Line(Rapid(op.SafeZ, op.SafeR));
+                Move(op.SafeZ, op.SafeR);
                 string label = op.Tool.Name.Length > 0 ? Clean(op.Tool.Name) : $"FERRAMENTA {op.Tool.Number}";
-                Line(fanuc ? $"T{op.Tool.Number:00}{op.Tool.Number:00} ({label})" : $"T{op.Tool.Number} D1 ; {label}");
+                // TORNO-FERR-01: corretor da cópia da ferramenta; vazio = igual ao T (T0202 / T2 D1, como antes)
+                Line(fanuc ? $"{ToolBankPick.LatheTCode(op.Tool.Number, op.Tool.Offset)} ({label})" : $"T{op.Tool.Number} D{op.Tool.Offset ?? 1} ; {label}");
+                at = null;
                 Spindle(op);
                 if (o.Coolant)
                 {
@@ -129,7 +153,7 @@ public static class LathePost
         }
 
         Line("M5");
-        Line(Rapid(lastSafeZ, lastSafeR));
+        Move(lastSafeZ, lastSafeR);
         Line("M30");
         if (fanuc)
         {
@@ -163,7 +187,7 @@ public static class LathePost
         void Thread(LatheOperation op, LatheThread t)
         {
             double zIn = t.StartZ + t.Approach, zOut = t.EndZ - t.Overrun;
-            Line(Rapid(zIn, t.StartRadius));
+            Move(zIn, t.StartRadius);
             if (fanuc)
             {
                 string Mic(double v) => Math.Round(v * 1000).ToString("0", Inv);
@@ -178,7 +202,8 @@ public static class LathePost
                 Line($"CYCLE97({N(t.Pitch)},,{N(t.StartZ)},{N(t.EndZ)},{N(2 * t.CrestRadius)},{N(2 * t.CrestRadius)},{N(t.Approach)},{N(t.Overrun)},{N(t.Height)},{N(t.Allowance)},29,0,{rough},{Math.Max(0, idle)},{(t.Internal ? 4 : 3)},1,{N(t.Clearance)})");
             }
 
-            Line(Rapid(op.SafeZ, op.SafeR));
+            at = null;
+            Move(op.SafeZ, op.SafeR);
         }
 
         void Moves(LatheOperation op)
@@ -188,13 +213,20 @@ public static class LathePost
             {
                 if (m.Kind == MoveKind.Rapid)
                 {
-                    Line(Rapid(m.Z, m.R));
+                    Move(m.Z, m.R);
                     continue;
+                }
+
+                string target = $"X{N(2 * m.R)} Z{N(m.Z)}";
+                if (target == at)
+                {
+                    continue; // G1 parado (comprimento zero): não sai, e o F fica para o próximo G1
                 }
 
                 string f = double.IsNaN(feed) || Math.Abs(m.Feed - feed) > 1e-9 ? $" F{N(m.Feed)}" : "";
                 feed = m.Feed;
-                Line($"G1 X{N(2 * m.R)} Z{N(m.Z)}{f}");
+                Line($"G1 {target}{f}");
+                at = target;
             }
         }
 
@@ -240,16 +272,29 @@ public static class LathePost
 
         void Cycle(LatheOperation op, LatheCycle c, int index)
         {
-            Line(Rapid(c.StartZ, c.StartR));
+            Move(c.StartZ, c.StartR);
+            // TORNO-TNR-01: compensação no comando só no acabamento (G42 externo, G41 interno; G40 no fim)
+            string compOn = c.Internal ? "G41" : "G42";
             if (!c.Rough)
             {
                 // só acabamento: o perfil em movimentos simples
+                if (c.ControllerCompensation)
+                {
+                    Line(compOn);
+                }
+
                 foreach (string b in ProfileBlocks(c, approachBlock: true))
                 {
                     Line(b);
                 }
 
-                Line(Rapid(op.SafeZ, op.SafeR));
+                if (c.ControllerCompensation)
+                {
+                    Line("G40");
+                }
+
+                at = null;
+                Move(op.SafeZ, op.SafeR);
                 return;
             }
 
@@ -268,14 +313,35 @@ public static class LathePost
 
                 if (c.Finish)
                 {
+                    if (c.ControllerCompensation)
+                    {
+                        Line(compOn);
+                    }
+
                     Line($"G70 P{ns} Q{nf}");
+                    if (c.ControllerCompensation)
+                    {
+                        Line("G40");
+                    }
                 }
             }
             else
             {
                 string start = $"CONT{index}", end = $"FIM{index}";
-                int vari = c.Finish ? (c.Internal ? 11 : 9) : (c.Internal ? 3 : 1);
-                Line($"CYCLE95(\"{start}:{end}\",{N(c.DepthOfCut)},{N(c.AllowanceZ)},{N(c.AllowanceR)},,{N(c.RoughFeed)},{N(c.FinishFeed)},{N(c.FinishFeed)},{vari},,,{N(c.Retract)})");
+                string Cycle95(int vari) => $"CYCLE95(\"{start}:{end}\",{N(c.DepthOfCut)},{N(c.AllowanceZ)},{N(c.AllowanceR)},,{N(c.RoughFeed)},{N(c.FinishFeed)},{N(c.FinishFeed)},{vari},,,{N(c.Retract)})";
+                if (c.ControllerCompensation)
+                {
+                    // desbaste sem compensação; acabamento (VARI 5 externo, 7 interno) entre G42/G41 e G40
+                    Line(Cycle95(c.Internal ? 3 : 1));
+                    Line(compOn);
+                    Line(Cycle95(c.Internal ? 7 : 5));
+                    Line("G40");
+                }
+                else
+                {
+                    Line(Cycle95(c.Finish ? (c.Internal ? 11 : 9) : (c.Internal ? 3 : 1)));
+                }
+
                 contours.Append($"{start}:\n");
                 foreach (string b in ProfileBlocks(c, approachBlock: true))
                 {
@@ -285,7 +351,8 @@ public static class LathePost
                 contours.Append($"{end}:\n");
             }
 
-            Line(Rapid(op.SafeZ, op.SafeR));
+            at = null;
+            Move(op.SafeZ, op.SafeR);
         }
     }
 }

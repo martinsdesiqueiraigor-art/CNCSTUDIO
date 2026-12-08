@@ -229,7 +229,7 @@ public sealed class Contour
         return new OffsetResult(contour, null);
     }
 
-    private static Segment2? OffsetSegment(Segment2 s, double d)
+    internal static Segment2? OffsetSegment(Segment2 s, double d)
     {
         if (!s.IsArc)
         {
@@ -252,7 +252,7 @@ public sealed class Contour
     }
 
     /// <summary>Ponto de encontro das duas curvas (prolongadas) mais perto do pivô; null se não se encontram.</summary>
-    private static Point2? IntersectNear(Segment2 a, Segment2 b, Point2 pivot)
+    internal static Point2? IntersectNear(Segment2 a, Segment2 b, Point2 pivot)
     {
         List<Point2> candidates;
         if (!a.IsArc && !b.IsArc)
@@ -363,7 +363,7 @@ public sealed class Contour
         return (bestIndex, best);
     }
 
-    private static Point2 ClosestOnSegment(Segment2 s, Point2 p)
+    internal static Point2 ClosestOnSegment(Segment2 s, Point2 p)
     {
         if (!s.IsArc)
         {

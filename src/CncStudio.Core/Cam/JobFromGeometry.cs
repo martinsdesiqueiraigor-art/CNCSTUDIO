@@ -71,11 +71,54 @@ public static class CamJobFromGeometry
 
                 return ([.. faces.Select(f => AddFacing(job, features, f, modelTopZ))], null);
             case JobOpKind.Drilling:
-                (int index, string? error) = AddDrilling(job, faces);
+                (int index, string? error) = AddDrilling(job, faces, features);
                 return (index < 0 ? [] : [index], error);
+            case JobOpKind.Chamfer:
+                {
+                    // CAM-FACE-02: chanfro pela parede inclinada (largura e ângulo da ponta lidos; profundidade e entrada vazias)
+                    if (ChamferWall(features, faces) is { Why: { } chamferWhy })
+                    {
+                        return ([], chamferWhy);
+                    }
+
+                    WallContour wall = ChamferWall(features, faces).Wall!;
+                    List<int> owned = AppendOwned(job, [], [wall.Contour]);
+                    CamOperationSpec spec = ToolBankPick.EmptyTool(CamJobInfo.NewOperation(JobOpKind.Chamfer, wall.Side, owned[0]));
+                    spec = spec with
+                    {
+                        Label = "Chanfro da parede",
+                        Geometry = new GeoSource([JobGeometry.Of(faces[0])], LoopFilter.Outer, owned),
+                        Levels = CamJobPart.AboveTop(spec.Levels, wall.TopZ) with { BottomZ = wall.BottomZ },
+                        Chamfer = spec.Chamfer! with { Width = wall.ChamferWidth, TipAngle = wall.ChamferTipAngle },
+                    };
+                    spec = CamJobInfo.SetFieldState(spec, CamJobInfo.ChamferWidthField, false, false);
+                    spec = CamJobInfo.SetFieldState(spec, CamJobInfo.TipAngleField, false, false);
+                    job.Operations.Add(spec);
+                    return ([job.Operations.Count - 1], null);
+                }
+
             default:
                 return ([], CamPalette.SoonMessage);
         }
+    }
+
+    /// <summary>CAM-FACE-02: a parede inclinada única da seleção que vira chanfro (ou o motivo de não virar).</summary>
+    private static (WallContour? Wall, string? Why) ChamferWall(MeshFeatures features, IReadOnlyList<MeshFace> faces)
+    {
+        if (faces.Count != 1)
+        {
+            return (null, "Escolha no 3D uma face inclinada (a do chanfro).");
+        }
+
+        (WallContour? wall, string? why) = WallSection.Of(features, faces[0]);
+        if (wall is null)
+        {
+            return (null, why);
+        }
+
+        return wall.Inclined && wall.ChamferTipAngle is > 0 and < 180
+            ? (wall, null)
+            : (null, "Chanfro pede uma face inclinada; esta parede é reta (use Contorno).");
     }
 
     /// <summary>
@@ -103,6 +146,8 @@ public static class CamJobFromGeometry
                 return faces.Select(f => PocketError(features, f, modelTopZ)).FirstOrDefault(w => w is not null);
             case JobOpKind.Facing:
                 return faces.Count == 0 ? "Selecione no 3D a face a aplainar." : faces.Select(f => FacingError(features, f)).FirstOrDefault(w => w is not null);
+            case JobOpKind.Chamfer:
+                return ChamferWall(features, faces).Why;
             case JobOpKind.Drilling:
                 if (faces.Count == 0)
                 {
@@ -132,7 +177,11 @@ public static class CamJobFromGeometry
     }
 
     /// <summary>Um contorno lido da seleção, com a impressão do que o originou (face ou aresta).</summary>
-    private sealed record ContourPiece(Contour Contour, IReadOnlyList<GeoRef> Refs, LoopFilter Loops);
+    private sealed record ContourPiece(Contour Contour, IReadOnlyList<GeoRef> Refs, LoopFilter Loops)
+    {
+        /// <summary>CAM-FACE-02: veio de uma parede clicada (alturas lidas da malha).</summary>
+        public WallContour? Wall { get; init; }
+    }
 
     /// <summary>
     /// Contornos da seleção: aresta = uma peça; face plana para cima = o laço de fora (filtro Externo/Todos) e/ou os de dentro (Internos/Todos).
@@ -166,7 +215,29 @@ public static class CamJobFromGeometry
 
         foreach (MeshFace f in faces)
         {
-            if (f.Kind != FaceKind.Plane || f.Normal.Z < 0.99)
+            if (!(f.Kind == FaceKind.Plane && Math.Abs(f.Normal.Z) >= 0.99))
+            {
+                // CAM-FACE-02: parede (pino, furo, parede reta ou inclinada) = a seção horizontal dela, com o lado do material
+                (WallContour? wall, string? wallWhy) = WallSection.Of(features, f);
+                if (wall is null)
+                {
+                    why = wallWhy;
+                    return [];
+                }
+
+                if (side != ContourSide.OnLine && side != wall.Side)
+                {
+                    why = wall.Side == ContourSide.Outside
+                        ? "O material fica dentro desta parede (pino ou ressalto): o contorno é por fora."
+                        : "O material fica fora desta parede (furo ou rebaixo): o contorno é por dentro.";
+                    return [];
+                }
+
+                pieces.Add(new ContourPiece(wall.Contour, [JobGeometry.Of(f)], LoopFilter.Outer) { Wall = wall });
+                continue;
+            }
+
+            if (f.Normal.Z < 0.99)
             {
                 why = "Escolha uma face plana horizontal voltada para cima (ou as arestas dela).";
                 return [];
@@ -315,7 +386,14 @@ public static class CamJobFromGeometry
             Label = "Contorno do 3D",
             Geometry = new GeoSource(piece.Refs, piece.Loops, owned),
         };
-        spec = CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
+        spec = piece.Wall is { } wall
+            ? spec with
+            {
+                // CAM-FACE-02: alturas da parede clicada (como o fundo do bolsão do 3D); a inclinada sai em degraus pela base
+                Label = wall.Inclined ? "Contorno pela base" : "Contorno da parede",
+                Levels = CamJobPart.AboveTop(spec.Levels, wall.TopZ) with { BottomZ = wall.BottomZ },
+            }
+            : CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
         job.Operations.Add(spec);
         return job.Operations.Count - 1;
     }
@@ -378,8 +456,9 @@ public static class CamJobFromGeometry
 
     private static int AddPocket(CamJob job, MeshFeatures features, MeshFace face, double modelTopZ)
     {
-        var geo = new GeoSource([JobGeometry.Of(face)], LoopFilter.All, []);
-        (List<Contour> contours, bool islands) = PocketContours(features, face, LoopFilter.All);
+        // CAM-ILHAS-01: o bolsão do 3D nasce no filtro automático (como os CAMs de mercado: ilha só onde a parede sobe)
+        (List<Contour> contours, bool islands, PocketBorder border) = PocketContours(features, face, LoopFilter.Auto);
+        var geo = new GeoSource([JobGeometry.Of(face)], LoopFilter.Auto, []) { Border = border };
         List<int> owned = AppendOwned(job, [], contours);
         CamOperationSpec spec = ToolBankPick.EmptyTool(CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, owned[0]));
         spec = spec with
@@ -393,8 +472,21 @@ public static class CamJobFromGeometry
         return job.Operations.Count - 1;
     }
 
-    private static (List<Contour> Contours, bool Islands) PocketContours(MeshFeatures features, MeshFace face, LoopFilter filter)
+    /// <summary>
+    /// Contornos do bolsão: o de fora primeiro e, depois, as ilhas. Todos = todo laço de dentro vira ilha; Só o de fora = nenhuma;
+    /// Automático = só os laços de dentro cuja parede sobe (furo e escareado ficam de fora) e a borda de fora diz se o bolsão é aberto.
+    /// </summary>
+    private static (List<Contour> Contours, bool Islands, PocketBorder Border) PocketContours(MeshFeatures features, MeshFace face, LoopFilter filter)
     {
+        if (filter == LoopFilter.Auto)
+        {
+            IReadOnlyList<SidedLoop> sided = features.ClassifiedLoops(face);
+            var list = new List<Contour> { CamJobPart.Polygon(sided[0].Points) };
+            list.AddRange(sided.Skip(1).Where(l => l.Side == LoopSide.Up).Select(l => CamJobPart.Polygon(l.Points)));
+            PocketBorder border = sided[0].Side switch { LoopSide.Up => PocketBorder.Closed, LoopSide.Down => PocketBorder.Open, _ => PocketBorder.Mixed };
+            return (list, list.Count > 1, border);
+        }
+
         (IReadOnlyList<Point3> outer, IReadOnlyList<IReadOnlyList<Point3>> inner) = SplitLoops(features.BoundaryLoops(face));
         var contours = new List<Contour> { CamJobPart.Polygon(outer) };
         bool islands = filter == LoopFilter.All && inner.Count > 0;
@@ -403,10 +495,10 @@ public static class CamJobFromGeometry
             contours.AddRange(inner.Select(CamJobPart.Polygon));
         }
 
-        return (contours, islands);
+        return (contours, islands, PocketBorder.Closed);
     }
 
-    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes)
+    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures? features = null)
     {
         if (holes.Count == 0)
         {
@@ -432,6 +524,12 @@ public static class CamJobFromGeometry
         spec = high - low <= 0.01
             ? spec with { Levels = spec.Levels with { BottomZ = Math.Round(low, 3) } }
             : CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
+        // CAM-FURO-02: furo passante (fundo do furo no fundo da peça, a regra do HoleRecognizer) nasce com "ponta passa", saída vazia
+        if (features?.Mesh is { } mesh && holes.All(h => h.Box.Min.Z <= mesh.Bounds.Min.Z + 0.01))
+        {
+            spec = CamJobInfo.WithTipThrough(spec, true);
+        }
+
         job.Operations.Add(spec);
         return (job.Operations.Count - 1, null);
     }
@@ -503,13 +601,13 @@ public static class CamJobFromGeometry
                     return why;
                 }
 
-                (List<Contour> contours, bool islands) = PocketContours(features, faces[0], loops);
+                (List<Contour> contours, bool islands, PocketBorder border) = PocketContours(features, faces[0], loops);
                 List<int> owned = AppendOwned(job, old.Owned, contours, index);
                 job.Operations[index] = spec with
                 {
                     ContourIndex = owned[0],
                     Islands = islands,
-                    Geometry = new GeoSource([JobGeometry.Of(faces[0])], loops, owned),
+                    Geometry = new GeoSource([JobGeometry.Of(faces[0])], loops, owned) { Border = border },
                 };
                 return null;
             case JobOpKind.Contour:
@@ -524,7 +622,7 @@ public static class CamJobFromGeometry
                         return "O contorno usa uma face ou arestas de um mesmo laço. Para outro laço, crie outra operação.";
                     }
 
-                    List<ContourPiece> pieces = ContourPieces(features, faces, edges, cp.Side, loops == LoopFilter.All ? LoopFilter.Outer : loops, out string? cwhy);
+                    List<ContourPiece> pieces = ContourPieces(features, faces, edges, cp.Side, loops is LoopFilter.All or LoopFilter.Auto ? LoopFilter.Outer : loops, out string? cwhy);
                     if (cwhy is not null)
                     {
                         return cwhy;
@@ -574,6 +672,24 @@ public static class CamJobFromGeometry
                     Geometry = new GeoSource([.. faces.Select(JobGeometry.Of)], loops, ownedHoles),
                 };
                 return null;
+            case JobOpKind.Chamfer:
+                {
+                    // CAM-FACE-02: trocar a face inclinada do chanfro (só a aresta muda; largura e ângulo digitados ficam)
+                    (WallContour? wall, string? cwhy) = ChamferWall(features, faces);
+                    if (wall is null || edges.Count > 0)
+                    {
+                        return cwhy ?? "O chanfro usa uma face inclinada.";
+                    }
+
+                    List<int> ownedChamfer = AppendOwned(job, old.Owned, [wall.Contour], index);
+                    job.Operations[index] = spec with
+                    {
+                        ContourIndex = ownedChamfer[0],
+                        Geometry = new GeoSource([JobGeometry.Of(faces[0])], LoopFilter.Outer, ownedChamfer),
+                    };
+                    return null;
+                }
+
             default:
                 return CamPalette.SoonMessage;
         }

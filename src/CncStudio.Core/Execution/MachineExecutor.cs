@@ -75,6 +75,7 @@ public sealed partial class MachineExecutor
 
         _workOffset = OffsetFor(54);
         _position = settings.StartPosition + Offset;
+        _startUnknown = settings.StartUnknown;
         _variables.SystemVariables = ReadSystemVariable;
     }
 
@@ -1018,12 +1019,26 @@ public sealed partial class MachineExecutor
     /// </summary>
     private bool _zAtMachineHome;
 
+    /// <summary>SIM-INICIO-01: ainda não houve movimento e a posição inicial é desconhecida (<see cref="MachineSettings.StartUnknown"/>).</summary>
+    private bool _startUnknown;
+
     private void AddMove(Move move)
     {
         // só os que andam em X ou Y somem: girar o eixo rotativo no lugar continua desenhado
         if (_zAtMachineHome && !_capturing && (Math.Abs(move.End.X - move.Start.X) > 1e-9 || Math.Abs(move.End.Y - move.Start.Y) > 1e-9))
         {
             return;
+        }
+
+        // SIM-INICIO-01: posição inicial desconhecida: o primeiro movimento reto começa no próprio destino
+        // (a ferramenta aparece no primeiro ponto que o programa manda, sem traço vindo do zero da peça)
+        if (_startUnknown && !_capturing)
+        {
+            _startUnknown = false;
+            if (!move.IsArc)
+            {
+                move = move with { Start = move.End };
+            }
         }
 
         // Avanço por rotação (G95/G99): o movimento guarda mm/min, calculado com a rotação no ponto

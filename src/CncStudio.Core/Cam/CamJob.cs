@@ -3,7 +3,7 @@ using CncStudio.Core.Generators;
 namespace CncStudio.Core.Cam;
 
 /// <summary>Tipo da operação de fresa guardada no Job.</summary>
-public enum JobOpKind { Contour, Pocket, Facing, Drilling, WrapText, Chamfer }
+public enum JobOpKind { Contour, Pocket, Facing, Drilling, WrapText, Chamfer, Rough3D, Finish3D }
 
 /// <summary>
 /// Face girada no 4º eixo (mesa): letra do eixo (A ou B), ângulo e distância do centro do eixo até a face virada para cima.
@@ -19,7 +19,26 @@ public sealed record RotaryFaceSpec(string Axis, double Angle, double AxisToFace
 }
 
 /// <summary>Furação pelos círculos do desenho: tipo de ciclo, bicada e pausa.</summary>
-public sealed record DrillSpec(DrillCycleKind Cycle = DrillCycleKind.Drill, double Peck = 0, double DwellSeconds = 0);
+public sealed record DrillSpec(DrillCycleKind Cycle = DrillCycleKind.Drill, double Peck = 0, double DwellSeconds = 0)
+{
+    /// <summary>
+    /// CAM-FURO-02: furo passante, a ponta da broca passa do fundo digitado (Fusion: "Drill tip through bottom"). Desligado = a ponta
+    /// para no fundo (como sempre foi).
+    /// </summary>
+    public bool TipThrough { get; init; }
+
+    /// <summary>CAM-FURO-02: quanto o Ø cheio passa abaixo do fundo, em mm (digitado; Fusion: "Break-through depth").</summary>
+    public double Exit { get; init; }
+
+    /// <summary>CAM-FURO-02: ângulo da ponta da broca, em graus (copiado do banco ou digitado).</summary>
+    public double TipAngle { get; init; }
+
+    /// <summary>Altura da ponta cônica de uma broca de diâmetro <paramref name="diameter"/>: Ø/2 ÷ tan(ângulo/2).</summary>
+    public double TipLength(double diameter) => diameter / 2 / Math.Tan(TipAngle / 2 * Math.PI / 180);
+
+    /// <summary>Quanto a ponta desce abaixo do fundo digitado: ponta + saída com "ponta passa"; 0 sem.</summary>
+    public double BelowBottom(double diameter) => TipThrough ? TipLength(diameter) + Exit : 0;
+}
 
 /// <summary>Texto enrolado no cilindro (4º eixo contínuo): texto, altura das letras, eixo (A ou B) e dados do cilindro.</summary>
 public sealed record WrapSpec(string Text, double LetterHeight, string Axis, WrapSetup Setup);
@@ -107,6 +126,16 @@ public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Le
 
     public DrillSpec? Drill { get; init; }
 
+    /// <summary>CAM-3D-01: desbaste e acabamento 3D (<see cref="JobOpKind.Rough3D"/>, <see cref="JobOpKind.Finish3D"/>).</summary>
+    public Surface3DParams? Surface3D { get; init; }
+
+    /// <summary>
+    /// CAM-AR-01: topo a partir do material (como o "Stock top" do Fusion, mas com o bruto que sobrou das operações anteriores).
+    /// False = topo digitado, como sempre. Só vale para Faceamento, Contorno e Bolsão na grade de alturas (<see cref="CamStockStart"/>).
+    /// Campo opcional do arquivo (versão 9).
+    /// </summary>
+    public bool TopFromStock { get; init; }
+
     public WrapSpec? Wrap { get; init; }
 
     /// <summary>Leva a operação para uma face girada (não vale para o texto no cilindro, que já gira sozinho).</summary>
@@ -141,7 +170,7 @@ public sealed class CamJob
     /// (<see cref="CamJobStock.NeedsVersion2"/>, <see cref="CamJobProgram.NeedsVersion3"/>). Versão 4 quando tem peça STEP ou furação
     /// com lista de contornos (M3D, <see cref="CamJobPart.NeedsVersion4"/>).
     /// </summary>
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 10;
 
     public string Name { get; set; } = "TRABALHO";
 
@@ -182,6 +211,12 @@ public sealed class CamJob
 
     /// <summary>Peça em STEP (M3D-1); null = peça só pelo DXF (como antes). Uma fonte só: com STEP, os contornos nascem das faces.</summary>
     public JobPartStep? PartStep { get; set; }
+
+    /// <summary>
+    /// CAM-3D-01: malha da peça já posta no referencial do trabalho, para as operações 3D. Vem da casca (o STEP só abre no desktop);
+    /// não vai para o arquivo. Null = sem peça 3D aberta (operação 3D dá erro).
+    /// </summary>
+    public Cam3D.TriangleMesh? PartMesh { get; set; }
 
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
@@ -270,12 +305,20 @@ public sealed class CamJob
                 case JobOpKind.WrapText when s.Wrap is null:
                     errors.Add(at + "faltam os dados do texto no cilindro.");
                     break;
+                case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is null:
+                    errors.Add(at + "faltam os dados da operação 3D.");
+                    break;
             }
 
             bool needsContour = s.Kind is JobOpKind.Contour or JobOpKind.Pocket or JobOpKind.Facing or JobOpKind.Chamfer;
             if (needsContour && (s.ContourIndex < 0 || s.ContourIndex >= Contours.Count))
             {
                 errors.Add(at + "escolha um contorno do desenho.");
+            }
+
+            if (s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D && s.ContourIndex >= Contours.Count)
+            {
+                errors.Add(at + "o contorno do limite não existe no desenho.");
             }
 
             if (s.Kind == JobOpKind.Drilling && s.ContourIndex >= Contours.Count)
@@ -338,8 +381,11 @@ public static class CamJobBuilder
         return items;
     }
 
-    /// <summary>Gera o programa inteiro. Se alguma operação ligada falhar, não gera texto e devolve os erros.</summary>
-    public static JobBuild Build(CamJob job, MachineProfile? machine)
+    /// <summary>
+    /// Gera o programa inteiro. Se alguma operação ligada falhar, não gera texto e devolve os erros. <paramref name="bank"/>: banco da
+    /// fresa; só é usado quando alguma operação começa no material (CAM-AR-01), para saber a forma das ferramentas no bruto simulado.
+    /// </summary>
+    public static JobBuild Build(CamJob job, MachineProfile? machine, ToolBank? bank = null)
     {
         IReadOnlyList<string> structure = job.Validate();
         if (structure.Count > 0)
@@ -347,7 +393,39 @@ public static class CamJobBuilder
             return new JobBuild("", [], [], structure, []);
         }
 
-        IReadOnlyList<JobOpResult> items = BuildOperations(job, machine);
+        return Assemble(job, machine, Sequence(job, machine, bank), bank);
+    }
+
+    /// <summary>
+    /// CAM-AR-01: o programa a partir de um bruto por operação já calculado fora da tela (o mesmo trabalho, sem mudança depois do
+    /// cálculo), sem simular de novo. <paramref name="timeline"/> null ou sem bruto: gera pelo topo digitado e avisa nas operações
+    /// que começam no material. Sem nenhuma, é igual ao <see cref="Build"/>.
+    /// </summary>
+    public static JobBuild BuildFrom(CamJob job, MachineProfile? machine, CamStockTimeline? timeline, ToolBank? bank = null)
+    {
+        IReadOnlyList<string> structure = job.Validate();
+        if (structure.Count > 0)
+        {
+            return new JobBuild("", [], [], structure, []);
+        }
+
+        return !InOrder(job) ? Assemble(job, machine, (BuildOperations(job, machine), []), bank)
+            : Assemble(job, machine, FromTimeline(job, machine, timeline), bank);
+    }
+
+    /// <summary>
+    /// CAM-AR-01 e CAM-RESTO-01: alguma operação ligada depende do bruto das anteriores ("começar no material" ou desbaste de resto);
+    /// o programa sai das operações geradas e simuladas em ordem.
+    /// </summary>
+    public static bool InOrder(CamJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
+    }
+
+    private static JobBuild Assemble(CamJob job, MachineProfile? machine, (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) built, ToolBank? bank)
+    {
+        (IReadOnlyList<JobOpResult> items, IReadOnlyList<string> startNotes) = built;
         var errors = items.Where(x => !x.Ok).Select(x => $"Operação {x.Index + 1}: {x.Error}").ToList();
         List<CamOperation> ops = items.Where(x => !x.Skipped && x.Ok).Select(x => x.Result!.Operation!).ToList();
         if (errors.Count == 0 && ops.Count == 0)
@@ -372,20 +450,63 @@ public static class CamJobBuilder
             return new JobBuild("", ops, items, ["Zero da peça: falta o desenho para achar o ponto"], []);
         }
 
+        // CAM-RAPIDO-02: operação sem giro depois de face girada precisa do eixo em 0°; sem poder voltar, ela cortaria com a mesa girada
+        string[] stuck = [.. CamPost.UnwindsBefore(ops).Where(u => !CamPost.CanReturnToZero(machine, u.Letter))
+            .Select(u => $"{ops[u.Operation].Name}: vem depois de uma face girada e o eixo {u.Letter} não pode voltar a 0° ({(machine?.AxisOf(u.Letter) is null ? "o perfil da máquina não informa este eixo" : "0° está fora do curso do eixo no perfil")}). Leve a operação para antes da face girada ou ajuste o perfil.")];
+        if (stuck.Length > 0)
+        {
+            return new JobBuild("", ops, items, stuck, []);
+        }
+
         var warnings = new List<string>(CamPost.Check(ops, machine));
         warnings.AddRange(ops.SelectMany(o => o.Warnings));
+        warnings.AddRange(startNotes);
         // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa
         warnings.AddRange(CamJobProgram.Warnings(job));
         // Siemens não escreve o número (sai só o nome): o valor passado não aparece no programa
         int number = job.ProgramNumber ?? 0;
         // zero da peça (UX-04g PR B): translação das operações já geradas; o Z digitado segue medido do topo da peça pronta
         IReadOnlyList<CamOperation> placed = CamJobZero.Translate(ops, CamJobZero.Position(job)!.Value);
-        var options = new PostOptions(job.Dialect, job.Name, number, job.WorkOffset!.Value, job.Coolant, machine) { ZeroNote = CamJobZero.HeaderNote(job), StockNote = HandoffStock.InProgram(job)?.CommentText() };
+        var options = new PostOptions(job.Dialect, job.Name, number, job.WorkOffset!.Value, job.Coolant, machine) {
+            ZeroNote = CamJobZero.HeaderNote(job),
+            // CODE-CAM-01: o bruto leva a posição e cada ferramenta o tipo e as medidas (do banco, quando o T está nele sem conflito)
+            StockNote = CamHandoffProgram.StockNote(HandoffStock.InProgram(job)),
+            ToolNotes = [.. CamHandoff.Create(job, "", machine, bank).Tools.Select(CamHandoffProgram.ToolNote)],
+        };
         string program = CamPost.Generate(placed, options);
         return new JobBuild(program, ops, items, errors, warnings);
     }
 
-    private static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)
+    /// <summary>
+    /// CAM-AR-01: sem operação que comece no material, o caminho de sempre. Com alguma, as operações são geradas e simuladas em ordem
+    /// (<see cref="CamStockTimeline"/>), cada uma sobre o bruto da anterior já ajustada. Sem bruto por operação, gera pelo topo digitado e avisa.
+    /// </summary>
+    private static (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) Sequence(CamJob job, MachineProfile? machine, ToolBank? bank)
+    {
+        if (!InOrder(job))
+        {
+            return (BuildOperations(job, machine), []);
+        }
+
+        return FromTimeline(job, machine, CamStockTimeline.Compute(job, machine, bank));
+    }
+
+    private static (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) FromTimeline(CamJob job, MachineProfile? machine, CamStockTimeline? timeline)
+    {
+        if (timeline is { Problem: null } && timeline.Items.Count == job.Operations.Count)
+        {
+            return (timeline.Items, timeline.StartNotes);
+        }
+
+        string why = (timeline?.Problem ?? "sem bruto por operação").TrimEnd('.');
+        List<string> notes = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && x.o.TopFromStock && x.o.PocketParams is not { Rest: true }).Select(x => CamStockStart.KeptNote(x.i, why))];
+        // CAM-RESTO-01: sem bruto por operação o resto não gera (o erro diz o motivo)
+        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || x.Error != CamOperations.RestUnavailable ? x
+            : new JobOpResult(x.Index, false, new OperationResult(null, $"{CamOperations.RestUnavailable} Motivo: {why}.")))];
+        return (items, notes);
+    }
+
+    internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)
     {
         if (CamJobInfo.MissingError(s) is { } missing)
         {
@@ -396,6 +517,12 @@ public static class CamJobBuilder
         if (s.Tool.Validate() is { } toolError)
         {
             return new OperationResult(null, toolError);
+        }
+
+        // CAM-RESTO-01: o resto usa o motor do adaptativo
+        if (s.PocketParams is { Rest: true, Strategy: not PocketStrategy.Adaptive })
+        {
+            return new OperationResult(null, "O desbaste de resto usa a estratégia Adaptativo.");
         }
 
         OperationResult result;
@@ -416,6 +543,11 @@ public static class CamJobBuilder
         if (!result.Ok)
         {
             return result;
+        }
+
+        if (s.Kind != JobOpKind.WrapText && result.Operation is { } plain)
+        {
+            result = new OperationResult(plain with { Moves = CamRapids.Straighten(plain.Moves) }, null);
         }
 
         if (s.Face is { } face && s.Kind != JobOpKind.WrapText)
@@ -448,6 +580,93 @@ public static class CamJobBuilder
         return RotaryIndexing.PlaceTilted(op, machine, new TiltedFace(face.Angle, face.Angle2, face.AxisToFace));
     }
 
+    /// <summary>Folga além do bruto na borda aberta (mm), somada ao raio da ferramenta: a fresa passa toda para fora do material.</summary>
+    public const double OpenBorderClearance = 1;
+
+
+    public const string OpenBorderStockError = "Borda aberta precisa de bruto bloco, cilindro ou tubo.";
+
+    /// <summary>
+    /// Bolsão do filtro automático (CAM-ILHAS-01): ilhas = os contornos da operação depois do de fora (só os que sobem; outros
+    /// contornos do trabalho não entram). Borda aberta: o limite vira o corte do bruto na altura do fundo, aumentado do raio + folga.
+    /// </summary>
+    private static OperationResult AutoPocket(CamJob job, CamOperationSpec s, Contour part, GeoSource geo)
+    {
+        List<Contour> islands = [.. geo.Owned.Skip(1).Where(i => i >= 0 && i < job.Contours.Count).Select(i => job.Contours[i])];
+        Contour boundary = part;
+        if (geo.Border == PocketBorder.Mixed)
+        {
+            // CAM-ABERTO-01: os trechos sem parede vão até o bruto + raio + folga; os com parede continuam limite
+            if (job.PartMesh is not { } mesh)
+            {
+                return new OperationResult(null, PocketOpenSides.NeedsMesh);
+            }
+
+            if (StockSection(job, s.Levels.BottomZ, (s.Tool.Diameter / 2) + OpenBorderClearance) is not { } grown)
+            {
+                return new OperationResult(null, OpenBorderStockError);
+            }
+
+            (Contour? extended, string? why) = PocketOpenSides.Extend(part, mesh, s.Levels.BottomZ, grown);
+            if (extended is null)
+            {
+                return new OperationResult(null, why);
+            }
+
+            boundary = extended;
+        }
+        else if (geo.Border == PocketBorder.Open)
+        {
+            if (StockSection(job, s.Levels.BottomZ, (s.Tool.Diameter / 2) + OpenBorderClearance) is not { } section)
+            {
+                return new OperationResult(null, OpenBorderStockError);
+            }
+
+            boundary = section;
+            if (s.PocketParams!.Strategy == PocketStrategy.Adaptive && StockSection(job, s.Levels.BottomZ, 0) is { } stock
+                && StockSection(job, s.Levels.BottomZ, (2 * s.Tool.Diameter) + OpenBorderClearance) is { } room)
+            {
+                // CAM-ADAPT-01b: o adaptativo entra por fora; precisa de espaço livre em volta do bruto
+                boundary = room;
+                s = s with { PocketParams = s.PocketParams with { AdaptiveStock = stock } };
+            }
+        }
+
+        PocketParams pocket = s.PocketParams!.Entry == PocketEntry.PreDrill ? s.PocketParams with { PreDrillPoint = FirstPreDrill(job, s, boundary) } : s.PocketParams!;
+        return islands.Count > 0
+            ? CamOperations.PocketWithIslands(boundary, islands, s.Tool, s.Levels, pocket)
+            : CamOperations.Pocket(boundary, s.Tool, s.Levels, pocket);
+    }
+
+    /// <summary>
+    /// Corte do bruto na altura <paramref name="z"/>, aumentado de <paramref name="grow"/>: bloco = retângulo; cilindro ou tubo em pé = círculo
+    /// externo; deitado = retângulo da corda. Null sem bruto completo, com bruto STEP ou com a altura fora do bruto.
+    /// </summary>
+    public static Contour? StockSection(CamJob job, double z, double grow)
+    {
+        if (CamJobStock.Check(job).Solid is not { } b || b.Kind == StockSolidKind.Step || z < b.MinZ - 1e-6 || z > b.MaxZ + 1e-6)
+        {
+            return null;
+        }
+
+        if (b.Kind == StockSolidKind.Box)
+        {
+            return Contour.Rectangle(b.MinX - grow, b.MinY - grow, b.SizeX + (2 * grow), b.SizeY + (2 * grow));
+        }
+
+        double r = b.Diameter / 2;
+        double cx = (b.MinX + b.MaxX) / 2, cy = (b.MinY + b.MaxY) / 2, cz = (b.MinZ + b.MaxZ) / 2;
+        if (b.Axis == StockAxis.Z)
+        {
+            return Contour.Circle(new Point2(cx, cy), r + grow);
+        }
+
+        double half = Math.Sqrt(Math.Max(0, (r * r) - ((z - cz) * (z - cz))));
+        return b.Axis == StockAxis.X
+            ? Contour.Rectangle(b.MinX - grow, cy - half - grow, b.SizeX + (2 * grow), (2 * half) + (2 * grow))
+            : Contour.Rectangle(cx - half - grow, b.MinY - grow, (2 * half) + (2 * grow), b.SizeY + (2 * grow));
+    }
+
     private static OperationResult Plain(CamJob job, CamOperationSpec s)
     {
         Contour? part = s.ContourIndex >= 0 && s.ContourIndex < job.Contours.Count ? job.Contours[s.ContourIndex] : null;
@@ -456,6 +675,11 @@ public static class CamJobBuilder
             case JobOpKind.Contour:
                 return CamOperations.Contour(part!, s.Tool, s.Levels, s.ContourParams!);
             case JobOpKind.Pocket:
+                if (s.Geometry is { Loops: LoopFilter.Auto } auto)
+                {
+                    return AutoPocket(job, s, part!, auto);
+                }
+
                 PocketParams pocket = s.PocketParams!.Entry == PocketEntry.PreDrill ? s.PocketParams with { PreDrillPoint = FirstPreDrill(job, s, part!) } : s.PocketParams!;
                 return s.Islands
                     ? CamOperations.PocketWithIslands(part!, CamOperations.FindIslands(part!, job.Contours), s.Tool, s.Levels, pocket)
@@ -476,7 +700,32 @@ public static class CamJobBuilder
                 }
 
                 DrillSpec d = s.Drill!;
-                return CamOperations.Drilling(s.Tool, s.Levels.SafeZ, holes.Select(h => h.Center), d.Cycle, s.Levels.TopZ, s.Levels.BottomZ, s.Levels.ClearanceZ, d.Peck, d.DwellSeconds);
+                if (d.TipThrough)
+                {
+                    // CAM-FURO-02: furo passante: a ponta desce ponta + saída abaixo do fundo, para o Ø cheio vazar a peça
+                    if (d.Cycle is DrillCycleKind.Tap or DrillCycleKind.BoreFeed or DrillCycleKind.BoreStop)
+                    {
+                        return new OperationResult(null, "\"Ponta passa\" vale só para furar (G81, G82, G83, G73): macho e mandrilhar não têm ponta de broca.");
+                    }
+
+                    if (!(d.TipAngle > 0 && d.TipAngle < 180))
+                    {
+                        return new OperationResult(null, $"{CamJobInfo.TipAngleField} da broca precisa ficar entre 0° e 180°.");
+                    }
+
+                    if (d.Exit < 0)
+                    {
+                        return new OperationResult(null, $"{CamJobInfo.DrillExitField} não pode ser negativa.");
+                    }
+                }
+
+                double below = d.BelowBottom(s.Tool.Diameter);
+                OperationResult drilled = CamOperations.Drilling(s.Tool, s.Levels.SafeZ, holes.Select(h => h.Center), d.Cycle, s.Levels.TopZ, s.Levels.BottomZ - below, s.Levels.ClearanceZ, d.Peck, d.DwellSeconds);
+                return d.TipThrough && drilled.Operation is { } op
+                    ? new OperationResult(op with { Warnings = [.. op.Warnings, CamJobInfo.DrillThroughNote(d, s.Tool.Diameter)] }, null)
+                    : drilled;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D:
+                return CamSurface3D.Build(job, s);
             default:
                 return new OperationResult(null, "Tipo de operação sem gerador: " + s.Kind + ".");
         }

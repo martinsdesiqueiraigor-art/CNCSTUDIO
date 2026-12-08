@@ -109,6 +109,17 @@ public partial class CamView : UserControl
         }
     }
 
+    /// <summary>CODE-CAM-01b: salvar o programa com o pacote ao lado (fresa e torno).</summary>
+    public Func<string, string, CncStudio.Core.Cam.CamHandoff, Task<string?>>? SaveProgram
+    {
+        get => JobPanel.SaveProgram;
+        set
+        {
+            JobPanel.SaveProgram = value;
+            LatheJobPanel.SaveProgram = value;
+        }
+    }
+
     public Func<string, Task>? CopyText
     {
         get => _copyText;
@@ -137,6 +148,45 @@ public partial class CamView : UserControl
     public string JobViewOptions
     {
         set => JobPanel.ViewOptions = value;
+    }
+
+    /// <summary>Chave "Bruto por operação" guardada nas preferências (CAM-STOCK-02).</summary>
+    public bool JobStockSteps
+    {
+        set => JobPanel.StockSteps = value;
+    }
+
+    /// <summary>Guarda a chave "Bruto por operação".</summary>
+    public Action<bool>? SaveJobStockSteps
+    {
+        get => JobPanel.SaveStockSteps;
+        set => JobPanel.SaveStockSteps = value;
+    }
+
+    /// <summary>Chave "Operações novas: começar no material" guardada nas preferências (CAM-AR-01b).</summary>
+    public bool JobNewOpsFromStock
+    {
+        set => JobPanel.NewOpsFromStock = value;
+    }
+
+    /// <summary>Guarda a chave "Operações novas: começar no material".</summary>
+    public Action<bool>? SaveJobNewOpsFromStock
+    {
+        get => JobPanel.SaveNewOpsFromStock;
+        set => JobPanel.SaveNewOpsFromStock = value;
+    }
+
+    /// <summary>Chave "Peça × bruto" guardada nas preferências (CAM-STOCK-03b).</summary>
+    public bool JobStockCompare
+    {
+        set => JobPanel.StockCompare = value;
+    }
+
+    /// <summary>Guarda a chave "Peça × bruto".</summary>
+    public Action<bool>? SaveJobStockCompare
+    {
+        get => JobPanel.SaveStockCompare;
+        set => JobPanel.SaveStockCompare = value;
     }
 
     /// <summary>Guarda as escolhas dos chips do 3D do Trabalho fresa.</summary>
@@ -209,6 +259,8 @@ public partial class CamView : UserControl
             CamRecent.Add(path, IsLatheJob(text));
         }
 
+        // CAM-ACHADOS-02: o Trabalho procura a peça ao lado do arquivo aberto
+        JobPanel.JobPath = files[0].TryGetLocalPath();
         return (files[0].Name, text);
     }
 
@@ -261,6 +313,7 @@ public partial class CamView : UserControl
         if (file.TryGetLocalPath() is { } path)
         {
             CamRecent.Add(path, IsLatheJob(text));
+            JobPanel.JobPath = path;
         }
     }
 
@@ -268,6 +321,11 @@ public partial class CamView : UserControl
     private void OpenJobText(string text, string? path)
     {
         bool lathe = IsLatheJob(text);
+        if (path is not null)
+        {
+            JobPanel.JobPath = path;
+        }
+
         ShowMachine(job: !lathe, latheJob: lathe);
         string? error = lathe ? LatheJobPanel.OpenText(text) : JobPanel.OpenText(text);
         if (error is null && path is not null)
@@ -412,13 +470,35 @@ public partial class CamView : UserControl
 
     public Action<string>? SetActiveMachine
     {
-        get => MachinePanel.SetActive;
-        set => MachinePanel.SetActive = value;
+        get => _setActiveMachine;
+        set
+        {
+            // CAM-ACHADOS-02: escolher outro perfil refaz o Trabalho aberto na hora (antes ficava "sem perfil" até reabrir)
+            _setActiveMachine = value;
+            MachinePanel.SetActive = name =>
+            {
+                value?.Invoke(name);
+                JobPanel.MachineChanged();
+            };
+        }
     }
+
+    private Action<string>? _setActiveMachine;
 
     public Action? SaveMachines
     {
-        get => MachinePanel.Save;
-        set => MachinePanel.Save = value;
+        get => _saveMachines;
+        set
+        {
+            // perfil editado e salvo: idem
+            _saveMachines = value;
+            MachinePanel.Save = () =>
+            {
+                value?.Invoke();
+                JobPanel.MachineChanged();
+            };
+        }
     }
+
+    private Action? _saveMachines;
 }

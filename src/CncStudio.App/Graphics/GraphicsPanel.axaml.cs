@@ -266,6 +266,13 @@ public partial class GraphicsPanel : UserControl
             else
             {
                 _map = SimulationFactory.MillStock(Stock, _path, profileOf, SimulationFactory.DesktopCells);
+                // CAM-CIL-01: bruto redondo, tubo ou sextavado em pé (do setup ou do comentário BRUTO D…, que o setup da simulação já traz)
+                // com a forma, como na web; antes o desktop desenhava só o bloco que o envolve
+                if (Stock is not null && SimulationFactory.MillShapeOf(Setup) is { } shape)
+                {
+                    SimulationFactory.ApplyRoundShape(_map, shape);
+                }
+
                 _simulation = new MaterialSimulator(_map, _path.Moves, profileOf, SimulationFactory.RotatedMoveSkipper(_path));
                 _scene = SimulationScene.ForMill(_map, _path, profileOf, Setup);
                 _stockBounds = Bounds3.Empty

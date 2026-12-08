@@ -73,6 +73,38 @@ public partial class MainWindow
             LoadText(text, null, name, package: package);
             ShowModule("code");
         };
+        // CODE-CAM-01b: o CAM salva o programa e, ao lado, o pacote (o mesmo do "Enviar ao Code"), na última pasta usada
+        Cam.SaveProgram = async (suggested, program, package) =>
+        {
+            bool siemens = suggested.EndsWith(".mpf", StringComparison.OrdinalIgnoreCase);
+            IStorageFolder? start = _settings.CamProgramFolder is { } last && Directory.Exists(last) ? await StorageProvider.TryGetFolderFromPathAsync(last) : null;
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Salvar programa do CAM",
+                SuggestedFileName = suggested,
+                SuggestedStartLocation = start,
+                DefaultExtension = siemens ? "mpf" : "nc",
+                FileTypeChoices = [siemens ? new FilePickerFileType("Programa Siemens") { Patterns = ["*.mpf"] } : new FilePickerFileType("Programa Fanuc") { Patterns = ["*.nc"] }],
+            });
+            if (file?.TryGetLocalPath() is not { } path)
+            {
+                return null;
+            }
+
+            try
+            {
+                await File.WriteAllTextAsync(path, program);
+                CncStudio.Core.Cam.CamHandoffFile.Write(path, package);
+                _settings.CamProgramFolder = Path.GetDirectoryName(path);
+                _settings.Save();
+                return path;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AnalysisStatus.Text = $"Programa não salvo: {ex.Message}";
+                return null;
+            }
+        };
         Statistics.FromCam = ToolFromCam;
         // larguras das divisórias do Trabalho fresa (UX-04c): preferência local do app
         Cam.JobPanes = (_settings.CamTreeWidth, _settings.CamPropsWidth);
@@ -87,6 +119,27 @@ public partial class MainWindow
         Cam.SaveJobViewOptions = text =>
         {
             _settings.CamView3D = text;
+            _settings.Save();
+        };
+        // CAM-STOCK-02: bruto por operação (preferência local)
+        Cam.JobStockSteps = _settings.CamStockSteps;
+        Cam.SaveJobStockSteps = on =>
+        {
+            _settings.CamStockSteps = on;
+            _settings.Save();
+        };
+        // CAM-STOCK-03b: peça × bruto (preferência local)
+        Cam.JobStockCompare = _settings.CamStockCompare;
+        Cam.SaveJobStockCompare = on =>
+        {
+            _settings.CamStockCompare = on;
+            _settings.Save();
+        };
+        // CAM-AR-01b: operações novas começam no material (preferência local)
+        Cam.JobNewOpsFromStock = _settings.CamNewOpsFromStock;
+        Cam.SaveJobNewOpsFromStock = on =>
+        {
+            _settings.CamNewOpsFromStock = on;
             _settings.Save();
         };
         Cam.MachineProfilesSource = () => _settings.MachineProfiles;
@@ -128,9 +181,15 @@ public partial class MainWindow
         {
             IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Peça em STEP",
+                Title = "Peça (STEP ou STL)",
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("Modelo STEP") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP"] }],
+                // CAM-ACHADOS-02: a peça do Trabalho também pode ser STL (lida em mm pelo Core)
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Modelo 3D (STEP, STL)") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP", "*.stl", "*.STL"] },
+                    new FilePickerFileType("Modelo STEP") { Patterns = ["*.step", "*.STEP", "*.stp", "*.STP"] },
+                    new FilePickerFileType("Modelo STL") { Patterns = ["*.stl", "*.STL"] },
+                ],
             });
 
             // o trabalho guarda o caminho: só arquivo com caminho no computador serve

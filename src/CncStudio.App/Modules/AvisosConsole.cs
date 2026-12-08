@@ -23,6 +23,7 @@ public sealed class AvisosConsole : Border
     private readonly StackPanel _rows = new() { Spacing = 2 };
 
     private IReadOnlyList<string> _warnings = [];
+    private IReadOnlyList<string> _derived = [];
     private IReadOnlyList<string> _checks = [];
     private bool _open = true;
 
@@ -46,10 +47,27 @@ public sealed class AvisosConsole : Border
     }
 
     /// <summary>Avisos do programa (do Core) e T em conflito com o banco ativo (nível Conferir).</summary>
-    public void SetWarnings(IEnumerable<string> warnings, IEnumerable<string> checks)
+    public void SetWarnings(IEnumerable<string> warnings, IEnumerable<string> checks, IEnumerable<string>? infos = null)
     {
         _warnings = [.. warnings.Distinct()];
         _checks = [.. checks.Distinct()];
+        _infos = [.. (infos ?? []).Distinct()];
+        Render();
+    }
+
+    // CAM-RESTO-01: linhas do programa que só informam (nível Info)
+    private List<string> _infos = [];
+
+    /// <summary>Erros calculados pela tela (CAM-STOCK-03b: gouge da peça × bruto); nível Erro, trocados a cada cálculo.</summary>
+    public void SetDerivedErrors(IEnumerable<string> errors)
+    {
+        List<string> next = [.. errors.Distinct()];
+        if (next.SequenceEqual(_derived))
+        {
+            return;
+        }
+
+        _derived = next;
         Render();
     }
 
@@ -60,8 +78,10 @@ public sealed class AvisosConsole : Border
     {
         var all = new List<(AvisoNivel, string)>();
         all.AddRange(Messages.Entries);
+        all.AddRange(_derived.Select(w => (AvisoNivel.Erro, w)));
         all.AddRange(_warnings.Select(w => (AvisoNivel.Aviso, w)));
         all.AddRange(_checks.Select(w => (AvisoNivel.Conferir, w)));
+        all.AddRange(_infos.Select(w => (AvisoNivel.Info, w)));
         return all.OrderBy(e => (int)e.Item1);
     }
 
@@ -156,8 +176,8 @@ public sealed class AvisosConsole : Border
         /// <summary>Nível pelo texto da mensagem. Fora das listas abaixo, a mensagem é tratada como erro (o mais seguro).</summary>
         internal static AvisoNivel Classify(string line)
         {
-            string[] check = ["descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes"];
-            string[] info = ["Lendo ", "lido em", "Operação criada", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil"];
+            string[] check = ["STL lida em mm", "descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes"];
+            string[] info = ["achada ao lado do trabalho", "Lendo ", "lido em", "Operação criada", "criada(s)", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil", "Programa salvo:"];
             if (check.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))
                 return AvisoNivel.Conferir;
             if (info.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))

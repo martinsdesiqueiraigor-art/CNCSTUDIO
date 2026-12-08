@@ -31,10 +31,17 @@ public partial class JobView
 
     private void BuildProps()
     {
+        _stockSection = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
         _fixtureKind = null;
+        if (_holePanelOpen && _holeReport is not null)
+        {
+            HolePanel();
+            return;
+        }
+
         if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "part" })
         {
             PartProps();
@@ -78,6 +85,11 @@ public partial class JobView
         }
 
         tabList.Add(("estrategia", "Estratégia"));
+        if (_stockOn)
+        {
+            tabList.Add(("verificacao", "Verificação"));
+        }
+
         _opTabs = new OpTabs(tabList, _opTab, k => _opTab = k);
         PropsPanel.Children.Add(_opTabs.Root);
         void In(string key)
@@ -145,6 +157,27 @@ public partial class JobView
                 Num(i, "Z fundo", "mm", s.Levels.BottomZ, (x, v) => x with { Levels = x.Levels with { BottomZ = v } });
                 Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
             }
+
+            // CAM-FURO-02: furo passante, a ponta passa do fundo (Fusion: Drill tip through bottom + Break-through depth)
+            if (s.Kind == JobOpKind.Drilling && s.Drill is { } dd)
+            {
+                Section("Fundo");
+                Pick(i, "Ponta da broca", ["Ponta no fundo", "Ponta passa (passante)"], dd.TipThrough ? 1 : 0, (x, n) => CamJobInfo.WithTipThrough(x, n == 1), rebuild: true);
+                if (dd.TipThrough)
+                {
+                    Num(i, CamJobInfo.DrillExitField, "mm", dd.Exit, (x, v) => x with { Drill = x.Drill! with { Exit = v } }, rebuild: true);
+                    Num(i, CamJobInfo.TipAngleField, "°", dd.TipAngle, (x, v) => x with { Drill = x.Drill! with { TipAngle = v } }, rebuild: true);
+                    bool known = !CamJobInfo.Unknown(s, CamJobInfo.TipAngleField) && dd.TipAngle is > 0 and < 180 && s.Tool.Diameter > 0;
+                    string text = known
+                        ? $"Ponta da broca (Ø{Fmt(s.Tool.Diameter)} · {Fmt(dd.TipAngle)}°): {Fmt(Math.Round(dd.TipLength(s.Tool.Diameter), 2))} mm. Z final da ponta = {Fmt(s.Levels.BottomZ)} − {Fmt(Math.Round(dd.TipLength(s.Tool.Diameter), 2))} − saída"
+                            + (CamJobInfo.Unknown(s, CamJobInfo.DrillExitField) ? "." : $" = {Fmt(Math.Round(s.Levels.BottomZ - dd.BelowBottom(s.Tool.Diameter), 3))}.")
+                        : "Ponta = Ø/2 ÷ tan(ângulo/2). Informe o Ø e o ângulo da ponta (o banco traz o ângulo quando tem).";
+                    PropsPanel.Children.Add(new TextBlock { Text = text, Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+            }
+
+            // CAM-AR-01b: topo a partir do material (Fusion: Top Height from Stock top)
+            StartSection(i, s);
         }
 
         In("estrategia");
@@ -157,6 +190,17 @@ public partial class JobView
                 Check(i, "Compensação no controle (G41/G42)", c.ControllerComp, (x, b) => x with { ContourParams = x.ContourParams! with { ControllerComp = b } });
                 Num(i, "Sobremetal", "mm", c.Allowance, (x, v) => x with { ContourParams = x.ContourParams! with { Allowance = v } });
                 Num(i, "Raio de entrada", "mm", c.LeadRadius, (x, v) => x with { ContourParams = x.ContourParams! with { LeadRadius = v } });
+                // CAM-RAMPA-CONT-01: entrada vertical (como sempre) ou em rampa pelo próprio percurso
+                bool ramped = CamJobInfo.ContourRamped(s);
+                Pick(i, "Entrada", ["Vertical", "Rampa no contorno"], ramped ? 1 : 0, (x, n) => n == 1
+                    ? CamJobInfo.SetMissing(x, CamJobInfo.ContourRampField, x.ContourParams!.RampAngle <= 0)
+                    : CamJobInfo.SetMissing(x with { ContourParams = x.ContourParams! with { RampAngle = 0 } }, CamJobInfo.ContourRampField, false), rebuild: true);
+                if (ramped)
+                {
+                    Num(i, CamJobInfo.ContourRampField, "°", c.RampAngle, (x, v) => x with { ContourParams = x.ContourParams! with { RampAngle = v } },
+                        check: v => v <= 0 || v > CamOperations.MaxContourRamp ? $"De mais de 0 até {CamOperations.MaxContourRamp:0}°." : null);
+                }
+
                 break;
             case JobOpKind.Chamfer when s.Chamfer is { } ch:
                 Section("Chanfro (fresa em V)");
@@ -166,6 +210,52 @@ public partial class JobView
                 Num(i, CamJobInfo.ChamferDepthField, "mm", ch.Depth, (x, v) => x with { Chamfer = x.Chamfer! with { Depth = v } });
                 Num(i, CamJobInfo.ChamferLeadField, "mm", ch.LeadRadius, (x, v) => x with { Chamfer = x.Chamfer! with { LeadRadius = v } });
                 PropsPanel.Children.Add(new TextBlock { Text = "O Ø da ferramenta é o Ø da fresa em V. A profundidade é da ponta, abaixo do topo. Considera ponta afiada: ponta plana deixa o chanfro menor que o digitado.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                break;
+            case JobOpKind.Pocket when s.PocketParams is { Strategy: PocketStrategy.Adaptive } ap:
+                // CAM-ADAPT-01c: desbaste adaptativo (Fusion 2D Adaptive: Optimal load, Minimum cutting radius, Stock to leave, Both ways)
+                Section(ap.Rest ? "Desbaste de resto" : "Desbaste adaptativo");
+                // CAM-RESTO-01: corta só o que as operações acima deixaram (o bruto por operação, em ordem)
+                Pick(i, "Material a cortar", ["Bruto inteiro", "Resto das anteriores"], ap.Rest ? 1 : 0, (x, n) => CamJobInfo.WithRest(x, n == 1), rebuild: true);
+                if (ap.Rest)
+                {
+                    Num(i, CamJobInfo.RestThinField, "mm", ap.RestThin, (x, v) => x with { PocketParams = x.PocketParams! with { RestThin = v } },
+                        check: v => v < 0 ? "Não pode ser negativo." : null);
+                    PropsPanel.Children.Add(new TextBlock { Text = "O resto é o bruto depois das operações acima (o mesmo da barra Antes/Depois). Resto mais fino que este valor fica, na lateral e no fundo (ex.: o sobremetal do acabamento). Mudar uma operação acima ou a ordem recalcula o resto.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+
+                Num(i, CamJobInfo.AdaptiveLoadField, "mm", ap.OptimalLoad, (x, v) => x with { PocketParams = x.PocketParams! with { OptimalLoad = v } },
+                    check: v => v <= 0 ? "A carga ótima precisa ser maior que zero." : s.Tool.Diameter > 0 && v > (s.Tool.Diameter / 2) + 1e-9 ? "A carga ótima vai até 50% do Ø da ferramenta." : null);
+                PropsPanel.Children.Add(new TextBlock { Text = "Largura de corte máxima. O passe em Z é o das Alturas (passes iguais); com carga pequena ele pode ser fundo, até o comprimento de corte da fresa.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                Num(i, "Sobremetal na parede", "mm", ap.FinishAllowance, (x, v) => x with { PocketParams = x.PocketParams! with { FinishAllowance = v } });
+                Num(i, "Sobremetal no fundo", "mm", ap.FloorAllowance, (x, v) => x with { PocketParams = x.PocketParams! with { FloorAllowance = v } });
+                Num(i, "Raio mínimo (preferência)", "mm", ap.MinRadius, (x, v) => x with { PocketParams = x.PocketParams! with { MinRadius = v } });
+                Check(i, "Os dois sentidos (concordante e discordante)", ap.BothWays, (x, v) => x with { PocketParams = x.PocketParams! with { BothWays = v } });
+                PropsPanel.Children.Add(new TextBlock { Text = "O raio mínimo é preferência: a carga ótima vale primeiro. Sem os dois sentidos, o corte prefere o concordante.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                Check(i, "Contornar ilhas (contornos do desenho dentro deste)", s.Islands, (x, v) => x with { Islands = v });
+                if (s.Geometry?.Border == PocketBorder.Open)
+                {
+                    PropsPanel.Children.Add(new TextBlock { Text = "Borda aberta: entra por fora do bruto, sem hélice. A hélice só vale para uma região que não se alcança por fora.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+
+                if (ap.Rest)
+                {
+                    // CAM-RESTO-01: desce no ar sobre o que já está limpo; a hélice só se um resto não tiver lado limpo
+                    PocketEntry[] restEntries = [PocketEntry.Default, PocketEntry.Helix, PocketEntry.PreDrill];
+                    Pick(i, "Entrada", ["Pelo limpo (sem hélice)", "Hélice", "Pré-furo (Furação anterior)"], Math.Max(0, Array.IndexOf(restEntries, ap.Entry)),
+                        (x, n) => x with { PocketParams = x.PocketParams! with { Entry = restEntries[n] } }, rebuild: true);
+                }
+                else
+                {
+                    Pick(i, "Entrada", ["Hélice", "Pré-furo (Furação anterior)"], ap.Entry == PocketEntry.PreDrill ? 1 : 0, (x, n) => x with { PocketParams = x.PocketParams! with { Entry = n == 1 ? PocketEntry.PreDrill : PocketEntry.Helix } }, rebuild: true);
+                }
+
+                if (ap.Entry == PocketEntry.Helix)
+                {
+                    Num(i, CamJobInfo.HelixDiameterField, "mm", ap.HelixDiameter, (x, v) => x with { PocketParams = x.PocketParams! with { HelixDiameter = v } });
+                    Num(i, CamJobInfo.HelixPitchField, "mm", ap.HelixPitch, (x, v) => x with { PocketParams = x.PocketParams! with { HelixPitch = v } });
+                }
+
+                Pick(i, "Estratégia", ["Anéis de fora para dentro", "Zigue-zague", "Anéis de dentro para fora", "Espiral", "Adaptativo"], (int)ap.Strategy, (x, n) => CamPalette.WithStrategy(x, (PocketStrategy)n), rebuild: true);
                 break;
             case JobOpKind.Pocket when s.PocketParams is { } p:
                 Section("Bolsão");
@@ -185,7 +275,66 @@ public partial class JobView
                     Num(i, CamJobInfo.HelixPitchField, "mm", p.HelixPitch, (x, v) => x with { PocketParams = x.PocketParams! with { HelixPitch = v } });
                 }
 
-                Pick(i, "Estratégia", ["Anéis de fora para dentro", "Zigue-zague", "Anéis de dentro para fora", "Espiral"], (int)p.Strategy, (x, n) => x with { PocketParams = x.PocketParams! with { Strategy = (PocketStrategy)n } }, rebuild: true);
+                Pick(i, "Estratégia", ["Anéis de fora para dentro", "Zigue-zague", "Anéis de dentro para fora", "Espiral", "Adaptativo"], (int)p.Strategy, (x, n) => CamPalette.WithStrategy(x, (PocketStrategy)n), rebuild: true);
+                break;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is { } sf:
+                // CAM-3D-01: desbaste e acabamento 3D sobre a peça do Trabalho
+                // CAM-LIMITE3D-01: limite de área (contorno do desenho), contenção e folga
+                Section("Limite de área");
+                var limit = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+                limit.Items.Add(new ComboBoxItem { Content = "Peça inteira" });
+                for (int c = 0; c < _job.Contours.Count; c++)
+                {
+                    limit.Items.Add(new ComboBoxItem { Content = CamJobInfo.ContourTitle(_job.Contours[c], c) });
+                }
+
+                limit.SelectedIndex = Math.Clamp(s.ContourIndex + 1, 0, Math.Max(0, limit.Items.Count - 1));
+                limit.SelectionChanged += (_, _) =>
+                {
+                    int chosen = limit.SelectedIndex - 1;
+                    if (chosen != s.ContourIndex)
+                    {
+                        Edit(i, x => x with { ContourIndex = chosen }, rebuild: true);
+                    }
+                };
+                PropsPanel.Children.Add(limit);
+                if (s.ContourIndex >= 0)
+                {
+                    Pick(i, "Contenção", ["Ferramenta dentro", "Centro no limite"], (int)sf.Containment, (x, n) => x with { Surface3D = x.Surface3D! with { Containment = (BoundaryContainment)n } });
+                    Num(i, "Folga do limite", "mm", sf.BoundaryOffset, (x, v) => x with { Surface3D = x.Surface3D! with { BoundaryOffset = v } });
+                    PropsPanel.Children.Add(new TextBlock { Text = "Folga: + afasta para fora, − para dentro. Fora do limite não corta.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                }
+
+                Section(s.Kind == JobOpKind.Rough3D ? "Desbaste 3D por níveis" : "Acabamento 3D por varredura");
+                PropsPanel.Children.Add(new TextBlock { Text = "Superfície: a peça 3D. " + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                Num(i, CamJobInfo.Surface3DStepOverField, "mm", sf.StepOver, (x, v) => x with { Surface3D = x.Surface3D! with { StepOver = v } },
+                    check: v => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null);
+                if (s.Kind == JobOpKind.Rough3D)
+                {
+                    Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+                    Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+                }
+                else
+                {
+                    Num(i, CamJobInfo.Surface3DToleranceField, "mm", sf.Tolerance, (x, v) => x with { Surface3D = x.Surface3D! with { Tolerance = v } }, check: v => v <= 0 ? "A tolerância precisa ser maior que zero." : null);
+                }
+
+                string shape = sf.ToolType switch
+                {
+                    "topo" => "fresa de topo",
+                    "toroidal" => $"toroidal, raio de canto {sf.CornerRadius:0.###} mm",
+                    "esferica" => "esférica",
+                    null => "não informada: escolha a ferramenta no banco",
+                    var other => other + " (não serve aqui)",
+                };
+                PropsPanel.Children.Add(new TextBlock { Text = "Forma da ferramenta (do banco): " + shape + (s.Kind == JobOpKind.Rough3D ? ". Aceita topo, toroidal ou esférica." : ". Só esférica."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                if (sf.ToolType == "esferica" && sf.StepOver > 0 && s.Tool.Diameter > sf.StepOver)
+                {
+                    double r = s.Tool.Diameter / 2;
+                    double cusp = r - Math.Sqrt((r * r) - (sf.StepOver * sf.StepOver / 4));
+                    PropsPanel.Children.Add(new TextBlock { Text = $"Cúspide teórica em superfície plana: {cusp:0.###} mm.", Opacity = 0.65, FontSize = 11 });
+                }
+
                 break;
             case JobOpKind.Facing:
                 Section("Faceamento");
@@ -249,6 +398,13 @@ public partial class JobView
         }
 
         _propsTarget = null;
+        AddStockSection(i);
+        _compareTab = null;
+        if (_stockOn)
+        {
+            AddCompareTab(i, _opTabs.Panel("verificacao"));
+        }
+
         RefreshTabMarks(i);
     }
 
@@ -781,6 +937,10 @@ public partial class JobView
                 {
                     BuildProps();
                 }
+
+                // CAM-ACHADOS-03: logo depois do evento, refaz o trabalho com o banco novo (bruto por operação, resto e programa),
+                // como o "refazer" da barra; antes o resto ficava com a forma da ferramenta do banco anterior
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => Refresh(keep: true));
             }
         };
         var box = new StackPanel { Spacing = 3 };

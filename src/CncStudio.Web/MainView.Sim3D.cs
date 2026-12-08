@@ -52,8 +52,16 @@ public partial class MainView
     private void Wire3D()
     {
         Mode2DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoD);
-        Mode2D3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoDPlus3D, startAtBeginning: true);
-        Mode3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.ThreeD, startAtBeginning: true);
+        // SIM-INICIO-01: trocar de vista não mexe na simulação (fica no passo em que estava)
+        Mode2D3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.TwoDPlus3D);
+        Mode3DButton.Click += async (_, _) => await SetModeAsync(PlotMode.ThreeD);
+        ToolColorsButton.IsCheckedChanged += (_, _) =>
+        {
+            if ((ToolColorsButton.IsChecked == true) != _technical)
+            {
+                SetTechnical3D(ToolColorsButton.IsChecked == true);
+            }
+        };
         GraphHost.SizeChanged += (_, _) => ApplyPlotsLayout();
         Backplot.SizeChanged += (_, _) =>
         {
@@ -311,6 +319,38 @@ public partial class MainView
 
         LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD;
         MillViews.IsVisible = !lathe || _view3D;
+        ToolColorsButton.IsVisible = _view3D; // SIM-COR-01: torno, 4º eixo e 3+2 também pintam por ferramenta
+        UpdateToolLegend();
+    }
+
+    private CheckBox? _technicalOption;
+
+    /// <summary>Legenda T1 ■ T2 ■ … das ferramentas do programa, com as cores do modo técnico.</summary>
+    private void UpdateToolLegend()
+    {
+        int[] tools = _analysis is { } a ? a.Statistics.Tools.Select(t => t.Tool).Where(t => t > 0).Distinct().Order().ToArray() : [];
+        ToolLegend.IsVisible = _technical && _view3D && tools.Length > 0;
+        ToolLegend.Children.Clear();
+        if (!ToolLegend.IsVisible)
+        {
+            return;
+        }
+
+        foreach (int tool in tools)
+        {
+            uint rgb = ScenePalette.ToolColors[(tool - 1) % ScenePalette.ToolColors.Count];
+            var item = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Avalonia.Thickness(0, 0, 10, 2) };
+            item.Children.Add(new Border
+            {
+                Width = 10,
+                Height = 10,
+                CornerRadius = new Avalonia.CornerRadius(2),
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(0xFF000000 | rgb)),
+            });
+            item.Children.Add(new TextBlock { Text = "T" + tool, FontSize = 11 });
+            ToolLegend.Children.Add(item);
+        }
     }
 
     /// <summary>Recria a simulação 3D para o programa analisado (programa, setup ou tela mudaram).</summary>
@@ -326,6 +366,7 @@ public partial class MainView
         _scene = null;
         _collisionsShown = 0;
         _collisionsReported = 0;
+        _scenePending = false;
         RapidsButton.IsVisible = false;
         if (_analysis is not { } analysis || analysis.ToolPath.Moves.Count == 0)
         {
@@ -342,15 +383,26 @@ public partial class MainView
             : _material.Voxels is { } voxels
                 ? SimulationScene.ForVoxels(voxels, analysis.ToolPath, _material.Profiles, simSetup, palette)
                 : SimulationScene.ForMill(_material.Map!, analysis.ToolPath, _material.Profiles, simSetup, palette);
+        _scene3DView.Dimensions = StockDimensions.For(simSetup, analysis.ToolPath.Machine, Editor.Text, analysis.ToolPath.CuttingBounds, _material.Voxels is not null);
         _scene.QuarterSection = _quarterSection;
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
-        _scene3DView.SetScene(_scene);
+        // SIM-INICIO-01: a cena nova só aparece depois de chegar ao passo atual. Antes o 3D cortava a peça do zero
+        // na frente da pessoa (abrir o Code, voltar do setup), parecendo que a simulação tinha começado sozinha.
+        _scenePending = !_driver.AtTarget && _driver.Target > 0;
+        if (!_scenePending)
+        {
+            _scene3DView.SetScene(_scene);
+        }
+
         _sceneView = SceneView.Isometric;
     }
 
     /// <summary>Movimentos já executados no passo atual (todos quando a simulação está completa).</summary>
+    /// <summary>SIM-INICIO-01: cena recriada ainda chegando ao passo atual (fora da tela até chegar).</summary>
+    private bool _scenePending;
+
     private int TargetMoves()
     {
         int total = _analysis?.ToolPath.Moves.Count ?? 0;
@@ -456,8 +508,21 @@ public partial class MainView
             return;
         }
 
+        bool sceneReady = false;
         if (_driver.Run(SimulationDriver.DefaultBudget))
         {
+            if (_scenePending)
+            {
+                if (!_driver.AtTarget)
+                {
+                    ShowSimPosition(); // rodapé mostra "3D nn%" enquanto prepara
+                    return;
+                }
+
+                _scenePending = false;
+                sceneReady = true;
+            }
+
             IMaterialSimulation sim = _material.Simulation;
             _scene.Refresh();
             _scene.SetTool(sim.CurrentTool, sim.ToolPosition, sim.CurrentMoveIndex);
@@ -487,6 +552,12 @@ public partial class MainView
         if (_animTip is { } tip && _driver.AtTarget && _animTimer?.IsEnabled == true)
         {
             _scene.SetTool(_animTool, tip);
+        }
+
+        if (sceneReady)
+        {
+            _scene3DView.SetScene(_scene); // já no passo certo; SetScene envia e enquadra
+            return;
         }
 
         _scene3DView.Sync();
@@ -596,6 +667,14 @@ public partial class MainView
     {
         _technical = on;
         Store("cc.technical", on ? "1" : "0");
+        // WEB-UI-01: o botão da barra e a opção do menu Ver andam juntos
+        ToolColorsButton.IsChecked = on;
+        if (_technicalOption is not null)
+        {
+            _technicalOption.IsChecked = on;
+        }
+
+        UpdateToolLegend();
         if (_scene is not null)
         {
             _scene.Palette = on ? ScenePalette.Technical : ScenePalette.Realistic;

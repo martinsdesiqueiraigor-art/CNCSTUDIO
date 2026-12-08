@@ -50,14 +50,49 @@ public static class DxfImporter
 
     private sealed record Entity(string Type, List<(int Code, string Value)> Pairs);
 
-    public static DxfImportResult Parse(string text)
+    public static DxfImportResult Parse(string text) => Parse(ReadEntities(text), text);
+
+    /// <summary>
+    /// TORNO-PERFIL-01: as cadeias abertas de cada camada (código de grupo 8, em maiúsculas; sem camada = "0"), já em milímetros
+    /// pela unidade do cabeçalho. Usado pelo torno para separar contorno de fora, furo e face.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<Segment2>>> OpenChainsByLayer(string text)
+    {
+        var result = new SortedDictionary<string, IReadOnlyList<IReadOnlyList<Segment2>>>(StringComparer.Ordinal);
+        foreach (IGrouping<string, Entity> layer in ReadEntities(text).GroupBy(LayerOf))
+        {
+            DxfImportResult r = Parse([.. layer], text);
+            DxfImportResult mm = Math.Abs(r.ToMillimeters - 1) < 1e-12 ? r : r.Scaled(r.ToMillimeters);
+            if (mm.OpenChains.Count > 0)
+            {
+                result[layer.Key] = mm.OpenChains;
+            }
+        }
+
+        return result;
+    }
+
+    private static string LayerOf(Entity e)
+    {
+        foreach ((int code, string value) in e.Pairs)
+        {
+            if (code == 8)
+            {
+                return value.Trim().ToUpperInvariant();
+            }
+        }
+
+        return "0";
+    }
+
+    private static DxfImportResult Parse(List<Entity> entities, string text)
     {
         var warnings = new List<string>();
         var closed = new List<Contour>();
         var loose = new List<Segment2>();
         var ignored = new SortedDictionary<string, int>();
 
-        foreach (Entity e in ReadEntities(text))
+        foreach (Entity e in entities)
         {
             switch (e.Type)
             {

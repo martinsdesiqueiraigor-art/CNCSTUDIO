@@ -159,6 +159,18 @@ public sealed class AppSettings
     /// <summary>Chips do 3D do Trabalho fresa (texto de CamViewOptions; vazio = padrões). Preferência local, fora do trabalho.</summary>
     public string CamView3D { get; set; } = "";
 
+    /// <summary>Bruto por operação no Trabalho fresa (CAM-STOCK-02): calcula e mostra o bruto depois de cada operação. Preferência local, fora do trabalho.</summary>
+    public bool CamStockSteps { get; set; } = true;
+
+    /// <summary>CODE-CAM-01b: última pasta onde o CAM salvou um programa (null = nenhuma ainda).</summary>
+    public string? CamProgramFolder { get; set; }
+
+    /// <summary>CAM-STOCK-03b: comparar o bruto de cada operação com a peça STEP (gouge e excesso); só da tela, nunca do trabalho.</summary>
+    public bool CamStockCompare { get; set; } = true;
+
+    /// <summary>CAM-AR-01b: operações novas nascem com "Topo a partir de: Material". Preferência local; nasce desligada.</summary>
+    public bool CamNewOpsFromStock { get; set; }
+
     /// <summary>Tema da interface: "Dark" ou "Light".</summary>
     public string Theme { get; set; } = "Dark";
 

@@ -102,6 +102,14 @@ public static partial class CamOperations
             return Pocket(boundary, tool, levels, p);
         }
 
+        if (p.Strategy == PocketStrategy.Adaptive)
+        {
+            string? error = tool.Validate() ?? levels.Validate() ?? PocketOptionsError(p, tool);
+            return error is not null ? Fail(error)
+                : !boundary.IsClosed || islands.Any(i => !i.IsClosed) ? Fail("O contorno ou uma ilha não está fechado.")
+                : AdaptivePocket(boundary, islands, tool, levels, p);
+        }
+
         return PocketLinesCore(boundary, islands, tool, levels, p, "Bolsão com ilhas");
     }
 
@@ -304,6 +312,9 @@ public static partial class CamOperations
         }
 
         moves.Add(Rapid(moves[^1].XY, levels.SafeZ));
+        // CAM-ILHAS-01: rápido que sai do fundo sobe reto antes de andar (num rápido só a fresa cruzava a ilha na diagonal);
+        // desde a CAM-RAPIDO-02 a regra é a mesma de toda operação
+        moves = [.. CamRapids.Straighten(moves)];
         warnings.Add(islands.Count > 0 ? "Bolsão com ilhas: confira na simulação antes de cortar." : "Bolsão em zigue-zague: confira na simulação antes de cortar.");
         return new OperationResult(new CamOperation(name, tool, moves, null, warnings), null);
     }

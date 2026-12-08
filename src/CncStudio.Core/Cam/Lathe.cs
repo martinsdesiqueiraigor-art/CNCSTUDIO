@@ -6,11 +6,55 @@ namespace CncStudio.Core.Cam;
 /// </summary>
 public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed = 200, double MaxRpm = 3000, double Rpm = 0)
 {
+    // TORNO-FERR-01: cópia do que veio do banco ao escolher a ferramenta (null = não informado; nada suposto). Mudar o banco depois
+    // não muda o trabalho: só escolher de novo atualiza (ToolBankPick.ApplyLathe).
+
+    /// <summary>Tipo do banco (desbaste, bedame, broca...).</summary>
+    public BankToolType? Type { get; init; }
+
+    /// <summary>Código ISO da pastilha.</summary>
+    public string? IsoCode { get; init; }
+
+    /// <summary>Raio da ponta (mm). Só guardado e escrito no cabeçalho: a compensação é da TORNO-TNR-01.</summary>
+    public double? NoseRadius { get; init; }
+
+    /// <summary>Largura do bedame (mm).</summary>
+    public double? InsertWidth { get; init; }
+
+    /// <summary>Ø da broca (mm).</summary>
+    public double? Diameter { get; init; }
+
+    /// <summary>Ângulo da ponta (broca, rosca).</summary>
+    public double? TipAngle { get; init; }
+
+    public LatheToolHand? Hand { get; init; }
+
+    public LatheToolReference? Reference { get; init; }
+
+    /// <summary>Código do suporte (texto).</summary>
+    public string? HolderCode { get; init; }
+
+    /// <summary>Ângulo de posição (graus), só cadastro.</summary>
+    public double? LeadAngle { get; init; }
+
+    /// <summary>Corretor (1 a 99); null = igual ao T (T0202 / T2 D1, como antes).</summary>
+    public int? Offset { get; init; }
+
+    /// <summary>Algum dado copiado do banco (tipo, medidas, lado, referência, suporte, ângulo de posição ou corretor)?</summary>
+    public bool HasBankData =>
+        Type is not null || IsoCode is not null || NoseRadius is not null || InsertWidth is not null || Diameter is not null || TipAngle is not null
+        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null;
+
     public string? Validate()
     {
         if (Number < 1 || Number > 99)
         {
             return "O número da ferramenta de torno vai de 1 a 99.";
+        }
+
+        if (Offset is < 1 or > 99)
+        {
+            return "O corretor da ferramenta vai de 1 a 99.";
         }
 
         if (Rpm <= 0 && SurfaceSpeed <= 0)
@@ -89,6 +133,12 @@ public sealed record LatheCycle(
 {
     /// <summary>Perfil com rebaixo (o raio vai e volta): o Fanuc exige o 1º bloco do perfil com X e Z (G71 tipo II).</summary>
     public bool HasUndercut { get; init; }
+
+    /// <summary>
+    /// TORNO-TNR-01: compensação no comando (G42 externo, G41 interno) só no acabamento. Com a compensação no computador o
+    /// <see cref="Profile"/> já vem deslocado e isto fica falso.
+    /// </summary>
+    public bool ControllerCompensation { get; init; }
 }
 
 /// <summary>Operação de torno: movimentos simples (faceamento, furação) ou um ciclo de perfil.</summary>
@@ -135,7 +185,17 @@ public sealed record LatheResult(LatheOperation? Operation, string? Error)
 
 public sealed record TurningParams(
     double StockDiameter, bool Internal = false, bool Rough = true, bool Finish = true, double Clearance = 2,
-    double DepthOfCut = 1.5, double Retract = 0.5, double AllowanceR = 0.2, double AllowanceZ = 0.1, double RoughFeed = 0.25, double FinishFeed = 0.1);
+    double DepthOfCut = 1.5, double Retract = 0.5, double AllowanceR = 0.2, double AllowanceZ = 0.1, double RoughFeed = 0.25, double FinishFeed = 0.1)
+{
+    /// <summary>
+    /// TORNO-TNR-01: compensação do raio da ponta. Ausente no arquivo antigo = <see cref="NoseCompensation.None"/> (programa de antes);
+    /// a operação nova da tela nasce <see cref="NoseCompensation.Computer"/> (decisão 5a do Igor).
+    /// </summary>
+    public NoseCompensation Compensation { get; init; }
+
+    /// <summary>TORNO-PERFIL-01: trechos e limites de Z do contorno (null = perfil completo, como antes).</summary>
+    public LatheRegion? Region { get; init; }
+}
 
 /// <summary>Operações de torno 2D. Saídas neutras; o pós-processador escreve o G-code.</summary>
 public static class LatheOperations
@@ -177,6 +237,19 @@ public static class LatheOperations
         if (p.AllowanceR < 0 || p.AllowanceZ < 0)
         {
             return Fail("O sobremetal não pode ser negativo.");
+        }
+
+        // TORNO-PERFIL-01: só o pedaço escolhido (trechos e limites de Z); a compensação usa o contorno inteiro nos cantos da borda
+        LatheRegionPiece? region = null;
+        if (p.Region is { IsFull: false } r)
+        {
+            region = LatheRegions.Cut(profile, r, p.Internal, out string? regionError);
+            if (region is null)
+            {
+                return Fail(regionError!);
+            }
+
+            profile = region.Piece;
         }
 
         // Em Z o perfil precisa avançar sempre rumo à placa. O raio pode ir e voltar (rebaixo): G71 tipo II / CYCLE95 com rebaixo.
@@ -230,11 +303,45 @@ public static class LatheOperations
             warnings.Add("O início do perfil está fora do bruto.");
         }
 
+        // TORNO-TNR-01: compensação do raio da ponta
+        LatheProfile programmed = profile;
+        switch (p.Compensation)
+        {
+            case NoseCompensation.Computer:
+                if (tool.NoseRadius is not { } nose || tool.Reference is not { } reference)
+                {
+                    return Fail("Falta o raio da ponta ou a referência da ferramenta para a compensação no computador: escolha a ferramenta no banco (com raio e referência) ou mude a compensação.");
+                }
+
+                NoseCompensationResult comp = region is null
+                    ? LatheNoseCompensation.Apply(profile, nose, p.Internal, reference)
+                    : LatheNoseCompensation.Apply(region.Split, nose, p.Internal, reference, region.First, region.Last, region.AtStart, region.AtEnd);
+                if (comp.Profile is null)
+                {
+                    return Fail(comp.Error!);
+                }
+
+                programmed = comp.Profile;
+                break;
+            case NoseCompensation.None when HasConeOrArc(profile):
+                warnings.Add("Sem compensação do raio da ponta: cone e arco saem fora da medida no valor do raio.");
+                break;
+        }
+
+        if (p.Compensation != NoseCompensation.None && tool.Hand == LatheToolHand.Left)
+        {
+            warnings.Add("Ferramenta esquerda num percurso rumo à placa: confira o lado da ferramenta e a direção da ponta.");
+        }
+
         double startZ = profile.Start.X + p.Clearance;
-        var cycle = new LatheCycle(profile, p.Internal, p.Rough, p.Finish, startZ, startR, p.DepthOfCut, p.Retract, p.AllowanceR, undercut ? 0 : p.AllowanceZ, p.RoughFeed, p.FinishFeed) { HasUndercut = undercut };
+        var cycle = new LatheCycle(programmed, p.Internal, p.Rough, p.Finish, startZ, startR, p.DepthOfCut, p.Retract, p.AllowanceR, undercut ? 0 : p.AllowanceZ, p.RoughFeed, p.FinishFeed) { HasUndercut = undercut, ControllerCompensation = p.Compensation == NoseCompensation.Controller && p.Finish };
         string name = (p.Internal ? "Torneamento interno" : "Torneamento externo") + (p.Rough && p.Finish ? " (desbaste e acabamento)" : p.Rough ? " (desbaste)" : " (acabamento)");
         return new LatheResult(new LatheOperation(name, tool, safeZ, safeR, [], cycle, warnings), null);
     }
+
+    /// <summary>Perfil com cone ou arco (onde a falta de compensação do raio da ponta tira a medida)?</summary>
+    public static bool HasConeOrArc(LatheProfile profile) =>
+        profile.Segments.Any(s => s.IsArc || (Math.Abs(s.Start.X - s.End.X) > 1e-9 && Math.Abs(s.Start.Y - s.End.Y) > 1e-9));
 
     /// <summary>
     /// Faceamento: passes em Z do bruto até a face pronta, do diâmetro do bruto até o centro (ou até <paramref name="innerDiameter"/>).

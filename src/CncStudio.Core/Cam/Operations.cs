@@ -6,7 +6,14 @@ public enum ContourSide { Outside, Inside, OnLine }
 /// Parâmetros do contorno. <see cref="Climb"/>: concordante (padrão). <see cref="ControllerComp"/>: o programa segue o desenho e o
 /// controle compensa o raio (G41/G42); desligado, o CAM já desloca o percurso. <see cref="LeadRadius"/>: raio do arco de entrada e saída.
 /// </summary>
-public sealed record ContourParams(ContourSide Side, bool Climb = true, bool ControllerComp = false, double Allowance = 0, double LeadRadius = 3);
+public sealed record ContourParams(ContourSide Side, bool Climb = true, bool ControllerComp = false, double Allowance = 0, double LeadRadius = 3)
+{
+    /// <summary>
+    /// CAM-RAMPA-CONT-01: entrada em rampa pelo próprio percurso, em graus (0 = vertical, como sempre foi). Campo opcional do
+    /// arquivo (<c>rampa</c>); aceito de mais de 0 até <see cref="CamOperations.MaxContourRamp"/>.
+    /// </summary>
+    public double RampAngle { get; init; }
+}
 
 /// <summary>
 /// OPS-A-02, Chanfro com fresa em V de ponta afiada. <see cref="Side"/>: por fora ou por dentro do contorno (sobre a linha não vale).
@@ -41,6 +48,42 @@ public sealed record PocketParams(double StepOverPercent = 60, double FinishAllo
     /// (<see cref="CamJob"/>), nunca vai para o arquivo. Null = nenhum furo achado.
     /// </summary>
     public Point2? PreDrillPoint { get; init; }
+
+    /// <summary>
+    /// CAM-ADAPT-01b: no desbaste adaptativo com borda aberta, o corte do bruto na altura (onde há material de verdade). Calculado
+    /// pelo trabalho, como <see cref="PreDrillPoint"/>; não vai para o arquivo. Null = o contorno é parede de verdade.
+    /// </summary>
+    public Contour? AdaptiveStock { get; init; }
+
+    /// <summary>
+    /// CAM-ADAPT-01 (estratégia <see cref="PocketStrategy.Adaptive"/>): carga ótima, a largura de corte máxima em mm (Fusion: Optimal
+    /// load). Digitada; 0 = vazio (a operação não gera).
+    /// </summary>
+    public double OptimalLoad { get; init; }
+
+    /// <summary>CAM-ADAPT-01: raio mínimo da trajetória em mm (0 = sem mínimo). Vale a partir da fatia b.</summary>
+    public double MinRadius { get; init; }
+
+    /// <summary>CAM-ADAPT-01: corta nos dois sentidos (concordante e discordante). Vale a partir da fatia b.</summary>
+    public bool BothWays { get; init; }
+
+    /// <summary>CAM-ADAPT-01: sobremetal no fundo, em mm (o da parede é <see cref="FinishAllowance"/>).</summary>
+    public double FloorAllowance { get; init; }
+
+    /// <summary>
+    /// CAM-RESTO-01 (só no adaptativo): corta só o material que sobrou do bruto depois das operações anteriores (Fusion: Rest
+    /// machining "from previous operations"). Digitado na tela; vai para o arquivo.
+    /// </summary>
+    public bool Rest { get; init; }
+
+    /// <summary>CAM-RESTO-01: resto mais fino que isto (mm, na lateral e em Z) fica. Digitado; vazio = operação incompleta.</summary>
+    public double RestThin { get; init; }
+
+    /// <summary>
+    /// CAM-RESTO-01: o bruto antes desta operação, preenchido pelo trabalho quando gera em ordem (<see cref="CamStockTimeline"/>);
+    /// nunca vai para o arquivo. Null = sem bruto por operação (a operação de resto não gera).
+    /// </summary>
+    public RestStock? RestMaterial { get; init; }
 
     /// <summary>Alguma escolha nova (entrada ou estratégia): o arquivo precisa da versão 7.</summary>
     public bool UsesOptions => Entry != PocketEntry.Default || Strategy != PocketStrategy.Rings;
@@ -143,7 +186,11 @@ public static partial class CamOperations
             return Fail(error);
         }
 
-        if (p.Side == ContourSide.Inside)
+        if (p.RampAngle > 0)
+        {
+            warnings.Add($"Entrada em rampa de {p.RampAngle:0.##}° pelo contorno em cada passe; depois uma volta inteira no fundo.");
+        }
+        else if (p.Side == ContourSide.Inside)
         {
             warnings.Add("Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.");
         }
@@ -265,6 +312,16 @@ public static partial class CamOperations
             return "O sobremetal só vale com o percurso já deslocado (sem compensação no controle).";
         }
 
+        if (p.RampAngle < 0 || p.RampAngle > MaxContourRamp)
+        {
+            return $"O ângulo da rampa do contorno vai de mais de 0 até {MaxContourRamp:0}°.";
+        }
+
+        if (comp && p.RampAngle > 0)
+        {
+            return "A entrada em rampa não vale com compensação no controle (G41/G42): use o percurso já deslocado ou a entrada vertical.";
+        }
+
         // Sentido: concordante = ferramenta à esquerda; por fora gira no sentido horário, por dentro no anti-horário
         bool wantCcw = p.Side switch
         {
@@ -305,7 +362,13 @@ public static partial class CamOperations
 
         if (moveToSafe)
         {
-            moves.Add(Rapid(comp ? b : a, levels.SafeZ));
+            moves.Add(Rapid(p.RampAngle > 0 ? p0 : comp ? b : a, levels.SafeZ));
+        }
+
+        if (p.RampAngle > 0)
+        {
+            AppendRampedLaps(moves, path, tool, levels, depths, p.RampAngle, center, arcKind, aOut);
+            return null;
         }
 
         foreach (double z in depths)
@@ -335,6 +398,86 @@ public static partial class CamOperations
         return null;
     }
 
+    /// <summary>CAM-RAMPA-CONT-01: maior ângulo aceito na rampa do contorno (graus).</summary>
+    public const double MaxContourRamp = 45;
+
+    /// <summary>
+    /// CAM-RAMPA-CONT-01: em cada passe, chega ao início do percurso na altura do passe anterior (no primeiro, no topo), desce
+    /// inclinada pelo percurso até a profundidade (dando mais de uma volta se preciso), completa o percurso e dá uma volta inteira
+    /// no fundo; sai pelo arco de saída de sempre.
+    /// </summary>
+    private static void AppendRampedLaps(List<ToolMove> moves, Contour path, CamTool tool, CamLevels levels, IReadOnlyList<double> depths,
+        double angle, Point2 center, MoveKind arcKind, Point2 aOut)
+    {
+        double slope = Math.Tan(angle * Math.PI / 180);
+        Point2 p0 = path.Segments[0].Start;
+        double prev = levels.TopZ;
+        foreach (double z in depths)
+        {
+            moves.Add(Rapid(p0, levels.ClearanceZ));
+            moves.Add(Feed(p0, prev, tool.FeedZ));
+            double drop = prev - z;
+            double remaining = drop > 1e-9 ? drop / slope : 0;
+            double total = remaining;
+            double zNow = prev;
+            int k = 0;
+            Segment2? rest = null;
+            while (remaining > 1e-9)
+            {
+                Segment2 s = path.Segments[k % path.Segments.Count];
+                if (s.Length <= remaining + 1e-9)
+                {
+                    remaining -= s.Length;
+                    zNow = remaining <= 1e-9 ? z : prev - (drop * (total - remaining) / total);
+                    moves.Add(Along(s, zNow, tool.FeedXY));
+                    k++;
+                    continue;
+                }
+
+                (Segment2 first, Segment2 second) = SplitAt(s, remaining);
+                moves.Add(Along(first, z, tool.FeedXY));
+                rest = second;
+                remaining = 0;
+                k++;
+            }
+
+            // completa o percurso até o início (no fundo) e dá uma volta inteira nele
+            if (rest is { } r2)
+            {
+                moves.Add(Along(r2, z, tool.FeedXY));
+            }
+
+            for (int i = k % path.Segments.Count; i > 0 && i < path.Segments.Count; i++)
+            {
+                moves.Add(Along(path.Segments[i], z, tool.FeedXY));
+            }
+
+            foreach (Segment2 s in path.Segments)
+            {
+                moves.Add(Along(s, z, tool.FeedXY));
+            }
+
+            moves.Add(new ToolMove(arcKind, aOut.X, aOut.Y, z, center, tool.FeedXY));
+            moves.Add(Rapid(aOut, levels.ClearanceZ));
+            prev = z;
+        }
+    }
+
+    /// <summary>Parte o trecho a <paramref name="length"/> mm do início (0 &lt; length &lt; comprimento).</summary>
+    private static (Segment2 First, Segment2 Second) SplitAt(Segment2 s, double length)
+    {
+        double f = length / s.Length;
+        if (!s.IsArc)
+        {
+            Point2 m = s.Start + ((s.End - s.Start) * f);
+            return (Segment2.Line(s.Start, m), Segment2.Line(m, s.End));
+        }
+
+        double a0 = Math.Atan2(s.Start.Y - s.Center.Y, s.Start.X - s.Center.X) + (s.Sweep * f);
+        Point2 mid = s.Center + (new Point2(Math.Cos(a0), Math.Sin(a0)) * s.Radius);
+        return (Segment2.Arc(s.Start, mid, s.Center, s.Ccw), Segment2.Arc(mid, s.End, s.Center, s.Ccw));
+    }
+
     // ---------------------------------------------------------------- Bolsão
 
     /// <summary>Bolsão por anéis concêntricos (de fora para dentro), com entrada em rampa pelo primeiro anel. Sem ilhas.</summary>
@@ -360,6 +503,11 @@ public static partial class CamOperations
         if (error is not null)
         {
             return Fail(error);
+        }
+
+        if (p.Strategy == PocketStrategy.Adaptive)
+        {
+            return AdaptivePocket(boundary, [], tool, levels, p);
         }
 
         if (p.Strategy == PocketStrategy.ZigZag)

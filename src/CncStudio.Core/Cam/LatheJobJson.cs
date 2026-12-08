@@ -78,6 +78,17 @@ public static class LatheJobJson
             root["profile"] = CamJobJson.SegmentsToJson(p.Segments);
         }
 
+        // TORNO-PERFIL-01: só quando há (arquivo antigo regrava igual)
+        if (job.Bore is { } bore)
+        {
+            root["bore"] = CamJobJson.SegmentsToJson(bore.Segments);
+        }
+
+        if (job.FaceProfile is { } face)
+        {
+            root["faceProfile"] = CamJobJson.SegmentsToJson(face.Segments);
+        }
+
         // campo opcional: arquivo sem ele (antigo ou sem fixação) abre com a fixação "não informada"
         if (job.Fixation is { } fx)
         {
@@ -140,6 +151,8 @@ public static class LatheJobJson
                 ["rpm"] = s.Tool.Rpm,
             },
         };
+        // TORNO-FERR-01: a cópia da ferramenta do banco; cada chave só grava quando informada (trabalho antigo grava igual)
+        LatheToolJson.Write(o["tool"]!.AsObject(), s.Tool);
         // TORNO-T1: campos que o usuário deixou vazios (nome da tela); o número guardado deles é 0 e nunca é usado
         if (s.MissingFields.Count > 0)
         {
@@ -161,6 +174,39 @@ public static class LatheJobJson
                 ["roughFeed"] = t.RoughFeed,
                 ["finishFeed"] = t.FinishFeed,
             };
+            // TORNO-TNR-01: só grava quando há compensação (ausente = nenhuma, o arquivo antigo grava igual)
+            if (t.Compensation != NoseCompensation.None)
+            {
+                o["turning"]!["compensation"] = NoseCompensations.Code(t.Compensation);
+            }
+
+            // TORNO-PERFIL-01: só grava quando há trechos ou limites (perfil completo = arquivo igual ao de antes)
+            if (t.Region is { IsFull: false } rg)
+            {
+                var region = new JsonObject();
+                if (rg.From is { } from)
+                {
+                    region["from"] = from;
+                }
+
+                if (rg.To is { } to)
+                {
+                    region["to"] = to;
+                }
+
+                if (rg.ZFront is { } zf)
+                {
+                    region["zFront"] = zf;
+                }
+
+                if (rg.ZBack is { } zb)
+                {
+                    region["zBack"] = zb;
+                }
+
+                o["turning"]!["region"] = region;
+            }
+
         }
 
         if (s.Facing is { } f)
@@ -322,6 +368,19 @@ public static class LatheJobJson
                     ?? throw new CamJobJson.FormatException(error ?? "Perfil inválido no arquivo.");
             }
 
+            if (root["bore"] is not null)
+            {
+                job.Bore = LatheProfile.From(CamJobJson.SegmentsFrom(root["bore"], "Furo inválido no arquivo."), out string? error)
+                    ?? throw new CamJobJson.FormatException(error ?? "Furo inválido no arquivo.");
+            }
+
+            if (root["faceProfile"] is not null)
+            {
+                // a face tem Z igual nas pontas: guarda como está (do contorno de fora para o furo)
+                IReadOnlyList<Segment2> fs = CamJobJson.SegmentsFrom(root["faceProfile"], "Face inválida no arquivo.");
+                job.FaceProfile = fs.Count > 0 ? new LatheProfile(fs) : throw new CamJobJson.FormatException("Face inválida no arquivo.");
+            }
+
             // fixação estragada não impede de abrir (igual à fresa): fica "não informada" e vira aviso
             var warnings = new List<string>();
             if (root["fixation"] is not null)
@@ -372,7 +431,7 @@ public static class LatheJobJson
         JsonObject t = CamJobJson.Obj(o, "tool");
         var spec = new LatheOperationSpec(
             CamJobJson.Enum<LatheOpKind>(CamJobJson.Str(o, "kind"), "operação"),
-            new LatheTool((int)CamJobJson.Num(t, "number"), CamJobJson.Str(t, "name"), CamJobJson.Num(t, "surfaceSpeed"), CamJobJson.Num(t, "maxRpm"), CamJobJson.Num(t, "rpm")))
+            LatheToolJson.Read(t, new LatheTool((int)CamJobJson.Num(t, "number"), CamJobJson.Str(t, "name"), CamJobJson.Num(t, "surfaceSpeed"), CamJobJson.Num(t, "maxRpm"), CamJobJson.Num(t, "rpm"))))
         {
             Enabled = CamJobJson.Bool(o, "enabled"),
             Label = CamJobJson.Str(o, "label"),
@@ -392,7 +451,12 @@ public static class LatheJobJson
                 Turning = new TurningParams(
                     CamJobJson.Num(tu, "stockDiameter"), CamJobJson.Bool(tu, "internal"), CamJobJson.Bool(tu, "rough"), CamJobJson.Bool(tu, "finish"), spec.Clearance,
                     CamJobJson.Num(tu, "depthOfCut"), CamJobJson.Num(tu, "retract"), CamJobJson.Num(tu, "allowanceR"), CamJobJson.Num(tu, "allowanceZ"),
-                    CamJobJson.Num(tu, "roughFeed"), CamJobJson.Num(tu, "finishFeed")),
+                    CamJobJson.Num(tu, "roughFeed"), CamJobJson.Num(tu, "finishFeed"))
+                {
+                    Compensation = tu["compensation"] is null ? NoseCompensation.None
+                        : NoseCompensations.From(CamJobJson.Str(tu, "compensation")) ?? throw new CamJobJson.FormatException("Compensação do raio da ponta desconhecida."),
+                    Region = tu["region"] is null ? null : RegionFrom(tu["region"] as JsonObject ?? throw new CamJobJson.FormatException("Trechos da operação inválidos no arquivo.")),
+                },
             };
         }
 
@@ -454,5 +518,12 @@ public static class LatheJobJson
         }
 
         return spec;
+    }
+
+    private static LatheRegion RegionFrom(JsonObject r)
+    {
+        static int? I(JsonObject o, string k) => o[k] is null ? null : (int)CamJobJson.Num(o, k);
+        static double? D(JsonObject o, string k) => o[k] is null ? null : CamJobJson.Num(o, k);
+        return new LatheRegion(I(r, "from"), I(r, "to"), D(r, "zFront"), D(r, "zBack"));
     }
 }

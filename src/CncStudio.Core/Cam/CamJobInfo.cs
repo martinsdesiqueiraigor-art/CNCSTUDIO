@@ -31,11 +31,14 @@ public static class CamJobInfo
             ContourSide.OnLine => "Contorno sobre a linha",
             _ => "Contorno por fora",
         },
-        JobOpKind.Pocket => "Bolsão",
+        JobOpKind.Pocket => s.PocketParams?.Strategy != PocketStrategy.Adaptive ? "Bolsão"
+            : s.PocketParams.Rest ? "Desbaste de resto" : "Desbaste adaptativo",
         JobOpKind.Facing => "Faceamento",
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
         JobOpKind.WrapText => "Texto no cilindro",
+        JobOpKind.Rough3D => "Desbaste 3D por níveis",
+        JobOpKind.Finish3D => "Acabamento 3D por varredura",
         _ => s.Kind.ToString(),
     };
 
@@ -161,9 +164,19 @@ public static class CamJobInfo
     public const string DwellField = "Pausa";
     public const string SpindleField = "Rotação";
     public const string RampAngleField = "Ângulo da rampa";
+
+    /// <summary>CAM-RAMPA-CONT-01: ângulo da rampa do contorno; nasce vazio ao escolher "Rampa no contorno" (nada suposto).</summary>
+    public const string ContourRampField = "Ângulo da rampa do contorno";
     public const string HelixDiameterField = "Ø da hélice";
     public const string HelixPitchField = "Passo da hélice";
+    public const string AdaptiveLoadField = "Carga ótima";
+    public const string RestThinField = "Ignorar resto mais fino que";
+    public const string Surface3DStepOverField = "Passo lateral 3D";
+    public const string Surface3DToleranceField = "Tolerância 3D";
+    public const string Surface3DWallField = "Sobra na parede";
+    public const string Surface3DFloorField = "Sobra no fundo";
     public const string TipAngleField = "Ângulo da ponta";
+    public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
     public const string ChamferDepthField = "Profundidade do chanfro";
     public const string ChamferLeadField = "Raio de entrada do chanfro";
@@ -202,12 +215,102 @@ public static class CamJobInfo
     public static bool Counts(CamOperationSpec s, string field) => field switch
     {
         RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp,
-        HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix,
+        ContourRampField => s.Kind == JobOpKind.Contour,
+        // CAM-ADAPT-01c: no adaptativo com borda aberta a entrada é por fora; a hélice só conta com parede fechada
+        HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
+            && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
+        AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
+        // CAM-RESTO-01: só no desbaste de resto
+        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
+        // CAM-3D-01: sobras só no desbaste; tolerância só no acabamento
+        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D,
+        Surface3DToleranceField => s.Kind == JobOpKind.Finish3D,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
+        // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
+        DrillExitField or TipAngleField when s.Kind == JobOpKind.Drilling => s.Drill?.TipThrough == true,
         _ when IsFaceField(field) => FaceFields(s.Face).Contains(field),
         _ => true,
     };
+
+    /// <summary>
+    /// CAM-ADAPT-01c: passe em Z do desbaste adaptativo contra o comprimento de corte da ferramenta no banco. Passe maior que o
+    /// comprimento = erro; sem o comprimento (ou a ferramenta fora do banco) = Conferir. Nada nas outras operações.
+    /// </summary>
+    public static (string? Error, string? Check) AdaptiveDepth(int index, CamOperationSpec s, ToolBank? bank)
+    {
+        if (!s.Enabled || s.PocketParams?.Strategy != PocketStrategy.Adaptive || s.Levels.StepDown <= 0)
+        {
+            return (null, null);
+        }
+
+        string who = $"Operação {index + 1} (Desbaste adaptativo)";
+        BankTool? t = bank?.Tools.FirstOrDefault(b => b.Number == s.Tool.Number);
+        if (t?.CuttingLength is not { } length || length <= 0)
+        {
+            return (null, $"{who}: a T{s.Tool.Number} não tem comprimento de corte no banco. Conferir: o passe em Z de {s.Levels.StepDown:0.###} mm precisa caber no corte da fresa.");
+        }
+
+        return s.Levels.StepDown > length + 1e-9
+            ? ($"{who}: passe em Z de {s.Levels.StepDown:0.###} mm é maior que o comprimento de corte da T{s.Tool.Number} ({length:0.###} mm). Diminua o passe ou troque a fresa.", null)
+            : (null, null);
+    }
+
+    /// <summary>
+    /// CAM-FURO-02: liga ou desliga "ponta passa" na Furação. Ao ligar, a saída e o ângulo da ponta ainda não informados ficam vazios
+    /// (nada suposto); o ângulo copiado do banco fica.
+    /// </summary>
+    public static CamOperationSpec WithTipThrough(CamOperationSpec s, bool through)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Kind != JobOpKind.Drilling || s.Drill is null)
+        {
+            return s;
+        }
+
+        s = s with { Drill = s.Drill with { TipThrough = through } };
+        if (through)
+        {
+            s = SetMissing(s, DrillExitField, s.Drill!.Exit <= 0 || s.MissingFields.Contains(DrillExitField));
+            s = SetMissing(s, TipAngleField, !(s.Drill!.TipAngle > 0));
+        }
+
+        return s;
+    }
+
+    /// <summary>
+    /// CAM-RESTO-01: liga ou desliga "resto das anteriores" no desbaste adaptativo. Ao ligar, a entrada passa a ser pelo limpo (sem
+    /// hélice) e "ignorar resto mais fino que" ainda não informado fica vazio (nada suposto). Ao desligar, a entrada pelo limpo vira
+    /// hélice (o adaptativo só entra assim) e a hélice sem valor fica vazia.
+    /// </summary>
+    public static CamOperationSpec WithRest(CamOperationSpec s, bool rest)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Kind != JobOpKind.Pocket || s.PocketParams is not { } p || p.Rest == rest)
+        {
+            return s;
+        }
+
+        if (rest)
+        {
+            s = s with { PocketParams = p with { Rest = true, Entry = p.Entry == PocketEntry.PreDrill ? PocketEntry.PreDrill : PocketEntry.Default } };
+            return SetMissing(s, RestThinField, true);
+        }
+
+        PocketEntry entry = p.Entry == PocketEntry.Default ? PocketEntry.Helix : p.Entry;
+        s = SetMissing(s with { PocketParams = p with { Rest = false, Entry = entry } }, RestThinField, false);
+        if (entry == PocketEntry.Helix)
+        {
+            s = SetMissing(s, HelixDiameterField, p.HelixDiameter <= 0 || s.MissingFields.Contains(HelixDiameterField));
+            s = SetMissing(s, HelixPitchField, p.HelixPitch <= 0 || s.MissingFields.Contains(HelixPitchField));
+        }
+
+        return s;
+    }
+
+    /// <summary>CAM-FURO-02: aviso Conferir da Furação passante (quanto a ponta passa do fundo).</summary>
+    public static string DrillThroughNote(DrillSpec d, double diameter) =>
+        $"Furação passante: a ponta passa {d.BelowBottom(diameter).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} mm abaixo do fundo (ponta {d.TipLength(diameter).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} + saída {d.Exit.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')}). Conferir a mesa e o calço por baixo.";
 
     /// <summary>Texto do campo com valor inválido ("T inválido: use inteiro ≥ 1").</summary>
     public static string InvalidMessage(string field) => field == ToolNumberField ? "T inválido: use inteiro ≥ 1" : $"{field} inválido";
@@ -262,6 +365,9 @@ public static class CamJobInfo
             .GroupBy(x => x.Key).Select(g => g.First()).OrderBy(x => x.Number).Select(x => x.Text).ToList();
 
     /// <summary>Marca (ou desmarca) um campo como vazio/inválido na operação. Não mexe no valor guardado.</summary>
+    /// <summary>CAM-RAMPA-CONT-01: o contorno entra em rampa (ângulo digitado ou ainda vazio).</summary>
+    public static bool ContourRamped(CamOperationSpec s) => s.ContourParams is { RampAngle: > 0 } || s.MissingFields.Contains(ContourRampField);
+
     public static CamOperationSpec SetMissing(CamOperationSpec s, string field, bool missing)
     {
         bool has = s.MissingFields.Contains(field);
@@ -535,6 +641,9 @@ public static class CamJobInfo
             // valores de partida só para a conta fechar; a operação nasce Incompleta (ToolBankPick.EmptyTool marca os quatro campos)
             JobOpKind.Chamfer => new CamOperationSpec(kind, t, levels) { ContourIndex = contourIndex, Chamfer = new ChamferParams(side == ContourSide.Inside ? ContourSide.Inside : ContourSide.Outside, 90, 1, 1, 3) },
             JobOpKind.WrapText => new CamOperationSpec(JobOpKind.WrapText, t, levels) { Wrap = new WrapSpec("CASILLAS", 6, "A", new WrapSetup(40, 0, 0, 0.3, 0.15, 3, 200, 60)) },
+            // CAM-3D-01: passo, sobras e tolerância nascem vazios (nada suposto)
+            JobOpKind.Rough3D or JobOpKind.Finish3D => new CamOperationSpec(kind, t, levels) { Surface3D = new Surface3DParams(0, 0, 0, 0) }
+                with { MissingFields = kind == JobOpKind.Rough3D ? [Surface3DStepOverField, Surface3DWallField, Surface3DFloorField] : [Surface3DStepOverField, Surface3DToleranceField] },
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de operação sem valores padrão."),
         };
     }

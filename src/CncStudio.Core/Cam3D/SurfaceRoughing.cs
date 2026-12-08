@@ -18,7 +18,23 @@ public sealed record RoughParams(double StepOver, double AxialStock = 0.3, doubl
 /// </summary>
 public static class SurfaceRoughing
 {
-    public static OperationResult ByLevels(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p)
+    public static OperationResult ByLevels(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p) =>
+        Run(model, tool, levels, p, CutterShape.Ball, 0, null);
+
+    /// <summary>
+    /// CAM-3D-01: desbaste por níveis com fresa de topo, toroidal ou esférica (<paramref name="corner"/> = raio de canto da toroidal),
+    /// varrendo a área <paramref name="area"/> em XY (o bruto do trabalho); fora do modelo, corta até o fundo. Null = caixa do modelo.
+    /// </summary>
+    public static OperationResult Run(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p, CutterShape shape, double corner,
+        (double MinX, double MinY, double MaxX, double MaxY)? area) =>
+        Run(model, tool, levels, p, shape, corner, area, null);
+
+    /// <summary>
+    /// CAM-LIMITE3D-01: como acima, mas só onde o centro da ferramenta fica dentro de <paramref name="region"/> (polígono em XY, já
+    /// deslocado pela contenção e pela folga); a área varrida passa a ser a caixa do limite. Null = como antes.
+    /// </summary>
+    public static OperationResult Run(TriangleMesh model, CamTool tool, CamLevels levels, RoughParams p, CutterShape shape, double corner,
+        (double MinX, double MinY, double MaxX, double MaxY)? area, IReadOnlyList<Point2>? region)
     {
         string? error = tool.Validate() ?? levels.Validate();
         if (error is not null)
@@ -46,15 +62,18 @@ public static class SurfaceRoughing
             return new OperationResult(null, "A distância entre amostras precisa ser maior que zero.");
         }
 
-        if (levels.TopZ < model.Bounds.Max.Z)
+        if (levels.TopZ < model.Bounds.Max.Z - ModelZ.TopTolerance)
         {
             return new OperationResult(null, "O topo do bruto precisa ficar na altura do ponto mais alto do modelo ou acima.");
         }
 
+        string kind = shape switch { CutterShape.Flat => "de topo", CutterShape.BullNose => "toroidal", _ => "esférica" };
         var warnings = new List<string>
         {
-            $"Desbaste por níveis com fresa esférica D{tool.Diameter:0.##}: sobra de {p.RadialStock:0.##} mm nas paredes e {p.AxialStock:0.##} mm no fundo para o acabamento.",
-            "Bruto = prisma do tamanho do modelo em XY, do topo ao fundo; material fora dele não é visto.",
+            $"Desbaste por níveis com fresa {kind} D{tool.Diameter:0.##}: sobra de {p.RadialStock:0.##} mm nas paredes e {p.AxialStock:0.##} mm no fundo para o acabamento.",
+            region is not null ? "Área em XY = o limite; dentro dele, fora da peça, o desbaste vai até o fundo."
+                : area is null ? "Bruto = prisma do tamanho do modelo em XY, do topo ao fundo; material fora dele não é visto."
+                : "Área em XY = o bruto do trabalho; fora da peça o desbaste vai até o fundo.",
         };
         if (!model.IsClosed)
         {
@@ -62,25 +81,35 @@ public static class SurfaceRoughing
         }
 
         // Altura mínima da ponta (grade de amostras), calculada uma vez e usada em todos os níveis.
-        var cutter = new DropCutter(model, tool.Radius + p.RadialStock);
-        Bounds3 b = model.Bounds;
+        // a sobra radial engrossa a ferramenta inteira (o raio de canto da toroidal também)
+        ITipCutter cutter = SurfaceCutters.Create(model, shape, tool.Radius + p.RadialStock, shape == CutterShape.BullNose ? corner + p.RadialStock : 0);
+        Bounds3 mb = model.Bounds;
+        (double x0b, double y0b, double x1b, double y1b) = region is not null
+            ? (region.Min(q => q.X), region.Min(q => q.Y), region.Max(q => q.X), region.Max(q => q.Y))
+            : area is { } ar ? (ar.MinX, ar.MinY, ar.MaxX, ar.MaxY) : (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
         double floor = levels.BottomZ;
-        int lines = (int)Math.Ceiling(((b.Max.Y - b.Min.Y) / p.StepOver) - 1e-9) + 1;
-        int samples = (int)Math.Ceiling(((b.Max.X - b.Min.X) / p.SampleStep) - 1e-9) + 1;
+        int lines = (int)Math.Ceiling(((y1b - y0b) / p.StepOver) - 1e-9) + 1;
+        int samples = (int)Math.Ceiling(((x1b - x0b) / p.SampleStep) - 1e-9) + 1;
         var xs = new double[samples];
         for (int i = 0; i < samples; i++)
         {
-            xs[i] = samples == 1 ? b.Min.X : b.Min.X + ((b.Max.X - b.Min.X) * i / (samples - 1));
+            xs[i] = samples == 1 ? x0b : x0b + ((x1b - x0b) * i / (samples - 1));
         }
 
         var ys = new double[lines];
         var height = new double[lines][];
         for (int line = 0; line < lines; line++)
         {
-            ys[line] = lines == 1 ? b.Min.Y : b.Min.Y + ((b.Max.Y - b.Min.Y) * line / (lines - 1));
+            ys[line] = lines == 1 ? y0b : y0b + ((y1b - y0b) * line / (lines - 1));
             height[line] = new double[samples];
             for (int i = 0; i < samples; i++)
             {
+                if (region is not null && !CamOperations.PointInside(region, new Point2(xs[i], ys[line])))
+                {
+                    height[line][i] = double.PositiveInfinity; // fora do limite: nunca corta
+                    continue;
+                }
+
                 double? z = cutter.TipHeight(xs[i], ys[line]);
                 height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
             }
@@ -148,6 +177,7 @@ public static class SurfaceRoughing
         moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));
         warnings.Add($"{levelCount} níveis de corte, passo em Z até {levels.StepDown:0.##} mm.");
         warnings.Add("A descida de cada trecho é vertical sobre material já retirado nos níveis acima; mantenha o avanço de descida baixo.");
-        return new OperationResult(new CamOperation($"DESBASTE 3D BOLA D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
+        string name = shape switch { CutterShape.Flat => "TOPO", CutterShape.BullNose => "TOROIDAL", _ => "BOLA" };
+        return new OperationResult(new CamOperation($"DESBASTE 3D {name} D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
     }
 }

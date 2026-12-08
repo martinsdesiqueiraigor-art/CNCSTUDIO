@@ -515,6 +515,33 @@ public class SimulationSceneTests
     }
 
     [Fact]
+    public void AjustarOcupaATelaTambemComOCelularEmPe()
+    {
+        // WEB-UI-01: o canto mais distante do centro chega perto da borda (não sobra tela vazia em volta)
+        Bounds3 bar = Bounds3.Empty.Include(new Point3(-25, -25, -90)).Include(new Point3(25, 25, 2));
+        foreach (SceneView view in Enum.GetValues<SceneView>())
+        {
+            foreach (double aspect in new[] { 0.46, 1.0, 1.8 })
+            {
+                SceneCamera camera = SceneCamera.Fit(bar, view, aspect, lathe: true);
+                float[] m = camera.ViewProjection(aspect);
+                double widest = 0;
+                foreach (double x in new[] { bar.Min.X, bar.Max.X })
+                foreach (double y in new[] { bar.Min.Y, bar.Max.Y })
+                foreach (double z in new[] { bar.Min.Z, bar.Max.Z })
+                {
+                    double cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+                    double cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+                    double cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+                    widest = Math.Max(widest, Math.Max(Math.Abs(cx / cw), Math.Abs(cy / cw)));
+                }
+
+                Assert.InRange(widest, SceneCamera.FitFill - 0.02, 1);
+            }
+        }
+    }
+
+    [Fact]
     public void VistasProntasEMovimentosDaCamera()
     {
         Bounds3 box = Bounds3.Empty.Include(new Point3(0, 0, 0)).Include(new Point3(100, 50, 20));

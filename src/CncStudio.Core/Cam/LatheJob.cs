@@ -118,8 +118,14 @@ public sealed class LatheJob
     /// <summary>Trabalho novo da tela: Programa nº, G5x e refrigeração vazios (nada suposto).</summary>
     public static LatheJob Blank(string name = "TORNO") => new() { Name = name, ProgramNumber = null, WorkOffset = null, Coolant = null };
 
-    /// <summary>Perfil da peça (null = ainda não definido).</summary>
+    /// <summary>Perfil da peça: o contorno de fora (null = ainda não definido).</summary>
     public LatheProfile? Profile { get; set; }
+
+    /// <summary>TORNO-PERFIL-01: furo da peça, da face rumo ao fundo (null = não há).</summary>
+    public LatheProfile? Bore { get; set; }
+
+    /// <summary>TORNO-PERFIL-01: face da frente, do contorno de fora para o furo (null = não há). Só desenho: o Faceamento não usa.</summary>
+    public LatheProfile? FaceProfile { get; set; }
 
     /// <summary>Z0 do programa (TORNO-T5): face pronta ou face oposta; null = Z0 do perfil (arquivo antigo, programa igual).</summary>
     public LatheZeroFace? ZeroFace { get; set; }
@@ -128,6 +134,21 @@ public sealed class LatheJob
     public LatheFixation? Fixation { get; set; }
 
     public List<LatheOperationSpec> Operations { get; } = [];
+
+    /// <summary>
+    /// TORNO-PERFIL-01: contorno que a operação de torneamento usa: externo = <see cref="Profile"/>; interno = <see cref="Bore"/>.
+    /// Interno sem furo e sem região (arquivo antigo) usa o <see cref="Profile"/> como antes; interno sem furo com região = null (erro).
+    /// </summary>
+    public LatheProfile? ContourFor(LatheOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (!s.IsInternal)
+        {
+            return Profile;
+        }
+
+        return Bore ?? (s.Turning?.Region is { IsFull: false } ? null : Profile);
+    }
 
     public bool MoveOperation(int from, int to)
     {
@@ -252,8 +273,9 @@ public static class LatheJobBuilder
     /// Gera o programa. <paramref name="maxSpindleRpm"/>: limite do fuso do perfil da máquina; com ele, o sangramento com limite de
     /// rotação acima do fuso não gera (TORNO-T3). Nas outras operações a rotação acima do fuso continua só aviso.
     /// </summary>
-    public static LatheBuild Build(LatheJob job, double? maxSpindleRpm = null)
+    public static LatheBuild Build(LatheJob job, double? maxSpindleRpm = null, ToolBank? bank = null)
     {
+        _ = bank; // TORNO-FERR-01: o cabeçalho não lê mais o banco vivo (fica o parâmetro para quem chama)
         IReadOnlyList<string> structure = job.Validate();
         if (structure.Count > 0)
         {
@@ -279,9 +301,29 @@ public static class LatheJobBuilder
         // TORNO-T5: Z0 na face escolhida desloca só o programa (o que foi digitado fica no desenho do perfil)
         double dz = LatheZero.Shift(job);
         ops = ops.Select(o => LatheZero.Apply(o, dz)).ToList();
-        string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) { ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoff.LatheStockInProgram(job)?.CommentText() });
+        string program = LathePost.Generate(ops, new LathePostOptions(job.Dialect, job.Name, job.ProgramNumber ?? 0, job.WorkOffset!.Value, job.Coolant!.Value) {
+            // TORNO-FERR-01: a barra com a posição da face (achado 3) e as ferramentas pela cópia do trabalho, não pelo banco vivo
+            ZeroNote = LatheZero.ProgramNote(job), StockNote = CamHandoffProgram.LatheStockNote(CamHandoff.LatheStockInProgram(job)),
+            ToolNotes = [.. ProgramTools(job).Select(CamHandoffProgram.LatheToolNote).OfType<string>(), .. ControllerNotes(job)],
+        });
         return new LatheBuild(program, ops, items, errors, warnings);
     }
+
+    /// <summary>
+    /// TORNO-TNR-01: uma linha por ferramenta com compensação no comando no acabamento, para o operador pôr o raio e a direção da
+    /// ponta no corretor: "T2 COMPENSACAO NO COMANDO: R0.4 NO CORRETOR, PONTA 3" (sem raio na cópia: "RAIO NO CORRETOR").
+    /// </summary>
+    public static IEnumerable<string> ControllerNotes(LatheJob job) =>
+        job.Operations
+            .Where(o => o.Enabled && o.Kind == LatheOpKind.Turning && o.Turning is { Compensation: NoseCompensation.Controller, Finish: true })
+            .GroupBy(o => o.Tool.Number).Select(g => g.First()).OrderBy(o => o.Tool.Number)
+            .Select(o => $"T{o.Tool.Number} COMPENSACAO NO COMANDO: "
+                + (o.Tool.NoseRadius is { } r ? "R" + r.ToString("0.###", CultureInfo.InvariantCulture) : "RAIO")
+                + $" NO CORRETOR, PONTA {NoseCompensations.TipDirection(o.Turning!.Internal)}");
+
+    /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
+    public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
+        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
 
     private static LatheResult BuildOne(LatheJob job, LatheOperationSpec s)
     {
@@ -295,12 +337,21 @@ public static class LatheJobBuilder
             return new LatheResult(null, toolError);
         }
 
+        // TORNO-RAPIDO-01: o rápido anda no Ø seguro (canal externo e sangramento, até o Z do corte) e no Z seguro (canal de face e
+        // operações internas, até o eixo): o ponto seguro precisa ficar fora da barra
+        if (LatheSafePoint.Problem(job, s) is { } unsafePoint)
+        {
+            return new LatheResult(null, unsafePoint);
+        }
+
         LatheResult result;
         double safeR = s.SafeDiameter / 2;
         switch (s.Kind)
         {
             case LatheOpKind.Turning:
-                result = LatheOperations.Turning(job.Profile!, s.Tool, s.SafeZ, safeR, s.Turning! with { Clearance = s.Clearance });
+                result = job.ContourFor(s) is not { } contour
+                    ? new LatheResult(null, LatheRegions.NoBore)
+                    : LatheOperations.Turning(contour, s.Tool, s.SafeZ, safeR, s.Turning! with { Clearance = s.Clearance });
                 break;
             case LatheOpKind.Facing:
                 FacingSpec f = s.Facing!;
@@ -330,6 +381,78 @@ public static class LatheJobBuilder
         }
 
         return new LatheResult(result.Operation! with { Name = s.Label }, null);
+    }
+}
+
+/// <summary>
+/// TORNO-RAPIDO-01: o ponto seguro (Ø e Z da troca) de cada operação fica fora da barra. Os rápidos do torno saem e voltam por ele:
+/// o canal externo e o sangramento andam em Z no Ø seguro até o Z do corte; o canal de face anda no raio no Z seguro. Ø seguro
+/// dentro da barra = a ferramenta atravessa o material em rápido (referência: Fusion, retract/clearance do torneamento).
+/// </summary>
+public static class LatheSafePoint
+{
+    /// <summary>Motivo para não gerar a operação; null = o ponto seguro está fora da barra (ou não há como saber).</summary>
+    public static string? Problem(LatheJob job, LatheOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(s);
+        double safeD = s.SafeDiameter;
+        string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+        bool travelsAtSafeDiameter = s.Kind is LatheOpKind.Parting || (s.Kind == LatheOpKind.Grooving && s.Groove is { Internal: false });
+
+        // o próprio corte: o Ø seguro precisa passar por fora da superfície do canal ou do sangramento, com a folga
+        double? own = s.Kind switch
+        {
+            LatheOpKind.Grooving when s.Groove is { Internal: false } g => g.SurfaceDiameter + (2 * s.Clearance),
+            LatheOpKind.Parting when s.Parting is { } pt => pt.StartDiameter + (2 * s.Clearance),
+            _ => null,
+        };
+        if (own is { } need && safeD < need - 1e-6)
+        {
+            return $"o Ø seguro (troca) Ø{N(safeD)} fica dentro do material: a ferramenta andaria em rápido até o Z do corte dentro da barra. Use Ø seguro de pelo menos Ø{N(need)} (superfície + 2 × folga).";
+        }
+
+        if (travelsAtSafeDiameter && BarDiameter(job) is { } bar && safeD <= bar + 1e-6)
+        {
+            return $"o Ø seguro (troca) Ø{N(safeD)} não passa por fora do bruto Ø{N(bar)}: a ferramenta andaria em rápido dentro da barra. Use um Ø seguro maior que o do bruto.";
+        }
+
+        if (s.Kind == LatheOpKind.FaceGrooving && s.FaceGroove is { } fg && s.SafeZ < fg.FaceZ + s.Clearance - 1e-6)
+        {
+            return $"o Z seguro Z{N(s.SafeZ)} fica dentro do material: o canal de face anda no raio no Z seguro. Use Z seguro de pelo menos Z{N(fg.FaceZ + s.Clearance)} (face + folga).";
+        }
+
+        if (FaceZ(job) is { } face && s.SafeZ <= face + 1e-6)
+        {
+            return $"o Z seguro Z{N(s.SafeZ)} não fica à frente da face do bruto (Z{N(face)}): a troca e a aproximação passariam pela barra. Use um Z seguro maior que o da face.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Maior Ø de barra conhecido: o do bruto do trabalho e os digitados no torneamento externo e no faceamento; null = nenhum.</summary>
+    public static double? BarDiameter(LatheJob job)
+    {
+        IEnumerable<double> all = job.Operations.Where(o => o.Enabled).Select(o => o.Kind switch
+        {
+            LatheOpKind.Turning when !o.IsInternal && !o.MissingFields.Contains(LatheJobInfo.StockField) => o.Turning?.StockDiameter ?? 0,
+            LatheOpKind.Facing when !o.MissingFields.Contains(LatheJobInfo.StockField) => o.Facing?.StockDiameter ?? 0,
+            _ => 0,
+        }).Append(job.Stock?.Diameter ?? 0).Where(d => d > 0);
+        return all.Any() ? all.Max() : null;
+    }
+
+    /// <summary>Z da face do bruto conhecido: o do bruto do trabalho; senão o maior digitado no faceamento; null = nenhum.</summary>
+    public static double? FaceZ(LatheJob job)
+    {
+        if (job.Stock?.FaceZ is { } z)
+        {
+            return z;
+        }
+
+        double[] facings = [.. job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Facing && o.Facing is not null
+            && !o.MissingFields.Contains(LatheJobInfo.StockFaceZField)).Select(o => o.Facing!.StockFaceZ)];
+        return facings.Length > 0 ? facings.Max() : null;
     }
 }
 
@@ -734,7 +857,8 @@ public static class LatheJobInfo
         var spec = new LatheOperationSpec(kind, tool ?? new LatheTool(0, "", 0, 0, 0)) { SafeZ = 0, SafeDiameter = 0, Clearance = 0 };
         spec = kind switch
         {
-            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) },
+            // TORNO-TNR-01: a operação nova da tela nasce com a compensação no computador (padrão aprovado pelo Igor, decisão 5a)
+            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) { Compensation = NoseCompensation.Computer } },
             LatheOpKind.Facing => spec with { Facing = new FacingSpec(0, 0, 0, 0, 0, 0) },
             LatheOpKind.Drilling => spec with { Drill = new LatheDrillSpec(0, 0, 0, 0) },
             LatheOpKind.Threading => spec with { Thread = new ThreadingParams(isInternal, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) },

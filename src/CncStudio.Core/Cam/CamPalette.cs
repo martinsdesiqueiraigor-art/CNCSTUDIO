@@ -66,12 +66,18 @@ public static class CamPalette
             new("contorno-dentro", "Contorno dentro", "contorno-dentro", JobOpKind.Contour, ContourSide.Inside, "Contorno por dentro: a ferramenta passa do lado de dentro da linha."),
             new("contorno-linha", "Sobre a linha", "contorno-linha", JobOpKind.Contour, ContourSide.OnLine, "Contorno sobre a linha: o centro da ferramenta segue o desenho."),
             new("bolsao", "Bolsão", "bolsao", JobOpKind.Pocket, ContourSide.Outside, "Esvazia a área dentro do contorno (com ilhas, se houver)."),
+            // CAM-ADAPT-01c: o Bolsão com a estratégia adaptativa, como operação própria (Fusion: 2D Adaptive Clearing)
+            new(AdaptiveId, "Desbaste adaptativo", "bolsao", JobOpKind.Pocket, ContourSide.Outside, "Desbasta com largura de corte pequena e constante (carga ótima), caminho suave e passes em Z fundos."),
+            // CAM-RESTO-01: o adaptativo que corta só o que as operações anteriores deixaram (Fusion e Mastercam: Rest machining)
+            new(RestId, "Desbaste de resto", "bolsao", JobOpKind.Pocket, ContourSide.Outside, "Corta só o material que sobrou das operações acima (cantos e entre ilhas), com o motor do adaptativo e uma ferramenta menor."),
             new("chanfro", "Chanfro", "chanfro", JobOpKind.Chamfer, ContourSide.Outside, "Chanfro na aresta do contorno com fresa em V (ângulo, largura e profundidade digitados)."),
             CamPaletteItem.Later("ranhura", "Ranhura", "ranhura", "Ranhura com a largura da ferramenta."),
         ]),
         new("furacao", "Furação", true,
         [
             new("furacao", "Furação", "furo", JobOpKind.Drilling, ContourSide.Outside, "Fura os círculos do desenho (G81, G83 ou G73)."),
+            // CAM-FURO-01: ação (não cria operação sozinha); o painel abre à direita. Só vale com a peça STEP lida (a tela apaga o item sem ela)
+            CamPaletteItem.File("furacao-reconhecida", "Furação reconhecida…", "furo", "furacao-reconhecida", "Acha os furos da peça STEP, agrupa por diâmetro e cria a Furação dos grupos marcados."),
             CamPaletteItem.Later("macho", "Macho", "macho", "Rosca com macho nos furos."),
             CamPaletteItem.Later("mandrilhar", "Mandrilhar", "mandrilhar", "Mandrilhamento dos furos."),
         ]),
@@ -79,16 +85,22 @@ public static class CamPalette
         [
             new("texto-cilindro", "Texto no cilindro", "texto-cilindro", JobOpKind.WrapText, ContourSide.Outside, "Grava texto em volta do cilindro. Precisa de eixo rotativo no perfil da máquina."),
         ]),
-        // 3D: definido e oculto até o Modelo 3D entrar na árvore (hoje varredura e desbaste ficam na aba Modelo 3D)
-        new("3d", "3D", false,
+        // CAM-3D-01: desbaste e acabamento 3D na árvore do Trabalho, sobre a peça STEP/STL
+        new("3d", "3D", true,
         [
-            new("varredura", "Varredura", "varredura", null, ContourSide.Outside, "Acabamento 3D com fresa esférica."),
-            new("desbaste-niveis", "Desbaste por níveis", "desbaste-niveis", null, ContourSide.Outside, "Desbaste 3D em níveis de Z."),
+            new("desbaste-niveis", "Desbaste 3D por níveis", "desbaste-niveis", JobOpKind.Rough3D, ContourSide.Outside, "Desbaste 3D em níveis de Z sobre a peça 3D, com fresa de topo, toroidal ou esférica."),
+            new("varredura", "Acabamento 3D por varredura", "varredura", JobOpKind.Finish3D, ContourSide.Outside, "Acabamento 3D em passadas paralelas sobre a peça 3D, com fresa esférica."),
         ]),
     ];
 
-    /// <summary>Botões que criam operação (sem ação de arquivo nem "em breve").</summary>
-    public static IEnumerable<CamPaletteItem> OperationItems(CamPaletteGroup g) => g.Items.Where(i => i.Kind is not null);
+    /// <summary>
+    /// Botões que criam operação, um por tipo (sem ação de arquivo, "em breve" nem variante de um tipo que já tem botão:
+    /// o Desbaste adaptativo é o Bolsão com estratégia Adaptativo, ver <see cref="Variants"/>).
+    /// </summary>
+    public static IEnumerable<CamPaletteItem> OperationItems(CamPaletteGroup g) => g.Items.Where(i => i.Kind is not null && !Variants.Contains(i.Id));
+
+    /// <summary>CAM-ADAPT-01c: botões que criam um tipo já existente com outra predefinição.</summary>
+    public static IReadOnlyList<string> Variants { get; } = [AdaptiveId, RestId];
 
     /// <summary>Grupos que aparecem na tela.</summary>
     public static IEnumerable<CamPaletteGroup> VisibleGroups => Groups.Where(g => g.Visible);
@@ -134,6 +146,9 @@ public static class CamPalette
                 return CamOperations.HolesFromCircles(job.Contours).Count == 0 ? "Nenhum círculo no desenho para furar." : null;
             case JobOpKind.WrapText:
                 return null;
+            case JobOpKind.Rough3D or JobOpKind.Finish3D:
+                // CAM-3D-01: precisa da malha da peça (STEP ou STL lido no Trabalho)
+                return job.PartMesh is null ? "Abra a peça 3D (STEP ou STL) no item Peça: as operações 3D cortam a superfície dela." : null;
         }
 
         if (targetContour < 0 || targetContour >= job.Contours.Count)
@@ -234,6 +249,67 @@ public static class CamPalette
         item.LatheKind is { } kind ? LatheJobInfo.NewBlank(kind, item.Internal, tool, stock) : null;
 
     /// <summary>Operação nova do botão (a mesma de <see cref="CamJobInfo.NewOperation"/>); null para item sem operação no Trabalho.</summary>
-    public static CamOperationSpec? NewOperation(CamPaletteItem item, int targetContour, CamTool? tool = null) =>
-        item.Kind is { } kind ? CamJobInfo.NewOperation(kind, item.Side, kind is JobOpKind.Drilling or JobOpKind.WrapText ? -1 : targetContour, tool) : null;
+    public static CamOperationSpec? NewOperation(CamPaletteItem item, int targetContour, CamTool? tool = null)
+    {
+        CamOperationSpec? s = item.Kind is { } kind ? CamJobInfo.NewOperation(kind, item.Side, kind is JobOpKind.Drilling or JobOpKind.WrapText or JobOpKind.Rough3D or JobOpKind.Finish3D ? -1 : targetContour, tool) : null;
+        return s is null ? null : item.Id == AdaptiveId ? AsAdaptive(s) : item.Id == RestId ? AsRest(s) : s;
+    }
+
+    /// <summary>Id do item "Desbaste de resto" da faixa (CAM-RESTO-01).</summary>
+    public const string RestId = "desbaste-resto";
+
+    /// <summary>
+    /// CAM-RESTO-01: o Bolsão vira desbaste de resto: adaptativo com "resto das anteriores", entrada pelo limpo (sem hélice).
+    /// Carga ótima e "ignorar resto mais fino que" sem valor ficam vazios (●).
+    /// </summary>
+    public static CamOperationSpec AsRest(CamOperationSpec s) => CamJobInfo.WithRest(AsAdaptive(s), true);
+
+    /// <summary>Id do item "Desbaste adaptativo" da faixa.</summary>
+    public const string AdaptiveId = "desbaste-adaptativo";
+
+    /// <summary>
+    /// CAM-ADAPT-01c: o Bolsão vira desbaste adaptativo. Entrada: pré-furo fica; qualquer outra vira hélice (o adaptativo só entra
+    /// assim). Carga ótima e hélice sem valor ficam vazias (●, nada suposto); valor já digitado fica.
+    /// </summary>
+    public static CamOperationSpec AsAdaptive(CamOperationSpec s)
+    {
+        PocketParams p = s.PocketParams ?? new PocketParams(60, 0);
+        PocketEntry entry = p.Entry == PocketEntry.PreDrill ? PocketEntry.PreDrill : PocketEntry.Helix;
+        CamOperationSpec a = s with { PocketParams = p with { Strategy = PocketStrategy.Adaptive, Entry = entry } };
+        (string Field, double Value)[] fields =
+        [
+            (CamJobInfo.AdaptiveLoadField, p.OptimalLoad), (CamJobInfo.HelixDiameterField, p.HelixDiameter), (CamJobInfo.HelixPitchField, p.HelixPitch),
+        ];
+        foreach ((string f, double v) in fields)
+        {
+            if (v <= 0)
+            {
+                a = CamJobInfo.SetMissing(a, f, true);
+            }
+        }
+
+        return a;
+    }
+
+    /// <summary>
+    /// CAM-ADAPT-01c: troca a estratégia do Bolsão. Entrar no Adaptativo passa por <see cref="AsAdaptive"/> (antes, a entrada
+    /// "Padrão" ficava escondida e o cálculo travava); sair dele tira a marca da carga ótima.
+    /// </summary>
+    public static CamOperationSpec WithStrategy(CamOperationSpec s, PocketStrategy strategy)
+    {
+        PocketParams p = s.PocketParams ?? new PocketParams(60, 0);
+        if (strategy == PocketStrategy.Adaptive)
+        {
+            return p.Strategy == PocketStrategy.Adaptive ? s : AsAdaptive(s);
+        }
+
+        // CAM-RESTO-01: fora do adaptativo não há resto
+        if (p.Rest)
+        {
+            s = CamJobInfo.WithRest(s, false);
+            p = s.PocketParams!;
+        }
+
+        return CamJobInfo.SetMissing(s with { PocketParams = p with { Strategy = strategy } }, CamJobInfo.AdaptiveLoadField, false);
+    }
 }
