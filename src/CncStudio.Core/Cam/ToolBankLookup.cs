@@ -75,6 +75,8 @@ public static class ToolBankLookup
                     Number = t.Number,
                     Diameter = t.Diameter ?? 10,
                     InsertWidth = t.InsertWidth ?? SetupTool.DefaultInsertWidth,
+                    IsoCode = t.IsoCode,        // WEB-FERR-ISO-01: desenho da pastilha e posição pelo suporte
+                    HolderCode = t.HolderCode,
                 };
             }
         }

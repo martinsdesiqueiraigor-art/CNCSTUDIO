@@ -1,11 +1,12 @@
 // Cadastro local de até 20 ferramentas com desenho técnico dinâmico (WEB-FERR-DESENHO-01: desenho em tool-drawing.js).
-import { toolSvg, checkTool, VIEWBOX } from './tool-drawing.js';
+import { toolSvg, checkTool, VIEWBOX, parseInsertIso } from './tool-drawing.js';
 // Os códigos de tipo (fresa, fresa-esferica...) são os do modelo do Core (ToolKind); a lista pode ficar vazia.
 const KINDS=[['fresa','Fresa de topo'],['fresa-esferica','Fresa esférica'],['fresa-toroidal','Fresa toroidal'],['broca','Broca'],['macho','Macho'],['fresa-facear','Fresa de facear'],
   ['torno-externa','Torno · Desbaste externo'],['torno-interna','Torno · Barra interna'],['bedame','Torno · Bedame externo'],['bedame-interno','Torno · Bedame interno'],['rosca-externa','Torno · Rosca externa'],['rosca-interna','Torno · Rosca interna']];
 const LATHE=['torno-externa','torno-interna','bedame','bedame-interno','rosca-externa','rosca-interna'];
 const PARTING=['bedame','bedame-interno'];
-export function mountToolEditor(parent, data) {
+const ISO_KINDS=['torno-externa','torno-interna'];
+export function mountToolEditor(parent, data, programInserts = {}) {
   // Valores só para completar o que veio do arquivo; ferramenta nova nasce vazia (WEB-01 S3: nada suposto)
   const defaults = () => ({Kind:'fresa',Number:1,Diameter:10,CornerRadius:0,TipAngle:118,CuttingLength:25,HolderDiameter:35,HolderLength:45,InsertWidth:3});
   const blank = n => ({Kind:'',Number:n,Diameter:NaN,CornerRadius:0,TipAngle:NaN,CuttingLength:NaN,HolderDiameter:NaN,HolderLength:NaN,InsertWidth:NaN});
@@ -35,6 +36,23 @@ export function mountToolEditor(parent, data) {
     input.oninput=()=>{tools[selected][key]=input.value===''?(optional?0:NaN):Number(input.value);draw();updateLabels();};
     inputs[key]=input;row.append(title,input);fields.append(row);
   };
+  // WEB-FERR-ISO-01: códigos opcionais (texto); vazio = ausente. O cabeçalho do programa aparece como sugestão no campo.
+  const textField=(label,key,placeholder)=>{
+    const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,1fr);align-items:center;gap:12px';
+    const title=document.createElement('span');title.textContent=label;
+    const input=document.createElement('input');input.type='text';input.maxLength=40;input.autocapitalize='characters';input.spellcheck=false;input.placeholder=placeholder;
+    input.value=tools[selected][key]||'';
+    input.style.cssText='width:100%;min-width:0;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:16px';
+    input.onblur=()=>{input.value=input.value.trim().toUpperCase();};
+    input.oninput=()=>{const v=input.value.trim().toUpperCase();if(v)tools[selected][key]=v;else delete tools[selected][key];draw();};
+    inputs[key]=input;row.append(title,input);fields.append(row);
+  };
+  // O que o desenho usa: o código do cadastro; sem ele, o do cabeçalho do programa (a mesma regra do Core, SetupBinding.ProgramFirst)
+  function drawn(t){
+    const p=ISO_KINDS.includes(t.Kind)?programInserts[String(t.Number)]:null;
+    if(!p||t.IsoCode)return t;
+    return {...t,IsoCode:p.iso,HolderCode:t.HolderCode||p.holder};
+  }
   function toolType(){
     const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,1fr);align-items:center;gap:12px';
     const label=document.createElement('span');label.textContent='Tipo de ferramenta';
@@ -63,7 +81,9 @@ export function mountToolEditor(parent, data) {
     const t=tools[selected];
     let problem=checkTool(t);
     if(!problem&&tools.some((o,i)=>i!==selected&&o.Number===t.Number))problem={message:'O número T'+t.Number+' já está em outra ferramenta.',field:'Number'};
-    preview.innerHTML=toolSvg(t,toolLabel(t),problem);
+    const shown=drawn(t);
+    if(!problem&&t.IsoCode&&!parseInsertIso(t.IsoCode))problem={message:'Código ISO não reconhecido: desenho padrão (80°).',field:'IsoCode',warn:true};
+    preview.innerHTML=toolSvg(shown,toolLabel(t),problem);
     preview.setAttribute('aria-label',toolLabel(t)+(problem?': '+problem.message:': geometria OK'));
     for(const [k,el] of Object.entries(inputs)){const bad=problem&&problem.field===k;el.style.borderColor=bad?'#ff7b72':'#4a5665';el.style.boxShadow=bad?'0 0 0 1px #ff7b72':'none';el.setAttribute('aria-invalid',bad?'true':'false');}
   }
@@ -74,7 +94,10 @@ export function mountToolEditor(parent, data) {
     if(!tools.length){updateLabels();draw();return;}
     toolType();numeric('Número T','Number',true);
     if(PARTING.includes(tools[selected].Kind))numeric('Largura do inserto (mm)','InsertWidth');
-    if(['torno-externa','torno-interna'].includes(tools[selected].Kind))numeric('Raio da ponta (mm)','CornerRadius',false,true);
+    if(ISO_KINDS.includes(tools[selected].Kind)){numeric('Raio da ponta (mm)','CornerRadius',false,true);
+      const p=programInserts[String(tools[selected].Number)];
+      textField('Código ISO da pastilha (opcional)','IsoCode',p?'do programa: '+p.iso:'ex.: DCMT11T308');
+      textField('Código do suporte (opcional)','HolderCode',p&&p.holder?'do programa: '+p.holder:'ex.: SDJCR2525M11');}
     if(!tools[selected].Kind){updateLabels();draw();return;}
     if(!LATHE.includes(tools[selected].Kind))numeric('Diâmetro de corte (mm)','Diameter');
     if(tools[selected].Kind==='fresa-toroidal')numeric('Raio de canto (mm)','CornerRadius');
@@ -105,6 +128,8 @@ export function mountToolEditor(parent, data) {
         if(!(Number.isFinite(t.InsertWidth)&&t.InsertWidth>0&&t.InsertWidth<=50))return 'T'+t.Number+': a largura do inserto vai de 0 até 50 mm.';
         if(!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&t.CornerRadius<=t.Diameter/2))return 'T'+t.Number+': o raio de canto vai de 0 até metade do diâmetro.';
         if(!(Number.isFinite(t.TipAngle)&&t.TipAngle>0&&t.TipAngle<180))return 'T'+t.Number+': o ângulo da ponta precisa estar entre 0° e 180°.';
+        if(!ISO_KINDS.includes(t.Kind)){delete t.IsoCode;delete t.HolderCode;}
+        if((t.IsoCode||'').length>40||(t.HolderCode||'').length>40)return 'T'+t.Number+': os códigos da pastilha e do suporte têm no máximo 40 caracteres.';
       }
       return null;
     },

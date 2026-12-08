@@ -172,6 +172,50 @@ function turningInsert() {
   const a = [side * Math.cos(b + h), side * Math.sin(b + h)], c = [side * Math.cos(b - h), side * Math.sin(b - h)];
   return [[0, 0], c, [a[0] + c[0], a[1] + c[1]], a];
 }
+// WEB-FERR-ISO-01: pastilha pelo código ISO (forma e tamanho) e posição pelo estilo do suporte (ângulo de posição κ).
+// Letra da forma → ângulo da ponta; os dois dígitos seguintes ≈ comprimento da aresta em mm (R: diâmetro).
+const ISO_SHAPES = { C: 80, D: 55, K: 55, V: 35, S: 90, T: 60, W: 80, R: 0 };
+const ISO_NAMES = { C: 'rômbica 80°', D: 'rômbica 55°', K: 'paralelogramo 55°', V: 'rômbica 35°', S: 'quadrada 90°', T: 'triangular 60°', W: 'trigonal 80°', R: 'redonda' };
+// Estilo do suporte (3ª letra, ex.: SDJCR → J) → ângulo de posição κ em graus
+const HOLDER_KAPPA = { A: 90, B: 75, D: 45, E: 60, G: 90, H: 107.5, J: 93, K: 75, L: 95, M: 50, N: 63, Q: 107.5, R: 75, S: 45, T: 60, U: 93, V: 72.5, Y: 85 };
+/** "DCMT11T308" → { shape, angle, edge, nose } ou null (código que não é de pastilha de torneamento). */
+export function parseInsertIso(code) {
+  const m = /^([CDKRSTVW])([A-Z])([A-Z])([A-Z])(\d{2})([0-9T]\d)(\d{2})?/.exec(String(code || '').trim().toUpperCase());
+  if (!m) return null;
+  const edge = +m[5];
+  if (!(edge > 0)) return null;
+  return { code: m[0], shape: m[1], angle: ISO_SHAPES[m[1]], edge, nose: m[7] ? +m[7] / 10 : null };
+}
+/** "SDJCR2525M11", "S16Q-SCLCR09", "PCLNR" → { style, kappa } ou null. */
+export function parseHolderCode(code) {
+  const m = /([A-Z])([CDKRSTVW])([ABDEGHJKLMNQRSTUVY])([A-Z])([RLN])/.exec(String(code || '').toUpperCase());
+  return m ? { style: m[3], kappa: HOLDER_KAPPA[m[3]], code: m[0] } : null;
+}
+const u = deg => [Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180)]; // ângulo a partir de +Z girando para +X → [X, Z]
+const addP = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
+function hull(points) {
+  const p = points.map(q => [q[1], q[0]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); // trabalha em (Z, X)
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.slice().reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1)).map(q => [q[1], q[0]]);
+}
+/** Pastilha (pontos [X, Z], ponta na origem) pela forma ISO e κ; sem suporte informado, a bissetriz fica a 45° como no 3D. */
+function isoInsert(iso, kappa) {
+  const a = iso.angle || 90, t1 = kappa ? 180 - kappa : 45 + a / 2, t2 = t1 - a, L = iso.edge;
+  if (iso.shape === 'R') { const r = L / 2, c = [r, 0]; return { pts: Array.from({ length: 40 }, (_, i) => addP(c, u(i * 9 - 90 + 90), r)).map(q => [q[0], q[1]]), center: c, ic: L }; }
+  if (iso.shape === 'T') { const pts = [[0, 0], addP([0, 0], u(t1), L), addP([0, 0], u(t2), L)]; return { pts, center: [(pts[1][0] + pts[2][0]) / 3, (pts[1][1] + pts[2][1]) / 3], ic: L / Math.sqrt(3) }; }
+  if (iso.shape === 'W') {
+    const sd = L, pts = [[0, 0]];
+    let h = t1;
+    for (let i = 0; i < 5; i++) { pts.push(addP(pts[pts.length - 1], u(h), sd)); h -= i % 2 === 0 ? 20 : 100; }
+    const c = pts.reduce((m, q) => [m[0] + q[0] / pts.length, m[1] + q[1] / pts.length], [0, 0]);
+    return { pts, center: c, ic: L * 1.46 };
+  }
+  const A = u(t1).map(v => v * L), B = u(t2).map(v => v * L), far = addP(A, B);
+  return { pts: [[0, 0], B, far, A], center: [far[0] / 2, far[1] / 2], ic: L * Math.sin(a * Math.PI / 180) };
+}
 const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 // Superfície da rosca na peça: fundo (X = 0) em Z = k·passo, flancos a 60° e crista plana
 function threadSurface(z0, z1, pitch, depth) {
@@ -184,10 +228,10 @@ function threadSurface(z0, z1, pitch, depth) {
 }
 
 /** Desenho do torno em mm: pastilha, corpo, detalhes (furos e parafusos) e a peça em volta da ponta. */
-export function latheDrawing(kind, width) {
+export function latheDrawing(kind, width, isoCode, holderCode) {
   const parting = PARTING_KINDS.includes(kind), thread = kind.startsWith('rosca');
   const inner = kind.endsWith('interna') || kind === 'bedame-interno';
-  let insert, holders, circles = [], part, caption, legend;
+  let insert, holders, circles = [], part, caption, legend, isoCaption = null;
   if (parting) {
     const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = -w / 2 - th / 2, z1 = z0 + th;
     insert = [[0, -w], [14, -w], [14, 0], [0, 0]];
@@ -202,6 +246,18 @@ export function latheDrawing(kind, width) {
     const surface = threadSurface(-24, 24, 4, 2.4);
     part = [[-10, -24], ...surface, [-10, 24]];
     caption = 'Rosca: pastilha triangular 60° deitada no suporte';
+  } else if (parseInsertIso(isoCode)) {
+    // Pastilha pelo código ISO; o suporte (cabo 25×25) fica atrás da pastilha, do lado +Z, com a cabeça envolvendo a sede
+    const iso = parseInsertIso(isoCode), holder = parseHolderCode(holderCode), ins = isoInsert(iso, holder?.kappa);
+    insert = ins.pts;
+    // Cabeça: a sede envolve a pastilha atrás das arestas de corte (cantos de trás empurrados 3 mm para fora) e desce até o cabo
+    const c0 = ins.center, out = (p, k) => { const d = Math.hypot(p[0] - c0[0], p[1] - c0[1]) || 1; return addP(p, [(p[0] - c0[0]) / d, (p[1] - c0[1]) / d], k); };
+    const seat = insert.filter(p => Math.hypot(p[0], p[1]) > 1.5).map(p => out(p, Math.hypot(p[0], p[1]) > 0.75 * Math.max(...insert.map(q => Math.hypot(q[0], q[1]))) ? 3 : -0.8));
+    const zMin = Math.max(0.8, Math.min(...insert.map(p => p[1])) + 1), xTop = Math.max(Math.max(...insert.map(p => p[0])) + 2, 18);
+    holders = [hull([...seat, [xTop, zMin], [xTop, zMin + SHANK]]), rect(xTop - 0.5, CROP, zMin, zMin + SHANK)];
+    circles = [[ins.center[0], ins.center[1], Math.max(1.6, ins.ic * 0.2)], [ins.center[0], ins.center[1], Math.max(0.7, ins.ic * 0.08)]];
+    part = [[-10, -24], [2.5, -24], [2.5, -2.2], [0, 0], [0, 24], [-10, 24]];
+    isoCaption = 'Pastilha ' + iso.code.slice(0, 4) + ' ' + ISO_NAMES[iso.shape] + (holder ? ' · suporte ' + holder.code + ' (κ ' + String(holder.kappa).replace('.', ',') + '°)' : ' · suporte não informado'); caption = isoCaption;
   } else {
     insert = turningInsert();
     holders = [[[2.0, 1.8], [24, 1.0], [CROP, 1.0], [CROP, 26], [24, 26], [2.4, 14.0]]];
@@ -210,7 +266,7 @@ export function latheDrawing(kind, width) {
     caption = 'Desbaste: pastilha rômbica 80° presa por grampo';
   }
   legend = parting ? 'ponta (canto do lado da face) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
-  let clamp = !parting && !thread ? [[5.4, 8.6], [8.6, 5.4], [14.8, 11.6], [11.6, 14.8]] : null;
+  let clamp = !parting && !thread && !isoCaption ? [[5.4, 8.6], [8.6, 5.4], [14.8, 11.6], [11.6, 14.8]] : null;
   let bar = null;
   if (inner) {
     const flip = pts => pts.map(([x, z]) => [-x, z]);
@@ -219,13 +275,13 @@ export function latheDrawing(kind, width) {
     holders = [rect(c - BAR / 2, c + BAR / 2, zStart, CROP)];
     bar = { c, zStart };
     if (parting) circles = [];
-    caption = parting ? 'Bedame interno na barra Ø16' : thread ? 'Rosca interna: pastilha 60° na barra Ø16' : 'Barra interna Ø16 com pastilha 80°';
+    caption = parting ? 'Bedame interno na barra Ø16' : thread ? 'Rosca interna: pastilha 60° na barra Ø16' : isoCaption ? isoCaption.replace('Pastilha', 'Barra Ø16 · pastilha') : 'Barra interna Ø16 com pastilha 80°';
   }
   return { insert, holders, circles, clamp, part, caption, legend, inner, bar };
 }
 
 function latheSvg(t, kind) {
-  const d = latheDrawing(kind, t.InsertWidth);
+  const d = latheDrawing(kind, t.InsertWidth, t.IsoCode, t.HolderCode);
   const all = d.insert.concat(...d.holders, d.part);
   const minZ = Math.min(...all.map(p => p[1])), maxZ = Math.max(...all.map(p => p[1]));
   const minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0]));
@@ -250,7 +306,7 @@ function latheSvg(t, kind) {
     const [, cy] = S([d.bar.c, 0]), [x0] = S([0, d.bar.zStart]), [x1] = S([0, CROP]);
     g += '<path d="M' + n2(x0 + 4) + ' ' + n2(cy) + 'H' + n2(x1 - 4) + '" stroke="#3f5163" stroke-dasharray="8 3 2 3" stroke-width=".9"/>';
   } else {
-    const crop = Math.max(...d.holders[0].map(p => p[0])), zs = d.holders[0].filter(p => p[0] === crop).map(p => p[1]), [x0, y] = S([crop, Math.min(...zs)]), [x1] = S([crop, Math.max(...zs)]), m = (x0 + x1) / 2;
+    const hb = d.holders.reduce((a, b) => Math.max(...b.map(p => p[0])) > Math.max(...a.map(p => p[0])) ? b : a), crop = Math.max(...hb.map(p => p[0])), zs = hb.filter(p => p[0] === crop).map(p => p[1]), [x0, y] = S([crop, Math.min(...zs)]), [x1] = S([crop, Math.max(...zs)]), m = (x0 + x1) / 2;
     g += '<path d="M' + n2(x0) + ' ' + n2(y) + 'Q' + n2((x0 + m) / 2) + ' ' + n2(y - 6) + ' ' + n2(m) + ' ' + n2(y) + 'Q' + n2((m + x1) / 2) + ' ' + n2(y + 6) + ' ' + n2(x1) + ' ' + n2(y) + '" stroke="' + C.bg + '" stroke-width="3" fill="none"/>';
   }
   // Pastilha, grampo e parafusos
@@ -260,7 +316,8 @@ function latheSvg(t, kind) {
   // Ponta e legenda (fora do desenho)
   const [tx, ty] = S([0, 0]);
   g += '<circle cx="' + n2(tx) + '" cy="' + n2(ty) + '" r="3.2" fill="' + C.err + '" stroke="#101b26" stroke-width="1"/>';
-  const legend = d.legend || ('ponta' + (has(t.CornerRadius) ? ' · raio R ' + fmt(t.CornerRadius) : ' · raio vazio (0,4 na simulação)'));
+  const isoNose = parseInsertIso(t.IsoCode)?.nose;
+  const legend = d.legend || ('ponta' + (has(t.CornerRadius) ? ' · raio R ' + fmt(t.CornerRadius) : isoNose ? ' · raio vazio (0,4 na simulação; código ISO: R ' + fmt(isoNose) + ')' : ' · raio vazio (0,4 na simulação)'));
   g += '<circle cx="16" cy="36" r="3.2" fill="' + C.err + '"/><text x="24" y="40" fill="' + C.dim + '" font-size="12">' + esc(legend) + '</text>';
   g += '<text x="' + (W - 12) + '" y="' + (H - 34) + '" fill="#6f8496" font-size="11" text-anchor="end">' + esc(d.caption) + ' · ilustração</text>';
   return g;
@@ -274,8 +331,9 @@ export function toolSvg(t, title, problem = undefined) {
   if (!t.Kind) return body + '<text x="' + W / 2 + '" y="' + H / 2 + '" text-anchor="middle" fill="' + C.dim + '" font-size="13">Escolha o tipo da ferramenta</text>';
   body += LATHE_KINDS.includes(t.Kind) ? latheSvg(t, t.Kind) : millSvg(t, t.Kind);
   if (problem === undefined) problem = checkTool(t);
-  body += '<rect x="0" y="' + (H - 26) + '" width="' + W + '" height="26" fill="' + (problem ? '#3a1d1d' : '#14301f') + '"/>' +
-    '<text x="12" y="' + (H - 9) + '" fill="' + (problem ? C.err : C.ok) + '" font-size="12.5" font-weight="600">' + (problem ? '✕ ' + esc(problem.message) : '✓ Geometria OK') + '</text>';
+  const warn = problem && problem.warn;
+  body += '<rect x="0" y="' + (H - 26) + '" width="' + W + '" height="26" fill="' + (warn ? '#3a2f12' : problem ? '#3a1d1d' : '#14301f') + '"/>' +
+    '<text x="12" y="' + (H - 9) + '" fill="' + (warn ? '#e3b341' : problem ? C.err : C.ok) + '" font-size="12.5" font-weight="600">' + (warn ? '! ' + esc(problem.message) : problem ? '✕ ' + esc(problem.message) : '✓ Geometria OK') + '</text>';
   return body;
 }
 

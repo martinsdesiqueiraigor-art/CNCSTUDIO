@@ -422,7 +422,7 @@ public static class SceneMeshes
         {
             // Quebra-cavaco: platô elevado no meio do inserto e furo central com o parafuso de fixação
             Extrude(insert, Ring(Scale(shape.Insert, 0.62), half), new Point3(0, 0.7, 0), palette.Coating);
-            if (kind == ToolKind.TurnExternal)
+            if (kind == ToolKind.TurnExternal && shape.TopClamp)
             {
                 // Grampo superior sobre a metade de trás do inserto, com o parafuso de aperto
                 List<(double X, double Z)> clamp = [(8.8, 9.0), (15.2, 8.0), (16.6, 15.8), (10.4, 16.8)];

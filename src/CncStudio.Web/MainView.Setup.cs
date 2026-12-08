@@ -132,6 +132,24 @@ public partial class MainView
             o["programStockText"] = DescribeProgramStock(program, machine);
         }
 
+        // WEB-FERR-ISO-01: códigos da pastilha e do suporte do cabeçalho do programa (o cadastro mostra como "do programa")
+        if (machine == MachineKind.Lathe && Core.Cam.CamHandoffProgram.Read(Editor.Text) is { } handoff)
+        {
+            var inserts = new System.Text.Json.Nodes.JsonObject();
+            foreach (Core.Cam.HandoffTool t in handoff.Tools.Where(t => t.IsoCode is not null))
+            {
+                var item = new System.Text.Json.Nodes.JsonObject { ["iso"] = t.IsoCode };
+                if (t.Holder is { } holder)
+                {
+                    item["holder"] = holder;
+                }
+
+                inserts[t.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)] = item;
+            }
+
+            o["programInserts"] = inserts;
+        }
+
         return o.ToJsonString();
     }
 
