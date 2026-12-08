@@ -422,6 +422,14 @@ public sealed class SetupTool
     /// <summary>Largura do inserto do bedame (mm). Só vale para os bedames.</summary>
     public double InsertWidth { get; set; } = DefaultInsertWidth;
 
+    /// <summary>WEB-FERR-ISO-01: código ISO da pastilha de torneamento (ex.: "DCMT11T308"); só desenho. Ausente = não gravado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IsoCode { get; set; }
+
+    /// <summary>WEB-FERR-ISO-01: código do suporte (ex.: "SDJCR2525M11"); a 3ª letra dá o ângulo de posição. Ausente = não gravado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HolderCode { get; set; }
+
     public double CuttingLength { get; set; } = 25;
     public double HolderDiameter { get; set; } = 35;
     public double HolderLength { get; set; } = 45;
@@ -460,6 +468,11 @@ public sealed class SetupTool
         if (!SetupNumbers.Positive(InsertWidth) || InsertWidth > 50)
         {
             return $"T{Number}: a largura do inserto vai de 0 até 50 mm.";
+        }
+
+        if ((IsoCode?.Length ?? 0) > 40 || (HolderCode?.Length ?? 0) > 40)
+        {
+            return $"T{Number}: os códigos da pastilha e do suporte têm no máximo 40 caracteres.";
         }
 
         return null;
