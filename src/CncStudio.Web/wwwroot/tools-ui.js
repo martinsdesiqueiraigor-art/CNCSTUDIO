@@ -12,12 +12,23 @@ const SIZES={C:['09','12','16','19'],D:['07','11','15'],K:['16'],R:['10','12','1
 const RADII=[0.2,0.4,0.8,1.2,1.6];
 const KAPPAS=[[45,'S'],[63,'N'],[72.5,'V'],[75,'B/K'],[90,'A/G'],[93,'J'],[95,'L'],[107.5,'Q/H']];
 const pt=v=>String(v).replace('.',',');
-export function mountToolEditor(parent, data, programInserts = {}) {
+export function mountToolEditor(parent, data, programInserts = {}, program = {}) {
   // Valores só para completar o que veio do arquivo; ferramenta nova nasce vazia (WEB-01 S3: nada suposto)
   const defaults = () => ({Kind:'fresa',Number:1,Diameter:10,CornerRadius:0,TipAngle:118,CuttingLength:25,HolderDiameter:35,HolderLength:45,InsertWidth:3});
   const blank = n => ({Kind:'',Number:n,Diameter:NaN,CornerRadius:0,TipAngle:NaN,CuttingLength:NaN,HolderDiameter:NaN,HolderLength:NaN,InsertWidth:NaN});
   const tools = Array.isArray(data.Tools) ? data.Tools.map(t => ({...defaults(),...t})).slice(0,20) : [];
   let selected = 0;
+  // SETUP-PROGRAMA-01: T que o programa chama e o setup não tem entram na lista, marcados "do programa".
+  // Tipo e medidas só do cabeçalho FERRAMENTA; sem ele, o tipo fica para escolher (sem tipo, a ferramenta não é salva).
+  const info=program.info||{}, typedTools=Array.isArray(program.tools)?program.tools:[];
+  for(const key of Object.keys(info).sort((a,b)=>a-b)){
+    const n=Number(key);if(tools.length>=20||tools.some(t=>t.Number===n))continue;
+    const t=blank(n),from=typedTools.find(x=>x.Number===n);
+    if(from){t.Kind=from.Kind;if(from.IsoCode)t.IsoCode=from.IsoCode;if(from.HolderCode)t.HolderCode=from.HolderCode;
+      for(const k of String(info[key].known||'').split(',').filter(Boolean))t[k]=from[k];}
+    t._fromProgram=true;if(info[key].comment)t._comment=info[key].comment;tools.push(t);
+  }
+  const pending=()=>tools.filter(t=>t._fromProgram&&!t.Kind);
   const ui = document.createElement('div');
   ui.style.cssText='display:flex;flex-direction:column;gap:10px';
   parent.append(ui);
@@ -114,7 +125,7 @@ export function mountToolEditor(parent, data, programInserts = {}) {
     row.append(label,input);fields.append(row);
   }
   function updateLabels(){
-    count.textContent=tools.length?tools.length+' de 20 ferramentas cadastradas':'Nenhuma ferramenta cadastrada: valem a tabela e os comentários do programa.';
+    count.textContent=tools.length?tools.length+' de 20 ferramentas cadastradas'+(tools.some(t=>t._fromProgram)?' · '+tools.filter(t=>t._fromProgram).length+' vindas do programa'+(pending().length?' ('+pending().map(t=>'T'+t.Number).join(', ')+' sem tipo: escolha o tipo, senão não são salvas)':''):''):'Nenhuma ferramenta cadastrada: valem a tabela e os comentários do programa.';
     add.disabled=tools.length>=20;remove.disabled=tools.length===0;selector.disabled=tools.length===0;
     [...selector.options].forEach((opt,i)=>opt.textContent=toolLabel(tools[i]));
   }
@@ -122,8 +133,9 @@ export function mountToolEditor(parent, data, programInserts = {}) {
   function toolLabel(t){
     const n=v=>Number.isFinite(+v)?(+v).toLocaleString('pt-BR',{maximumFractionDigits:3}):'?';
     const name=(KINDS.find(k=>k[0]===t.Kind)||[0,'escolha o tipo'])[1];
-    if(LATHE.includes(t.Kind))return 'T'+t.Number+' · '+name+(PARTING.includes(t.Kind)?' L'+n(t.InsertWidth):(+t.CornerRadius>0?' R'+n(t.CornerRadius):''));
-    return 'T'+t.Number+' · '+name+(Number.isFinite(+t.Diameter)?' Ø'+n(t.Diameter):'');
+    const mark=t._fromProgram?' · do programa'+(t._comment?' ('+t._comment+')':''):'';
+    if(LATHE.includes(t.Kind))return 'T'+t.Number+' · '+name+(PARTING.includes(t.Kind)?' L'+n(t.InsertWidth):(+t.CornerRadius>0?' R'+n(t.CornerRadius):''))+mark;
+    return 'T'+t.Number+' · '+name+(Number.isFinite(+t.Diameter)?' Ø'+n(t.Diameter):'')+mark;
   }
   // Desenho ao vivo e conferência da geometria (as mesmas regras do Salvar), com o campo errado marcado
   function draw(){
@@ -161,6 +173,7 @@ export function mountToolEditor(parent, data, programInserts = {}) {
       if(tools.length>20)return 'Cadastre no máximo 20 ferramentas.';
       const nums=new Set();
       for(const t of tools){
+        if(t._fromProgram&&!t.Kind)continue; // do programa sem tipo: não é salva
         if(!KINDS.some(k=>k[0]===t.Kind))return 'T'+t.Number+': escolha o tipo da ferramenta.';
         // campos que a tela não mostra para este tipo (o modelo do Core exige um valor; não são usados)
         const lathe=LATHE.includes(t.Kind),ok=v=>Number.isFinite(v)&&v>0;
@@ -182,6 +195,6 @@ export function mountToolEditor(parent, data, programInserts = {}) {
       }
       return null;
     },
-    save(){data.Tools=tools.map(t=>({...t}));}
+    save(){data.Tools=tools.filter(t=>!(t._fromProgram&&!t.Kind)).map(t=>{const c={...t};delete c._fromProgram;delete c._comment;return c;});}
   };
 }
