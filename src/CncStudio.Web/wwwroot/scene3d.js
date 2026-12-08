@@ -77,6 +77,7 @@ function draw(v) {
   v.dirty = false;
   applyOrbit(v);
   v.renderer.render(v.scene, v.camera);
+  if (v.dims) placeDimLabels(v);
   v.frames++;
   const now = performance.now();
   if (now - v.fpsClock >= 1000) { v.fps = v.frames * 1000 / (now - v.fpsClock); v.frames = 0; v.fpsClock = now; }
@@ -358,8 +359,95 @@ export function dispose(host) {
   v.resize.disconnect();
   for (const id of [...v.objects.keys()]) removeMesh(host, id);
   for (const line of v.lines.values()) { line.geometry.dispose(); line.material.dispose(); }
+  clearDims(v);
   v.renderer.dispose();
   views.delete(v.id);
+}
+
+// ── Cotas do bruto (WEB-FERR-DESENHO-01) ──
+// O C# manda as medidas só quando o bruto é conhecido (setup ou comentário BRUTO). Cada cota: pontos a e b, deslocamento o
+// (para fora da peça) e o texto. Linhas por cima de tudo; o texto é HTML posicionado pela projeção a cada quadro.
+const DIM_KEY = 'cc.cotas';
+const dimsOn = () => { try { return localStorage.getItem(DIM_KEY) !== '0'; } catch { return true; } };
+
+export function setDimensions(host, json) {
+  const v = viewOf(host);
+  if (!v) return;
+  clearDims(v);
+  const list = json ? JSON.parse(json) : [];
+  if (!list.length) { if (v.dimButton) v.dimButton.style.display = 'none'; requestRender(v); return; }
+  const span = Math.max(1, ...list.map(d => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1], d.b[2] - d.a[2])));
+  const pts = [], labels = [];
+  const add = (p, q) => pts.push(p.x, p.y, p.z, q.x, q.y, q.z);
+  for (const d of list) {
+    const a = new THREE.Vector3(...d.a), b = new THREE.Vector3(...d.b), o = new THREE.Vector3(...d.o);
+    const a1 = a.clone().add(o), b1 = b.clone().add(o), dir = b1.clone().sub(a1).normalize(), out = o.clone().normalize();
+    const ext = o.clone().multiplyScalar(1.15), s = span * 0.03;
+    add(a.clone().add(o.clone().multiplyScalar(0.12)), a.clone().add(ext));
+    add(b.clone().add(o.clone().multiplyScalar(0.12)), b.clone().add(ext));
+    add(a1, b1);
+    for (const [end, sign] of [[a1, 1], [b1, -1]]) {
+      add(end, end.clone().add(dir.clone().multiplyScalar(sign * s)).add(out.clone().multiplyScalar(s * 0.4)));
+      add(end, end.clone().add(dir.clone().multiplyScalar(sign * s)).add(out.clone().multiplyScalar(-s * 0.4)));
+    }
+    const label = document.createElement('div');
+    label.textContent = d.text;
+    label.style.cssText = 'position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;' +
+      'font:600 12px system-ui,sans-serif;color:#cfe6f5;background:rgba(13,22,31,.82);border:1px solid #3f5d78;border-radius:4px;padding:1px 5px';
+    v.host.appendChild(label);
+    labels.push({ el: label, at: a1.clone().add(b1).multiplyScalar(0.5) });
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x8dbbd0, depthTest: false, transparent: true }));
+  lines.renderOrder = 20;
+  v.part.add(lines);
+  v.dims = { lines, labels };
+  dimButton(v).style.display = '';
+  applyDimsVisible(v);
+}
+
+function clearDims(v) {
+  if (!v.dims) return;
+  v.dims.lines.parent?.remove(v.dims.lines);
+  v.dims.lines.geometry.dispose();
+  v.dims.lines.material.dispose();
+  for (const l of v.dims.labels) l.el.remove();
+  v.dims = null;
+}
+
+function applyDimsVisible(v) {
+  const on = dimsOn();
+  if (v.dims) { v.dims.lines.visible = on; for (const l of v.dims.labels) l.el.style.display = on ? '' : 'none'; }
+  if (v.dimButton) { v.dimButton.setAttribute('aria-pressed', on ? 'true' : 'false'); v.dimButton.style.opacity = on ? '1' : '.65'; }
+  requestRender(v);
+}
+
+// Botão "Cotas" no canto do 3D: liga e desliga as cotas (fica guardado neste navegador)
+function dimButton(v) {
+  if (v.dimButton) return v.dimButton;
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Cotas'; b.title = 'Mostrar ou esconder as medidas do bruto';
+  b.style.cssText = 'position:absolute;right:8px;top:8px;z-index:5;min-height:32px;padding:4px 10px;font:600 12px system-ui,sans-serif;' +
+    'color:#e6edf3;background:rgba(22,32,44,.85);border:1px solid #4a5665;border-radius:6px;cursor:pointer';
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', e => { e.stopPropagation(); try { localStorage.setItem(DIM_KEY, dimsOn() ? '0' : '1'); } catch { } applyDimsVisible(v); });
+  v.host.appendChild(b);
+  v.dimButton = b;
+  return b;
+}
+
+function placeDimLabels(v) {
+  if (!dimsOn()) return;
+  const w = v.host.clientWidth, h = v.host.clientHeight;
+  v.part.updateMatrixWorld();
+  for (const l of v.dims.labels) {
+    const p = l.at.clone().applyMatrix4(v.part.matrixWorld).project(v.camera);
+    const hidden = p.z > 1 || p.z < -1;
+    l.el.style.visibility = hidden ? 'hidden' : 'visible';
+    l.el.style.left = ((p.x + 1) / 2 * w).toFixed(1) + 'px';
+    l.el.style.top = ((1 - p.y) / 2 * h).toFixed(1) + 'px';
+  }
 }
 
 // ── Barra da simulação flutuante ──
