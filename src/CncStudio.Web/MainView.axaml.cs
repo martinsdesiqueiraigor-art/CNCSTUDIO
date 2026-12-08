@@ -459,8 +459,20 @@ public partial class MainView : UserControl
             }
         }
 
+        // Peças de teste do CAM: o cabeçalho traz bruto e ferramentas, então o setup já abre preenchido
+        var testParts = new MenuItem { Header = "Peças de teste (bruto e ferramentas no programa)" };
+        foreach (string name in names.Where(n => n.StartsWith("pecas-teste/", StringComparison.Ordinal)))
+        {
+            testParts.Items.Add(Entry(name));
+        }
+
+        if (testParts.Items.Count > 0)
+        {
+            examples.Items.Add(testParts);
+        }
+
         var complete = new MenuItem { Header = "Programas completos" };
-        foreach (string name in names.Where(n => !n.StartsWith("exemplos/", StringComparison.Ordinal)))
+        foreach (string name in names.Where(n => !n.StartsWith("exemplos/", StringComparison.Ordinal) && !n.StartsWith("pecas-teste/", StringComparison.Ordinal)))
         {
             complete.Items.Add(Entry(name));
         }
