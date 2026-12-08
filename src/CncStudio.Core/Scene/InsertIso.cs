@@ -48,10 +48,31 @@ public sealed partial record InsertIso(char Shape, double NoseAngle, double Size
         _ => "redonda",
     };
 
-    /// <summary>Lê o código; null quando o texto não é de pastilha de torneamento conhecida.</summary>
+    // WEB-FERR-ISO-02: espessura típica das pastilhas das listas do cadastro (forma + tamanho), só para o desenho
+    private static readonly Dictionary<string, double> ListThickness = new()
+    {
+        ["C09"] = 3.97, ["C12"] = 4.76, ["C16"] = 6.35, ["C19"] = 6.35, ["D07"] = 2.38, ["D11"] = 3.97, ["D15"] = 4.76,
+        ["K16"] = 4.76, ["R10"] = 3.18, ["R12"] = 4.76, ["R16"] = 6.35, ["R20"] = 6.35, ["S09"] = 3.18, ["S12"] = 4.76,
+        ["S15"] = 4.76, ["S19"] = 6.35, ["T11"] = 3.18, ["T16"] = 3.97, ["T22"] = 4.76, ["V11"] = 3.18, ["V16"] = 4.76,
+        ["W06"] = 3.97, ["W08"] = 4.76,
+    };
+
+    /// <summary>
+    /// Lê o código; null quando o texto não é de pastilha de torneamento conhecida.
+    /// Aceita também o código curto das listas do cadastro (WEB-FERR-ISO-02): forma + tamanho, ex.: "D11".
+    /// </summary>
     public static InsertIso? Parse(string? code)
     {
-        Match m = IsoRegex().Match((code ?? "").Trim().ToUpperInvariant());
+        string text = (code ?? "").Trim().ToUpperInvariant();
+        Match s = ShortRegex().Match(text);
+        if (s.Success)
+        {
+            char sh = s.Groups["shape"].Value[0];
+            double sz = double.Parse(s.Groups["size"].Value, CultureInfo.InvariantCulture);
+            return sz > 0 ? new InsertIso(sh, Angles[sh], sz, ListThickness.GetValueOrDefault(text, 4.76), null, text) : null;
+        }
+
+        Match m = IsoRegex().Match(text);
         if (!m.Success)
         {
             return null;
@@ -76,12 +97,26 @@ public sealed partial record InsertIso(char Shape, double NoseAngle, double Size
     /// </summary>
     public static double? HolderApproach(string? holderCode)
     {
+        // WEB-FERR-ISO-02: a lista do cadastro grava só o ângulo (ex.: "93", "107.5")
+        Match k = KappaRegex().Match((holderCode ?? "").Trim());
+        if (k.Success)
+        {
+            double kappa = double.Parse(k.Groups["k"].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+            return kappa is >= 30 and <= 120 ? kappa : null;
+        }
+
         Match m = HolderRegex().Match((holderCode ?? "").ToUpperInvariant());
         return m.Success ? Approach[m.Groups["style"].Value[0]] : null;
     }
 
     [GeneratedRegex(@"^(?<shape>[CDKRSTVW])[A-Z][A-Z][A-Z](?<size>\d{2})(?<thick>[0-9T]\d)(?<nose>\d{2}|M0)?")]
     private static partial Regex IsoRegex();
+
+    [GeneratedRegex(@"^(?<shape>[CDKRSTVW])(?<size>\d{2})$")]
+    private static partial Regex ShortRegex();
+
+    [GeneratedRegex(@"^(?<k>\d{2,3}(?:[.,]\d)?)°?$")]
+    private static partial Regex KappaRegex();
 
     [GeneratedRegex(@"[A-Z][CDKRSTVW](?<style>[ABDEGHJKLMNQRSTUVY])[A-Z][RLN]")]
     private static partial Regex HolderRegex();
