@@ -111,14 +111,20 @@ export function openSetup(json, hasMyTools, contextJson) {
     const info=document.createElement('p');info.className='sx-info';info.textContent=lathe?'X0 é o centro da barra. Informe onde fica a face do bruto em Z (zero na face = 0; com sobra para facear, por exemplo 1).':'Coordenadas do programa (zero de peça = 0). O bruto e a fixação compartilham o mesmo centro XY.';info.style.cssText='color:#9baab9;font-size:12px;margin:0';originBox.append(info);
     const originFields=document.createElement('div');originFields.className='sx-fields';originFields.style.cssText='display:flex;flex-direction:column;gap:8px';originBox.append(originFields);
     const toolBox=section('04 · Ferramenta');toolBox.className='sx-tool';
-    const toolEditor = mountToolEditor(toolBox, data, lathe ? (ctx.programInserts || {}) : {});
+    const toolEditor = mountToolEditor(toolBox, data, lathe ? (ctx.programInserts || {}) : {}, {tools: ctx.programTools || [], info: ctx.programToolInfo || {}});
     // Minhas ferramentas: guardadas neste aparelho; todo programa sem setup salvo começa com elas.
     const mineRow=document.createElement('label');mineRow.style.cssText='display:flex;gap:10px;align-items:center;min-height:44px;color:#e6edf3;font-size:14px';
     const mineBox=document.createElement('input');mineBox.type='checkbox';mineBox.style.cssText='width:22px;height:22px;flex:none';
     mineRow.append(mineBox,document.createTextNode(hasMyTools?'Trocar minhas ferramentas por esta lista ao salvar':'Guardar esta lista como minhas ferramentas ao salvar'));
     const mineHint=document.createElement('p');mineHint.style.cssText='color:#9baab9;font-size:12px;margin:0';
     mineHint.textContent='Minhas ferramentas: todo programa novo (sem setup salvo) começa com essa lista. Fica só neste navegador.';
-    toolBox.append(mineRow,mineHint);
+    // SETUP-PROGRAMA-01: escreve BRUTO e FERRAMENTA no começo do programa (o Desfazer do editor volta)
+    const headRow=document.createElement('label');headRow.style.cssText='display:flex;gap:10px;align-items:center;min-height:44px;color:#e6edf3;font-size:14px';
+    const headBox=document.createElement('input');headBox.type='checkbox';headBox.style.cssText='width:22px;height:22px;flex:none';
+    headRow.append(headBox,document.createTextNode('Escrever bruto e ferramentas no início do programa ao salvar'));
+    const headHint=document.createElement('p');headHint.style.cssText='color:#9baab9;font-size:12px;margin:0';
+    headHint.textContent='Entram linhas de comentário (BRUTO … e FERRAMENTA T…) logo depois do número do programa; se já existirem, são trocadas. O Desfazer do editor volta atrás.';
+    toolBox.append(mineRow,mineHint,headRow,headHint);
     fixtureBox.after(dimensionCard);
     const error=document.createElement('div');error.style.cssText='color:#ff9a83;font-size:13px';
     const actions=document.createElement('div');actions.style.cssText='display:flex;gap:10px';
@@ -319,6 +325,7 @@ export function openSetup(json, hasMyTools, contextJson) {
       if(fixKind!==0){fixture.Kind=fixKind-1;fixture.Depth=fixKind===3?fixture.Width:fixture.Depth;fixture.X=origin.X-fixture.Width/2;fixture.Y=origin.Y-fixture.Depth/2;fixture.Z=stockBottom-fixture.Height;data.Fixtures=[fixture];}else data.Fixtures=[];
       toolEditor.save();
       data.SaveAsMyTools=mineBox.checked;
+      if(headBox.checked)data.InsertHeader=true;else delete data.InsertHeader;
       close(JSON.stringify(data));
     });
     renderFields();

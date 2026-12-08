@@ -141,7 +141,8 @@ public static partial class CamHandoffProgram
     public static CamHandoff? Read(string program)
     {
         program ??= "";
-        if (!program.Contains(Signature, StringComparison.Ordinal))
+        // SETUP-PROGRAMA-01: o cabeçalho que o setup do Code escreve tem o mesmo formato
+        if (!program.Contains(Signature, StringComparison.Ordinal) && !program.Contains(Setup.ProgramSetupHeader.Marker, StringComparison.Ordinal))
         {
             return null;
         }
@@ -180,7 +181,9 @@ public static partial class CamHandoffProgram
             return null;
         }
 
-        bool lathe = lines.Take(8).Any(l => l.Contains(" G18 ", StringComparison.Ordinal));
+        // linhas só de comentário (o cabeçalho) não contam para achar o G18 do começo
+        bool lathe = lines.Where(l => !l.TrimStart().StartsWith('(') && !l.TrimStart().StartsWith(';')).Take(8)
+            .Any(l => l.Contains(" G18 ", StringComparison.Ordinal));
         bool siemens = lines.Any(l => l.TrimStart().StartsWith(';')) && !lines.Any(l => l.TrimStart().StartsWith('%'));
         return new CamHandoff(CamHandoff.Hash(program), siemens ? CamDialect.Siemens : CamDialect.Fanuc)
         {
@@ -254,6 +257,10 @@ public static partial class CamHandoffProgram
                     'A' => tool with { TipAngle = v },
                     _ => tool with { InsertWidth = v },
                 };
+            }
+            else if (tool.IsoCode is null && up.StartsWith("PASTILHA-", StringComparison.Ordinal) && up.Length == 12)
+            {
+                tool = tool with { IsoCode = up["PASTILHA-".Length..] }; // SETUP-PROGRAMA-01: pastilha das listas (D11)
             }
             else if (tool.IsoCode is null && IsoRegex().IsMatch(w))
             {
