@@ -3,7 +3,7 @@ Tamanho: G (formato do setup e desenho do Core usado pela web e pelo desktop) ·
 Base: origin/dev em 8bc8c00 · Ramo: claude/project-thread-derpbb (sessão na nuvem) · Pasta: nuvem
 Objetivo: a ferramenta de torneamento (externa e interna) aparece com a pastilha do código ISO (C 80°, D 55°, K 55°, V 35°, S 90°, T 60°, W trigonal 80°, R redonda), no tamanho do código e virada pelo estilo do suporte (ex.: SDJCR = 93°), no cadastro da web, no 3D e no 2D do desktop.
 Ler: @src/CncStudio.Core/Scene/LatheToolShape.cs, @src/CncStudio.Core/Setup/MachiningSetup.cs, @src/CncStudio.Core/Setup/SetupBinding.cs
-Pode mexer: src/CncStudio.Core/Scene/LatheToolShape.cs, src/CncStudio.Core/Scene/InsertIso.cs (novo), src/CncStudio.Core/Setup/MachiningSetup.cs (SetupTool), src/CncStudio.Core/Setup/SetupBinding.cs (ProgramFirst), src/CncStudio.Core/Cam/ToolBankLookup.cs (LatheSetupTools), src/CncStudio.Web/wwwroot/tools-ui.js, src/CncStudio.Web/wwwroot/tool-drawing.js, testes novos
+Pode mexer: src/CncStudio.Core/Scene/LatheToolShape.cs, src/CncStudio.Core/Scene/InsertIso.cs (novo), src/CncStudio.Core/Setup/MachiningSetup.cs (SetupTool), src/CncStudio.Core/Setup/SetupBinding.cs (ProgramFirst), src/CncStudio.Core/Cam/ToolBankLookup.cs (LatheSetupTools), src/CncStudio.Web/wwwroot/tools-ui.js, src/CncStudio.Web/wwwroot/tool-drawing.js, src/CncStudio.Web/wwwroot/setup-ui.js e src/CncStudio.Web/MainView.Setup.cs (códigos do programa no cadastro; acrescentado na S3), testes novos
 Não pode mexer: G-code, pós, remoção de material (CutOf e o raio usado na simulação ficam como estão), rosca e bedame, arquivos protegidos
 Testes autorizados a mudar: nenhum (só testes novos)
 Pronto quando (o Igor na web e no .exe):

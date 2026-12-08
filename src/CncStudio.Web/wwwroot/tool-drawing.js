@@ -317,7 +317,7 @@ function latheSvg(t, kind) {
   const [tx, ty] = S([0, 0]);
   g += '<circle cx="' + n2(tx) + '" cy="' + n2(ty) + '" r="3.2" fill="' + C.err + '" stroke="#101b26" stroke-width="1"/>';
   const isoNose = parseInsertIso(t.IsoCode)?.nose;
-  const legend = d.legend || ('ponta' + (has(t.CornerRadius) ? ' · raio R ' + fmt(t.CornerRadius) : isoNose ? ' · raio R ' + fmt(isoNose) + ' (do código ISO)' : ' · raio vazio (0,4 na simulação)'));
+  const legend = d.legend || ('ponta' + (has(t.CornerRadius) ? ' · raio R ' + fmt(t.CornerRadius) : isoNose ? ' · raio vazio (0,4 na simulação; código ISO: R ' + fmt(isoNose) + ')' : ' · raio vazio (0,4 na simulação)'));
   g += '<circle cx="16" cy="36" r="3.2" fill="' + C.err + '"/><text x="24" y="40" fill="' + C.dim + '" font-size="12">' + esc(legend) + '</text>';
   g += '<text x="' + (W - 12) + '" y="' + (H - 34) + '" fill="#6f8496" font-size="11" text-anchor="end">' + esc(d.caption) + ' · ilustração</text>';
   return g;
@@ -331,8 +331,9 @@ export function toolSvg(t, title, problem = undefined) {
   if (!t.Kind) return body + '<text x="' + W / 2 + '" y="' + H / 2 + '" text-anchor="middle" fill="' + C.dim + '" font-size="13">Escolha o tipo da ferramenta</text>';
   body += LATHE_KINDS.includes(t.Kind) ? latheSvg(t, t.Kind) : millSvg(t, t.Kind);
   if (problem === undefined) problem = checkTool(t);
-  body += '<rect x="0" y="' + (H - 26) + '" width="' + W + '" height="26" fill="' + (problem ? '#3a1d1d' : '#14301f') + '"/>' +
-    '<text x="12" y="' + (H - 9) + '" fill="' + (problem ? C.err : C.ok) + '" font-size="12.5" font-weight="600">' + (problem ? '✕ ' + esc(problem.message) : '✓ Geometria OK') + '</text>';
+  const warn = problem && problem.warn;
+  body += '<rect x="0" y="' + (H - 26) + '" width="' + W + '" height="26" fill="' + (warn ? '#3a2f12' : problem ? '#3a1d1d' : '#14301f') + '"/>' +
+    '<text x="12" y="' + (H - 9) + '" fill="' + (warn ? '#e3b341' : problem ? C.err : C.ok) + '" font-size="12.5" font-weight="600">' + (warn ? '! ' + esc(problem.message) : problem ? '✕ ' + esc(problem.message) : '✓ Geometria OK') + '</text>';
   return body;
 }
 

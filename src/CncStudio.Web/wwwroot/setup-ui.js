@@ -111,7 +111,7 @@ export function openSetup(json, hasMyTools, contextJson) {
     const info=document.createElement('p');info.className='sx-info';info.textContent=lathe?'X0 é o centro da barra. Informe onde fica a face do bruto em Z (zero na face = 0; com sobra para facear, por exemplo 1).':'Coordenadas do programa (zero de peça = 0). O bruto e a fixação compartilham o mesmo centro XY.';info.style.cssText='color:#9baab9;font-size:12px;margin:0';originBox.append(info);
     const originFields=document.createElement('div');originFields.className='sx-fields';originFields.style.cssText='display:flex;flex-direction:column;gap:8px';originBox.append(originFields);
     const toolBox=section('04 · Ferramenta');toolBox.className='sx-tool';
-    const toolEditor = mountToolEditor(toolBox, data);
+    const toolEditor = mountToolEditor(toolBox, data, lathe ? (ctx.programInserts || {}) : {});
     // Minhas ferramentas: guardadas neste aparelho; todo programa sem setup salvo começa com elas.
     const mineRow=document.createElement('label');mineRow.style.cssText='display:flex;gap:10px;align-items:center;min-height:44px;color:#e6edf3;font-size:14px';
     const mineBox=document.createElement('input');mineBox.type='checkbox';mineBox.style.cssText='width:22px;height:22px;flex:none';
