@@ -14,6 +14,7 @@ public sealed class DiagnosticRenderer : IBackgroundRenderer
 {
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FF5C5C"));
     private static readonly IBrush WarningBrush = new SolidColorBrush(Color.Parse("#E3B341"));
+    private static readonly IBrush InfoBrush = new SolidColorBrush(Color.Parse("#79C0FF")); // AVISOS-01: só informa
     private static readonly IBrush ErrorTint = new SolidColorBrush(Color.FromArgb(46, 255, 92, 92));
 
     private Dictionary<int, List<ParseDiagnostic>> _byLine = [];
@@ -48,7 +49,8 @@ public sealed class DiagnosticRenderer : IBackgroundRenderer
                 drawingContext.FillRectangle(ErrorTint, new Rect(0, top, width, visualLine.Height));
             }
 
-            drawingContext.FillRectangle(error ? ErrorBrush : WarningBrush, new Rect(0, top, 4, visualLine.Height));
+            bool warning = list.Any(d => d.Severity == DiagnosticSeverity.Warning);
+            drawingContext.FillRectangle(error ? ErrorBrush : warning ? WarningBrush : InfoBrush, new Rect(0, top, 4, visualLine.Height));
 
             int lineLength = visualLine.FirstDocumentLine.Length;
             foreach (ParseDiagnostic d in list)
@@ -63,7 +65,7 @@ public sealed class DiagnosticRenderer : IBackgroundRenderer
                 double x0 = visualLine.GetVisualPosition(start, VisualYPosition.TextBottom).X - textView.HorizontalOffset;
                 double x1 = visualLine.GetVisualPosition(end, VisualYPosition.TextBottom).X - textView.HorizontalOffset;
                 double y = top + visualLine.Height - 2;
-                IBrush brush = d.Severity == DiagnosticSeverity.Error ? ErrorBrush : WarningBrush;
+                IBrush brush = d.Severity switch { DiagnosticSeverity.Error => ErrorBrush, DiagnosticSeverity.Warning => WarningBrush, _ => InfoBrush };
                 DrawWave(drawingContext, brush, x0, x1, y);
             }
         }
