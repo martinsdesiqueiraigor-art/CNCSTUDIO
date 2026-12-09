@@ -1,5 +1,8 @@
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Geometry;
+using CncStudio.Core.Setup;
+using CncStudio.Core.Simulation;
 using CncStudio.Core.Parsing;
 using CncStudio.Core.Tests.PecasTeste;
 
@@ -89,5 +92,46 @@ public class Avisos01Tests
         Assert.Equal(0, a.ErrorCount);
         Assert.Equal(0, a.WarningCount);
         Assert.Equal(9, a.InfoCount); // os G91 G28 Z0 das trocas de ferramenta
+    }
+
+    // ── S4: a simulação do torno pega do cabeçalho os T que o setup não tem (igual no .exe e na web) ──
+
+    [Fact]
+    public void T1SemSetupRecebeBedameRoscaEBarraDoCabecalho()
+    {
+        MachiningSetup sim = SetupBinding.ProgramFirst(null, MachineKind.Lathe, T1Part.Read("T1.nc"), Bounds3.Empty);
+
+        SetupTool t8 = Assert.Single(sim.Tools, t => t.Number == 8);
+        Assert.Equal(ToolKind.PartExternal, t8.Kind);
+        Assert.Equal(3, t8.InsertWidth);
+        Assert.Equal(ToolKind.ThreadExternal, Assert.Single(sim.Tools, t => t.Number == 4).Kind);
+        Assert.Equal(ToolKind.TurnInternal, Assert.Single(sim.Tools, t => t.Number == 7).Kind);
+        Assert.Equal(0.8, Assert.Single(sim.Tools, t => t.Number == 1).CornerRadius, 6);
+        Assert.DoesNotContain(sim.Tools, t => t.Number is 5 or 6); // brocas: o corte vem do diâmetro da análise
+    }
+
+    [Fact]
+    public void FerramentaDoSetupMandaSobreOCabecalho()
+    {
+        var own = new MachiningSetup { Tools = [new SetupTool { Kind = ToolKind.TurnExternal, Number = 8, CornerRadius = 0.4 }] };
+
+        MachiningSetup sim = SetupBinding.ProgramFirst(own, MachineKind.Lathe, T1Part.Read("T1.nc"), Bounds3.Empty);
+
+        Assert.Equal(ToolKind.TurnExternal, Assert.Single(sim.Tools, t => t.Number == 8).Kind);
+    }
+
+    [Fact]
+    public void T1SimuladaPeloProgramaAchaOG00DoCanalDeFace()
+    {
+        // o T8 "Bedame de face" é bedame externo (lâmina radial para −Z): a descida G00 X27. Z2. encosta na face (Z0 a Z−1)
+        string program = T1Part.Read("T1.nc");
+        ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc);
+        MachiningSetup sim = SetupBinding.ProgramFirst(null, a.ToolPath.Machine, program, a.ToolPath.CuttingBounds);
+        MaterialSimulationParts parts = SimulationFactory.Create(a, sim, program);
+        parts.Simulation.RunToEnd();
+
+        int move = Assert.Single(parts.Simulation.RapidCollisions);
+        Assert.Equal(8, a.ToolPath.Moves[move].Tool);
+        Assert.Equal("G00 X27. Z2.", program.Split('\n')[a.ToolPath.Moves[move].LineNumber - 1].Trim());
     }
 }

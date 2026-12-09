@@ -172,8 +172,8 @@ public static class SetupBinding
     /// <summary>
     /// WEB-FERR-ISO-01: código ISO da pastilha e código do suporte do cabeçalho do programa do CAM ("FERRAMENTA T1 DESBASTE-EXTERNO
     /// DCMT11T308 ... SUP SDJCR2525M11"), só para o desenho. O setup manda: a ferramenta de torneamento do setup sem código recebe o
-    /// do programa; T que o setup não tem entra só quando é desbaste externo (o mesmo tipo que a simulação já supõe sem cadastro,
-    /// então o corte não muda). Bedame, rosca e broca ficam como estão.
+    /// do programa. AVISOS-01: T de torno que o setup não tem entra com o tipo e as medidas da linha FERRAMENTA (bedame, rosca,
+    /// barra interna, raio da ponta), para o .exe e a web simularem igual; broca fica como está.
     /// </summary>
     private static void ApplyProgramInsertCodes(MachiningSetup copy, string programText)
     {
@@ -184,21 +184,22 @@ public static class SetupBinding
 
         foreach (Cam.HandoffTool t in handoff.Tools)
         {
-            ToolKind? kind = t.Type is { } type && Cam.BankToolTypes.FromCode(type) is { } bankType ? Cam.BankToolTypes.ToToolKind(bankType) : null;
-            if (t.IsoCode is null || kind is not (ToolKind.TurnExternal or ToolKind.TurnInternal))
-            {
-                continue;
-            }
-
             SetupTool? own = copy.Tools.FirstOrDefault(s => s.Number == t.Number);
             if (own is null)
             {
-                if (kind == ToolKind.TurnExternal && t.Number is >= 1 and <= 9999)
+                // AVISOS-01: T que o setup não tem entra pelo cabeçalho com o tipo dele (bedame com a largura L, rosca, barra
+                // interna), para a simulação cortar igual no .exe e na web. Broca fica fora: o corte dela já vem do diâmetro da análise.
+                if (t.Number is >= 1 and <= 9999 && ProgramSetupHeader.FromHeader(t) is { IsLathe: true } fromHeader)
                 {
-                    copy.Tools.Add(new SetupTool { Kind = ToolKind.TurnExternal, Number = t.Number, IsoCode = t.IsoCode, HolderCode = t.Holder });
+                    copy.Tools.Add(fromHeader);
                 }
+
+                continue;
             }
-            else if (own.Kind is ToolKind.TurnExternal or ToolKind.TurnInternal && own.IsoCode is null)
+
+            ToolKind? kind = t.Type is { } type && Cam.BankToolTypes.FromCode(type) is { } bankType ? Cam.BankToolTypes.ToToolKind(bankType) : null;
+            if (t.IsoCode is not null && kind is ToolKind.TurnExternal or ToolKind.TurnInternal
+                && own.Kind is ToolKind.TurnExternal or ToolKind.TurnInternal && own.IsoCode is null)
             {
                 own.IsoCode = t.IsoCode;
                 own.HolderCode ??= t.Holder;
