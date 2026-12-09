@@ -15,7 +15,10 @@ const pt=v=>String(v).replace('.',',');
 export function mountToolEditor(parent, data, programInserts = {}, program = {}) {
   // Valores só para completar o que veio do arquivo; ferramenta nova nasce vazia (WEB-01 S3: nada suposto)
   const defaults = () => ({Kind:'fresa',Number:1,Diameter:10,CornerRadius:0,TipAngle:118,CuttingLength:25,HolderDiameter:35,HolderLength:45,InsertWidth:3});
-  const blank = n => ({Kind:'',Number:n,Diameter:NaN,CornerRadius:0,TipAngle:NaN,CuttingLength:NaN,HolderDiameter:NaN,HolderLength:NaN,InsertWidth:NaN});
+  // Pedido do Igor (08/12): porta-ferramenta já preenchido na ferramenta nova, com as últimas medidas salvas neste navegador
+  // (a 1ª vez, BT40 com pinça ER32: Ø50 × 60). Aparece no campo e dá para trocar.
+  const holder = (() => { try { const h = JSON.parse(localStorage.getItem('cc.holder') || 'null'); if (h && h.d > 0 && h.l > 0) return h; } catch {} return { d: 50, l: 60 }; })();
+  const blank = n => ({Kind:'',Number:n,Diameter:NaN,CornerRadius:0,TipAngle:NaN,CuttingLength:NaN,HolderDiameter:holder.d,HolderLength:holder.l,InsertWidth:NaN});
   const tools = Array.isArray(data.Tools) ? data.Tools.map(t => ({...defaults(),...t})).slice(0,20) : [];
   let selected = 0;
   // SETUP-PROGRAMA-01: T que o programa chama e o setup não tem entram na lista, marcados "do programa".
@@ -195,6 +198,10 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
       }
       return null;
     },
-    save(){data.Tools=tools.filter(t=>!(t._fromProgram&&!t.Kind)).map(t=>{const c={...t};delete c._fromProgram;delete c._comment;return c;});}
+    save(){
+      // guarda o porta-ferramenta da última fresa/broca da lista como padrão das próximas
+      const last=[...tools].reverse().find(t=>!LATHE.includes(t.Kind)&&t.Kind&&t.HolderDiameter>0&&t.HolderLength>0);
+      if(last){try{localStorage.setItem('cc.holder',JSON.stringify({d:last.HolderDiameter,l:last.HolderLength}));}catch{}}
+      data.Tools=tools.filter(t=>!(t._fromProgram&&!t.Kind)).map(t=>{const c={...t};delete c._fromProgram;delete c._comment;return c;});}
   };
 }
