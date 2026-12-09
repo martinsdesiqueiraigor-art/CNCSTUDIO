@@ -670,7 +670,8 @@ public partial class LatheJobView : UserControl
     private void ShowWarnings()
     {
         ToolBank? bank = ActiveBank;
-        IEnumerable<string> conflicts = _job.Operations.Where(o => o.Enabled).Select(o => ToolBankPick.LatheConflict(o, bank)).OfType<string>();
+        IEnumerable<string> conflicts = _job.Operations.Where(o => o.Enabled).Select(o => ToolBankPick.LatheConflict(o, bank)).OfType<string>()
+            .Concat(_job.Operations.Where(o => o.Enabled).Select(ToolBankPick.FaceGrooveToolNote).OfType<string>()); // TORNO-BEDAME-FACE-01
         AvisosBox.SetWarnings(_build.Warnings, conflicts);
     }
 

@@ -154,6 +154,11 @@ public partial class LatheJobView
             PropsPanel.Children.Add(UiKit.StatusNote(conflict, "pending"));
         }
 
+        if (ToolBankPick.FaceGrooveToolNote(s) is { } faceNote)
+        {
+            PropsPanel.Children.Add(UiKit.StatusNote(faceNote, "pending"));
+        }
+
         Num(i, "Ferramenta (T)", "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } });
         Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Desbaste CNMG", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
         // TORNO-FERR-01: o que veio do banco ao escolher, só para ler (é a cópia do trabalho: mudar o banco não muda; escolher de novo atualiza)

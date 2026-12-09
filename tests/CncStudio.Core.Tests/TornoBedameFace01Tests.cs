@@ -72,3 +72,26 @@ public sealed class TornoBedameFace01Tests
         Assert.False(LatheToolShape.IsInternal(ToolKind.PartFace));
     }
 }
+
+/// <summary>TORNO-BEDAME-FACE-01 S3: o canal de face avisa (Conferir) quando a ferramenta não é bedame de face.</summary>
+public sealed class TornoBedameFace01CamTests
+{
+    private static LatheOperationSpec Face(BankToolType? type) =>
+        new(LatheOpKind.FaceGrooving, new LatheTool(8, "Bedame") { Type = type });
+
+    [Fact]
+    public void Bedame_radial_no_canal_de_face_avisa()
+    {
+        string note = ToolBankPick.FaceGrooveToolNote(Face(BankToolType.PartExternal))!;
+        Assert.Contains("T8 (Bedame externo)", note, StringComparison.Ordinal);
+        Assert.Contains("\"Bedame de face\"", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Bedame_de_face_ou_tipo_nao_informado_nao_avisa()
+    {
+        Assert.Null(ToolBankPick.FaceGrooveToolNote(Face(BankToolType.PartFace)));
+        Assert.Null(ToolBankPick.FaceGrooveToolNote(Face(null)));
+        Assert.Null(ToolBankPick.FaceGrooveToolNote(new LatheOperationSpec(LatheOpKind.Grooving, new LatheTool(3) { Type = BankToolType.PartExternal })));
+    }
+}
