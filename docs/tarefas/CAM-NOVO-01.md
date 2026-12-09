@@ -13,7 +13,7 @@ Pronto quando (o Igor no .exe):
 Decisões já tomadas:
 - "Alterado" = texto do `.casillas-job` atual (`CamJobJson.ToJson`/`LatheJobJson.ToJson`) diferente do guardado no último abrir/salvar/novo. Sem marca nova na tela nesta ficha.
 - Janela = `ConfirmDialog` que o Code já usa, mesmos botões ("Salvar", "Não salvar", "Cancelar"). Sai o "clique de novo em até 6 s".
-- Imagens de referência: `/mnt/project-files/cam-novo-01/referencia-novo.png` e `referencia-sair.png` (aguardam o OK do Igor).
+- Imagens de referência: `/mnt/project-files/cam-novo-01/referencia-novo.png` e `referencia-sair.png` (aprovadas pelo Igor em 09/12).
 
 ## Como trabalhar (copiar em toda ficha; ficha sem esta seção não sai)
 - Testes na execução: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). No portão de cada fatia, a suíte do Core uma única vez mais o teste mestre (8 G-codes). Nunca a suíte inteira para conferir ajuste de uma linha.

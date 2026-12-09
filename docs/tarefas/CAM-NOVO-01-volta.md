@@ -13,6 +13,7 @@
 - Não executados: tests/CncStudio.Step.Tests (o STEP não mudou).
 - Teste mestre (8 G-codes): verde (dentro da suíte).
 - Testes alterados: nenhum.
+- Imagem de referência da janela aprovada pelo Igor no fio do projeto em 09/12.
 - Builds: solução inteira em Release sem erro e sem aviso.
 - Conferido sem tela (Avalonia headless, 1280×720, script fora do repo): ao abrir o app, fresa e torno sem alteração; F1 e T1 abertos pela tela Início sem alteração; nome mexido conta como alteração e entra na lista de sair; Novo com alteração abre a janela; Cancelar mantém o trabalho; Não salvar limpa; Novo de novo sem mexer não pergunta.
 
