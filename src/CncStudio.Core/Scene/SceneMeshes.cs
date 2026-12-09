@@ -394,10 +394,10 @@ public static class SceneMeshes
             }
             else
             {
-                BeveledPrism(holder, part.Polygon, part.Y0, part.Y1, kind is (ToolKind.PartExternal or ToolKind.PartInternal) ? 1.2 : 2.0, steel);
+                BeveledPrism(holder, part.Polygon, part.Y0, part.Y1, kind is (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace) ? 1.2 : 2.0, steel);
             }
 
-            if (first && !part.Round && kind is not (ToolKind.PartExternal or ToolKind.PartInternal))
+            if (first && !part.Round && kind is not (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace))
             {
                 // Sede do inserto: chapa escura um pouco maior que o inserto, sobre o cabo
                 Extrude(holder, Ring(Scale(shape.Insert, 1.16), part.Y1), new Point3(0, LatheToolShape.SeatHeight, 0), dark);

@@ -393,6 +393,10 @@ public enum ToolKind
     /// <summary>Ferramenta de rosca interna.</summary>
     [JsonStringEnumMemberName("rosca-interna")]
     ThreadInternal,
+
+    /// <summary>TORNO-BEDAME-FACE-01: bedame de face (lâmina paralela a Z; corta o anel de X/2 − L a X/2 na face).</summary>
+    [JsonStringEnumMemberName("bedame-face")]
+    PartFace,
 }
 
 /// <summary>Ferramenta com geometria: corte e suporte (porta-ferramenta).</summary>
@@ -404,7 +408,7 @@ public sealed class SetupTool
     /// <summary>Ferramenta própria do torno (a broca serve aos dois).</summary>
     [JsonIgnore]
     public bool IsLathe => Kind is ToolKind.TurnExternal or ToolKind.TurnInternal or ToolKind.PartExternal
-        or ToolKind.PartInternal or ToolKind.ThreadExternal or ToolKind.ThreadInternal;
+        or ToolKind.PartInternal or ToolKind.ThreadExternal or ToolKind.ThreadInternal or ToolKind.PartFace;
 
     public ToolKind Kind { get; set; } = ToolKind.FlatEndMill;
 

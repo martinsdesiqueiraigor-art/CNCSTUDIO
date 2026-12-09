@@ -27,6 +27,7 @@ public sealed class ToolBankView : UserControl
         [BankToolType.BoringHead] = "Mandrilhadora (só cadastro)", [BankToolType.TurnExternal] = "Desbaste externo",
         [BankToolType.TurnInternal] = "Barra de furar (desbaste interno)", [BankToolType.PartExternal] = "Bedame externo",
         [BankToolType.PartInternal] = "Bedame interno", [BankToolType.ThreadExternal] = "Rosca externa", [BankToolType.ThreadInternal] = "Rosca interna",
+        [BankToolType.PartFace] = "Bedame de face",
     };
 
     private static bool Mill(ToolBankMachine m, BankToolType? _) => m == ToolBankMachine.Mill;

@@ -39,8 +39,14 @@ public sealed record LatheToolShape(
     /// <summary>Folga entre o inserto e o topo do cabo, onde fica a sede (calço) do inserto.</summary>
     public const double SeatHeight = 0.8;
 
-    /// <summary>Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte.</summary>
-    public readonly record struct CutSpec(double HalfWidth, double Offset);
+    /// <summary>
+    /// Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte. <paramref name="RadialWidth"/>
+    /// (TORNO-BEDAME-FACE-01): largura do corte no raio, para dentro do X programado (bedame de face); 0 = corta só no raio da ponta.
+    /// </summary>
+    public readonly record struct CutSpec(double HalfWidth, double Offset, double RadialWidth = 0);
+
+    /// <summary>Meia largura em Z do corte do bedame de face: só a aresta da ponta (a lâmina é paralela a Z).</summary>
+    public const double FaceBladeEdge = 0.05;
 
     /// <summary>Raio de ponta padrão do torneamento (mm).</summary>
     public const double NoseRadius = 0.4;
@@ -60,6 +66,8 @@ public sealed record LatheToolShape(
     public static CutSpec CutOf(SetupTool? tool) => KindOf(tool) switch
     {
         ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, -Math.Max(0.1, tool.InsertWidth) / 2),
+        // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
+        ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
         ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
         // WEB-01 S3: raio da ponta digitado no setup (campo "Raio da ponta"); sem ele, o padrão de sempre
         _ => new CutSpec(tool is { IsLathe: true, CornerRadius: > 0 } t ? t.CornerRadius : NoseRadius, 0),
@@ -72,6 +80,7 @@ public sealed record LatheToolShape(
         LatheToolShape shape = kind switch
         {
             ToolKind.PartExternal or ToolKind.PartInternal => Parting(width),
+            ToolKind.PartFace => FaceParting(width),
             ToolKind.ThreadExternal or ToolKind.ThreadInternal => Thread(),
             _ => InsertIso.Parse(tool?.IsoCode) is { } iso ? IsoTurning(iso, InsertIso.HolderApproach(tool?.HolderCode)) : Turning(),
         };
@@ -230,6 +239,23 @@ public sealed record LatheToolShape(
                 new HolderPart([(PartingHeadLength, l.Z0), (bodyStart, l.Z0), (bodyStart, l.Z0 + ShankSize), (PartingHeadLength, l.Z1)],
                     bottom, insertHeight / 2 + 2),                                                                // alargamento a 45°
                 Rect(bodyStart, PartingBodyLength, l.Z0, l.Z0 + ShankSize, bottom, insertHeight / 2 + 2),         // cabo 25 × 25
+            ],
+            insertHeight, false);
+    }
+
+    /// <summary>
+    /// TORNO-BEDAME-FACE-01: bedame de face. A lâmina sai paralela a Z (para longe da face) com a largura no raio, do X programado
+    /// (aresta de maior Ø, na origem) para dentro (−X); o cabo de 25 mm volta para fora (+X), atrás da lâmina.
+    /// </summary>
+    private static LatheToolShape FaceParting(double width)
+    {
+        const double insertHeight = 8, blade = 24;
+        double top = insertHeight / 2, shankZ = PartingInsertLength + blade;
+        return new LatheToolShape(
+            [(-width, 0), (0, 0), (0, PartingInsertLength), (-width, PartingInsertLength)],
+            [
+                Rect(-width, 0, PartingInsertLength, shankZ, -top, top - 1),                                   // lâmina, da largura do inserto
+                Rect(-width, 80, shankZ, shankZ + ShankSize, top - ShankSize, top),                            // cabo 25 × 25
             ],
             insertHeight, false);
     }

@@ -54,6 +54,7 @@ public static class ToolBankPick
         BankToolType.TurnInternal => "Barra de furar",
         BankToolType.PartExternal => "Bedame externo",
         BankToolType.PartInternal => "Bedame interno",
+        BankToolType.PartFace => "Bedame de face",
         BankToolType.ThreadExternal => "Rosca externa",
         BankToolType.ThreadInternal => "Rosca interna",
         null => null,
