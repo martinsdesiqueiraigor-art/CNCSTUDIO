@@ -74,7 +74,7 @@ jobs:
         with:
           name: CasillasCode-teste-${{ github.ref_name }}
           path: publish/teste-win-x64
-          retention-days: 14
+          retention-days: 3
 
   # Comentário único no PR com o link da prévia do Windows. Job à parte: a permissão de escrita no PR fica só aqui
   # e uma falha do comentário não deixa a Prévia vermelha. Sem PR aberto para o ramo, não faz nada.
