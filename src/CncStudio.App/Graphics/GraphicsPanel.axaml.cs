@@ -695,7 +695,10 @@ public partial class GraphicsPanel : UserControl
 
         if (turning is not null && view == GraphicsViewKind.LatheZX)
         {
-            profile = new TurningProfile(turning.MinZ, turning.SliceLength, turning.Outer.ToArray(), turning.Inner.ToArray(), turning.InitialOuter);
+            profile = new TurningProfile(turning.MinZ, turning.SliceLength, turning.Outer.ToArray(), turning.Inner.ToArray(), turning.InitialOuter)
+            {
+                Gaps = turning.GapOuter.IndexOfAnyExcept(0f) >= 0 ? (turning.GapInner.ToArray(), turning.GapOuter.ToArray()) : null,
+            };
         }
 
         IReadOnlyList<int> collisions = simulation.RapidCollisions;

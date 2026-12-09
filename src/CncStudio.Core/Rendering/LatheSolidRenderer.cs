@@ -73,6 +73,8 @@ public static class LatheSolidRenderer
         ReadOnlySpan<float> inner = stock.Inner;
         ReadOnlySpan<ushort> outerTool = stock.OuterTool;
         ReadOnlySpan<ushort> innerTool = stock.InnerTool;
+        ReadOnlySpan<float> gapIn = stock.GapInner, gapOut = stock.GapOuter;
+        ReadOnlySpan<ushort> gapTool = stock.GapTool;
         int n = stock.Slices;
         double length = stock.SliceLength;
 
@@ -80,7 +82,8 @@ public static class LatheSolidRenderer
         int first = 0;
         for (int i = 1; i <= n; i++)
         {
-            if (i < n && outer[i] == outer[first] && inner[i] == inner[first] && outerTool[i] == outerTool[first] && innerTool[i] == innerTool[first])
+            if (i < n && outer[i] == outer[first] && inner[i] == inner[first] && outerTool[i] == outerTool[first] && innerTool[i] == innerTool[first]
+                && gapIn[i] == gapIn[first] && gapOut[i] == gapOut[first])
             {
                 continue;
             }
@@ -97,15 +100,27 @@ public static class LatheSolidRenderer
                     Cylinder(quad, z0, z1, _ => ri, start, step, segments, LatheSurface.Machined, innerTool[first], outward: false);
                 }
 
+                float gi = gapIn[first], go = gapOut[first];
+                bool gap = go > gi;
+                if (gap)
+                {
+                    // TORNO-BEDAME-FACE-01: paredes do canal de face (a de fora olha para dentro, a de dentro para fora)
+                    Cylinder(quad, z0, z1, _ => go, start, step, segments, LatheSurface.Machined, gapTool[first], outward: false);
+                    Cylinder(quad, z0, z1, _ => gi, start, step, segments, LatheSurface.Machined, gapTool[first], outward: true);
+                }
+
                 if (quarterSection)
                 {
                     // Faces cortadas: plano θ = 0 (X+, Y = 0) e θ = 90° (Y+, X = 0)
                     // Normais apontam para o quarto removido (+Y na face θ = 0, +X na face θ = 90°)
                     double ro0 = Clip(stock, ro, 0), ro90 = Clip(stock, ro, Math.PI / 2);
-                    quad(new Point3(ri, 0, z0), new Point3(ro0, 0, z0), new Point3(ro0, 0, z1), new Point3(ri, 0, z1),
-                        new Point3(0, 1, 0), LatheSurface.Section, 0);
-                    quad(new Point3(0, ri, z0), new Point3(0, ro90, z0), new Point3(0, ro90, z1), new Point3(0, ri, z1),
-                        new Point3(1, 0, 0), LatheSurface.Section, 0);
+                    foreach ((double a, double b0, double b90) in gap ? [(ri, gi, gi), (go, ro0, ro90)] : new[] { ((double)ri, ro0, ro90) })
+                    {
+                        quad(new Point3(a, 0, z0), new Point3(b0, 0, z0), new Point3(b0, 0, z1), new Point3(a, 0, z1),
+                            new Point3(0, 1, 0), LatheSurface.Section, 0);
+                        quad(new Point3(0, a, z0), new Point3(0, b90, z0), new Point3(0, b90, z1), new Point3(0, a, z1),
+                            new Point3(1, 0, 0), LatheSurface.Section, 0);
+                    }
                 }
             }
 
@@ -115,6 +130,12 @@ public static class LatheSolidRenderer
         // Faces planas (anéis) onde o perfil muda e nas pontas
         for (int i = 0; i <= n; i++)
         {
+            if ((i > 0 && gapOut[i - 1] > gapIn[i - 1]) || (i < n && gapOut[i] > gapIn[i]))
+            {
+                GapRings(stock, i, start, step, segments, quad); // TORNO-BEDAME-FACE-01: algum lado tem canal de face
+                continue;
+            }
+
             float leftOuter = i > 0 ? outer[i - 1] : 0, leftInner = i > 0 ? inner[i - 1] : 0;
             float rightOuter = i < n ? outer[i] : 0, rightInner = i < n ? inner[i] : 0;
             if (leftOuter <= leftInner) { leftOuter = 0; leftInner = 0; }
@@ -130,6 +151,66 @@ public static class LatheSolidRenderer
             Ring(quad, z, Math.Min(leftOuter, rightOuter), Math.Max(leftOuter, rightOuter), start, step, segments, leftOuter > rightOuter ? 1 : -1, stock, outerRingTool);
             Ring(quad, z, Math.Min(leftInner, rightInner), Math.Max(leftInner, rightInner), start, step, segments, leftInner < rightInner ? 1 : -1, stock, innerRingTool);
         }
+    }
+
+    /// <summary>
+    /// TORNO-BEDAME-FACE-01: anéis no limite entre as fatias i − 1 e i quando alguma tem vão. O material de cada lado é uma lista de
+    /// faixas de raio; onde só um lado tem material sai um anel, com a normal para o lado vazio. A cor vem de quem esvaziou o outro lado.
+    /// </summary>
+    private static void GapRings(TurningStock stock, int i, double start, double step, int segments, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad)
+    {
+        int n = stock.Slices;
+        List<(float A, float B)> left = i > 0 ? Bands(stock, i - 1) : [], right = i < n ? Bands(stock, i) : [];
+        var cuts = new SortedSet<float>();
+        foreach ((float a, float b) in left.Concat(right))
+        {
+            cuts.Add(a);
+            cuts.Add(b);
+        }
+
+        float[] r = [.. cuts];
+        double z = stock.MinZ + i * stock.SliceLength;
+        for (int k = 0; k + 1 < r.Length; k++)
+        {
+            float mid = (r[k] + r[k + 1]) / 2;
+            bool inLeft = left.Any(x => mid > x.A && mid < x.B), inRight = right.Any(x => mid > x.A && mid < x.B);
+            if (inLeft == inRight)
+            {
+                continue;
+            }
+
+            int emptySlice = inLeft ? i : i - 1;
+            int tool = emptySlice < 0 || emptySlice >= n ? 0 : ToolAt(stock, emptySlice, mid);
+            Ring(quad, z, r[k], r[k + 1], start, step, segments, inLeft ? 1 : -1, stock, tool);
+        }
+    }
+
+    /// <summary>Faixas de raio com material na fatia (uma, ou duas com o vão).</summary>
+    private static List<(float A, float B)> Bands(TurningStock stock, int slice)
+    {
+        float o = stock.Outer[slice], ri = stock.Inner[slice];
+        if (o <= ri)
+        {
+            return [];
+        }
+
+        return stock.HasGap(slice) ? [(ri, stock.GapInner[slice]), (stock.GapOuter[slice], o)] : [(ri, o)];
+    }
+
+    /// <summary>Quem tirou o material no raio da fatia: o vão, o furo, o externo ou quem esvaziou a fatia.</summary>
+    private static int ToolAt(TurningStock stock, int slice, float radius)
+    {
+        if (stock.Outer[slice] <= stock.Inner[slice])
+        {
+            return SliceTool(stock, slice);
+        }
+
+        if (stock.HasGap(slice) && radius > stock.GapInner[slice] && radius < stock.GapOuter[slice])
+        {
+            return stock.GapTool[slice];
+        }
+
+        return radius <= stock.Inner[slice] ? stock.InnerTool[slice] : stock.OuterTool[slice];
     }
 
     /// <summary>Quem mexeu na fatia por último que se sabe: o furo (vazia por furação ou sangramento) ou o externo.</summary>

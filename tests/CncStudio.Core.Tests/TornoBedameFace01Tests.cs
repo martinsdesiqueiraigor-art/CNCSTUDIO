@@ -95,3 +95,93 @@ public sealed class TornoBedameFace01CamTests
         Assert.Null(ToolBankPick.FaceGrooveToolNote(new LatheOperationSpec(LatheOpKind.Grooving, new LatheTool(3) { Type = BankToolType.PartExternal })));
     }
 }
+
+/// <summary>TORNO-BEDAME-FACE-01 S2: a barra do torno guarda o canal de face como vão anelar.</summary>
+public sealed class TornoBedameFace01StockTests
+{
+    // barra Ø50 com furo Ø18, de Z−40 a Z0; canal de face Ø21 a Ø27 (bedame 3 com a aresta de fora em Ø27)
+    private static CncStudio.Core.Simulation.TurningStock Bar() => new(-40, 0, 25, 9);
+
+    private static int SliceAt(CncStudio.Core.Simulation.TurningStock s, double z) => (int)Math.Floor((z - s.MinZ) / s.SliceLength);
+
+    private static void Plunge(CncStudio.Core.Simulation.TurningStock s, double fromZ, double toZ)
+    {
+        for (double z = fromZ; z >= toZ - 1e-9; z -= s.SliceLength / 2)
+        {
+            s.CutRing(z, 13.5, 3, LatheToolShape.FaceBladeEdge, 8);
+        }
+    }
+
+    [Fact]
+    public void Canal_de_face_abre_o_anel_e_deixa_o_furo_e_o_externo()
+    {
+        var s = Bar();
+        Plunge(s, 2, -3);
+        int i = SliceAt(s, -1.5);
+        Assert.True(s.HasGap(i));
+        Assert.Equal(10.5f, s.GapInner[i], 3);
+        Assert.Equal(13.5f, s.GapOuter[i], 3);
+        Assert.Equal(25f, s.Outer[i]);
+        Assert.Equal(9f, s.Inner[i]);
+        Assert.Equal(8, s.GapTool[i]);
+        Assert.False(s.HasGap(SliceAt(s, -4)));
+    }
+
+    [Fact]
+    public void Rapido_no_canal_aberto_nao_tira_material_e_na_face_tira()
+    {
+        var s = Bar();
+        Assert.False(s.CutRing(2, 13.5, 3, LatheToolShape.FaceBladeEdge)); // na frente da face: nada
+        Plunge(s, 0, -3);
+        Assert.False(s.CutRing(-0.5, 13.5, 3, LatheToolShape.FaceBladeEdge)); // recuo dentro do canal
+        Assert.True(s.CutRing(-1, 17, 3, LatheToolShape.FaceBladeEdge)); // outro Ø, ainda material
+    }
+
+    [Fact]
+    public void Corte_radial_com_canal_corta_pela_borda_mais_perto_e_junta_quando_encosta()
+    {
+        var s = Bar();
+        Plunge(s, 0, -3);
+        int i = SliceAt(s, -1.5);
+        Assert.False(s.Cut(-1.5, 12, 0.4, 0, 1)); // ponta dentro do vão: nada
+        Assert.True(s.Cut(-1.5, 10, 0.4, 0, 2)); // entre o furo (9) e o vão (10,5), mais perto do vão: alarga o vão
+        Assert.Equal(10f, s.GapInner[i], 3);
+        Assert.True(s.Cut(-1.5, 20, 0.4, 0, 3)); // perto do externo: baixa o externo
+        Assert.Equal(20f, s.Outer[i], 3);
+        Assert.True(s.HasGap(i));
+
+        // um anel que encosta no externo e chega no vão junta tudo: o externo cai até o começo do vão
+        Assert.True(s.CutRing(-1.5, 20, 7, LatheToolShape.FaceBladeEdge, 4));
+        Assert.False(s.HasGap(i));
+        Assert.Equal(10f, s.Outer[i], 3);
+        Assert.Equal(9f, s.Inner[i], 3);
+    }
+
+    [Fact]
+    public void Copia_e_volta_guardam_o_vao()
+    {
+        var s = Bar();
+        Plunge(s, 0, -3);
+        var copy = s.TakeSnapshot();
+        s.Reset();
+        Assert.False(s.HasGap(SliceAt(s, -1.5)));
+        s.Restore(copy);
+        Assert.True(s.HasGap(SliceAt(s, -1.5)));
+    }
+
+    [Fact]
+    public void Malha_tem_as_paredes_do_canal()
+    {
+        var plain = Bar();
+        var grooved = Bar();
+        Plunge(grooved, 0, -3);
+        int Count(CncStudio.Core.Simulation.TurningStock st)
+        {
+            int n = 0;
+            CncStudio.Core.Rendering.LatheSolidRenderer.EmitQuads(st, false, (a, b, c, d, nn, surf) => n++);
+            return n;
+        }
+
+        Assert.True(Count(grooved) > Count(plain));
+    }
+}

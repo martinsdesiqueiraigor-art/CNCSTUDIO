@@ -222,7 +222,9 @@ public sealed class TurningSimulator : IMaterialSimulation
         for (int k = first; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
-            removed |= _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
+            removed |= cut.RadialWidth > 0
+                ? _stock.CutRing(p.Z + cut.Offset, p.X, cut.RadialWidth, cut.HalfWidth, _moves[_moveIndex].Tool) // TORNO-BEDAME-FACE-01
+                : _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
         }
 
         return removed;
