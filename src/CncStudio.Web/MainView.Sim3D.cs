@@ -242,7 +242,7 @@ public partial class MainView
         FileNameText.IsVisible = !_editorCollapsed;
         EditButton.IsVisible = _touch && !_editorCollapsed;
         EditorActions.IsVisible = !_editorCollapsed;
-        ProblemsButton.IsVisible = !_editorCollapsed && ((_analysis?.ErrorCount ?? 0) + (_analysis?.WarningCount ?? 0)) > 0;
+        ProblemsButton.IsVisible = !_editorCollapsed && ((_analysis?.ErrorCount ?? 0) + (_analysis?.WarningCount ?? 0) + (_analysis?.InfoCount ?? 0)) > 0;
         CollapseEditorButton.Content = new Avalonia.Controls.PathIcon
         {
             Data = Avalonia.Media.Geometry.Parse(_editorCollapsed ? "F1 M9,5 L16,12 L9,19 Z" : "F1 M15,5 L8,12 L15,19 Z"),
@@ -261,7 +261,7 @@ public partial class MainView
             return;
         }
 
-        RapidsButton.Content = $"⚠ {hits.Count}";
+        RapidsButton.Content = $"⚠ {hits.Count} G00"; // AVISOS-01: diz o que é (o .exe escreve "G00 no material"; aqui a barra é estreita)
         var list = new StackPanel { Spacing = 2, Margin = new Avalonia.Thickness(4) };
         list.Children.Add(new TextBlock { Text = "G00 que encostaram no material", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(4, 2, 4, 6) });
         // WEB-01 S1: bruto do setup diferente do comentário é a causa mais comum de alarme falso
