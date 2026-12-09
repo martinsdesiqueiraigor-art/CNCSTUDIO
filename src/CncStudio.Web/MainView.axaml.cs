@@ -1676,11 +1676,15 @@ public partial class MainView : UserControl
     {
         int errors = _analysis?.ErrorCount ?? 0;
         int warnings = _analysis?.WarningCount ?? 0;
-        ProblemsButton.IsVisible = errors + warnings > 0 && !_editorCollapsed;
-        ProblemsButton.Classes.Set("warnings", errors == 0);
+        int infos = _analysis?.InfoCount ?? 0; // AVISOS-01: G28/G30 só informam
+        ProblemsButton.IsVisible = errors + warnings + infos > 0 && !_editorCollapsed;
+        ProblemsButton.Classes.Set("warnings", errors == 0 && warnings > 0);
+        ProblemsButton.Classes.Set("infos", errors + warnings == 0);
         ProblemsButton.Content = errors > 0
             ? (errors == 1 ? "1 erro" : $"{errors} erros")
-            : (warnings == 1 ? "1 aviso" : $"{warnings} avisos");
+            : warnings > 0
+                ? (warnings == 1 ? "1 aviso" : $"{warnings} avisos")
+                : (infos == 1 ? "1 informação" : $"{infos} informações");
         Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
     }
 
@@ -1689,10 +1693,20 @@ public partial class MainView : UserControl
     private readonly TextBlock _problemAdvice = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.85 };
     private readonly TextBlock _problemLine = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("avares://CncStudio.Web/Assets/Fonts#DejaVu Sans Mono"), FontSize = 12, Opacity = 0.75 };
 
+    private static readonly IBrush InfoBrush = new SolidColorBrush(Color.Parse("#79C0FF"));
+
     private List<ParseDiagnostic> OrderedProblems() =>
         _analysis is { } a
-            ? [.. a.Diagnostics.OrderByDescending(d => d.Severity == DiagnosticSeverity.Error).ThenBy(d => d.LineNumber)]
+            ? [.. a.Diagnostics.OrderBy(d => SeverityOrder(d.Severity)).ThenBy(d => d.LineNumber)]
             : [];
+
+    // AVISOS-01: erros primeiro, depois avisos, por último o que só informa
+    private static int SeverityOrder(DiagnosticSeverity severity) => severity switch
+    {
+        DiagnosticSeverity.Error => 0,
+        DiagnosticSeverity.Warning => 1,
+        _ => 2,
+    };
 
     /// <summary>Cartão do botão "N avisos/erros": o que é, em qual linha e como corrigir, com Anterior e Próximo.</summary>
     private void BuildProblemsCard()
@@ -1728,9 +1742,9 @@ public partial class MainView : UserControl
         ParseDiagnostic d = ordered[_problemIndex];
         ShowPage(graph: false);
         GoToLine(d.LineNumber);
-        string kind = d.Severity == DiagnosticSeverity.Error ? "Erro" : "Aviso";
+        string kind = d.Severity switch { DiagnosticSeverity.Error => "Erro", DiagnosticSeverity.Info => "Informação", _ => "Aviso" };
         _problemTitle.Text = $"{kind} {_problemIndex + 1} de {ordered.Count} · linha {d.LineNumber}";
-        _problemTitle.Foreground = d.Severity == DiagnosticSeverity.Error ? Brushes.IndianRed : Brushes.Goldenrod;
+        _problemTitle.Foreground = d.Severity switch { DiagnosticSeverity.Error => Brushes.IndianRed, DiagnosticSeverity.Info => InfoBrush, _ => Brushes.Goldenrod };
         _problemMessage.Text = d.Message;
         _problemLine.Text = LineText(d.LineNumber);
         _problemAdvice.Text = DiagnosticAdvice.For(d.Message, d.Severity);

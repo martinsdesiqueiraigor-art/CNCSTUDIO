@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Geometry;
 using CncStudio.Core.Parsing;
+using CncStudio.Core.Setup;
 using CncStudio.Core.Statistics;
 using CncStudio.Core.Trajectory;
 
@@ -34,6 +36,9 @@ public sealed record ProgramAnalysis(
 
     public int ErrorCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
     public int WarningCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
+
+    /// <summary>AVISOS-01: linhas que só informam (G28/G30 não desenhados); fora da contagem de avisos.</summary>
+    public int InfoCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Info);
 }
 
 /// <summary>
@@ -68,20 +73,62 @@ public static class ProgramAnalyzer
 
         List<ParseDiagnostic> limits = settings.TravelLimits?.Check(toolPath) ?? [];
 
+        Func<int, double>? diameterOf = settings.ToolDiameterOf;
+        double fallback = settings.FallbackToolDiameter > 0 ? settings.FallbackToolDiameter : ProgramAnalysis.DefaultToolDiameter;
+        HashSet<int> clearRapids = RapidsClearOfStock(text, toolPath, tool => diameterOf?.Invoke(tool) is > 0 and var d ? d : fallback);
+
         List<ParseDiagnostic> diagnostics = parse.Diagnostics
-            .Concat(toolPath.Diagnostics)
+            .Concat(toolPath.Diagnostics.Where(d => !(d.Message == MachineExecutor.RapidBelowZeroMessage && clearRapids.Contains(d.LineNumber))))
             .Concat(limits)
             .OrderBy(d => d.LineNumber)
             .ThenBy(d => d.Column)
             .ToList();
 
         ProgramStatistics statistics = ProgramStatistics.Compute(toolPath, settings.RapidRate > 0 ? settings.RapidRate : MachineSettings.Default.RapidRate);
-
-        Func<int, double>? diameterOf = settings.ToolDiameterOf;
-        double fallback = settings.FallbackToolDiameter > 0 ? settings.FallbackToolDiameter : ProgramAnalysis.DefaultToolDiameter;
         return new ProgramAnalysis(dialect, toolPath, diagnostics, parse.Blocks.Count, stopwatch.Elapsed, statistics)
         {
             ToolDiameterOf = tool => diameterOf?.Invoke(tool) is > 0 and var d ? d : fallback,
         };
+    }
+
+    /// <summary>
+    /// AVISOS-01: linhas com G00 abaixo de Z0 que passam fora do bruto do comentário (BRUTO ...), com o raio da ferramenta:
+    /// ali o aviso "possível colisão" é falso. Sem bruto no comentário, ou com a peça girada (eixo rotativo), nenhuma linha.
+    /// A conta é pela caixa de cada G00 (conservadora: um G00 na diagonal que só passa perto do canto ainda avisa).
+    /// </summary>
+    private static HashSet<int> RapidsClearOfStock(string text, ToolPath path, Func<int, double> diameterOf)
+    {
+        HashSet<int> clear = [];
+        if (path.Machine != MachineKind.Mill || Simulation.SimulationFactory.NeedsVoxels(path)
+            || Setup.ProgramStock.Read(text, MachineKind.Mill, path.CuttingBounds)?.ToStock(MachineKind.Mill) is not { IsValid: true } stock)
+        {
+            return clear;
+        }
+
+        Bounds3 box = stock.Bounds;
+        HashSet<int> hits = [];
+        foreach (Move m in path.Moves)
+        {
+            if (!m.IsRapid)
+            {
+                continue;
+            }
+
+            double r = diameterOf(m.Tool) / 2;
+            bool touches = Math.Min(m.Start.Z, m.End.Z) < box.Max.Z
+                && Math.Max(m.Start.X, m.End.X) + r > box.Min.X && Math.Min(m.Start.X, m.End.X) - r < box.Max.X
+                && Math.Max(m.Start.Y, m.End.Y) + r > box.Min.Y && Math.Min(m.Start.Y, m.End.Y) - r < box.Max.Y;
+            if (touches)
+            {
+                hits.Add(m.LineNumber);
+            }
+            else
+            {
+                clear.Add(m.LineNumber);
+            }
+        }
+
+        clear.ExceptWith(hits);
+        return clear;
     }
 }

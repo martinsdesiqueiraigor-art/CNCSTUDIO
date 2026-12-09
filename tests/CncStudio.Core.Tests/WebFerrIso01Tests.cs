@@ -154,8 +154,12 @@ public class WebFerrIso01Tests
         Assert.Equal("DCMT11T308", t1.IsoCode);
         Assert.Equal("SDJCR2525M11", t1.HolderCode);
         Assert.Equal("VCMT160404", Assert.Single(sim.Tools, t => t.Number == 2).IsoCode);
-        // Bedame, rosca, broca e a barra interna que o setup não tem não entram (o corte da simulação não muda)
-        Assert.DoesNotContain(sim.Tools, t => t.Number is 3 or 4 or 5 or 6 or 7);
+        // AVISOS-01 (autorizado pelo Igor em 09/12): bedame, rosca e barra interna que o setup não tem entram pelo cabeçalho,
+        // para o .exe e a web simularem igual; as brocas continuam fora (o corte delas vem do diâmetro da análise)
+        Assert.Equal(ToolKind.PartExternal, Assert.Single(sim.Tools, t => t.Number == 3).Kind);
+        Assert.Equal(ToolKind.ThreadExternal, Assert.Single(sim.Tools, t => t.Number == 4).Kind);
+        Assert.Equal(ToolKind.TurnInternal, Assert.Single(sim.Tools, t => t.Number == 7).Kind);
+        Assert.DoesNotContain(sim.Tools, t => t.Number is 5 or 6);
     }
 
     [Fact]

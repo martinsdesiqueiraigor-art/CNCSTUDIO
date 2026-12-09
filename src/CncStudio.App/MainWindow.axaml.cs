@@ -760,7 +760,7 @@ public partial class MainWindow : Window
     {
         IReadOnlyList<ParseDiagnostic> all = CurrentAnalysis?.Diagnostics ?? [];
         int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
-        int warnings = all.Count - errors;
+        int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning); // AVISOS-01: informação não conta
         ShowErrorsToggle.Content = $"⛔ Erros ({errors})";
         ShowWarningsToggle.Content = $"⚠ Avisos ({warnings})";
 
@@ -1226,7 +1226,7 @@ public partial class MainWindow : Window
     {
         public override string ToString()
         {
-            string kind = Diagnostic.Severity == DiagnosticSeverity.Error ? "ERRO " : "AVISO";
+            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
         }
     }

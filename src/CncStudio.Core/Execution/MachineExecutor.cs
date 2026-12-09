@@ -691,7 +691,8 @@ public sealed partial class MachineExecutor
             case 28 or 30:
                 w.SuppressMotion = true;
                 w.MachineHome = true;
-                Warning(line, word, $"G{code} (retorno à referência) não é desenhado: a posição da máquina não é conhecida.");
+                // AVISOS-01: o G91 G28 Z0 de toda troca de ferramenta é normal: só informa, não conta como aviso
+                Report(line, word.Column, word.Length, DiagnosticSeverity.Info, $"G{code} (retorno à referência) não é desenhado: a posição da máquina não é conhecida.");
                 return;
             case 74 or 76 or 87 or 88 when !siemens:
                 w.CycleCancel = true;
@@ -1127,6 +1128,9 @@ public sealed partial class MachineExecutor
         }
     }
 
+    /// <summary>AVISOS-01: texto do aviso de G00 abaixo de Z0 (a análise tira o aviso quando o G00 passa fora do bruto).</summary>
+    public const string RapidBelowZeroMessage = "G00 com a ferramenta abaixo de Z0: possível colisão com a peça.";
+
     private void CheckRapidBelowZero(int line, Point3 target)
     {
         // Heurística: G00 movendo em XY com a ferramenta abaixo do Z0 da peça
@@ -1140,7 +1144,7 @@ public sealed partial class MachineExecutor
         bool movesXY = Math.Abs(target.X - _position.X) > 1e-6 || Math.Abs(target.Y - _position.Y) > 1e-6;
         if (movesXY && startZ < -1e-6 && endZ < -1e-6)
         {
-            Warning(line, 0, 0, "G00 com a ferramenta abaixo de Z0: possível colisão com a peça.");
+            Warning(line, 0, 0, RapidBelowZeroMessage);
         }
     }
 
