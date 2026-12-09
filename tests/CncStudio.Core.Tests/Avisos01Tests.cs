@@ -102,7 +102,8 @@ public class Avisos01Tests
         MachiningSetup sim = SetupBinding.ProgramFirst(null, MachineKind.Lathe, T1Part.Read("T1.nc"), Bounds3.Empty);
 
         SetupTool t8 = Assert.Single(sim.Tools, t => t.Number == 8);
-        Assert.Equal(ToolKind.PartExternal, t8.Kind);
+        // TORNO-BEDAME-FACE-01 (autorizado pelo Igor em 09/12): o T8 da T1 passou a ser bedame de face
+        Assert.Equal(ToolKind.PartFace, t8.Kind);
         Assert.Equal(3, t8.InsertWidth);
         Assert.Equal(ToolKind.ThreadExternal, Assert.Single(sim.Tools, t => t.Number == 4).Kind);
         Assert.Equal(ToolKind.TurnInternal, Assert.Single(sim.Tools, t => t.Number == 7).Kind);
@@ -121,12 +122,27 @@ public class Avisos01Tests
     }
 
     [Fact]
-    public void T1SimuladaPeloProgramaAchaOG00DoCanalDeFace()
+    public void T1SimuladaPeloProgramaNaoAchaG00NoMaterial()
     {
-        // o T8 "Bedame de face" é bedame externo (lâmina radial para −Z): a descida G00 X27. Z2. encosta na face (Z0 a Z−1)
+        // TORNO-BEDAME-FACE-01 (autorizado pelo Igor em 09/12): antes o T8 era bedame externo (lâmina radial para −Z) e a descida
+        // G00 X27. Z2. encostava na face. Com o bedame de face, a lâmina é paralela a Z e a T1 simula sem rápido no material.
         string program = T1Part.Read("T1.nc");
         ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc);
         MachiningSetup sim = SetupBinding.ProgramFirst(null, a.ToolPath.Machine, program, a.ToolPath.CuttingBounds);
+        MaterialSimulationParts parts = SimulationFactory.Create(a, sim, program);
+        parts.Simulation.RunToEnd();
+
+        Assert.Empty(parts.Simulation.RapidCollisions);
+    }
+
+    [Fact]
+    public void T1ComBedameRadialNoCanalDeFaceAindaAchaOG00()
+    {
+        // o setup salvo manda: com o T8 cadastrado como bedame externo, a descida do canal de face continua acusada
+        string program = T1Part.Read("T1.nc");
+        ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc);
+        var own = new MachiningSetup { Tools = [new SetupTool { Kind = ToolKind.PartExternal, Number = 8, InsertWidth = 3 }] };
+        MachiningSetup sim = SetupBinding.ProgramFirst(own, a.ToolPath.Machine, program, a.ToolPath.CuttingBounds);
         MaterialSimulationParts parts = SimulationFactory.Create(a, sim, program);
         parts.Simulation.RunToEnd();
 

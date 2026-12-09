@@ -13,7 +13,8 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 
 ## C. Code
 1. "Enviar ao Code para simular" → ⏭ (fim) → 3D: barra Ø50 com o perfil, canal de alívio, rosca, interno Ø18 × 15, furo Ø12, canal de face e a peça sangrada em Z−70.
-2. Esperado hoje (achados): rápido marcado no material na linha 26 (recuo do faceamento: o simulador só corta na ponta); o canal de alívio só aparece no começo (o pacote já leva a largura do bedame desde a TORNO-FERR-01, mas o simulador ainda corta só no ponto: CODE-TORNO-01).
+2. Canal de face (TORNO-BEDAME-FACE-01): no 3D, anel Ø21–27 com 3 mm de fundo na face, entre o furo Ø18 e o Ø30; o furo continua inteiro. Nenhum rápido marcado na linha 162 (`G00 X27. Z2.`).
+3. Esperado hoje (achados): rápido marcado no material na linha 26 (recuo do faceamento: o simulador só corta na ponta); o canal de alívio só aparece no começo (o pacote já leva a largura do bedame desde a TORNO-FERR-01, mas o simulador ainda corta só no ponto: CODE-TORNO-01).
 
 ## D. Achados conhecidos (TESTE-T1-01)
 1. Simulador do torno corta só na fatia da ponta (faceamento deixa a camada da frente; rápido em Z+0,5 conta como no material).
@@ -35,7 +36,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
    - `(FERRAMENTA T3 BEDAME-EXTERNO L3 DIR REF FRENTE SUP MGEHR2525-3)`
    - `(FERRAMENTA T4 ROSCA-EXTERNA A60 DIR REF PONTA SUP SER2525M16)`
    - `(FERRAMENTA T5 BROCA D6 A90)` e `(FERRAMENTA T6 BROCA D12 A118)`
-   - `(FERRAMENTA T8 ...)` e `(FERRAMENTA T9 ...)` iguais à T3.
+   - `(FERRAMENTA T8 BEDAME-FACE L3 DIR REF FRENTE SUP MGEHR2525-3)` (bedame de face desde a TORNO-BEDAME-FACE-01) e `(FERRAMENTA T9 ...)` igual à T3.
    Nenhum `G00` igual ao anterior em seguida (ex.: no faceamento sai um só `G00 X54. Z3.`).
 5. Mudar o banco depois: no banco, troque o raio da T2 para 0,8 e Aplicar. O trabalho salvo continua com `R0.4` no cabeçalho. Na operação 3, a aba Ferramenta mostra "Do banco: VCMT 160404 · R0,4 · direita · ponta teórica · suporte SVJCR 2525M16 · T0202". Escolha a T2 de novo no banco → `R0.8`. (Desfaça depois: raio 0,4.)
 6. Code sem pacote: copie só o `T1.nc` para uma pasta sem o `.casillas-cam` e abra no Code → a barra Ø50 × 90 aparece com a face em Z+1 (Z de −89 a +1).
