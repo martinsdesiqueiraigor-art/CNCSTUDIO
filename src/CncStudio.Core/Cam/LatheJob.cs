@@ -181,6 +181,31 @@ public sealed class LatheJob
         return true;
     }
 
+    /// <summary>
+    /// TORNO-PERFIL-02: move a operação de <paramref name="from"/> para <paramref name="to"/> se o sangramento continuar por último
+    /// (TORNO-T3). Recusa com <see cref="LatheParting.LastOperation"/> e não mexe em nada.
+    /// </summary>
+    public bool TryMoveOperation(int from, int to, out string? error)
+    {
+        error = null;
+        if (from < 0 || from >= Operations.Count || to < 0 || to >= Operations.Count || from == to)
+        {
+            return false;
+        }
+
+        List<LatheOperationSpec> after = [.. Operations];
+        LatheOperationSpec spec = after[from];
+        after.RemoveAt(from);
+        after.Insert(to, spec);
+        if (LatheParting.FirstAfterParting(after) is not null && LatheParting.FirstAfterParting(Operations) is null)
+        {
+            error = LatheParting.LastOperation;
+            return false;
+        }
+
+        return MoveOperation(from, to);
+    }
+
     /// <summary>Propaga o nome da ferramenta para todas as operações com o mesmo T (condições de corte ficam em cada uma). Devolve quantas mudaram.</summary>
     public int ApplyToolGeometry(int number, string name)
     {
