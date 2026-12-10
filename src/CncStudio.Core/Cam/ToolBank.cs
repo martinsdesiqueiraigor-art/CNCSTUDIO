@@ -33,6 +33,9 @@ public enum BankToolType
     PartInternal,
     ThreadExternal,
     ThreadInternal,
+
+    /// <summary>TORNO-BEDAME-FACE-01: bedame de face (lâmina axial, canal na face). No fim da lista: os outros não mudam de posição.</summary>
+    PartFace,
 }
 
 /// <summary>Nomes estáveis no arquivo, mapa para o <see cref="ToolKind"/> e tipos aceitos por máquina.</summary>
@@ -55,6 +58,7 @@ public static class BankToolTypes
         (BankToolType.PartInternal, "bedame-interno", ToolKind.PartInternal, false, true),
         (BankToolType.ThreadExternal, "rosca-externa", ToolKind.ThreadExternal, false, true),
         (BankToolType.ThreadInternal, "rosca-interna", ToolKind.ThreadInternal, false, true),
+        (BankToolType.PartFace, "bedame-face", ToolKind.PartFace, false, true),
     ];
 
     public static string Code(BankToolType type) => Table.First(r => r.Type == type).Code;
@@ -70,7 +74,7 @@ public static class BankToolTypes
     public static bool Accepts(ToolBankMachine machine, BankToolType type) =>
         Table.First(r => r.Type == type) is var row && (machine == ToolBankMachine.Mill ? row.Mill : row.Lathe);
 
-    public static bool IsParting(BankToolType? type) => type is BankToolType.PartExternal or BankToolType.PartInternal;
+    public static bool IsParting(BankToolType? type) => type is BankToolType.PartExternal or BankToolType.PartInternal or BankToolType.PartFace;
 }
 
 /// <summary>Lado da ferramenta de torno (TORNO-FERR-01): direita ou esquerda. Ausente = não informado (nada suposto).</summary>

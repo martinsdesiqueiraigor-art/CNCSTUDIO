@@ -3,8 +3,8 @@
 // Torno: os mesmos contornos do 3D (LatheToolShape): pastilha 80° no cabo 25×25, rosca 60°, bedame, barra interna.
 // Nada suposto: medida vazia sai com "?" e contorno tracejado; as cotas ficam fora do desenho.
 
-export const LATHE_KINDS = ['torno-externa', 'torno-interna', 'bedame', 'bedame-interno', 'rosca-externa', 'rosca-interna'];
-export const PARTING_KINDS = ['bedame', 'bedame-interno'];
+export const LATHE_KINDS = ['torno-externa', 'torno-interna', 'bedame', 'bedame-interno', 'rosca-externa', 'rosca-interna', 'bedame-face'];
+export const PARTING_KINDS = ['bedame', 'bedame-interno', 'bedame-face'];
 const W = 360, H = 300;
 const C = { bg: '#101b26', axis: '#415569', dim: '#8dbbd0', text: '#c9d8e4', coat: '#d6a93c', coatEdge: '#f3d27a', steel: '#9aa7b3', steelEdge: '#d4e0ea',
   holder: '#5f7182', holderEdge: '#a9bccb', nut: '#7c8b99', rib: '#55636f', insert: '#e3b341', part: '#2a3a4a', err: '#ff7b72', ok: '#3fb950' };
@@ -238,7 +238,14 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
   const parting = PARTING_KINDS.includes(kind), thread = kind.startsWith('rosca');
   const inner = kind.endsWith('interna') || kind === 'bedame-interno';
   let insert, holders, circles = [], part, caption, legend, isoCaption = null;
-  if (parting) {
+  if (kind === 'bedame-face') {
+    // TORNO-BEDAME-FACE-01: lâmina paralela a Z, largura no raio, do X programado (aresta de maior Ø, na ponta) para dentro
+    const w = Math.max(0.5, has(width) ? +width : 3), zs = PCROP + 6;
+    insert = [[-w, 0], [0, 0], [0, 14], [-w, 14]];
+    holders = [rect(-w, 0, 14, zs), rect(-w, CROP, zs, zs + SHANK)];
+    part = [[-20, -14], [20, -14], [20, 6], [0, 6], [0, 0], [-w, 0], [-w, 6], [-20, 6]]; // ponta no fundo do canal, 6 mm abaixo da face
+    caption = 'Bedame de face: lâmina paralela ao eixo, dentro do canal na face';
+  } else if (parting) {
     const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = -w / 2 - th / 2, z1 = z0 + th;
     insert = [[0, -w], [14, -w], [14, 0], [0, 0]];
     holders = [rect(1.5, PCROP, z0, z1)];
@@ -271,7 +278,7 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
     part = [[-10, -24], [2.5, -24], [2.5, -2.2], [0, 0], [0, 24], [-10, 24]];
     caption = 'Desbaste: pastilha rômbica 80° presa por grampo';
   }
-  legend = parting ? 'ponta (canto do lado da face) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
+  legend = kind === 'bedame-face' ? 'ponta (aresta de maior Ø) · largura L ' + fmt(width) : parting ? 'ponta (canto do lado da face) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
   let clamp = !parting && !thread && !isoCaption ? [[5.4, 8.6], [8.6, 5.4], [14.8, 11.6], [11.6, 14.8]] : null;
   let bar = null;
   if (inner) {

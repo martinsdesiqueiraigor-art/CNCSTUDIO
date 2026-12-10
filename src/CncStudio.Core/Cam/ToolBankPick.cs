@@ -54,6 +54,7 @@ public static class ToolBankPick
         BankToolType.TurnInternal => "Barra de furar",
         BankToolType.PartExternal => "Bedame externo",
         BankToolType.PartInternal => "Bedame interno",
+        BankToolType.PartFace => "Bedame de face",
         BankToolType.ThreadExternal => "Rosca externa",
         BankToolType.ThreadInternal => "Rosca interna",
         null => null,
@@ -316,6 +317,21 @@ public static class ToolBankPick
         return bank.Tools.Any(t => t.Number == s.Tool.Number)
             ? null
             : $"T{s.Tool.Number} não está no banco \"{bank.Name}\". O trabalho usa a cópia dele.";
+    }
+
+    /// <summary>
+    /// TORNO-BEDAME-FACE-01: canal de face com ferramenta cujo tipo (copiado do banco) não é bedame de face. Só avisa (Conferir): o
+    /// G-code sai igual. Tipo não informado (trabalho antigo, ferramenta digitada) não avisa: nada suposto. Null = sem aviso.
+    /// </summary>
+    public static string? FaceGrooveToolNote(LatheOperationSpec s)
+    {
+        if (s.Kind != LatheOpKind.FaceGrooving || s.Tool.Type is not { } type || type == BankToolType.PartFace)
+        {
+            return null;
+        }
+
+        return $"Canal de face com T{s.Tool.Number} ({TypeName(type)}): o canal de face pede bedame de face (lâmina paralela ao eixo). "
+            + "Escolha no banco uma ferramenta do tipo \"Bedame de face\"; com outro tipo, a simulação corta com a forma dele.";
     }
 
     /// <summary>Ø do trabalho igual ao do banco (banco sem Ø conta como diferente).

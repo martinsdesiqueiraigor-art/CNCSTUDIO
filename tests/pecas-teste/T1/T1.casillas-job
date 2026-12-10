@@ -387,7 +387,7 @@
         "surfaceSpeed": 120,
         "maxRpm": 3000,
         "rpm": 0,
-        "type": "bedame-externo",
+        "type": "bedame-face",
         "insertWidth": 3,
         "hand": "direita",
         "reference": "aresta-frente",

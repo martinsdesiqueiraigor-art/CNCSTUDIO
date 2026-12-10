@@ -5,7 +5,11 @@ using CncStudio.Core.Trajectory;
 namespace CncStudio.App.Graphics;
 
 /// <summary>Perfil da peça do torno (cópia, para desenhar no plano ZX sem tocar na simulação).</summary>
-public sealed record TurningProfile(double MinZ, double SliceLength, float[] Outer, float[] Inner, float InitialOuter);
+public sealed record TurningProfile(double MinZ, double SliceLength, float[] Outer, float[] Inner, float InitialOuter)
+{
+    /// <summary>TORNO-BEDAME-FACE-01: vão anelar (canal de face) de cada fatia; null = nenhum.</summary>
+    public (float[] In, float[] Out)? Gaps { get; init; }
+}
 
 /// <summary>
 /// "Foto" da simulação para a tela, calculada em segundo plano: sólido já renderizado,

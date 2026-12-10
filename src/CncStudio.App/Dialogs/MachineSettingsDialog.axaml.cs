@@ -34,6 +34,7 @@ public partial class MachineSettingsDialog : Window
     [
         (ToolKind.TurnExternal, "Desbaste externo"), (ToolKind.TurnInternal, "Barra interna"), (ToolKind.PartExternal, "Bedame externo"),
         (ToolKind.PartInternal, "Bedame interno"), (ToolKind.ThreadExternal, "Rosca externa"), (ToolKind.ThreadInternal, "Rosca interna"),
+        (ToolKind.PartFace, "Bedame de face"),
     ];
 
     public MachineSettingsDialog(AppSettings settings, IReadOnlyList<int> toolsInProgram, MachiningSetup? setup = null,
@@ -121,7 +122,7 @@ public partial class MachineSettingsDialog : Window
             fields.IsEnabled = on;
             fields.Opacity = on ? 1 : 0.5;
             ToolKind k = kinds[Math.Max(0, kind.SelectedIndex)].Kind;
-            bool parting = k is ToolKind.PartExternal or ToolKind.PartInternal;
+            bool parting = k is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace;
             bool corner = k is ToolKind.BullNoseEndMill or ToolKind.TurnExternal or ToolKind.TurnInternal;
             diameterLabel.IsVisible = diameter.IsVisible = !_lathe;
             radiusLabel.Text = _lathe ? "Raio da ponta" : "Raio de canto";

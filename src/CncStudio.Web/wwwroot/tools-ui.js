@@ -2,9 +2,9 @@
 import { toolSvg, checkTool, VIEWBOX, parseInsertIso, parseHolderCode, ISO_NAMES } from './tool-drawing.js';
 // Os códigos de tipo (fresa, fresa-esferica...) são os do modelo do Core (ToolKind); a lista pode ficar vazia.
 const KINDS=[['fresa','Fresa de topo'],['fresa-esferica','Fresa esférica'],['fresa-toroidal','Fresa toroidal'],['broca','Broca'],['macho','Macho'],['fresa-facear','Fresa de facear'],
-  ['torno-externa','Torno · Desbaste externo'],['torno-interna','Torno · Barra interna'],['bedame','Torno · Bedame externo'],['bedame-interno','Torno · Bedame interno'],['rosca-externa','Torno · Rosca externa'],['rosca-interna','Torno · Rosca interna']];
-const LATHE=['torno-externa','torno-interna','bedame','bedame-interno','rosca-externa','rosca-interna'];
-const PARTING=['bedame','bedame-interno'];
+  ['torno-externa','Torno · Desbaste externo'],['torno-interna','Torno · Barra interna'],['bedame','Torno · Bedame externo'],['bedame-interno','Torno · Bedame interno'],['rosca-externa','Torno · Rosca externa'],['rosca-interna','Torno · Rosca interna'],['bedame-face','Torno · Bedame de face']];
+const LATHE=['torno-externa','torno-interna','bedame','bedame-interno','rosca-externa','rosca-interna','bedame-face'];
+const PARTING=['bedame','bedame-interno','bedame-face'];
 const ISO_KINDS=['torno-externa','torno-interna'];
 // WEB-FERR-ISO-02: listas do cadastro (formas e tamanhos de torneamento comuns; raio e ângulo do suporte usuais)
 const SHAPES=['C','D','V','T','W','S','R','K'];

@@ -69,7 +69,7 @@
     {
       "number": 8,
       "name": "Bedame de face 3",
-      "type": "bedame-externo",
+      "type": "bedame-face",
       "insertWidth": 3,
       "hand": "direita",
       "reference": "aresta-frente",
