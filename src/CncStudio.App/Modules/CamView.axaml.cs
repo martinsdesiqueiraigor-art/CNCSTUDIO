@@ -16,7 +16,11 @@ public partial class CamView : UserControl
     public Func<Task<(string Name, byte[] Data)?>>? PickStl
     {
         get => ModelPanel.PickStl;
-        set => ModelPanel.PickStl = value;
+        set
+        {
+            ModelPanel.PickStl = value;
+            LatheJobPanel.PickModel = value; // TORNO-3D-01: o mesmo seletor de STL ou STEP
+        }
     }
 
     /// <summary>Abre o seletor de arquivo DXF e devolve nome e texto (null se cancelou).</summary>

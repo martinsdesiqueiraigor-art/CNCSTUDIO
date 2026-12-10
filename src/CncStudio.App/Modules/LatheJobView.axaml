@@ -135,8 +135,22 @@
                 <StackPanel Spacing="6">
                   <TextBlock Text="Peça (perfil)" FontSize="18" FontWeight="Bold" />
                   <TextBlock x:Name="PrepProfileTitle" FontSize="12" TextWrapping="Wrap" Foreground="{x:Static modules:CamColors.MutedBrush}" />
-                  <Button x:Name="OpenDxfButton" Content="Abrir DXF da peça (fora, furo e face)…" Padding="10,5" HorizontalAlignment="Left" />
+                  <WrapPanel ItemSpacing="8" LineSpacing="6">
+                    <Button x:Name="OpenDxfButton" Content="Abrir DXF da peça (fora, furo e face)…" Padding="10,5" />
+                    <!-- TORNO-3D-01: a mesma meia seção, tirada da peça em STEP ou STL -->
+                    <Button x:Name="OpenModelButton" Content="Abrir 3D (STEP ou STL)…" Padding="10,5" />
+                  </WrapPanel>
                   <CheckBox x:Name="DiameterCheck" Content="Y do DXF é diâmetro" />
+                  <WrapPanel x:Name="ModelRow" IsVisible="False" ItemSpacing="8" LineSpacing="6">
+                    <TextBlock Text="Eixo de giro" VerticalAlignment="Center" FontSize="12" />
+                    <ComboBox x:Name="ModelAxis" SelectedIndex="0" MinWidth="110">
+                      <ComboBoxItem Content="Automático" />
+                      <ComboBoxItem Content="X" />
+                      <ComboBoxItem Content="Y" />
+                      <ComboBoxItem Content="Z" />
+                    </ComboBox>
+                    <CheckBox x:Name="ModelFlip" Content="Virar a peça (frente do outro lado)" />
+                  </WrapPanel>
                   <TextBlock Text="Ou digite os pontos, um por linha: Z Ø (do lado do bruto para a placa)." Opacity="0.75" TextWrapping="Wrap" FontSize="12" />
                   <ComboBox x:Name="PointsTarget" SelectedIndex="0" MinWidth="180">
                     <ComboBoxItem Content="Contorno de fora" />
