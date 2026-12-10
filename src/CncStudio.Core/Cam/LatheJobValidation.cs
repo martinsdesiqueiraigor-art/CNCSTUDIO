@@ -278,7 +278,7 @@ public static class LatheJobValidation
         var list = LatheJobInfo.OverSpindle(job, maxRpm)
             .Select(i => new LatheCheckItem(LatheCheckState.Warning, $"Op. {i + 1}: rotação acima do fuso", "op", i)).ToList();
         int warnings = items.Where(r => !r.Skipped && r.Result?.Operation is not null).SelectMany(r => r.Result!.Operation!.Warnings).Distinct().Count();
-        string rpm = maxRpm is null ? "rotação não conferida (máquina sem limite do fuso)" : "rotação dentro do fuso";
+        string rpm = maxRpm is null ? "Rotação não conferida (máquina sem limite do fuso)" : "Rotação dentro do fuso";
         if (list.Count == 0)
         {
             list.Add(new LatheCheckItem(maxRpm is null ? LatheCheckState.Warning : LatheCheckState.Ok, $"{rpm} · avisos do gerador: {warnings}"));

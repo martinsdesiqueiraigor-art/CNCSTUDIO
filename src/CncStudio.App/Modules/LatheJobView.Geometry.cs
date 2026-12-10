@@ -377,6 +377,10 @@ public partial class LatheJobView
         }
 
         Preview.Set(_job.Profile, _job.Bore, _job.FaceProfile, _job.Stock, faded, active, sel);
+        // TORNO-PERFIL-02 F3: castanha, folga, faixa do sangramento e cotas de comprimento
+        (double, double)? parting = _job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Parting && o.Parting is not null)
+            .Select(o => ((double, double)?)(o.Parting!.CutZ, o.Parting.CutZ - o.Parting.ToolWidth)).LastOrDefault();
+        Preview.SetSetup(_job.Fixation, LatheSetupDims.Of(_job), parting);
     }
 
     private IEnumerable<List<Point2>> Paths(string program)
