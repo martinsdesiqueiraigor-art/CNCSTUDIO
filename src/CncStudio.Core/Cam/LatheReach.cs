@@ -40,7 +40,7 @@ public static class LatheReach
     private const double SampleTolerance = 0.002;
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
-    internal static string N(double v) => v.ToString("0.#", Br);
+    public static string N(double v) => v.ToString("0.#", Br);
 
     /// <summary>
     /// Ângulo máximo de descida da ferramenta. κ vem do ângulo de posição do cadastro ou do código do suporte; ε do código ISO da
@@ -192,7 +192,7 @@ public static class LatheReach
     public static string Describe(IReadOnlyList<LatheRestArea> rest) =>
         string.Join("; ", rest.Select(r => $"Z{Z(r.ZFront)} a Z{Z(r.ZBack)} ({r.Area.ToString("0.#", Br)} mm²)"));
 
-    internal static string Z(double v) => (Math.Abs(v) < 5e-4 ? 0 : v).ToString("0.#", Br);
+    public static string Z(double v) => (Math.Abs(v) < 5e-4 ? 0 : v).ToString("0.#", Br);
 
     private static int FirstAfter(List<Point2> pts, Point2 cursor)
     {

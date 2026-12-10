@@ -15,17 +15,19 @@ public static partial class LatheJobValidation
         for (int i = 0; i < job.Operations.Count; i++)
         {
             LatheOperationSpec s = job.Operations[i];
-            if (s is not { Enabled: true, Kind: LatheOpKind.Turning, Turning: { } t } || i >= items.Count || !items[i].Ok || job.ContourFor(s) is not { } contour)
+            if (s is not { Enabled: true, Kind: LatheOpKind.Turning, Turning: { } t } || i >= items.Count || !items[i].Ok)
             {
                 continue;
             }
 
-            LatheRestPlan? plan = t.RestOnly ? LatheRest.Of(job, i, contour) : null;
-            LatheRegion? region = plan?.Region ?? t.Region;
-            (double zf, double zb) = Range(contour, region, s.IsInternal);
-            if (LatheReach.MaxAngle(s.Tool) is not { } angle)
+            if (LatheRest.ForOperation(job, i) is not { } info)
             {
-                if (LatheReach.Within(LatheReach.Envelope(contour, 0, s.IsInternal).Rest, zf, zb).Count > 0)
+                continue;
+            }
+
+            if (info.Angle is not { } angle)
+            {
+                if (info.HasUndercut)
                 {
                     lines.Add(new LatheCheckItem(LatheCheckState.Warning, $"Op. {i + 1}: alcance da pastilha no rebaixo não conferido (falta o código da pastilha ou do suporte)", "op", i));
                 }
@@ -33,7 +35,7 @@ public static partial class LatheJobValidation
                 continue;
             }
 
-            IReadOnlyList<LatheRestArea> rest = LatheReach.Within(LatheReach.Envelope(contour, angle.Degrees, s.IsInternal).Rest, zf, zb);
+            IReadOnlyList<LatheRestArea> rest = info.Left;
             if (rest.Count == 0)
             {
                 continue;
@@ -74,16 +76,6 @@ public static partial class LatheJobValidation
         }
 
         return null;
-    }
-
-    private static (double ZFront, double ZBack) Range(LatheProfile contour, LatheRegion? region, bool isInternal)
-    {
-        if (region is { IsFull: false } r && LatheRegions.Cut(contour, r, isInternal, out _) is { } piece)
-        {
-            return (piece.Piece.Start.X, piece.Piece.End.X);
-        }
-
-        return (contour.Start.X, contour.End.X);
     }
 
     /// <summary>
