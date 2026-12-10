@@ -1,36 +1,50 @@
-# Ficha TORNO-PERFIL-02: barra ou tubo, castanha com folga, Validar, cotas e tabela da Sequência
+# Ficha TORNO-PERFIL-02: castanha e folga, barra ou tubo, Validar e Sequência
 Tamanho: G · Modelo: Opus no plano + Sonnet na execução
-Base: origin/dev em ec44cfd · Ramo: claude/project-thread-ykhajv · Pasta: nuvem (Igor sem PC)
-Objetivo: fechar o que a TORNO-PERFIL-01 deixou para depois: bruto maciço ou tubo, castanha com folga conferida, botão Validar com veredito, cotas no desenho e a tabela da Sequência.
-Ler: @docs/tarefas/TORNO-PERFIL-01-volta.md, @src/CncStudio.Core/Cam/LatheJob.cs, @src/CncStudio.Core/Cam/LatheFixation.cs
-Pode mexer: `src/CncStudio.Core/Cam/Lathe*.cs`, `src/CncStudio.App/Modules/LatheJobView*.cs`, `src/CncStudio.App/Modules/LatheProfileView.cs`, testes novos em `tests/CncStudio.Core.Tests/`, `docs/testes/T1-roteiro.md`
-Não pode mexer: a fresa, a web, o banco de ferramentas, os 8 G-codes do teste mestre.
-Testes autorizados a mudar: nenhum (todas as fatias só acrescentam; se algum teste antigo quebrar, paro e pergunto).
-Pronto quando (o Igor no .exe):
-1. No Bruto escolho "Barra maciça" ou "Tubo" (Ø interno); o tubo aparece no desenho e na simulação, e o Faceamento já começa do Ø interno.
-2. Com a castanha preenchida (Ø, comprimento preso) e a "Folga das castanhas", uma operação que passa perto demais fica "Conferir" com o motivo e a distância; o desenho mostra as castanhas.
-3. O botão Validar dá uma linha de veredito ("Tudo certo: 9 operações, 0 G00 no material, 0 perto da castanha" ou a lista do que falta, com clique que leva à operação).
-4. "Cotas" no desenho mostra Ø e Z de cada trecho do contorno; a aba Sequência mostra a tabela das operações (nº, tipo, T, faixa de Ø e Z, rpm ou Vc, avanço, tempo, estado com motivo).
-5. Trabalho antigo abre e gera igual; T1 passa pelo roteiro.
-Decisões já tomadas: Igor escolheu fazer a PERFIL-02 em 10/12/2026 (cartão no fio do CAM desktop).
+Base: origin/dev em ec44cfd (o plano antigo partia de c753ddb; os 7 pontos de código foram reconferidos em ec44cfd e valem) · Ramo: claude/project-thread-ykhajv · Pasta: nuvem
+Origem: `docs/transicao/ficha-TORNO-PERFIL-02.md` e `plano-TORNO-PERFIL-02.md` (ramo doc-TRANSICAO-01). Esta ficha é a antiga com três mudanças, marcadas com **(novo)**.
+Objetivo: frente da castanha e folga; bruto maciço ou tubo; desenho com castanha, folga e cotas; botão Validar; aba Sequência editável com motivo da pendência.
+Ler: @docs/transicao/plano-TORNO-PERFIL-02.md, @docs/tarefas/TORNO-PERFIL-01-volta.md, @src/CncStudio.Core/Cam/LatheJob.cs
+Pode mexer: `src/CncStudio.Core/Cam/Lathe*.cs`, `CamHandoff.cs`, `CamHandoffProgram.cs`, `src/CncStudio.App/Modules/LatheJobView*.cs`, `LatheProfileView.cs`, `LatheSetupSketch.cs`, novo `LatheSequenceView.cs`, `tests/CncStudio.Core.Tests/` (novos), `tests/CncStudio.Core.Tests/PecasTeste/T1Part.cs`, `tests/pecas-teste/T1/T1.casillas-job`, `docs/testes/T1-roteiro.md`
+Não pode mexer: fresa, web, banco de ferramentas, os 8 G-codes do teste mestre, `T1.nc`.
+Testes autorizados a mudar: nenhum existente. Só o arquivo `T1.casillas-job` muda (fixação). Outro teste: perguntar.
+Imagens de referência (aguardam OK do Igor): `torno-perfil-02/referencia-validar-castanha.png` e `torno-perfil-02/referencia-sequencia.png` nos arquivos do projeto.
+Decisões já tomadas:
+- Igor escolheu a PERFIL-02 em 10/12/2026.
+- **(novo)** Igor, 10/12: o produto não foi distribuído; arquivo antigo pode mudar e não precisa abrir nem gerar igual.
+
+## Comportamento
+- **Tubo:** Ø interno obrigatório (vazio = "Bruto incompleto: falta Ø interno", trava Gerar), > 0 e < externo. Faceamento novo nasce com ele em "Ø interno"; torneamento interno em "Ø do pré-furo". Operações existentes não mudam. Comentário: `BRUTO D50 X D20 X 90 EM Z1`.
+- **Fixação:** "Frente da castanha (Z)" e "Folga mínima", opcionais e vazios. Campos atuais continuam.
+- **Desenho:** peça, bruto tracejado, castanha cinza ("altura ilustrativa"), folga âmbar, cotas (comprimento da peça e do bruto com "+1 na face", Ø maior e Ø do bruto), faixa do sangramento. Sem valor inventado.
+- **Validar** (grupo CONFERIR; ✓ ! ✗ com "Ir ao campo"; não trava nada):
+  1. peça e bruto (Ø e Z);
+  2. fixação e zero (fixação vazia é aviso, nunca erro);
+  3. balanço × frente da castanha (diferença > 0,01 mm avisa);
+  4. folga: só G1/G2/G3, no referencial do desenho; bedame e canal contam o lado de trás (Z − largura); sem frente, a linha some; sem folga, "folga não verificada";
+  5. operações incompletas e ferramentas do banco;
+  6. programa (pós, número, G5x, refrigeração);
+  7. rotação acima do fuso e avisos do gerador;
+  8. **(novo)** G00 no material: simula o programa gerado pelo Core (o mesmo do Code) e conta os G00 que entram no bruto; sem programa gerado, a linha diz "não simulado".
+  Legenda: a forma da pastilha e do suporte não entra.
+- **Sequência** (ao lado de Perfil): `#`, Operação, Ferramenta (só pelo banco), Vc ou rpm, Avanço (dois no torneamento; passo só leitura na rosca), Estado com motivo. Vazio amarelo; arrastar respeita o sangramento por último; entra no Desfazer; rodapé com contagem.
+
+## Fora
+Aba Vínculos (vai para RESTO-01); filhos da operação na árvore; torre dianteira/traseira; colisão pela pastilha e 3D do tubo (CODE-TORNO-01); dados por material (MAT-01); STEP/STL (3D-01); trajetórias; web.
+
+## Testes
+Novo `TornoPerfil02Tests.cs`. Só o `T1.casillas-job` muda (fixação: castanhas, frente Z-76, folga 2). **`T1.nc` não muda.** Outro teste: perguntar.
+
+## Pronto quando (Linux, fotos 1280×720; .exe fica para o Igor quando voltar ao PC)
+1. T1 abre com Ø50 × 90, frente Z-76, folga 2 e as cotas 70, 90, Ø46, Ø50.
+2. Validar todo ✓; "Corte vai até Z-73: 3 mm da castanha" (op. 10, sangrar); G00 no material: nenhum.
+3. Folga 5 vira aviso e Gerar continua; folga vazia avisa.
+4. Tubo Ø50×Ø20×90: Faceamento novo com 20; Ø interno 50 é inválido.
+5. Sequência com 10 linhas; editar, esvaziar, desfazer e arrastar funcionam.
+6. **(novo)** Os 8 G-codes do teste mestre e o `T1.nc` não mudam (no lugar de "trabalhos antigos geram igual").
 
 ## Fatias
-| # | Fatia | O que muda | Arquivo (formato) | Teste |
-|---|---|---|---|---|
-| S1 | Barra ou tubo | `LatheJobStock.InnerDiameter` (opcional). Chave `innerDiameter` só quando houver. Tela do Bruto: "Barra maciça / Tubo". Vai para o pacote do Code (tubo já existe lá) e vira o Ø interno padrão do Faceamento novo (o já digitado não muda). | sim, chave nova opcional | ida e volta do JSON; arquivo antigo igual; pacote do Code com tubo; Validate (Ø interno < Ø externo) |
-| S2 | Castanha com folga | `LatheFixation.JawClearance` (opcional, mm). Core: `LatheJawCheck` mede, para cada operação gerada, a menor distância do percurso (avanço e G00, com o raio da ponta) até a caixa das castanhas (do fundo do bruto até o comprimento preso, do Ø de fixação para fora). Abaixo da folga: aviso "Conferir: passa a 1,2 mm da castanha (folga 3 mm)". Sem castanha ou sem folga: nada é conferido, e o Validar diz isso. Desenho: castanhas em cinza. | sim, chave nova opcional | caso perto, caso longe, sem dados = sem aviso, T1 sem aviso |
-| S3 | Validar e veredito | Botão "Validar" no topo do trabalho: gera, simula pelo Core (o mesmo do Code) e mostra uma linha de veredito + lista (incompletas, G00 no material, perto da castanha, rotação acima do fuso). Cada item leva à operação. | não | veredito da T1; trabalho com erro de cada tipo |
-| S4 | Cotas no desenho | Caixa "Cotas" no `LatheProfileView`: Ø de cada cilindro/ombro e Z de cada mudança, sem sobrepor (pula a cota que não cabe). | não | só tela (foto) + teste da lista de cotas no Core |
-| S5 | Tabela da Sequência | Nova aba "Sequência" no nó Operações: tabela com nº, tipo, T, faixa Ø/Z, rpm ou Vc, avanço, tempo e estado com motivo. Clique abre a operação. Dados vêm de `LatheJobInfo` (já existe para a árvore). | não | linhas da T1 no Core; foto |
-
-Ordem: S1 → S2 → S3 (usam um ao outro), depois S4 e S5. S3, S4 e S5 mudam tela: antes de codar mando uma imagem de referência de cada para o Igor aprovar (pode ser uma só com as três).
-Uma fatia por commit; PR rascunho para o `dev` com as cinco, ou PR parcial se parar no meio.
-
-## Fora desta ficha
-Vínculos (entradas e saídas) e peça STEP de revolução (TORNO-3D-01). Aviso de peça que não é de revolução fica com a TORNO-3D-01.
-
-## O que não dá para conferir na nuvem
-3D do tubo e das castanhas no .exe (vejo o desenho 2D e a simulação pelo Core, e tiro fotos do app sem tela). Fica na lista para o Igor quando voltar ao PC.
+F1 Core: tubo e fixação · F2 Core: Validar (com G00 no material) e Sequência · F3 App: Preparação, desenho, Validar · F4 App: Sequência · F5: T1, roteiro parte H, Volta, PR rascunho.
+Detalhe de cada fatia, riscos e divergências: `docs/transicao/plano-TORNO-PERFIL-02.md`.
 
 ## Como trabalhar (copiar em toda ficha; ficha sem esta seção não sai)
 - Testes na execução: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). No portão de cada fatia, a suíte do Core uma única vez mais o teste mestre (8 G-codes). Nunca a suíte inteira para conferir ajuste de uma linha.
