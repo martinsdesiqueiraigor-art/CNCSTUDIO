@@ -73,6 +73,13 @@ public sealed record LatheToolShape(
         _ => new CutSpec(tool is { IsLathe: true, CornerRadius: > 0 } t ? t.CornerRadius : NoseRadius, 0),
     };
 
+    /// <summary>
+    /// CODE-TORNO-01: polígono da pastilha que corta no simulador (ponta na origem), só no torneamento externo e interno de uma
+    /// ferramenta cadastrada (setup ou cabeçalho do programa). Sem cadastro, rosca, bedame e broca: null (corta como antes, pela ponta).
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)>? CuttingInsert(SetupTool? tool) =>
+        tool is { IsLathe: true, Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } ? Of(tool).Insert : null;
+
     public static LatheToolShape Of(SetupTool? tool)
     {
         ToolKind kind = KindOf(tool);
@@ -169,6 +176,25 @@ public sealed record LatheToolShape(
         List<(double X, double Z)> head = Hull([.. seat, (xTop, zMin), (xTop, zMin + ShankSize)]);
         double y1 = -iso.Thickness / 2 - SeatHeight, y0 = y1 - ShankSize;
         return new LatheToolShape(insert, [new HolderPart(head, y0, y1), Rect(xTop - 0.5, 80, zMin, zMin + ShankSize, y0, y1)], iso.Thickness, true);
+    }
+
+    /// <summary>
+    /// CODE-TORNO-01: área varrida pela pastilha (convexa) num trecho reto que anda (dX, dZ): a envoltória da pastilha no começo e no fim
+    /// do trecho, com a ponta do começo na origem.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)> Swept(IReadOnlyList<(double X, double Z)> insert, double dX, double dZ) =>
+        Math.Abs(dX) < 1e-12 && Math.Abs(dZ) < 1e-12 ? insert : Hull(Shifted(insert, dX, dZ));
+
+    private static List<(double X, double Z)> Shifted(IReadOnlyList<(double X, double Z)> insert, double dX, double dZ)
+    {
+        var all = new List<(double X, double Z)>(insert.Count * 2);
+        all.AddRange(insert);
+        foreach ((double x, double z) in insert)
+        {
+            all.Add((x + dX, z + dZ));
+        }
+
+        return all;
     }
 
     /// <summary>Envoltória convexa (monotone chain) no plano XZ, no sentido de giro dos outros polígonos.</summary>
