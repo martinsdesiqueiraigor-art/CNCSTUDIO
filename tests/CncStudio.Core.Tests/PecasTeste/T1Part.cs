@@ -138,6 +138,8 @@ internal static class T1Part
         {
             Name = "CASILLAS T1", ProgramNumber = 2001, WorkOffset = 54, Coolant = true, Dialect = CamDialect.Fanuc,
             Stock = new LatheJobStock(50, 90, 1), ZeroFace = LatheZeroFace.Finished, Profile = Profile(), Bore = BoreProfile(), FaceProfile = FaceProfile(),
+            // TORNO-PERFIL-02: castanhas na barra Ø50, 13 mm presos (Z-76 a Z-89), balanço 77 (Z1 a Z-76), folga mínima 2 mm
+            Fixation = new LatheFixation(LatheFixationKind.Jaws, 50, 13, 77) { ChuckFrontZ = -76, MinClearance = 2 },
         };
 
         // 1. faceamento: Z+1 → Z0

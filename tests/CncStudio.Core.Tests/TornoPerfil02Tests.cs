@@ -246,6 +246,16 @@ public class TornoPerfil02ValidarTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    public void T1_salva_traz_castanha_frente_Z76_e_folga_2()
+    {
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!; // o arquivo, sem a fixação do auxiliar T1()
+        Assert.Equal(new LatheFixation(LatheFixationKind.Jaws, 50, 13, 77) { ChuckFrontZ = -76, MinClearance = 2 }, job.Fixation);
+        IReadOnlyList<LatheCheckItem> items = LatheJobValidation.Check(job, 4000, T1Part.Bank(), []);
+        Assert.Contains(items, i => i is { State: LatheCheckState.Ok, Text: "Balanço confere com a frente da castanha" });
+        Assert.Contains(items, i => i.State == LatheCheckState.Ok && i.Text.StartsWith("Corte vai até Z-73: 3 mm da castanha", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Sequencia_da_T1_tem_10_linhas_e_edita_e_esvazia()
     {
         LatheJob job = T1();

@@ -7,7 +7,7 @@ Ler: @docs/transicao/plano-TORNO-PERFIL-02.md, @docs/tarefas/TORNO-PERFIL-01-vol
 Pode mexer: `src/CncStudio.Core/Cam/Lathe*.cs`, `CamHandoff.cs`, `CamHandoffProgram.cs`, `src/CncStudio.App/Modules/LatheJobView*.cs`, `LatheProfileView.cs`, `LatheSetupSketch.cs`, novo `LatheSequenceView.cs`, `tests/CncStudio.Core.Tests/` (novos), `tests/CncStudio.Core.Tests/PecasTeste/T1Part.cs`, `tests/pecas-teste/T1/T1.casillas-job`, `docs/testes/T1-roteiro.md`
 Não pode mexer: fresa, web, banco de ferramentas, os 8 G-codes do teste mestre, `T1.nc`.
 Testes autorizados a mudar: nenhum existente. Só o arquivo `T1.casillas-job` muda (fixação). Outro teste: perguntar.
-Imagens de referência (já aprovadas no quadro https://claude.ai/artifact/RCwEkj2CpH88xfFrag4oMW): `Torno-Preparacao` (Bruto e fixação: Maciço/Tubo, castanha dura/mole, preso, balanço, contraponto, zero), `Torno-Setup` (castanha, frente Z-76, folga 2, "Validar · placa"), `Torno-Trabalho` (cotas e lista Validar com "Ir ao campo") e `Torno-Passes-Sequencia` (aba Sequência editável). A tela segue o quadro; a linha "G00 no material" entra na lista do Validar no mesmo estilo.
+Imagens de referência **(novo, Igor 10/12)**: segue a tela atual do CAM torno (faixa e layout de hoje) mais as duas imagens aprovadas: painel Validar com castanha (`referencia-validar-castanha.png`) e aba Sequência (`referencia-sequencia.png`), na pasta do projeto torno-perfil-02. O quadro https://claude.ai/artifact/RCwEkj2CpH88xfFrag4oMW fica só como consulta.
 Decisões já tomadas:
 - Igor escolheu a PERFIL-02 em 10/12/2026.
 - **(novo)** Igor, 10/12: o produto não foi distribuído; arquivo antigo pode mudar e não precisa abrir nem gerar igual.
