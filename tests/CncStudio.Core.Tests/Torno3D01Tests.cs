@@ -182,6 +182,33 @@ public class Torno3D01Tests
     }
 
     [Fact]
+    public void ArquivoT1StlDaOMesmoPerfilDoDxf()
+    {
+        // T1.stl refeito na TORNO-3D-01 pelo gera_T1_stl.py: outra malha (2° por meridiano), feita fora do C#
+        StlResult read = StlReader.Read(File.ReadAllBytes(T1Part.PathOf("T1.stl")));
+        Assert.True(read.Ok, read.Error);
+        LatheRevolutionResult r = LatheRevolution.FromMesh(read.Mesh!);
+        Assert.True(r.Ok, r.Error);
+        SameProfile(T1Part.Profile(), r.Contours!.Outside);
+        SameProfile(T1Part.BoreProfile(), r.Contours.Bore);
+        SameProfile(T1Part.FaceProfile(), r.Contours.Face);
+    }
+
+    [Fact]
+    public void T1ComPerfilDoStlGeraOMesmoT1Nc()
+    {
+        LatheRevolutionResult r = LatheRevolution.FromMesh(StlReader.Read(File.ReadAllBytes(T1Part.PathOf("T1.stl"))).Mesh!);
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        job.Profile = r.Contours!.Outside;
+        job.Bore = r.Contours.Bore;
+        job.FaceProfile = r.Contours.Face;
+        ToolBank bank = ToolBankJson.Parse(T1Part.Read("T1.casillas-ferramentas")).Bank!;
+        LatheBuild build = LatheJobBuilder.Build(job, null, bank);
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        Assert.Equal(T1Part.Read("T1.nc"), build.Program.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
     public void FuroPassanteAbreOLacoNaFaceDeTras()
     {
         // bucha Ø40 × Ø20 × 30, furo passante
