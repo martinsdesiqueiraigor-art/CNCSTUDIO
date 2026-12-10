@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
+using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Dialects;
@@ -158,13 +159,15 @@ public partial class LatheJobView : UserControl
         };
         UsePoints();
         SetTab(1);
+        // CAM-NOVO-01: o trabalho da abertura do app é o ponto de partida (nada a perder ainda)
+        _saved.Mark(LatheJobJson.ToJson(_job));
     }
 
     public Func<Task<(string Name, string Text)?>>? PickDxf { get; set; }
 
     public Func<Task<(string Name, string Text)?>>? PickJob { get; set; }
 
-    public Func<string, string, Task>? SaveJobFile { get; set; }
+    public Func<string, string, Task<bool>>? SaveJobFile { get; set; }
 
     public Action<string, string>? OpenInEditor { get; set; }
 
@@ -246,7 +249,7 @@ public partial class LatheJobView : UserControl
                 await OpenDxf();
                 return;
             case "novo-trabalho":
-                NewJob();
+                await NewJob();
                 return;
             case "abrir-trabalho":
                 await OpenJob();
@@ -360,7 +363,7 @@ public partial class LatheJobView : UserControl
 
     private async Task OpenJob()
     {
-        if (PickJob is null || await PickJob() is not { } file)
+        if (PickJob is null || !await ConfirmDiscardAsync(opening: true) || await PickJob() is not { } file)
         {
             return;
         }
@@ -387,20 +390,44 @@ public partial class LatheJobView : UserControl
         return null;
     }
 
-    private DateTime _newArmedUntil;
+    /// <summary>CAM-NOVO-01: texto do trabalho no último abrir, salvar ou novo.</summary>
+    private readonly JobSavedText _saved = new();
 
-    /// <summary>DESK-01: trabalho de torno novo; com perfil ou operações, o primeiro clique só avisa e o segundo (até 6 s) descarta.</summary>
-    private void NewJob()
+    /// <summary>CAM-NOVO-01: o trabalho mudou desde o último abrir, salvar ou novo.</summary>
+    public bool HasUnsavedChanges => _saved.IsChanged(LatheJobJson.ToJson(_job));
+
+    /// <summary>Nome do trabalho (para a pergunta ao sair do app).</summary>
+    public string JobName => _job.Name;
+
+    /// <summary>
+    /// CAM-NOVO-01: antes de trocar o trabalho (Novo ou Abrir). Sem alteração, segue direto. Com alteração, pergunta Salvar, Não
+    /// salvar ou Cancelar; Salvar só segue se o arquivo foi gravado. False = fica com o trabalho atual.
+    /// </summary>
+    public async Task<bool> ConfirmDiscardAsync(bool opening)
     {
-        bool hasWork = _job.Operations.Count > 0 || _job.Profile is not null;
-        if (hasWork && DateTime.UtcNow > _newArmedUntil)
+        if (!HasUnsavedChanges || TopLevel.GetTopLevel(this) is not Window owner)
         {
-            _newArmedUntil = DateTime.UtcNow.AddSeconds(6);
-            Errors.Text = "• Novo descarta o trabalho aberto sem salvar. Clique em Novo de novo para confirmar (ou Salvar antes).";
+            return true;
+        }
+
+        var dialog = new ConfirmDialog(JobSavedText.Question(_job.Name, opening), ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
+        int? answer = await dialog.ShowDialog<int?>(owner);
+        return answer switch
+        {
+            0 => await SaveJob(),
+            1 => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>DESK-01: trabalho de torno novo. CAM-NOVO-01: com alteração não salva, pergunta antes.</summary>
+    private async Task NewJob()
+    {
+        if (!await ConfirmDiscardAsync(opening: false))
+        {
             return;
         }
 
-        _newArmedUntil = default;
         LoadJob(LatheJob.Blank("TORNO"));
         Errors.Text = "• Trabalho de torno novo. Abra o DXF do perfil ou digite os pontos na Preparação.";
     }
@@ -427,15 +454,28 @@ public partial class LatheJobView : UserControl
         _undo.Clear();
         UndoButton.IsEnabled = false;
         Refresh();
+        _saved.Mark(LatheJobJson.ToJson(_job));
     }
 
-    /// <summary>Salva o trabalho. Nunca trava por campo vazio (TORNO-T1): o arquivo guarda quais campos estão vazios, sem valor antigo.</summary>
-    private async Task SaveJob()
+    /// <summary>
+    /// Salva o trabalho. Nunca trava por campo vazio (TORNO-T1): o arquivo guarda quais campos estão vazios, sem valor antigo.
+    /// True = gravou (CAM-NOVO-01: aí o trabalho deixa de contar como alterado).
+    /// </summary>
+    private async Task<bool> SaveJob()
     {
-        if (SaveJobFile is not null)
+        if (SaveJobFile is null)
         {
-            await SaveJobFile(FileBase() + ".casillas-job", LatheJobJson.ToJson(_job));
+            return false;
         }
+
+        string text = LatheJobJson.ToJson(_job);
+        if (!await SaveJobFile(FileBase() + ".casillas-job", text))
+        {
+            return false;
+        }
+
+        _saved.Mark(text);
+        return true;
     }
 
     // ---------------------------------------------------------------- operações

@@ -2,6 +2,7 @@ using System.Globalization;
 using CncStudio.Core.Dialects;
 using Avalonia.Controls;
 using Avalonia.Input;
+using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core;
 using CncStudio.Core.Cam;
@@ -183,6 +184,8 @@ public partial class JobView : UserControl
         NameBox.Text = _job.Name;
         Refresh();
         SetTab(1);
+        // CAM-NOVO-01: o trabalho vazio da abertura do app é o ponto de partida (nada a perder ainda)
+        _saved.Mark(CamJobJson.ToJson(_job));
     }
 
     // ---------------------------------------------------------------- divisórias (UX-04c)
@@ -320,7 +323,7 @@ public partial class JobView : UserControl
     public Func<Task<(string Name, string Text)?>>? PickJob { get; set; }
 
     /// <summary>Salva o texto do trabalho num arquivo escolhido pelo usuário (nome sugerido, texto).</summary>
-    public Func<string, string, Task>? SaveJobFile { get; set; }
+    public Func<string, string, Task<bool>>? SaveJobFile { get; set; }
 
     public Action<string, string>? OpenInEditor { get; set; }
 
@@ -409,7 +412,7 @@ public partial class JobView : UserControl
 
     private async Task OpenJob()
     {
-        if (PickJob is null || await PickJob() is not { } file)
+        if (PickJob is null || !await ConfirmDiscardAsync(opening: true) || await PickJob() is not { } file)
         {
             return;
         }
@@ -458,23 +461,44 @@ public partial class JobView : UserControl
     /// </summary>
     public void MachineChanged() => Refresh(keep: true);
 
-    private DateTime _newArmedUntil;
+    /// <summary>CAM-NOVO-01: texto do trabalho no último abrir, salvar ou novo.</summary>
+    private readonly JobSavedText _saved = new();
+
+    /// <summary>CAM-NOVO-01: o trabalho mudou desde o último abrir, salvar ou novo.</summary>
+    public bool HasUnsavedChanges => _saved.IsChanged(CamJobJson.ToJson(_job));
+
+    /// <summary>Nome do trabalho (para a pergunta ao sair do app).</summary>
+    public string JobName => _job.Name;
 
     /// <summary>
-    /// DESK-01: trabalho novo (vazio, como ao abrir o app). Com peça, operações ou contornos, o primeiro clique só avisa; o segundo,
-    /// em até 6 s, descarta o trabalho atual (não salva sozinho).
+    /// CAM-NOVO-01: antes de trocar o trabalho (Novo ou Abrir). Sem alteração, segue direto. Com alteração, pergunta Salvar, Não
+    /// salvar ou Cancelar; Salvar só segue se o arquivo foi gravado. False = fica com o trabalho atual.
     /// </summary>
-    private void NewJob()
+    public async Task<bool> ConfirmDiscardAsync(bool opening)
     {
-        bool hasWork = _job.Operations.Count > 0 || CamJobInfo.HasPart(_job);
-        if (hasWork && DateTime.UtcNow > _newArmedUntil)
+        if (!HasUnsavedChanges || TopLevel.GetTopLevel(this) is not Window owner)
         {
-            _newArmedUntil = DateTime.UtcNow.AddSeconds(6);
-            Errors.Text = "• Novo descarta o trabalho aberto sem salvar. Clique em Novo de novo para confirmar (ou Salvar antes).";
+            return true;
+        }
+
+        var dialog = new ConfirmDialog(JobSavedText.Question(_job.Name, opening), ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
+        int? answer = await dialog.ShowDialog<int?>(owner);
+        return answer switch
+        {
+            0 => await SaveJob(),
+            1 => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>DESK-01: trabalho novo (vazio, como ao abrir o app). CAM-NOVO-01: com alteração não salva, pergunta antes.</summary>
+    private async Task NewJob()
+    {
+        if (!await ConfirmDiscardAsync(opening: false))
+        {
             return;
         }
 
-        _newArmedUntil = default;
         LoadJob(new CamJob());
         View3DButton.IsChecked = false;
         Errors.Text = "• Trabalho novo. Abra um DXF, escolha o STEP da peça (Preparação) ou desenhe uma forma.";
@@ -510,6 +534,7 @@ public partial class JobView : UserControl
         _job.Operations.AddRange(j.Operations);
         _undo.Clear();
         Refresh();
+        _saved.Mark(CamJobJson.ToJson(_job));
         // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
         if (_job.PartStep is { FileProblem: null })
         {
@@ -520,21 +545,29 @@ public partial class JobView : UserControl
     /// <summary>Fixação do Trabalho aberto: o Assist lê daqui (fonte única).</summary>
     public JobFixture? Fixture => _job.Fixture;
 
-    private async Task SaveJob()
+    /// <summary>Salva o trabalho; true = gravou (CAM-NOVO-01: aí o trabalho deixa de contar como alterado).</summary>
+    private async Task<bool> SaveJob()
     {
         if (SaveJobFile is null)
         {
-            return;
+            return false;
         }
 
         if (CamJobInfo.SaveBlockers(_job) is { Count: > 0 } blockers)
         {
             // o arquivo guardaria o número antigo que não aparece na tela (CAM-12): só salva com todos os campos preenchidos
             Errors.Text = "• Não foi salvo. Preencha antes:\n" + string.Join("\n", blockers.Select(b => "• " + b));
-            return;
+            return false;
         }
 
-        await SaveJobFile(FileBase() + ".casillas-job", CamJobJson.ToJson(_job));
+        string text = CamJobJson.ToJson(_job);
+        if (!await SaveJobFile(FileBase() + ".casillas-job", text))
+        {
+            return false;
+        }
+
+        _saved.Mark(text);
+        return true;
     }
 
     // ---------------------------------------------------------------- operações
@@ -568,7 +601,7 @@ public partial class JobView : UserControl
         switch (item.Action)
         {
             case "novo-trabalho":
-                NewJob();
+                await NewJob();
                 return;
             case "abrir-dxf":
                 await OpenDxf();
