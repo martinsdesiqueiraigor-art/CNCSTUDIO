@@ -8,7 +8,7 @@
 
 **Testes:**
 - Aprovados: suíte do Core inteira em cada portão (S1: 2.566; S2: 2.575; S3 e S4: 2.581; 2 pulados de antes), com o teste mestre (8 G-codes) dentro.
-- Novos (`TornoResto01Tests.cs`, 27): ângulos por pastilha e suporte; sem código; rebaixo de 60° com 30°; parede a 90°; perfil que termina descendo; interno; arco convexo; T1 sem resto; operação em alcance segue o envelope; mergulhar gera como antes e avisa; "Só o resto" corta só a faixa; sem anterior e sem resto dão erro; o programa com resto simulado pela forma não tem aresta de trás, e mergulhando tem; arquivo ida e volta; arquivo sem os campos; operação nova; T1 gera o mesmo `T1.nc`; T1 com as três linhas ✓; resto cortado; resto sem operação; mergulhar e sem código; rosca sem alívio; barra de aço acima de 4×Ø.
+- Novos (`TornoResto01Tests.cs`, 29 casos): ângulos por pastilha e suporte; sem código; rebaixo de 60° com 30°; parede a 90°; perfil que termina descendo; interno; arco convexo; T1 sem resto; operação em alcance segue o envelope; mergulhar gera como antes e avisa; "Só o resto" corta só a faixa; sem anterior e sem resto dão erro; o programa com resto simulado pela forma não tem aresta de trás, e mergulhando tem; arquivo ida e volta; arquivo sem os campos; operação nova; T1 gera o mesmo `T1.nc`; T1 com as três linhas ✓; resto cortado; resto sem operação; mergulhar e sem código; rosca sem alívio; barra de aço acima de 4×Ø.
 - Nenhum teste existente mudou. `T1.nc`, `T1.casillas-job` e os 8 G-codes de referência não mudaram.
 
 **Conferido na nuvem:** app sem tela a 1280×720 com o `EIXO-REBAIXO` (fotos em `/mnt/project-files/torno-resto-01/fotos/`): seção Rebaixo e resto nas operações 1 e 3, resto hachurado no Perfil e Validar com as linhas novas.
