@@ -484,14 +484,15 @@ public partial class MainWindow : Window
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
         _settings.Save();
-        List<OpenProgram> unsaved = _documents.Where(d => d.IsDirty).ToList();
+        // CAM-NOVO-01: os trabalhos do CAM mexidos entram na mesma pergunta dos programas
+        List<string> unsaved = _documents.Where(d => d.IsDirty).Select(d => d.DisplayName).Concat(Cam.UnsavedJobNames()).ToList();
         if (_closeConfirmed || unsaved.Count == 0)
         {
             return;
         }
 
         e.Cancel = true;
-        string names = string.Join(", ", unsaved.Select(d => d.DisplayName));
+        string names = string.Join(", ", unsaved);
         var dialog = new ConfirmDialog($"Há alterações não salvas em: {names}.\n\nSair mesmo assim?",
             ["Sair sem salvar", "Cancelar"], defaultButton: 1, cancelButton: 1);
         if (await dialog.ShowDialog<int?>(this) == 0)
@@ -760,7 +761,7 @@ public partial class MainWindow : Window
     {
         IReadOnlyList<ParseDiagnostic> all = CurrentAnalysis?.Diagnostics ?? [];
         int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
-        int warnings = all.Count - errors;
+        int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning); // AVISOS-01: informação não conta
         ShowErrorsToggle.Content = $"⛔ Erros ({errors})";
         ShowWarningsToggle.Content = $"⚠ Avisos ({warnings})";
 
@@ -1226,7 +1227,7 @@ public partial class MainWindow : Window
     {
         public override string ToString()
         {
-            string kind = Diagnostic.Severity == DiagnosticSeverity.Error ? "ERRO " : "AVISO";
+            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
         }
     }

@@ -18,6 +18,9 @@ public sealed record LatheToolShape(
     double Thickness,
     bool ChipBreaker)
 {
+    /// <summary>Grampo superior do desenho padrão (pastilha 80° sem código ISO); com código ISO a pastilha leva só o parafuso central.</summary>
+    public bool TopClamp { get; init; }
+
     /// <summary>
     /// Peça do corpo: polígono no plano XZ e faixa em Y relativa ao plano do inserto (o inserto vai de
     /// −Thickness/2 a +Thickness/2; o corpo comum fica por baixo dele).
@@ -36,8 +39,14 @@ public sealed record LatheToolShape(
     /// <summary>Folga entre o inserto e o topo do cabo, onde fica a sede (calço) do inserto.</summary>
     public const double SeatHeight = 0.8;
 
-    /// <summary>Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte.</summary>
-    public readonly record struct CutSpec(double HalfWidth, double Offset);
+    /// <summary>
+    /// Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte. <paramref name="RadialWidth"/>
+    /// (TORNO-BEDAME-FACE-01): largura do corte no raio, para dentro do X programado (bedame de face); 0 = corta só no raio da ponta.
+    /// </summary>
+    public readonly record struct CutSpec(double HalfWidth, double Offset, double RadialWidth = 0);
+
+    /// <summary>Meia largura em Z do corte do bedame de face: só a aresta da ponta (a lâmina é paralela a Z).</summary>
+    public const double FaceBladeEdge = 0.05;
 
     /// <summary>Raio de ponta padrão do torneamento (mm).</summary>
     public const double NoseRadius = 0.4;
@@ -57,10 +66,19 @@ public sealed record LatheToolShape(
     public static CutSpec CutOf(SetupTool? tool) => KindOf(tool) switch
     {
         ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, -Math.Max(0.1, tool.InsertWidth) / 2),
+        // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
+        ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
         ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
         // WEB-01 S3: raio da ponta digitado no setup (campo "Raio da ponta"); sem ele, o padrão de sempre
         _ => new CutSpec(tool is { IsLathe: true, CornerRadius: > 0 } t ? t.CornerRadius : NoseRadius, 0),
     };
+
+    /// <summary>
+    /// CODE-TORNO-01: polígono da pastilha que corta no simulador (ponta na origem), só no torneamento externo e interno de uma
+    /// ferramenta cadastrada (setup ou cabeçalho do programa). Sem cadastro, rosca, bedame e broca: null (corta como antes, pela ponta).
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)>? CuttingInsert(SetupTool? tool) =>
+        tool is { IsLathe: true, Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } ? Of(tool).Insert : null;
 
     public static LatheToolShape Of(SetupTool? tool)
     {
@@ -69,12 +87,13 @@ public sealed record LatheToolShape(
         LatheToolShape shape = kind switch
         {
             ToolKind.PartExternal or ToolKind.PartInternal => Parting(width),
+            ToolKind.PartFace => FaceParting(width),
             ToolKind.ThreadExternal or ToolKind.ThreadInternal => Thread(),
-            _ => Turning(),
+            _ => InsertIso.Parse(tool?.IsoCode) is { } iso ? IsoTurning(iso, InsertIso.HolderApproach(tool?.HolderCode)) : Turning(),
         };
 
         // Interna: espelha em X (o corpo fica do lado do eixo) e troca o corpo por uma barra que sai do furo
-        return IsInternal(kind) ? shape.Mirrored() : shape;
+        return IsInternal(kind) ? shape.Mirrored(InsertIso.BoringBarDiameter(tool?.HolderCode)) : shape;
     }
 
     // Inserto rômbico de 80° (CNMG 12 = 12,7 mm), ponta na origem; cabo quadrado de 25 mm atrás dele (como um PCLNR 2525)
@@ -93,7 +112,114 @@ public sealed record LatheToolShape(
                 new HolderPart([(1.4, 3.2), (28, 2.5), (28, 2.5 + ShankSize), (3.4, 15.5)], -thickness / 2 - SeatHeight - ShankSize, -thickness / 2 - SeatHeight),
                 Rect(27, 80, 2.5, 2.5 + ShankSize, -thickness / 2 - SeatHeight - ShankSize, -thickness / 2 - SeatHeight),
             ],
-            thickness, true);
+            thickness, true) { TopClamp = true };
+    }
+
+    /// <summary>
+    /// WEB-FERR-ISO-01: pastilha pela forma e tamanho do código ISO, com a aresta principal no ângulo de posição κ do suporte
+    /// (sem suporte: bissetriz a 45°, como o desenho padrão). Ângulos contados a partir de +Z girando para +X. A cabeça do
+    /// suporte envolve os cantos de trás da pastilha e desce até o cabo de 25 mm, do lado +Z. Mesma conta do tool-drawing.js da web.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)> IsoInsert(InsertIso iso, double? approach)
+    {
+        static (double X, double Z) U(double deg, double length) => (Math.Sin(deg * Math.PI / 180) * length, Math.Cos(deg * Math.PI / 180) * length);
+        double a = iso.NoseAngle > 0 ? iso.NoseAngle : 90;
+        double t1 = approach is { } k ? 180 - k : 45 + a / 2, t2 = t1 - a, l = iso.Size;
+        switch (iso.Shape)
+        {
+            case 'R':
+            {
+                double r = l / 2;
+                return [.. Enumerable.Range(0, 40).Select(i => (r + r * Math.Sin(i * 9 * Math.PI / 180 - Math.PI / 2), r * Math.Cos(i * 9 * Math.PI / 180 - Math.PI / 2)))];
+            }
+
+            case 'T':
+                return [(0, 0), U(t1, l), U(t2, l)];
+            case 'W':
+            {
+                // Trigonal: cantos de 80° e vértices de 160° alternados, lados iguais
+                var pts = new List<(double X, double Z)> { (0, 0) };
+                double h = t1;
+                for (int i = 0; i < 5; i++)
+                {
+                    (double X, double Z) d = U(h, l);
+                    pts.Add((pts[^1].X + d.X, pts[^1].Z + d.Z));
+                    h -= i % 2 == 0 ? 20 : 100;
+                }
+
+                return pts;
+            }
+
+            default:
+            {
+                (double X, double Z) p = U(t1, l), q = U(t2, l);
+                return [(0, 0), q, (p.X + q.X, p.Z + q.Z), p];
+            }
+        }
+    }
+
+    private static LatheToolShape IsoTurning(InsertIso iso, double? approach)
+    {
+        IReadOnlyList<(double X, double Z)> insert = IsoInsert(iso, approach);
+        (double X, double Z) c = (insert.Average(p => p.X), insert.Average(p => p.Z));
+        double reach = insert.Max(p => Math.Sqrt(p.X * p.X + p.Z * p.Z));
+        (double X, double Z) Out((double X, double Z) p, double k)
+        {
+            double d = Math.Max(1e-9, Math.Sqrt(Math.Pow(p.X - c.X, 2) + Math.Pow(p.Z - c.Z, 2)));
+            return (p.X + (p.X - c.X) / d * k, p.Z + (p.Z - c.Z) / d * k);
+        }
+
+        // Sede: cantos de trás 3 mm para fora, cantos perto da ponta 0,8 mm para dentro (as arestas de corte ficam livres)
+        List<(double X, double Z)> seat = [.. insert.Where(p => Math.Sqrt(p.X * p.X + p.Z * p.Z) > 1.5)
+            .Select(p => Out(p, Math.Sqrt(p.X * p.X + p.Z * p.Z) > 0.75 * reach ? 3 : -0.8))];
+        double zMin = Math.Max(0.8, insert.Min(p => p.Z) + 1), xTop = Math.Max(insert.Max(p => p.X) + 2, 18);
+        List<(double X, double Z)> head = Hull([.. seat, (xTop, zMin), (xTop, zMin + ShankSize)]);
+        double y1 = -iso.Thickness / 2 - SeatHeight, y0 = y1 - ShankSize;
+        return new LatheToolShape(insert, [new HolderPart(head, y0, y1), Rect(xTop - 0.5, 80, zMin, zMin + ShankSize, y0, y1)], iso.Thickness, true);
+    }
+
+    /// <summary>
+    /// CODE-TORNO-01: área varrida pela pastilha (convexa) num trecho reto que anda (dX, dZ): a envoltória da pastilha no começo e no fim
+    /// do trecho, com a ponta do começo na origem.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)> Swept(IReadOnlyList<(double X, double Z)> insert, double dX, double dZ) =>
+        Math.Abs(dX) < 1e-12 && Math.Abs(dZ) < 1e-12 ? insert : Hull(Shifted(insert, dX, dZ));
+
+    private static List<(double X, double Z)> Shifted(IReadOnlyList<(double X, double Z)> insert, double dX, double dZ)
+    {
+        var all = new List<(double X, double Z)>(insert.Count * 2);
+        all.AddRange(insert);
+        foreach ((double x, double z) in insert)
+        {
+            all.Add((x + dX, z + dZ));
+        }
+
+        return all;
+    }
+
+    /// <summary>Envoltória convexa (monotone chain) no plano XZ, no sentido de giro dos outros polígonos.</summary>
+    private static List<(double X, double Z)> Hull(List<(double X, double Z)> points)
+    {
+        var p = points.Distinct().OrderBy(q => q.Z).ThenBy(q => q.X).ToList();
+        static double Cross((double X, double Z) o, (double X, double Z) a, (double X, double Z) b) =>
+            (a.Z - o.Z) * (b.X - o.X) - (a.X - o.X) * (b.Z - o.Z);
+        var lower = new List<(double X, double Z)>();
+        foreach ((double X, double Z) q in p)
+        {
+            while (lower.Count >= 2 && Cross(lower[^2], lower[^1], q) <= 0) { lower.RemoveAt(lower.Count - 1); }
+            lower.Add(q);
+        }
+
+        var upper = new List<(double X, double Z)>();
+        for (int i = p.Count - 1; i >= 0; i--)
+        {
+            while (upper.Count >= 2 && Cross(upper[^2], upper[^1], p[i]) <= 0) { upper.RemoveAt(upper.Count - 1); }
+            upper.Add(p[i]);
+        }
+
+        lower.RemoveAt(lower.Count - 1);
+        upper.RemoveAt(upper.Count - 1);
+        return [.. lower, .. upper];
     }
 
     // Inserto triangular de 60° (TNMG/16ER) com a ponta cortada em 0,4 mm; cabo de 20 mm centrado no inserto
@@ -143,6 +269,23 @@ public sealed record LatheToolShape(
             insertHeight, false);
     }
 
+    /// <summary>
+    /// TORNO-BEDAME-FACE-01: bedame de face. A lâmina sai paralela a Z (para longe da face) com a largura no raio, do X programado
+    /// (aresta de maior Ø, na origem) para dentro (−X); o cabo de 25 mm volta para fora (+X), atrás da lâmina.
+    /// </summary>
+    private static LatheToolShape FaceParting(double width)
+    {
+        const double insertHeight = 8, blade = 24;
+        double top = insertHeight / 2, shankZ = PartingInsertLength + blade;
+        return new LatheToolShape(
+            [(-width, 0), (0, 0), (0, PartingInsertLength), (-width, PartingInsertLength)],
+            [
+                Rect(-width, 0, PartingInsertLength, shankZ, -top, top - 1),                                   // lâmina, da largura do inserto
+                Rect(-width, 80, shankZ, shankZ + ShankSize, top - ShankSize, top),                            // cabo 25 × 25
+            ],
+            insertHeight, false);
+    }
+
     /// <summary>Centro (X, Z) e altura do topo do cabo do bedame, onde fica o parafuso de fixação.</summary>
     public static (double X, double Z, double Top) PartingBlockTop(double width)
     {
@@ -150,15 +293,40 @@ public sealed record LatheToolShape(
         return (PartingHeadLength + l.Widen + 10, l.Z0 + ShankSize / 2, 4 + 2);
     }
 
-    /// <summary>Espelho em X; nas ferramentas internas o corpo é uma barra que corre ao longo de Z, para fora do furo.</summary>
-    private LatheToolShape Mirrored()
+    /// <summary>
+    /// Espelho em X; nas ferramentas internas o corpo é uma barra que corre ao longo de Z, para fora do furo. CODE-TORNO-01: o Ø da barra
+    /// vem do código do suporte (S08H = Ø8, S16Q = Ø16; sem código, 16) e o eixo dela fica a Ø/2 + 0,3 × a largura da pastilha da ponta
+    /// (perto do "f" de catálogo: S16Q-SCLCR09 ≈ 11, S08H-SCLCR06 ≈ 6).
+    /// </summary>
+    private LatheToolShape Mirrored(double? barDiameter)
     {
         static IReadOnlyList<(double X, double Z)> Flip(IReadOnlyList<(double X, double Z)> p) =>
             [.. p.Select(v => (-v.X, v.Z)).Reverse()];
 
-        double reach = Insert.Max(p => p.X);
-        double center = -(reach * 0.45 + BoringBarSize / 2);
-        HolderPart bar = Rect(center - BoringBarSize / 2, center + BoringBarSize / 2, 3.5, 100, -BoringBarSize / 2, BoringBarSize / 2, round: true);
+        double size = barDiameter ?? BoringBarSize;
+        double center = -(size / 2 + 0.3 * Width(Insert));
+        HolderPart bar = Rect(center - size / 2, center + size / 2, 3.5, 100, -size / 2, size / 2, round: true);
         return this with { Insert = Flip(Insert), Holders = [bar] };
+    }
+
+    /// <summary>Menor largura do polígono (convexo): na pastilha rômbica, o círculo inscrito.</summary>
+    private static double Width(IReadOnlyList<(double X, double Z)> poly)
+    {
+        double best = double.PositiveInfinity;
+        for (int k = 0; k < poly.Count; k++)
+        {
+            (double x0, double z0) = poly[k];
+            (double x1, double z1) = poly[(k + 1) % poly.Count];
+            double len = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((z1 - z0) * (z1 - z0)));
+            if (len < 1e-9)
+            {
+                continue;
+            }
+
+            double far = poly.Max(q => Math.Abs(((q.X - x0) * (z1 - z0)) - ((q.Z - z0) * (x1 - x0))) / len);
+            best = Math.Min(best, far);
+        }
+
+        return double.IsFinite(best) ? best : 0;
     }
 }

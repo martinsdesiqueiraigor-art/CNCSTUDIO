@@ -143,20 +143,68 @@ public static class SetupBinding
     public static MachiningSetup ProgramFirst(MachiningSetup? setup, MachineKind machine, string programText, Bounds3 cutting)
     {
         MachiningSetup copy = setup?.Clone() ?? MachiningSetup.CreateDefault("");
+        ApplyProgramStock(copy, machine, programText, cutting);
+        if (machine == MachineKind.Lathe)
+        {
+            ApplyProgramInsertCodes(copy, programText);
+        }
+
+        return copy;
+    }
+
+    private static void ApplyProgramStock(MachiningSetup copy, MachineKind machine, string programText, Bounds3 cutting)
+    {
         if (copy.Stock is { OverridesProgram: true } || ProgramStock.Read(programText, machine, cutting) is not { } fromProgram)
         {
-            return copy;
+            return;
         }
 
         // DESK-01: o mesmo bruto (forma e medidas) já no setup, como o que veio do CAM com a posição exata, fica como está
         if (copy.Stock is { } saved && SameShape(saved, fromProgram))
         {
-            return copy;
+            return;
         }
 
         fromProgram.Material = copy.Stock?.Material ?? fromProgram.Material;
         copy.Stock = fromProgram;
-        return copy;
+    }
+
+    /// <summary>
+    /// WEB-FERR-ISO-01: código ISO da pastilha e código do suporte do cabeçalho do programa do CAM ("FERRAMENTA T1 DESBASTE-EXTERNO
+    /// DCMT11T308 ... SUP SDJCR2525M11"), só para o desenho. O setup manda: a ferramenta de torneamento do setup sem código recebe o
+    /// do programa. AVISOS-01: T de torno que o setup não tem entra com o tipo e as medidas da linha FERRAMENTA (bedame, rosca,
+    /// barra interna, raio da ponta), para o .exe e a web simularem igual; broca fica como está.
+    /// </summary>
+    private static void ApplyProgramInsertCodes(MachiningSetup copy, string programText)
+    {
+        if (Cam.CamHandoffProgram.Read(programText) is not { } handoff)
+        {
+            return;
+        }
+
+        foreach (Cam.HandoffTool t in handoff.Tools)
+        {
+            SetupTool? own = copy.Tools.FirstOrDefault(s => s.Number == t.Number);
+            if (own is null)
+            {
+                // AVISOS-01: T que o setup não tem entra pelo cabeçalho com o tipo dele (bedame com a largura L, rosca, barra
+                // interna), para a simulação cortar igual no .exe e na web. Broca fica fora: o corte dela já vem do diâmetro da análise.
+                if (t.Number is >= 1 and <= 9999 && ProgramSetupHeader.FromHeader(t) is { IsLathe: true } fromHeader)
+                {
+                    copy.Tools.Add(fromHeader);
+                }
+
+                continue;
+            }
+
+            ToolKind? kind = t.Type is { } type && Cam.BankToolTypes.FromCode(type) is { } bankType ? Cam.BankToolTypes.ToToolKind(bankType) : null;
+            if (t.IsoCode is not null && kind is ToolKind.TurnExternal or ToolKind.TurnInternal
+                && own.Kind is ToolKind.TurnExternal or ToolKind.TurnInternal && own.IsoCode is null)
+            {
+                own.IsoCode = t.IsoCode;
+                own.HolderCode ??= t.Holder;
+            }
+        }
     }
 
     /// <summary>DESK-01: mesma forma e medidas (a posição não conta), com folga de 0,001 mm.</summary>

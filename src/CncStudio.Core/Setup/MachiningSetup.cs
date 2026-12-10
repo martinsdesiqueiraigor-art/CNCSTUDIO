@@ -393,6 +393,10 @@ public enum ToolKind
     /// <summary>Ferramenta de rosca interna.</summary>
     [JsonStringEnumMemberName("rosca-interna")]
     ThreadInternal,
+
+    /// <summary>TORNO-BEDAME-FACE-01: bedame de face (lâmina paralela a Z; corta o anel de X/2 − L a X/2 na face).</summary>
+    [JsonStringEnumMemberName("bedame-face")]
+    PartFace,
 }
 
 /// <summary>Ferramenta com geometria: corte e suporte (porta-ferramenta).</summary>
@@ -404,7 +408,7 @@ public sealed class SetupTool
     /// <summary>Ferramenta própria do torno (a broca serve aos dois).</summary>
     [JsonIgnore]
     public bool IsLathe => Kind is ToolKind.TurnExternal or ToolKind.TurnInternal or ToolKind.PartExternal
-        or ToolKind.PartInternal or ToolKind.ThreadExternal or ToolKind.ThreadInternal;
+        or ToolKind.PartInternal or ToolKind.ThreadExternal or ToolKind.ThreadInternal or ToolKind.PartFace;
 
     public ToolKind Kind { get; set; } = ToolKind.FlatEndMill;
 
@@ -421,6 +425,14 @@ public sealed class SetupTool
 
     /// <summary>Largura do inserto do bedame (mm). Só vale para os bedames.</summary>
     public double InsertWidth { get; set; } = DefaultInsertWidth;
+
+    /// <summary>WEB-FERR-ISO-01: código ISO da pastilha de torneamento (ex.: "DCMT11T308"); só desenho. Ausente = não gravado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IsoCode { get; set; }
+
+    /// <summary>WEB-FERR-ISO-01: código do suporte (ex.: "SDJCR2525M11"); a 3ª letra dá o ângulo de posição. Ausente = não gravado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? HolderCode { get; set; }
 
     public double CuttingLength { get; set; } = 25;
     public double HolderDiameter { get; set; } = 35;
@@ -460,6 +472,11 @@ public sealed class SetupTool
         if (!SetupNumbers.Positive(InsertWidth) || InsertWidth > 50)
         {
             return $"T{Number}: a largura do inserto vai de 0 até 50 mm.";
+        }
+
+        if ((IsoCode?.Length ?? 0) > 40 || (HolderCode?.Length ?? 0) > 40)
+        {
+            return $"T{Number}: os códigos da pastilha e do suporte têm no máximo 40 caracteres.";
         }
 
         return null;

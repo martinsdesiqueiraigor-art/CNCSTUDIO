@@ -14,6 +14,7 @@ public sealed class TurningSimulator : IMaterialSimulation
     private readonly IReadOnlyList<Move> _moves;
     private readonly Func<int, double> _diameterOf;
     private readonly Func<int, LatheToolShape.CutSpec>? _cutOf;
+    private readonly Func<int, IReadOnlyList<(double X, double Z)>?>? _insertOf;
     private readonly List<Point3> _polyline = [];
     private readonly List<int> _rapidCollisions = [];
     private int _moveIndex;
@@ -21,9 +22,10 @@ public sealed class TurningSimulator : IMaterialSimulation
     private double _distanceInPiece;
 
     public TurningSimulator(TurningStock stock, IReadOnlyList<Move> moves, Func<int, double> diameterOfTool,
-        Func<int, LatheToolShape.CutSpec>? cutOfTool = null)
+        Func<int, LatheToolShape.CutSpec>? cutOfTool = null, Func<int, IReadOnlyList<(double X, double Z)>?>? insertOfTool = null)
     {
         _cutOf = cutOfTool;
+        _insertOf = insertOfTool;
         _stock = stock;
         _moves = moves;
         _diameterOf = diameterOfTool;
@@ -216,13 +218,26 @@ public sealed class TurningSimulator : IMaterialSimulation
         double span = Math.Max(Math.Abs(b.Z - a.Z), Math.Abs(b.X - a.X));
         int count = Math.Max(1, (int)Math.Ceiling(span / spacing));
         LatheToolShape.CutSpec cut = _cutOf?.Invoke(_moves[_moveIndex].Tool) ?? new LatheToolShape.CutSpec(LatheToolShape.NoseRadius, 0);
+        IReadOnlyList<(double X, double Z)>? insert = _insertOf?.Invoke(_moves[_moveIndex].Tool); // CODE-TORNO-01
         double drillRadius = Math.Max(0.5, _diameterOf(_moves[_moveIndex].Tool) / 2);
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         bool removed = false;
         for (int k = first; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
-            removed |= _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
+            removed |= cut.RadialWidth > 0
+                ? _stock.CutRing(p.Z + cut.Offset, p.X, cut.RadialWidth, cut.HalfWidth, _moves[_moveIndex].Tool) // TORNO-BEDAME-FACE-01
+                : _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
+        }
+
+        // CODE-TORNO-01: a pastilha inteira varre o trecho de uma vez (envoltória do começo e do fim: a pastilha é convexa)
+        if (insert is not null)
+        {
+            Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
+            if (Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6)
+            {
+                removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool) > 0;
+            }
         }
 
         return removed;

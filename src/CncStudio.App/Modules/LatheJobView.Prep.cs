@@ -451,11 +451,31 @@ public partial class LatheJobView
     private void StockProps()
     {
         PropsPanel.Children.Add(CardTitle("Bruto (barra)"));
-        PropsPanel.Children.Add(Note("Digite a barra do trabalho. As operações novas de torneamento externo e faceamento nascem com este Ø; as que já existem mantêm o delas. Nada disto entra no G-code."));
-        OptNum("Ø do bruto", _job.Stock?.Diameter, v => SetStock(s => s with { Diameter = v }));
+        PropsPanel.Children.Add(Note("Digite a barra do trabalho. As operações novas de torneamento externo e faceamento nascem com este Ø; as que já existem mantêm o delas. O programa leva o bruto como comentário (BRUTO D50 X 90 EM Z1)."));
+        // TORNO-PERFIL-02: barra maciça ou tubo; o tubo pede o Ø interno (vazio = bruto incompleto)
+        bool tube = _job.Stock?.Tube == true;
+        PropsPanel.Children.Add(Caps("TIPO"));
+        PropsPanel.Children.Add(Choices(
+            Choice("Barra maciça", !tube, () => { SetStock(s => s with { Tube = false }); Refresh(keep: true, props: true); }),
+            Choice("Tubo", tube, () => { SetStock(s => s with { Tube = true }); Refresh(keep: true, props: true); })));
+        OptNum(tube ? "Ø externo" : "Ø do bruto", _job.Stock?.Diameter, v => SetStock(s => s with { Diameter = v }));
+        if (tube)
+        {
+            OptNum("Ø interno", _job.Stock?.InnerDiameter, v => SetStock(s => s with { InnerDiameter = v }));
+        }
+
         OptNum("Comprimento", _job.Stock?.Length, v => SetStock(s => s with { Length = v }));
         OptNum(LatheJobInfo.StockFaceZField, _job.Stock?.FaceZ, v => SetStock(s => s with { FaceZ = v }), positive: false);
         PropsPanel.Children.Add(Note("Z da face do bruto: onde a ponta da barra fica em relação ao Z0 do perfil (ex.: 2 = 2 mm de sobra para facear)."));
+        if (_job.Stock?.Validate() is { } bad)
+        {
+            PropsPanel.Children.Add(UiKit.StatusNote(bad, "bad"));
+        }
+        else if (tube && _job.Stock?.InnerDiameter is null)
+        {
+            PropsPanel.Children.Add(UiKit.StatusNote("Tubo: falta o Ø interno (o trabalho não gera sem ele).", "pending"));
+        }
+
         var groups = LatheJobInfo.StockDiameters(_job);
         if (groups.Count == 0)
         {

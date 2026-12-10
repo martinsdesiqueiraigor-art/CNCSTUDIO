@@ -47,8 +47,8 @@ internal static class T1Part
             new BankTool(4) { Name = "Rosca ext. 60", Type = BankToolType.ThreadExternal, TipAngle = 60, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "SER 2525M16" },
             new BankTool(5) { Name = "Broca de centro D6", Type = BankToolType.Drill, Diameter = 6, TipAngle = 90 },
             new BankTool(6) { Name = "Broca D12", Type = BankToolType.Drill, Diameter = 12, TipAngle = 118 },
-            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "S16Q-SCLCR09" },
-            new BankTool(8) { Name = "Bedame de face 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
+            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4, IsoCode = "CCMT 060204", Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "S08H-SCLCR06" }, // CODE-TORNO-01: barra Ø8 (cabe no pré-furo Ø12)
+            new BankTool(8) { Name = "Bedame de face 3", Type = BankToolType.PartFace, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
             new BankTool(9) { Name = "Bedame sangrar 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
         ],
     };
@@ -138,6 +138,8 @@ internal static class T1Part
         {
             Name = "CASILLAS T1", ProgramNumber = 2001, WorkOffset = 54, Coolant = true, Dialect = CamDialect.Fanuc,
             Stock = new LatheJobStock(50, 90, 1), ZeroFace = LatheZeroFace.Finished, Profile = Profile(), Bore = BoreProfile(), FaceProfile = FaceProfile(),
+            // TORNO-PERFIL-02: castanhas na barra Ø50, 13 mm presos (Z-76 a Z-89), balanço 77 (Z1 a Z-76), folga mínima 2 mm
+            Fixation = new LatheFixation(LatheFixationKind.Jaws, 50, 13, 77) { ChuckFrontZ = -76, MinClearance = 2 },
         };
 
         // 1. faceamento: Z+1 → Z0

@@ -29,10 +29,25 @@ public sealed class LatheProfileView : Control
     private static readonly IPen ChosenPen = new Pen(new SolidColorBrush(Chosen), 4);
     private static readonly IPen LimitPen = new Pen(new SolidColorBrush(Limit), 1, new DashStyle([4, 4], 0));
     private static readonly IBrush AreaBrush = new SolidColorBrush(Chosen, 0.18);
+    private static readonly Color Chuck = Color.Parse("#6B6F78");
+    private static readonly Color Gap = Color.Parse("#F5C04A");
+    private static readonly Color Parting = Color.Parse("#E5534B");
+    private static readonly Color DimColor = Color.Parse("#D6DAE0");
+    private static readonly IPen DimPen = new Pen(new SolidColorBrush(DimColor), 1);
+    private static readonly IPen DimGuide = new Pen(new SolidColorBrush(DimColor, 0.5), 1, new DashStyle([2, 3], 0));
     private static readonly Typeface Font = new("Inter");
 
     private LatheProfile? _outside, _bore, _face;
-    private double? _stockR, _stockFront, _stockBack;
+    private double? _stockR, _stockFront, _stockBack, _stockInnerR;
+    // TORNO-PERFIL-02: castanha (frente e comprimento preso), folga mínima, cotas e faixa do sangramento
+    private double? _chuckFront, _chuckLength, _clearance;
+    private LatheSetupDims? _dims;
+    private (double Front, double Back)? _parting;
+    // TORNO-RESTO-01: faixas de resto da operação escolhida (hachura laranja; o lado da reta do alcance tracejado)
+    private IReadOnlyList<LatheRestArea> _rest = [];
+    private static readonly Color RestColor = Color.Parse("#F0A040");
+    private static readonly IPen RestLinePen = new Pen(new SolidColorBrush(RestColor), 2, new DashStyle([3, 2], 0));
+    private static readonly IPen RestHatchPen = new Pen(new SolidColorBrush(RestColor, 0.9), 1);
     private IReadOnlyList<List<Point2>> _faded = [], _active = [];
     private LatheProfileSelection? _sel;
     private double _minX, _minY, _scale, _ox, _oy;
@@ -50,10 +65,35 @@ public sealed class LatheProfileView : Control
     {
         (_outside, _bore, _face, _faded, _active, _sel) = (outside, bore, face, fadedPaths, activePaths, sel);
         _stockR = stock?.Diameter / 2;
+        _stockInnerR = stock is { Tube: true, InnerDiameter: { } inner } ? inner / 2 : null;
         _stockFront = stock?.FaceZ ?? outside?.Start.X;
         _stockBack = stock?.Length is { } len && _stockFront is { } f ? f - len : outside?.End.X;
         InvalidateVisual();
     }
+
+    /// <summary>
+    /// TORNO-PERFIL-02: castanha (cinza, altura ilustrativa) da frente até o comprimento preso (sem ele, até o fim do bruto), folga
+    /// mínima em âmbar na frente dela, cotas (peça, bruto com o "+ na face", Ø maior e Ø do bruto) e a faixa do sangramento. Nada
+    /// inventado: o que falta não é desenhado.
+    /// </summary>
+    public void SetSetup(LatheFixation? fixation, LatheSetupDims? dims, (double Front, double Back)? parting)
+    {
+        _chuckFront = fixation?.ChuckFrontZ;
+        _chuckLength = fixation?.GripLength;
+        _clearance = fixation?.ChuckFrontZ is null ? null : fixation.MinClearance;
+        (_dims, _parting) = (dims, parting);
+        InvalidateVisual();
+    }
+
+    /// <summary>TORNO-RESTO-01: resto da operação escolhida (vazio = nada).</summary>
+    public void SetRest(IReadOnlyList<LatheRestArea> rest)
+    {
+        _rest = rest;
+        InvalidateVisual();
+    }
+
+    /// <summary>Altura ilustrativa da castanha acima do bruto (não é medida).</summary>
+    private double ChuckHeight(double r) => Math.Max(r * 0.35, 4);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -117,17 +157,27 @@ public sealed class LatheProfileView : Control
             return;
         }
 
+        double rTop = _stockR ?? pts.Max(p => p.Y);
+        if (ChuckBox(rTop) is { } box)
+        {
+            pts.Add(box.A);
+            pts.Add(box.B);
+        }
+
         pts.Add(new Point2(pts.Max(p => p.X), 0));
         double minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X), minY = Math.Min(0, pts.Min(p => p.Y)), maxY = pts.Max(p => p.Y);
         double w = Math.Max(maxX - minX, 1e-6), h = Math.Max(maxY - minY, 1e-6);
         const double margin = 40;
-        double scale = Math.Min((Bounds.Width - (2 * margin)) / w, (Bounds.Height - (2 * margin)) / h);
+        var legend = LegendLayout(rTop, out double legendHeight);
+        double topMargin = Math.Max(margin, legendHeight + (ChuckBox(rTop) is not null ? 26 : 8)); // espaço da legenda e do rótulo da castanha
+        double bottomMargin = HasLengthDims ? 76 : margin; // as cotas de comprimento ficam embaixo do eixo
+        double scale = Math.Min((Bounds.Width - (2 * margin)) / w, (Bounds.Height - topMargin - bottomMargin) / h);
         if (scale <= 0 || double.IsNaN(scale) || double.IsInfinity(scale))
         {
             return;
         }
 
-        double ox = (Bounds.Width - (w * scale)) / 2, oy = (Bounds.Height - (h * scale)) / 2;
+        double ox = (Bounds.Width - (w * scale)) / 2, oy = bottomMargin + ((Bounds.Height - topMargin - bottomMargin - (h * scale)) / 2);
         (_minX, _minY, _scale, _ox, _oy, _mapped) = (minX, minY, scale, ox, oy, true);
         Point Map(Point2 p) => new(ox + ((p.X - minX) * scale), Bounds.Height - oy - ((p.Y - minY) * scale));
 
@@ -144,6 +194,28 @@ public sealed class LatheProfileView : Control
         if (_stockR is { } r && _stockFront is { } front && _stockBack is { } back)
         {
             context.DrawGeometry(null, StockPen, Poly([Map(new Point2(front, 0)), Map(new Point2(front, r)), Map(new Point2(back, r)), Map(new Point2(back, 0))], false));
+            if (_stockInnerR is { } ri)
+            {
+                context.DrawLine(StockPen, Map(new Point2(front, ri)), Map(new Point2(back, ri)));
+            }
+        }
+
+        // TORNO-PERFIL-02: faixa do sangramento, folga e castanha (embaixo dos contornos)
+        if (_parting is { } cut && _stockR is { } pr)
+        {
+            context.FillRectangle(new SolidColorBrush(Parting, 0.4), new Rect(Map(new Point2(cut.Back, pr)), Map(new Point2(cut.Front, _stockInnerR ?? 0))));
+        }
+
+        if (ChuckBox(rTop) is { } jaw)
+        {
+            if (_clearance is { } gap && gap > 0)
+            {
+                context.FillRectangle(new SolidColorBrush(Gap, 0.35), new Rect(Map(new Point2(jaw.B.X, jaw.B.Y)), Map(new Point2(jaw.B.X + gap, 0))));
+            }
+
+            context.FillRectangle(new SolidColorBrush(Chuck), new Rect(Map(jaw.A), Map(jaw.B)));
+            Point label = Map(new Point2(jaw.A.X, jaw.B.Y));
+            Label(context, $"castanha · frente Z{Fmt(jaw.B.X)}" + (_clearance is { } cl ? $" · folga {Fmt(cl)}" : ""), new Point(label.X, label.Y - 16), Color.Parse("#C3C8CE"));
         }
 
         // peça cheia em cinza entre o furo (ou o eixo) e o contorno de fora
@@ -193,19 +265,115 @@ public sealed class LatheProfileView : Control
             }
         }
 
-        // legenda no canto de cima, à esquerda (à direita fica o botão 3D)
-        double y = 10;
-        foreach ((string text, Color color, bool show) in new[] { ("contorno de fora", Outside, _outside is not null), ("furo", Bore, _bore is not null), ("face", Face, _face is not null), ("bruto (barra)", Stock, _stockR is not null) })
+        foreach (LatheRestArea restArea in _rest)
+        {
+            DrawRest(context, restArea, Map);
+        }
+
+        DrawDims(context, Map, maxY);
+
+        // legenda numa faixa no alto, à esquerda (à direita fica o botão 3D); quebra a linha quando não cabe
+        foreach ((string text, Color color, Point at) in legend)
+        {
+            context.FillRectangle(new SolidColorBrush(color), new Rect(at.X, at.Y + 3, 10, 10), 2);
+            Label(context, text, new Point(at.X + 16, at.Y), Color.Parse("#C3C8CE"));
+        }
+    }
+
+    /// <summary>Itens da legenda com a posição de cada um; <paramref name="height"/> = altura ocupada pela faixa.</summary>
+    private List<(string Text, Color Color, Point At)> LegendLayout(double rTop, out double height)
+    {
+        bool jawShown = ChuckBox(rTop) is not null;
+        var list = new List<(string, Color, Point)>();
+        double x = 12, y = 10, right = Bounds.Width - 90;
+        foreach ((string text, Color color, bool show) in new[]
+        {
+            ("contorno de fora", Outside, _outside is not null), ("furo", Bore, _bore is not null), ("face", Face, _face is not null),
+            (_stockInnerR is null ? "bruto (barra)" : "bruto (tubo)", Stock, _stockR is not null),
+            ("castanha (altura ilustrativa)", Chuck, jawShown), ($"folga mínima {(_clearance is { } g ? Fmt(g) : "")} mm", Gap, jawShown && _clearance is > 0),
+            ("faixa do sangramento", Parting, _parting is not null && _stockR is not null),
+            ("resto (a pastilha não alcança)", RestColor, _rest.Count > 0),
+        })
         {
             if (!show)
             {
                 continue;
             }
 
-            context.FillRectangle(new SolidColorBrush(color), new Rect(12, y + 3, 10, 10), 2);
-            Label(context, text, new Point(28, y), Color.Parse("#C3C8CE"));
-            y += 18;
+            double w = 16 + (text.Length * 6.6) + 14; // largura aproximada (fonte 12)
+            if (x > 12 && x + w > right)
+            {
+                x = 12;
+                y += 18;
+            }
+
+            list.Add((text, color, new Point(x, y)));
+            x += w;
         }
+
+        height = list.Count == 0 ? 0 : y + 18;
+        return list;
+    }
+
+    private bool HasLengthDims => _dims is { PartLength: not null } or { StockLength: not null };
+
+    /// <summary>Castanha: da frente até o comprimento preso (ou até o fim do bruto), acima do bruto. Null sem a frente.</summary>
+    private (Point2 A, Point2 B)? ChuckBox(double rTop)
+    {
+        if (_chuckFront is not { } front)
+        {
+            return null;
+        }
+
+        double back = _chuckLength is { } len ? front - len : _stockBack ?? front - 10;
+        return (new Point2(back, rTop + ChuckHeight(rTop)), new Point2(front, rTop));
+    }
+
+    /// <summary>Cotas: comprimento da peça e do bruto embaixo do eixo; Ø maior da peça e Ø do bruto como linhas verticais.</summary>
+    private void DrawDims(DrawingContext context, Func<Point2, Point> map, double maxY)
+    {
+        if (_dims is not { } d)
+        {
+            return;
+        }
+
+        double axisY = map(new Point2(0, 0)).Y;
+        if (d.PartLength is { } pl && _outside is { } o)
+        {
+            DimLine(context, map(new Point2(o.Start.X - pl, 0)).X, map(new Point2(o.Start.X, 0)).X, axisY + 24, $"{Fmt(pl)} (peça)");
+        }
+
+        if (d.StockLength is { } sl && _stockFront is { } sf)
+        {
+            string extra = d.FaceExtra is { } e && Math.Abs(e) > 5e-4 ? $", {(e > 0 ? "+" : "")}{Fmt(e)} na face" : "";
+            DimLine(context, map(new Point2(sf - sl, 0)).X, map(new Point2(sf, 0)).X, axisY + 54, $"{Fmt(sl)} (bruto{extra})");
+        }
+
+        if (d.MaxDiameter is { } md && _outside is { } part)
+        {
+            // na metade do trecho de maior raio
+            Segment2 seg = part.Segments.OrderByDescending(s => Math.Max(s.Start.Y, s.End.Y)).First();
+            double z = (seg.Start.X + seg.End.X) / 2;
+            Point top = map(new Point2(z, md / 2)), bottom = map(new Point2(z, 0));
+            context.DrawLine(DimGuide, top, bottom);
+            Label(context, "Ø" + Fmt(md), new Point(top.X + 4, (top.Y + bottom.Y) / 2), DimColor);
+        }
+
+        if (d.StockDiameter is { } sd && _stockBack is { } sb)
+        {
+            double z = sb + Math.Min(4, (_stockFront ?? sb) - sb);
+            Point top = map(new Point2(z, sd / 2)), bottom = map(new Point2(z, 0));
+            context.DrawLine(DimGuide, top, bottom);
+            Label(context, "Ø" + Fmt(sd), new Point(top.X + 4, (top.Y + bottom.Y) / 2 - 14), DimColor);
+        }
+    }
+
+    private static void DimLine(DrawingContext context, double x0, double x1, double y, string text)
+    {
+        context.DrawLine(DimPen, new Point(x0, y), new Point(x1, y));
+        context.DrawLine(DimPen, new Point(x0, y - 5), new Point(x0, y + 5));
+        context.DrawLine(DimPen, new Point(x1, y - 5), new Point(x1, y + 5));
+        Label(context, text, new Point((x0 + x1) / 2, y + 3), DimColor, center: true);
     }
 
     private static void DrawContour(DrawingContext context, LatheProfile? p, Color color, Func<Point2, Point> map)
@@ -253,5 +421,28 @@ public sealed class LatheProfileView : Control
         }
 
         return geometry;
+    }
+
+    /// <summary>Resto: preenchimento leve, hachura a 45° recortada no polígono e a reta do alcance (último → primeiro ponto) tracejada.</summary>
+    private static void DrawRest(DrawingContext context, LatheRestArea area, Func<Point2, Point> map)
+    {
+        if (area.Polygon.Count < 3)
+        {
+            return;
+        }
+
+        Point[] pts = [.. area.Polygon.Select(map)];
+        Geometry poly = Poly([.. pts], true);
+        context.DrawGeometry(new SolidColorBrush(RestColor, 0.2), null, poly);
+        double minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X), minY = pts.Min(p => p.Y), maxY = pts.Max(p => p.Y);
+        using (context.PushGeometryClip(poly))
+        {
+            for (double x = minX - (maxY - minY); x < maxX; x += 6)
+            {
+                context.DrawLine(RestHatchPen, new Point(x, maxY), new Point(x + (maxY - minY), minY));
+            }
+        }
+
+        context.DrawLine(RestLinePen, pts[^1], pts[0]);
     }
 }

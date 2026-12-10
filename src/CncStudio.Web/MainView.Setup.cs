@@ -53,6 +53,20 @@ public partial class MainView
             _machiningSetup = parsed;
             Backplot.SetMachiningSetup(parsed);
             OnMachiningSetupChanged();
+            // SETUP-PROGRAMA-01: "Escrever bruto e ferramentas no programa" (uma ação só no Desfazer)
+            if (Flag(edited, "InsertHeader"))
+            {
+                MachineKind machine = _analysis?.ToolPath.Machine ?? MachineKind.Mill;
+                string before = Editor.Text;
+                string after = ProgramSetupHeader.Write(before, parsed, machine, CurrentDialect == Core.Dialects.Dialect.Siemens);
+                if (after != before)
+                {
+                    int line = Editor.TextArea.Caret.Line;
+                    Editor.Document.Replace(0, Editor.Document.TextLength, after);
+                    GoToLine(Math.Min(line, Editor.Document.LineCount));
+                }
+            }
+
             if (SaveAsMyTools(edited))
             {
                 Store(MyToolsKey, SetupJson.SerializeMyTools(parsed));
@@ -76,12 +90,14 @@ public partial class MainView
     }
 
     /// <summary>O editor marca "SaveAsMyTools" quando a caixa "Guardar como minhas ferramentas" está ligada.</summary>
-    private static bool SaveAsMyTools(string json)
+    private static bool SaveAsMyTools(string json) => Flag(json, "SaveAsMyTools");
+
+    private static bool Flag(string json, string name)
     {
         try
         {
             using JsonDocument doc = JsonDocument.Parse(json);
-            return doc.RootElement.TryGetProperty("SaveAsMyTools", out JsonElement v) && v.ValueKind == JsonValueKind.True;
+            return doc.RootElement.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.True;
         }
         catch (JsonException)
         {
@@ -130,6 +146,51 @@ public partial class MainView
         {
             o["programStock"] = System.Text.Json.Nodes.JsonNode.Parse(SetupJson.Serialize(new MachiningSetup { Stock = program }))!["Stock"]!.DeepClone();
             o["programStockText"] = DescribeProgramStock(program, machine);
+        }
+
+        // WEB-FERR-ISO-01: códigos da pastilha e do suporte do cabeçalho do programa (o cadastro mostra como "do programa")
+        if (machine == MachineKind.Lathe && Core.Cam.CamHandoffProgram.Read(Editor.Text) is { } handoff)
+        {
+            var inserts = new System.Text.Json.Nodes.JsonObject();
+            foreach (Core.Cam.HandoffTool t in handoff.Tools.Where(t => t.IsoCode is not null))
+            {
+                var item = new System.Text.Json.Nodes.JsonObject { ["iso"] = t.IsoCode };
+                if (t.Holder is { } holder)
+                {
+                    item["holder"] = holder;
+                }
+
+                inserts[t.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)] = item;
+            }
+
+            o["programInserts"] = inserts;
+        }
+
+        // SETUP-PROGRAMA-01: T que o programa chama; tipo e medidas só do cabeçalho (FERRAMENTA). Números escritos à mão (WASM).
+        if (_analysis is { } a)
+        {
+            var used = a.ToolPath.ToolChanges.Select(c => (c.Tool, c.LineNumber));
+            IReadOnlyList<ProgramSetupHeader.ProgramTool> found = ProgramSetupHeader.Detect(Editor.Text, used);
+            var typed = new MachiningSetup { Tools = [.. found.Where(f => f.Tool is not null).Select(f => f.Tool!)] };
+            o["programTools"] = System.Text.Json.Nodes.JsonNode.Parse(SetupJson.Serialize(typed))!["Tools"]!.DeepClone();
+            Dictionary<int, Core.Cam.HandoffTool> header = Core.Cam.CamHandoffProgram.Read(Editor.Text)?.Tools.ToDictionary(t => t.Number) ?? [];
+            var info = new System.Text.Json.Nodes.JsonObject();
+            foreach (ProgramSetupHeader.ProgramTool f in found)
+            {
+                var item = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["typed"] = f.Tool is not null,
+                    ["known"] = header.TryGetValue(f.Number, out Core.Cam.HandoffTool? h) ? string.Join(',', ProgramSetupHeader.KnownFields(h)) : "",
+                };
+                if (f.Comment is { } comment)
+                {
+                    item["comment"] = comment;
+                }
+
+                info[f.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)] = item;
+            }
+
+            o["programToolInfo"] = info;
         }
 
         return o.ToJsonString();

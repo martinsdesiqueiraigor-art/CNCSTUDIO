@@ -372,6 +372,17 @@ public sealed class GraphicsView : ZoomPanControl
 
             double z0 = p.MinZ + i * p.SliceLength, z1 = z0 + p.SliceLength;
             IBrush brush = outer < p.InitialOuter - 1e-4 ? ProfileMachinedBrush : ProfileStockBrush;
+            if (p.Gaps is { } gaps && gaps.Out[i] > gaps.In[i])
+            {
+                // TORNO-BEDAME-FACE-01: canal de face: duas faixas de material, sem o vão
+                float gi = gaps.In[i], go = gaps.Out[i];
+                context.FillRectangle(brush, WorldRect(z0, inner, z1, gi));
+                context.FillRectangle(brush, WorldRect(z0, go, z1, outer));
+                context.FillRectangle(ProfileMirrorBrush, WorldRect(z0, -gi, z1, -inner));
+                context.FillRectangle(ProfileMirrorBrush, WorldRect(z0, -outer, z1, -go));
+                continue;
+            }
+
             context.FillRectangle(brush, WorldRect(z0, inner, z1, outer));
             context.FillRectangle(ProfileMirrorBrush, WorldRect(z0, -outer, z1, -inner));
         }

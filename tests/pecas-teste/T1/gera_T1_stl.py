@@ -1,9 +1,12 @@
 # TESTE-T1-01: STL da peça T1 por revolução da meia seção (Z, raio) em volta do eixo Z. Peça pronta: perfil externo, canal de
 # alívio, furo Ø12 com ponta 118°, interno Ø18 × 15 com chanfro 0,5, canal de face Ø21 a Ø27 × 3. A rosca fica como o Ø30.
+# TORNO-3D-01: perfil de hoje (igual ao T1.dxf): sem o canal de alívio, raio R2 no ombro Ø30/Ø34 (centro Z-23, raio 17), em 18 passos.
 import math, struct, sys
 N = 180
 sec = [(-70, 0), (-33.605, 0), (-30, 6), (-15, 6), (-15, 9), (-0.5, 9), (0, 9.5), (0, 10.5), (-3, 10.5), (-3, 13.5), (0, 13.5),
-       (0, 14), (-1, 15), (-21, 15), (-21, 13.5), (-25, 13.5), (-25, 20), (-45, 20), (-55, 23), (-70, 23)]
+       (0, 14), (-1, 15), (-23, 15)]
+sec += [(-23 + 2 * math.cos(math.radians(270 - 5 * k)), 17 + 2 * math.sin(math.radians(270 - 5 * k))) for k in range(1, 18)]
+sec += [(-25, 17), (-25, 20), (-45, 20), (-55, 23), (-70, 23)]
 tris = []
 def P(z, r, k):
     a = 2 * math.pi * k / N

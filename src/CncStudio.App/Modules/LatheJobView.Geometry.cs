@@ -150,13 +150,51 @@ public partial class LatheJobView
 
         PropsPanel.Children.Add(new TextBlock { Text = "Marcar na lista ou clicar no desenho: os dois andam juntos.", FontSize = 11, Opacity = 0.65, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         LimitsSection(i, t);
-        Section("Área de corte");
+        RestSection(i, t);
+    }
+
+    /// <summary>
+    /// TORNO-RESTO-01: seção "Rebaixo e resto" da aba Geometria (imagem de referência aprovada pelo Igor em 10/12): o alcance da
+    /// pastilha, o campo Rebaixo, a caixa "Só o resto das operações anteriores" e a nota do resto que fica (ou do que esta corta).
+    /// </summary>
+    private void RestSection(int i, TurningParams t)
+    {
+        Section("Rebaixo e resto");
+        LatheOpReach? info = LatheRest.ForOperation(_job, i);
         PropsPanel.Children.Add(new TextBlock
         {
-            Text = "Do material que sobrou da operação anterior (como o IPW do NX); fora do bruto não corta. Nesta versão: do bruto da operação.",
-            FontSize = 11, Opacity = 0.65, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Text = info?.Angle is { } a ? "Alcance desta pastilha: " + a.Describe() : "Alcance desta pastilha: não conferido (falta o código da pastilha ou do suporte).",
+            FontSize = 12, Opacity = 0.8, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
+        var combo = new ComboBox { ItemsSource = UndercutLabels, SelectedIndex = t.Undercut == LatheUndercut.Reach ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch, FontSize = 12 };
+        Avalonia.Automation.AutomationProperties.SetName(combo, "Rebaixo");
+        combo.SelectionChanged += (_, _) =>
+        {
+            LatheUndercut mode = combo.SelectedIndex == 1 ? LatheUndercut.Reach : LatheUndercut.Plunge;
+            if (!_busy && mode != _job.Operations[i].Turning?.Undercut)
+            {
+                Edit(i, x => x with { Turning = x.Turning! with { Undercut = mode } }, rebuild: true);
+            }
+        };
+        PropsPanel.Children.Add(new TextBlock { Text = "Rebaixo", FontSize = 12, Margin = new Avalonia.Thickness(0, 4, 0, 0) });
+        PropsPanel.Children.Add(combo);
+        Check(i, "Só o resto das operações anteriores", t.RestOnly, (x, b) => x with { Turning = x.Turning! with { RestOnly = b } }, rebuild: true);
+        if (info?.Plan is { } plan)
+        {
+            PropsPanel.Children.Add(plan.Error is { } error ? UiKit.StatusNote(error, "pending")
+                : UiKit.StatusNote($"Corta o resto em {LatheReach.Describe(plan.Rest)} (op. {string.Join(", ", plan.From.Select(k => k + 1))}, alcance até {LatheReach.N(plan.Angle)}°). Os trechos e limites acima não valem.", "info"));
+        }
+
+        if (info is { Left.Count: > 0 } left)
+        {
+            string text = t.RestOnly ? $"Esta pastilha ainda deixa resto em {LatheReach.Describe(left.Left)}."
+                : t.Undercut == LatheUndercut.Reach ? $"Fica resto em {LatheReach.Describe(left.Left)}. Corte com uma operação \"Só o resto\" e uma pastilha mais fina."
+                : $"Rebaixo mais íngreme que a pastilha em {LatheReach.Describe(left.Left)}: a aresta de trás corta a peça. Escolha \"Parar onde a pastilha não alcança\".";
+            PropsPanel.Children.Add(UiKit.StatusNote(text, "pending"));
+        }
     }
+
+    private static readonly string[] UndercutLabels = ["Mergulhar até o fundo", "Parar onde a pastilha não alcança"];
 
     private void LimitsSection(int i, TurningParams t)
     {
@@ -344,6 +382,12 @@ public partial class LatheJobView
                         only.Operations[k] = only.Operations[k] with { Enabled = k == si };
                     }
 
+                    // TORNO-RESTO-01: "Só o resto" sozinha não tem as anteriores: vai com a faixa e o Ø calculados no trabalho inteiro
+                    if (LatheRest.ForOperation(_job, si)?.Plan is { Error: null, Region: { } restRegion } restPlan)
+                    {
+                        only.Operations[si] = only.Operations[si] with { Turning = only.Operations[si].Turning! with { RestOnly = false, Region = restRegion, StockDiameter = restPlan.StockDiameter } };
+                    }
+
                     LatheBuild b = LatheJobBuilder.Build(only, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank);
                     if (b.Ok && b.Program.Length > 0)
                     {
@@ -377,6 +421,14 @@ public partial class LatheJobView
         }
 
         Preview.Set(_job.Profile, _job.Bore, _job.FaceProfile, _job.Stock, faded, active, sel);
+        // TORNO-RESTO-01: resto que a operação escolhida deixa (na "Só o resto", a faixa que ela corta) e a reta do alcance
+        IReadOnlyList<LatheRestArea> restAreas = TurningSelected() is { } ri && LatheRest.ForOperation(_job, ri) is { } reachInfo
+            ? (reachInfo.Plan is { Error: null } p2 ? p2.Rest : reachInfo.Left) : [];
+        Preview.SetRest(restAreas);
+        // TORNO-PERFIL-02 F3: castanha, folga, faixa do sangramento e cotas de comprimento
+        (double, double)? parting = _job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Parting && o.Parting is not null)
+            .Select(o => ((double, double)?)(o.Parting!.CutZ, o.Parting.CutZ - o.Parting.ToolWidth)).LastOrDefault();
+        Preview.SetSetup(_job.Fixation, LatheSetupDims.Of(_job), parting);
     }
 
     private IEnumerable<List<Point2>> Paths(string program)

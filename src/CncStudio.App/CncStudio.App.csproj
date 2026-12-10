@@ -74,6 +74,9 @@
   <!-- Exemplos acessíveis pelos botões "Exemplo Fanuc" / "Exemplo Siemens" -->
   <ItemGroup>
     <None Include="..\..\samples\**\*.*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Peças de teste do CAM com bruto e ferramentas no cabeçalho (mesma fonte dos testes) -->
+    <None Include="..\..\tests\pecas-teste\F1\F1.nc" Link="samples\pecas-teste\F1_FRESA_BRUTO_E_FERRAMENTAS.nc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\tests\pecas-teste\T1\T1.nc" Link="samples\pecas-teste\T1_TORNO_BRUTO_E_FERRAMENTAS.nc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -123,6 +123,14 @@
       9.5
     ]
   ],
+  "fixation": {
+    "kind": "castanhas",
+    "gripDiameter": 50,
+    "gripLength": 13,
+    "stickOut": 77,
+    "chuckFrontZ": -76,
+    "minClearance": 2
+  },
   "operations": [
     {
       "kind": "Facing",
@@ -351,10 +359,11 @@
         "maxRpm": 3000,
         "rpm": 0,
         "type": "desbaste-interno",
+        "isoCode": "CCMT 060204",
         "noseRadius": 0.4,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "S16Q-SCLCR09"
+        "holderCode": "S08H-SCLCR06"
       },
       "turning": {
         "stockDiameter": 12,
@@ -387,7 +396,7 @@
         "surfaceSpeed": 120,
         "maxRpm": 3000,
         "rpm": 0,
-        "type": "bedame-externo",
+        "type": "bedame-face",
         "insertWidth": 3,
         "hand": "direita",
         "reference": "aresta-frente",

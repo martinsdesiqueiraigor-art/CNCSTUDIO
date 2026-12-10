@@ -61,15 +61,16 @@
       "number": 7,
       "name": "Barra interna R0.4",
       "type": "desbaste-interno",
+      "isoCode": "CCMT 060204",
       "noseRadius": 0.4,
       "hand": "direita",
       "reference": "ponta-teorica",
-      "holderCode": "S16Q-SCLCR09"
+      "holderCode": "S08H-SCLCR06"
     },
     {
       "number": 8,
       "name": "Bedame de face 3",
-      "type": "bedame-externo",
+      "type": "bedame-face",
       "insertWidth": 3,
       "hand": "direita",
       "reference": "aresta-frente",

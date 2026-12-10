@@ -16,7 +16,11 @@ public partial class CamView : UserControl
     public Func<Task<(string Name, byte[] Data)?>>? PickStl
     {
         get => ModelPanel.PickStl;
-        set => ModelPanel.PickStl = value;
+        set
+        {
+            ModelPanel.PickStl = value;
+            LatheJobPanel.PickModel = value; // TORNO-3D-01: o mesmo seletor de STL ou STEP
+        }
     }
 
     /// <summary>Abre o seletor de arquivo DXF e devolve nome e texto (null se cancelou).</summary>
@@ -264,6 +268,23 @@ public partial class CamView : UserControl
         return (files[0].Name, text);
     }
 
+    /// <summary>CAM-NOVO-01: trabalhos do CAM (fresa e torno) com alteração não salva, para a pergunta ao sair do app.</summary>
+    public IReadOnlyList<string> UnsavedJobNames()
+    {
+        var names = new List<string>();
+        if (JobPanel.HasUnsavedChanges)
+        {
+            names.Add(JobSavedText.ExitName(JobPanel.JobName));
+        }
+
+        if (LatheJobPanel.HasUnsavedChanges)
+        {
+            names.Add(JobSavedText.ExitName(LatheJobPanel.JobName));
+        }
+
+        return names;
+    }
+
     /// <summary>Trabalho de torno pelo formato do arquivo (o mesmo nome de formato que o Core grava).</summary>
     private static bool IsLatheJob(string text) => text.Contains("\"casillas-job-torno\"", StringComparison.Ordinal);
 
@@ -281,16 +302,19 @@ public partial class CamView : UserControl
 
     private Func<string, string, Task>? _saveJobFile;
 
-    private async Task SaveJobWithPath(string suggested, string text)
+    /// <summary>Salva pelo seletor do CAM; true = gravou o arquivo (CAM-NOVO-01: false quando o seletor foi cancelado).</summary>
+    private async Task<bool> SaveJobWithPath(string suggested, string text)
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanSave: true } storage)
         {
-            if (_saveJobFile is not null)
+            if (_saveJobFile is null)
             {
-                await _saveJobFile(suggested, text);
+                return false;
             }
 
-            return;
+            // caminho de reserva (sem seletor próprio): não diz se gravou; conta como gravado
+            await _saveJobFile(suggested, text);
+            return true;
         }
 
         IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -300,7 +324,7 @@ public partial class CamView : UserControl
         });
         if (file is null)
         {
-            return;
+            return false;
         }
 
         await using (Stream stream = await file.OpenWriteAsync())
@@ -315,12 +339,22 @@ public partial class CamView : UserControl
             CamRecent.Add(path, IsLatheJob(text));
             JobPanel.JobPath = path;
         }
+
+        return true;
     }
 
-    /// <summary>Tela inicial: abre um trabalho (fresa ou torno pelo formato) e mostra a tela dele; null = abriu.</summary>
-    private void OpenJobText(string text, string? path)
+    /// <summary>
+    /// Tela inicial: abre um trabalho (fresa ou torno pelo formato) e mostra a tela dele. CAM-NOVO-01: se o trabalho que vai ser
+    /// trocado tem alteração não salva, pergunta antes; Cancelar deixa tudo como estava.
+    /// </summary>
+    private async Task OpenJobText(string text, string? path)
     {
         bool lathe = IsLatheJob(text);
+        if (!await (lathe ? LatheJobPanel.ConfirmDiscardAsync(opening: true) : JobPanel.ConfirmDiscardAsync(opening: true)))
+        {
+            return;
+        }
+
         if (path is not null)
         {
             JobPanel.JobPath = path;
@@ -339,11 +373,11 @@ public partial class CamView : UserControl
         if (await PickJobWithPath() is { } file)
         {
             // o caminho já foi para os recentes no seletor
-            OpenJobText(file.Text, null);
+            await OpenJobText(file.Text, null);
         }
     }
 
-    private void HomeOpenRecent(CamRecentItem item)
+    private async Task HomeOpenRecent(CamRecentItem item)
     {
         string text;
         try
@@ -356,7 +390,7 @@ public partial class CamView : UserControl
             return;
         }
 
-        OpenJobText(text, item.Path);
+        await OpenJobText(text, item.Path);
     }
 
     public CamView()
@@ -368,7 +402,7 @@ public partial class CamView : UserControl
         HomePanel.MillJob = () => ShowMachine(job: true);
         HomePanel.LatheJob = () => ShowMachine(latheJob: true);
         HomePanel.OpenJob = () => _ = HomeOpenJob();
-        HomePanel.OpenRecent = HomeOpenRecent;
+        HomePanel.OpenRecent = item => _ = HomeOpenRecent(item);
         HomePanel.OpenDrawing = () =>
         {
             ShowMachine(job: true);

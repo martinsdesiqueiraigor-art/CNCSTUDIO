@@ -259,6 +259,14 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
         }
 
         double top = face + LatheZero.Shift(job);
+        // TORNO-PERFIL-02: tubo sem Ø interno não sai (o trabalho fica Incompleto e não gera)
+        if (job.Stock.Tube)
+        {
+            return job.Stock.InnerDiameter is { } inner
+                ? new HandoffStock(HandoffStockKind.Tube) { Axis = StockAxis.Z, X = 0, Y = 0, Z = top - l, Height = l, Diameter = d, InnerDiameter = inner }
+                : null;
+        }
+
         return new HandoffStock(HandoffStockKind.Round) { Axis = StockAxis.Z, X = 0, Y = 0, Z = top - l, Height = l, Diameter = d };
     }
 

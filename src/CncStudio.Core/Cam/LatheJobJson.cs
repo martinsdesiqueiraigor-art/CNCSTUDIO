@@ -64,6 +64,16 @@ public static class LatheJobJson
                 so["faceZ"] = sz;
             }
 
+            // TORNO-PERFIL-02: só o tubo grava; maciço com Ø interno guardado na memória não grava nada
+            if (stock.Tube)
+            {
+                so["tube"] = true;
+                if (stock.InnerDiameter is { } si)
+                {
+                    so["innerDiameter"] = si;
+                }
+            }
+
             root["stock"] = so;
         }
 
@@ -71,6 +81,12 @@ public static class LatheJobJson
         if (job.ZeroFace is { } zf)
         {
             root["zeroFace"] = LatheZero.FileName(zf);
+        }
+
+        // TORNO-3D-01: só quando o perfil veio de um modelo 3D (arquivo antigo regrava igual)
+        if (job.Model is { } m)
+        {
+            root["model"] = new JsonObject { ["file"] = m.FileName, ["axis"] = m.Axis.ToString(), ["flipped"] = m.Flipped };
         }
 
         if (job.Profile is { } p)
@@ -117,6 +133,17 @@ public static class LatheJobJson
             if (fx.SteadyRest)
             {
                 o["steadyRest"] = true;
+            }
+
+            // TORNO-PERFIL-02: frente da castanha e folga mínima só quando informadas
+            if (fx.ChuckFrontZ is { } front)
+            {
+                o["chuckFrontZ"] = front;
+            }
+
+            if (fx.MinClearance is { } gap)
+            {
+                o["minClearance"] = gap;
             }
 
             root["fixation"] = o;
@@ -178,6 +205,17 @@ public static class LatheJobJson
             if (t.Compensation != NoseCompensation.None)
             {
                 o["turning"]!["compensation"] = NoseCompensations.Code(t.Compensation);
+            }
+
+            // TORNO-RESTO-01: só grava o que difere de antes (mergulhar, não só o resto): o arquivo antigo grava igual
+            if (t.Undercut == LatheUndercut.Reach)
+            {
+                o["turning"]!["undercut"] = "alcance";
+            }
+
+            if (t.RestOnly)
+            {
+                o["turning"]!["restOnly"] = true;
             }
 
             // TORNO-PERFIL-01: só grava quando há trechos ou limites (perfil completo = arquivo igual ao de antes)
@@ -347,7 +385,8 @@ public static class LatheJobJson
             if (root["stock"] is JsonObject so)
             {
                 double? Opt(string key) => so[key] is null ? null : CamJobJson.Num(so, key);
-                var stock = new LatheJobStock(Opt("diameter"), Opt("length"), Opt("faceZ"));
+                bool tube = so["tube"] is not null && CamJobJson.Bool(so, "tube");
+                var stock = new LatheJobStock(Opt("diameter"), Opt("length"), Opt("faceZ")) { Tube = tube, InnerDiameter = tube ? Opt("innerDiameter") : null };
                 if (stock.Validate() is { } stockError)
                 {
                     throw new CamJobJson.FormatException(stockError);
@@ -360,6 +399,18 @@ public static class LatheJobJson
             {
                 string zf = CamJobJson.Str(root, "zeroFace");
                 job.ZeroFace = LatheZero.FromFileName(zf) ?? throw new CamJobJson.FormatException($"Valor desconhecido de Z0: \"{zf}\".");
+            }
+
+            if (root["model"] is not null)
+            {
+                JsonObject mo = root["model"] as JsonObject ?? throw new CamJobJson.FormatException("Modelo 3D inválido no arquivo.");
+                string axisName = CamJobJson.Str(mo, "axis");
+                if (!Enum.TryParse(axisName, out RevolutionAxis axis) || !Enum.IsDefined(axis) || axisName.Length != 1)
+                {
+                    throw new CamJobJson.FormatException($"Eixo desconhecido do modelo 3D: \"{axisName}\".");
+                }
+
+                job.Model = new LatheModelSource(CamJobJson.Str(mo, "file"), axis, mo["flipped"] is not null && CamJobJson.Bool(mo, "flipped"));
             }
 
             if (root["profile"] is not null)
@@ -422,6 +473,8 @@ public static class LatheJobJson
         {
             Tailstock = o["tailstock"] is not null && CamJobJson.Bool(o, "tailstock"),
             SteadyRest = o["steadyRest"] is not null && CamJobJson.Bool(o, "steadyRest"),
+            ChuckFrontZ = Opt("chuckFrontZ"),
+            MinClearance = Opt("minClearance"),
         };
         return f.Validate() is { } error ? throw new CamJobJson.FormatException(error) : f;
     }
@@ -456,6 +509,14 @@ public static class LatheJobJson
                     Compensation = tu["compensation"] is null ? NoseCompensation.None
                         : NoseCompensations.From(CamJobJson.Str(tu, "compensation")) ?? throw new CamJobJson.FormatException("Compensação do raio da ponta desconhecida."),
                     Region = tu["region"] is null ? null : RegionFrom(tu["region"] as JsonObject ?? throw new CamJobJson.FormatException("Trechos da operação inválidos no arquivo.")),
+                    Undercut = tu["undercut"] is null ? LatheUndercut.Plunge
+                        : CamJobJson.Str(tu, "undercut") switch
+                        {
+                            "alcance" => LatheUndercut.Reach,
+                            "mergulhar" => LatheUndercut.Plunge,
+                            _ => throw new CamJobJson.FormatException("Modo do rebaixo desconhecido."),
+                        },
+                    RestOnly = tu["restOnly"] is not null && CamJobJson.Bool(tu, "restOnly"),
                 },
             };
         }

@@ -394,10 +394,10 @@ public static class SceneMeshes
             }
             else
             {
-                BeveledPrism(holder, part.Polygon, part.Y0, part.Y1, kind is (ToolKind.PartExternal or ToolKind.PartInternal) ? 1.2 : 2.0, steel);
+                BeveledPrism(holder, part.Polygon, part.Y0, part.Y1, kind is (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace) ? 1.2 : 2.0, steel);
             }
 
-            if (first && !part.Round && kind is not (ToolKind.PartExternal or ToolKind.PartInternal))
+            if (first && !part.Round && kind is not (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace))
             {
                 // Sede do inserto: chapa escura um pouco maior que o inserto, sobre o cabo
                 Extrude(holder, Ring(Scale(shape.Insert, 1.16), part.Y1), new Point3(0, LatheToolShape.SeatHeight, 0), dark);
@@ -422,7 +422,7 @@ public static class SceneMeshes
         {
             // Quebra-cavaco: platô elevado no meio do inserto e furo central com o parafuso de fixação
             Extrude(insert, Ring(Scale(shape.Insert, 0.62), half), new Point3(0, 0.7, 0), palette.Coating);
-            if (kind == ToolKind.TurnExternal)
+            if (kind == ToolKind.TurnExternal && shape.TopClamp)
             {
                 // Grampo superior sobre a metade de trás do inserto, com o parafuso de aperto
                 List<(double X, double Z)> clamp = [(8.8, 9.0), (15.2, 8.0), (16.6, 15.8), (10.4, 16.8)];

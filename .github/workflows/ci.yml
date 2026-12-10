@@ -64,7 +64,7 @@ jobs:
         with:
           name: screenshots
           path: screenshots
-          retention-days: 7
+          retention-days: 3
         continue-on-error: true
 
       - name: Publicar fotos no ramo ci-screenshots
@@ -92,7 +92,7 @@ jobs:
         with:
           name: CasillasCode-win-x64
           path: publish/CncStudio-win-x64
-          retention-days: 30
+          retention-days: 7
 
   # Instalador (Inno Setup) a partir do executável publicado acima
   installer:
@@ -121,7 +121,7 @@ jobs:
         with:
           name: CasillasCode-Setup
           path: installer-output/*.exe
-          retention-days: 30
+          retention-days: 7
 
   # Versão web (Avalonia em WebAssembly): compila e publica os arquivos no ramo ci-web
   web:
@@ -160,7 +160,7 @@ jobs:
         with:
           name: CasillasCode-web
           path: publish/web/wwwroot
-          retention-days: 14
+          retention-days: 3
 
       - name: Publicar no ramo ci-web
         if: github.event_name == 'push'

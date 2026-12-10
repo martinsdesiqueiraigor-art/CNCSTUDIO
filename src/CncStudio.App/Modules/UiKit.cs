@@ -81,6 +81,7 @@ public static class UiKit
         ["abrir"] = ("M3 7h6l2 2h10v10H3z", "M3 12h18"),
         ["novo"] = ("M6 3h9l4 4v14H6z", "M15 3v4h4M12 11v6M9 14h6"),
         ["salvar"] = ("M5 3h12l2 2v16H5z", "M8 3v6h8V3M8 21v-7h8v7"),
+        ["validar"] = ("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "M8.5 12l2.5 2.5 4.5-5"),
         ["nova-fixacao"] = ("M3 18h18M6 18V8h4v10M14 18V8h4v10", "M10 13h4"),
         ["zero"] = ("M12 3v18M3 12h18", "M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"),
         ["faceamento"] = ("M4 19h16", "M4 6h16M4 10h16M4 14h16"),
