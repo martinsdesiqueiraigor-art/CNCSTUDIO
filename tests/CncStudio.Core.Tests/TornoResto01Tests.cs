@@ -256,4 +256,84 @@ public class TornoResto01Tests
         Assert.Equal(PecasTeste.T1Part.Read("T1.nc").Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(),
             LatheJobBuilder.Build(job, null, PecasTeste.T1Part.Bank()).Program.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd());
     }
+
+    // ---------- S3: Validar ----------
+
+    private static IReadOnlyList<LatheCheckItem> Lines(LatheJob job)
+    {
+        IReadOnlyList<LatheOpResult> items = LatheJobBuilder.BuildOperations(job);
+        return [.. LatheJobValidation.Reach(job, items), .. LatheJobValidation.ThreadRelief(job, items), .. LatheJobValidation.BoringBar(job, items)];
+    }
+
+    private static LatheJob T1() => LatheJobJson.FromJson(PecasTeste.T1Part.Read("T1.casillas-job")).Job!;
+
+    [Fact]
+    public void T1_tem_as_tres_linhas_novas_certas()
+    {
+        IReadOnlyList<LatheCheckItem> lines = Lines(T1());
+        Assert.All(lines, l => Assert.Equal(LatheCheckState.Ok, l.State));
+        Assert.Equal(
+            ["Alcance da pastilha: nenhum rebaixo fora do alcance", "Rosca com alívio: o fim do passe não bate em ressalto", "Balanço da barra interna: até 1,9×Ø (aço até 4×Ø)"],
+            lines.Select(l => l.Text));
+    }
+
+    [Fact]
+    public void Resto_cortado_por_operacao_seguinte_e_certo()
+    {
+        LatheCheckItem l = Assert.Single(LatheJobValidation.Reach(Job(), LatheJobBuilder.BuildOperations(Job())));
+        Assert.Equal(LatheCheckState.Ok, l.State);
+        Assert.Equal("Alcance: op. 2 corta o resto da op. 1 (Z-20 a Z-28,7 (9,2 mm²))", l.Text);
+    }
+
+    [Fact]
+    public void Resto_sem_operacao_de_resto_avisa()
+    {
+        LatheJob job = Job(withRest: false);
+        LatheCheckItem l = Assert.Single(LatheJobValidation.Reach(job, LatheJobBuilder.BuildOperations(job)));
+        Assert.Equal(LatheCheckState.Warning, l.State);
+        Assert.Equal("Op. 1: fica resto em Z-20 a Z-28,7 (9,2 mm²) sem operação \"Só o resto\" depois", l.Text);
+        Assert.Equal(0, l.Operation);
+    }
+
+    [Fact]
+    public void Mergulhar_avisa_a_aresta_e_sem_codigo_nao_confere()
+    {
+        LatheJob job = Job(LatheUndercut.Plunge, withRest: false);
+        Assert.StartsWith("Op. 1: rebaixo mais íngreme que a pastilha (30°)", Assert.Single(LatheJobValidation.Reach(job, LatheJobBuilder.BuildOperations(job))).Text, StringComparison.Ordinal);
+        job.Operations[0] = job.Operations[0] with { Tool = Dcmt with { IsoCode = null } };
+        Assert.Equal("Op. 1: alcance da pastilha no rebaixo não conferido (falta o código da pastilha ou do suporte)",
+            Assert.Single(LatheJobValidation.Reach(job, LatheJobBuilder.BuildOperations(job))).Text);
+    }
+
+    [Fact]
+    public void Rosca_sem_alivio_avisa_o_ressalto()
+    {
+        LatheJob job = T1();
+        int groove = job.Operations.FindIndex(o => o.Kind == LatheOpKind.Grooving);
+        int thread = job.Operations.FindIndex(o => o.Kind == LatheOpKind.Threading);
+        job.Operations[thread] = job.Operations[thread] with { Thread = job.Operations[thread].Thread! with { EndZ = -22 } };
+        Assert.Equal(LatheCheckState.Ok, Assert.Single(LatheJobValidation.ThreadRelief(job, LatheJobBuilder.BuildOperations(job))).State);
+        job.Operations[groove] = job.Operations[groove] with { Enabled = false };
+        LatheCheckItem l = Assert.Single(LatheJobValidation.ThreadRelief(job, LatheJobBuilder.BuildOperations(job)));
+        Assert.Equal(LatheCheckState.Warning, l.State);
+        Assert.StartsWith($"Op. {thread + 1}: rosca sem alívio: o fim do passe (Z-24,3) bate no ressalto Ø", l.Text, StringComparison.Ordinal);
+        Assert.EndsWith("Faça um canal de alívio ou encurte a rosca", l.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Barra_de_aco_acima_de_4_vezes_avisa()
+    {
+        var job = new LatheJob { Profile = P((0, 20), (-40, 20)), Bore = P((0, 8), (-40, 8)) };
+        LatheTool bar = new(7, "Barra") { Type = BankToolType.TurnInternal, IsoCode = "CCMT 060204", HolderCode = "S08H-SCLCR06", NoseRadius = 0.4, Reference = LatheToolReference.TheoreticalTip, Hand = LatheToolHand.Right };
+        job.Operations.Add(new LatheOperationSpec(LatheOpKind.Turning, bar)
+        {
+            Turning = new TurningParams(12, true, true, true, 1, 1, 0.5, 0.2, 0.1, 0.15, 0.08) { Compensation = NoseCompensation.Computer },
+        });
+        LatheCheckItem l = Assert.Single(LatheJobValidation.BoringBar(job, LatheJobBuilder.BuildOperations(job)));
+        Assert.Equal(LatheCheckState.Warning, l.State);
+        Assert.Matches(@"^Op\. 1: balanço da barra 5(,\d)?×Ø \(S08H, até Z-40", l.Text);
+        Assert.EndsWith("); barra de aço até 4×Ø", l.Text, StringComparison.Ordinal);
+        job.Operations[0] = job.Operations[0] with { Tool = bar with { HolderCode = "E08H-SCLCR06" } };
+        Assert.Contains("metal duro", Assert.Single(LatheJobValidation.BoringBar(job, LatheJobBuilder.BuildOperations(job))).Text, StringComparison.Ordinal);
+    }
 }

@@ -20,7 +20,7 @@ public sealed record LatheCheckItem(LatheCheckState State, string Text, string? 
 /// castanha, operações incompletas e ferramentas do banco, programa, rotação e avisos do gerador, e os G00 no material (pela simulação).
 /// Só informa: nada aqui trava Gerar. A forma da pastilha e do suporte não entra.
 /// </summary>
-public static class LatheJobValidation
+public static partial class LatheJobValidation
 {
     /// <summary>Diferença acima da qual o balanço digitado não confere com a frente da castanha.</summary>
     public const double StickOutTolerance = 0.01;
@@ -58,6 +58,9 @@ public static class LatheJobValidation
         }
 
         list.AddRange(Operations(job, items, bank));
+        list.AddRange(Reach(job, items));
+        list.AddRange(ThreadRelief(job, items));
+        list.AddRange(BoringBar(job, items));
         list.AddRange(Program(job));
         list.AddRange(Spindle(job, items, maxRpm));
         list.Add(rapidsInStock is null ? new LatheCheckItem(LatheCheckState.Warning, "G00 no material: não simulado (gere o programa primeiro)")
