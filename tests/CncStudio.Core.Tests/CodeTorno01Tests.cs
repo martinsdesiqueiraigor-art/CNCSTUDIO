@@ -112,4 +112,67 @@ public class CodeTorno01Tests(Xunit.Abstractions.ITestOutputHelper output)
         double insert = w.Elapsed.TotalMilliseconds;
         output.WriteLine($"T1: ponta {plain:0} ms, pastilha {insert:0} ms ({insert / plain:0.00}×)");
     }
+
+    /// <summary>Barra de mandrilar Ø16 (cadastro do cabeçalho) entrando num furo Ø12 já feito: a barra encosta na parede.</summary>
+    internal const string BoringBarInSmallBore = """
+        %
+        O9002 (TESTE SUPORTE)
+        (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+        G21 G18 G40 G97 G99
+        G54
+        (BRUTO D50 X D12 X 40 EM Z0)
+        (FERRAMENTA T7 DESBASTE-INTERNO R0.4 DIR REF PONTA SUP S16Q-SCLCR09)
+        G00 X80. Z5.
+        T0707
+        G96 S150 M3
+        G00 X14. Z2.
+        G01 Z-20. F0.1
+        G00 X12.
+        Z5.
+        G00 X80.
+        M30
+        %
+        """;
+
+    internal static TurningCheckResult Check(string program)
+    {
+        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe };
+        ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, Dialect.Fanuc, settings);
+        MachiningSetup setup = SetupBinding.ProgramFirst(null, MachineKind.Lathe, program, analysis.ToolPath.CuttingBounds);
+        MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
+        return TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(parts.Stock, analysis.ToolPath), analysis.ToolDiameterOf, setup.ToolOf);
+    }
+
+    [Fact]
+    public void T1_sem_aviso_de_forma()
+    {
+        TurningCheckResult r = Check(T1Part.Read("T1.nc"));
+        foreach (string n in r.Notes())
+        {
+            output.WriteLine(n);
+        }
+
+        Assert.Empty(r.Rapids);
+        Assert.Empty(r.BackEdge);
+        Assert.Empty(r.NoShape.Where(t => t is 1 or 2 or 3 or 4 or 7 or 8 or 9));
+        // achado real da T1 (aguarda o Igor): T7 é barra Ø16 (S16Q-SCLCR09) no pré-furo Ø12 e no Ø18; só o G71/G70 interno (linhas 143 a 152) avisa
+        Assert.All(r.Holder, line => Assert.InRange(line, 143, 152));
+    }
+
+    [Fact]
+    public void Mergulho_com_VCMT_avisa_aresta_de_tras_na_linha_do_mergulho()
+    {
+        TurningCheckResult r = Check(VcmtPlunge);
+        output.WriteLine(string.Join(" | ", r.Notes()));
+        Assert.Equal([13], r.BackEdge); // G01 X20. (linha 13 do texto)
+        Assert.Empty(r.Holder);
+    }
+
+    [Fact]
+    public void Barra_grossa_em_furo_pequeno_avisa_suporte()
+    {
+        TurningCheckResult r = Check(BoringBarInSmallBore);
+        output.WriteLine(string.Join(" | ", r.Notes()));
+        Assert.Contains(13, r.Holder); // G01 Z-20.
+    }
 }

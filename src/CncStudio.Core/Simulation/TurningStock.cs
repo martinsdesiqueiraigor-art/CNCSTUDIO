@@ -408,6 +408,62 @@ public sealed class TurningStock
         return most;
     }
 
+    /// <summary>
+    /// CODE-TORNO-01: o suporte encosta no material? <paramref name="part"/> é uma peça do corpo (<see cref="Scene.LatheToolShape.HolderPart"/>)
+    /// com a ponta da ferramenta em (z, r). Em cada fatia que a peça cobre, a faixa de raios que ela ocupa (X do plano e Y fora dele) é
+    /// comparada com o material da fatia; encosta quando sobrepõe mais que <paramref name="tolerance"/> mm. Não tira material.
+    /// </summary>
+    public bool Touches(double z, double r, Scene.LatheToolShape.HolderPart part, double tolerance = 0.05)
+    {
+        IReadOnlyList<(double X, double Z)> poly = part.Polygon;
+        if (poly.Count < 3)
+        {
+            return false;
+        }
+
+        r = Math.Abs(r);
+        double zMin = poly.Min(q => q.Z), zMax = poly.Max(q => q.Z);
+        int first = Math.Max(0, (int)Math.Ceiling((z + zMin - MinZ) / SliceLength - 0.5));
+        int last = Math.Min(Slices - 1, (int)Math.Floor((z + zMax - MinZ) / SliceLength - 0.5));
+        double y0 = Math.Min(part.Y0, part.Y1), y1 = Math.Max(part.Y0, part.Y1);
+        double dy = y0 <= 0 && y1 >= 0 ? 0 : Math.Min(Math.Abs(y0), Math.Abs(y1));
+        double yFar = Math.Max(Math.Abs(y0), Math.Abs(y1));
+        for (int i = first; i <= last; i++)
+        {
+            float outer = _outer[i], inner = _inner[i];
+            if (outer <= inner + tolerance)
+            {
+                continue;
+            }
+
+            double dz = SliceCenter(i) - z;
+            if (Envelope(poly, dz, true) is not { } lo || Envelope(poly, dz, false) is not { } hi)
+            {
+                continue;
+            }
+
+            lo += r;
+            hi += r;
+            double dx = lo <= 0 && hi >= 0 ? 0 : Math.Min(Math.Abs(lo), Math.Abs(hi));
+            double near = Math.Sqrt((dx * dx) + (dy * dy));
+            double far = part.Round ? Math.Max(Math.Abs(lo), Math.Abs(hi)) : Math.Sqrt((Math.Max(lo * lo, hi * hi)) + (yFar * yFar));
+            if (Math.Min(far, outer) - Math.Max(near, inner) <= tolerance)
+            {
+                continue;
+            }
+
+            // no vão do canal de face não há material
+            if (HasGap(i) && near >= _gapIn[i] - tolerance && far <= _gapOut[i] + tolerance)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Ponto mais baixo (externa) ou mais alto (interna) do polígono na reta Z = dz; null se a reta não corta o polígono.</summary>
     private static double? Envelope(IReadOnlyList<(double X, double Z)> poly, double dz, bool lowest)
     {
