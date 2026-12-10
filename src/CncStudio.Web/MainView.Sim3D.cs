@@ -24,6 +24,9 @@ public partial class MainView
     private SimulationScene? _scene;
     private DispatcherTimer? _frame3D;
     private int _collisionsShown;
+
+    /// <summary>CODE-TORNO-01: avisos da forma da ferramenta no torno (aresta de trás, suporte, forma não conferida).</summary>
+    private TurningCheckResult _turningChecks = TurningCheckResult.Empty;
     private int _collisionsReported;
     private PlotMode _mode = PlotMode.TwoD;
     private bool _view3D => _mode != PlotMode.TwoD;
@@ -255,19 +258,57 @@ public partial class MainView
     private void UpdateRapidsButton()
     {
         IReadOnlyList<int> hits = _view3D && _material is not null ? _material.Simulation.RapidCollisions : [];
-        RapidsButton.IsVisible = hits.Count > 0;
-        if (hits.Count == 0 || _analysis is not { } analysis)
+        TurningCheckResult checks = _view3D ? _turningChecks : TurningCheckResult.Empty;
+        RapidsButton.IsVisible = hits.Count + checks.Holder.Count + checks.BackEdge.Count > 0;
+        if (!RapidsButton.IsVisible || _analysis is not { } analysis)
         {
             return;
         }
 
-        RapidsButton.Content = $"⚠ {hits.Count} G00"; // AVISOS-01: diz o que é (o .exe escreve "G00 no material"; aqui a barra é estreita)
+        // AVISOS-01: diz o que é (o .exe escreve "G00 no material"; aqui a barra é estreita). CODE-TORNO-01: suporte e aresta de trás
+        var parts = new List<string>();
+        if (hits.Count > 0)
+        {
+            parts.Add($"{hits.Count} G00");
+        }
+
+        if (checks.Holder.Count > 0)
+        {
+            parts.Add($"{checks.Holder.Count} suporte");
+        }
+
+        if (checks.BackEdge.Count > 0)
+        {
+            parts.Add($"{checks.BackEdge.Count} aresta");
+        }
+
+        RapidsButton.Content = "⚠ " + string.Join(" · ", parts);
         var list = new StackPanel { Spacing = 2, Margin = new Avalonia.Thickness(4) };
-        list.Children.Add(new TextBlock { Text = "G00 que encostaram no material", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(4, 2, 4, 6) });
+        list.Children.Add(new TextBlock { Text = hits.Count > 0 ? "G00 que encostaram no material" : "Avisos da ferramenta", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Avalonia.Thickness(4, 2, 4, 6) });
         // WEB-01 S1: bruto do setup diferente do comentário é a causa mais comum de alarme falso
         if (StockOverrideNote() is { } mismatch)
         {
             list.Children.Add(new TextBlock { Text = mismatch, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 320, Foreground = Avalonia.Media.Brushes.Orange, Margin = new Avalonia.Thickness(4, 0, 4, 6) });
+        }
+
+        foreach ((string what, IReadOnlyList<int> lines) in new[] { ("Suporte encosta no material", checks.Holder), ("Pastilha corta além do caminho da ponta", checks.BackEdge) })
+        {
+            foreach (int line in lines.Take(15))
+            {
+                int move = Math.Max(0, analysis.ToolPath.Moves.ToList().FindIndex(m => m.LineNumber == line));
+                var item = new Button { Content = $"{what}: linha {line}", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, MinHeight = 36 };
+                item.Click += (_, _) =>
+                {
+                    RapidsButton.Flyout?.Hide();
+                    GoToRapid(move, line);
+                };
+                list.Children.Add(item);
+            }
+        }
+
+        if (checks.NoShape.Count > 0)
+        {
+            list.Children.Add(new TextBlock { Text = $"Forma não conferida: T{string.Join(", T", checks.NoShape)} (sem cadastro no setup)", TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 320, Opacity = 0.7, Margin = new Avalonia.Thickness(4, 6, 4, 0) });
         }
 
         foreach (int move in hits.Take(30))
@@ -377,6 +418,11 @@ public partial class MainView
         int cells = SimulationFactory.CellsFor(GraphHost.Bounds.Width, GraphHost.Bounds.Height);
         Core.Setup.MachiningSetup simSetup = SimSetup;
         _material = SimulationFactory.Create(analysis, simSetup, Editor.Text, cells);
+        // CODE-TORNO-01: aresta de trás e suporte no torno, conferidos uma vez no programa inteiro
+        Stock? checkedStock = _material.Stock;
+        _turningChecks = _material.Bar is not null
+            ? TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(checkedStock, analysis.ToolPath), analysis.ToolDiameterOf, simSetup.ToolOf)
+            : TurningCheckResult.Empty;
         ScenePalette palette = _technical ? ScenePalette.Technical : ScenePalette.Realistic;
         _scene = _material.Bar is { } bar
             ? SimulationScene.ForLathe(bar, analysis.ToolPath, simSetup, palette)
@@ -388,6 +434,7 @@ public partial class MainView
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
+        UpdateRapidsButton(); // CODE-TORNO-01: avisos da ferramenta aparecem já ao abrir
         // SIM-INICIO-01: a cena nova só aparece depois de chegar ao passo atual. Antes o 3D cortava a peça do zero
         // na frente da pessoa (abrir o Code, voltar do setup), parecendo que a simulação tinha começado sozinha.
         _scenePending = !_driver.AtTarget && _driver.Target > 0;

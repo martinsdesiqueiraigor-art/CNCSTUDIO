@@ -245,14 +245,21 @@ public partial class GraphicsPanel : UserControl
         {
             _map = null;
             _turning = SimulationFactory.LatheStock(Stock, _path);
-            _simulation = new TurningSimulator(_turning, _path.Moves, diameterOf, tool => LatheToolShape.CutOf(Setup?.ToolOf(tool)));
+            _simulation = new TurningSimulator(_turning, _path.Moves, diameterOf, tool => LatheToolShape.CutOf(Setup?.ToolOf(tool)),
+                tool => LatheToolShape.CuttingInsert(Setup?.ToolOf(tool))); // CODE-TORNO-01: corte pela pastilha
             _scene = SimulationScene.ForLathe(_turning, _path, Setup);
             _sceneCollisions = 0;
+            // CODE-TORNO-01: aresta de trás e suporte, conferidos no programa inteiro (duas simulações de fundo, uma vez por montagem)
+            ToolPath checkedPath = _path;
+            MachiningSetup? checkedSetup = Setup;
+            Stock? checkedStock = Stock;
+            _turningChecks = TurningChecks.Run(checkedPath.Moves, () => SimulationFactory.LatheStock(checkedStock, checkedPath), diameterOf, t => checkedSetup?.ToolOf(t));
             _stockBounds = Bounds3.Empty.Include(new Point3(0, 0, _turning.MinZ)).Include(new Point3(_turning.Radius, 0, _turning.MaxZ));
         }
         else
         {
             _turning = null;
+            _turningChecks = TurningCheckResult.Empty;
             Func<int, ToolProfile> profileOf = ProfileOf ?? (tool => ToolProfile.Flat(diameterOf(tool)));
             if (SimulationFactory.UsesVoxels(_path, Setup))
             {
@@ -599,6 +606,9 @@ public partial class GraphicsPanel : UserControl
 
     private int _rapidsShown = -1;
 
+    /// <summary>CODE-TORNO-01: avisos da forma da ferramenta no torno (aresta de trás, suporte, forma não conferida).</summary>
+    private TurningCheckResult _turningChecks = TurningCheckResult.Empty;
+
     /// <summary>Botão com a lista dos G00 que encostaram no material (só muda quando a lista muda).</summary>
     private void UpdateRapidsButton(GraphicsFrame frame)
     {
@@ -608,18 +618,36 @@ public partial class GraphicsPanel : UserControl
         }
 
         _rapidsShown = frame.CollisionMoves.Length;
-        RapidsButton.IsVisible = _rapidsShown > 0;
-        if (_rapidsShown == 0)
+        TurningCheckResult checks = _turningChecks;
+        int shapeCount = checks.BackEdge.Count + checks.Holder.Count;
+        RapidsButton.IsVisible = _rapidsShown > 0 || shapeCount > 0;
+        if (!RapidsButton.IsVisible)
         {
             return;
         }
 
-        RapidsButton.Content = $"⚠ {_rapidsShown} G00 no material";
+        var parts = new List<string>();
+        if (_rapidsShown > 0)
+        {
+            parts.Add($"{_rapidsShown} G00 no material");
+        }
+
+        if (checks.Holder.Count > 0)
+        {
+            parts.Add($"{checks.Holder.Count} suporte");
+        }
+
+        if (checks.BackEdge.Count > 0)
+        {
+            parts.Add($"{checks.BackEdge.Count} aresta de trás");
+        }
+
+        RapidsButton.Content = "⚠ " + string.Join(" · ", parts);
         var menu = new MenuFlyout();
         foreach (int move in frame.CollisionMoves.Take(40))
         {
             int line = path.Moves[move].LineNumber;
-            var item = new MenuItem { Header = $"Linha {line} (movimento {move + 1})" };
+            var item = new MenuItem { Header = $"G00 no material: linha {line} (movimento {move + 1})" };
             item.Click += (_, _) =>
             {
                 Pause();
@@ -627,6 +655,21 @@ public partial class GraphicsPanel : UserControl
                 GoToMove(move + 1); // fim do G00: a ferramenta já dentro do material
             };
             menu.Items.Add(item);
+        }
+
+        foreach ((string what, IReadOnlyList<int> lines) in new[] { ("Suporte encosta no material", checks.Holder), ("Pastilha corta além do caminho da ponta", checks.BackEdge) })
+        {
+            foreach (int line in lines.Take(20))
+            {
+                var item = new MenuItem { Header = $"{what}: linha {line}" };
+                item.Click += (_, _) => LineRequested?.Invoke(this, line);
+                menu.Items.Add(item);
+            }
+        }
+
+        if (checks.NoShape.Count > 0)
+        {
+            menu.Items.Add(new MenuItem { Header = $"Forma não conferida: T{string.Join(", T", checks.NoShape)} (sem cadastro)", IsEnabled = false });
         }
 
         RapidsButton.Flyout = menu;

@@ -304,6 +304,186 @@ public sealed class TurningStock
         return changed;
     }
 
+    /// <summary>
+    /// CODE-TORNO-01: corte pela pastilha. <paramref name="insert"/> é o polígono da pastilha no plano XZ com a ponta na origem
+    /// (<see cref="Scene.LatheToolShape.Insert"/>), posto com a ponta em (z, r). Externa (polígono para +X): em cada fatia que ele cobre,
+    /// o material acima do ponto mais baixo do polígono sai; interna (polígono para −X): o material abaixo do ponto mais alto.
+    /// Devolve quanto saiu, no maior raio tirado de uma fatia (0 = nada), e chama <paramref name="removedAt"/> com cada fatia que perdeu
+    /// mais que <paramref name="report"/> mm (para os avisos).
+    /// </summary>
+    public double CutInsert(double z, double r, IReadOnlyList<(double X, double Z)> insert, int tool = 0, double report = double.PositiveInfinity,
+        Action<int, double>? removedAt = null)
+    {
+        if (insert.Count < 3)
+        {
+            return 0;
+        }
+
+        ushort cutter = (ushort)Math.Clamp(tool, 0, ushort.MaxValue);
+        r = Math.Abs(r);
+        double zMin = double.PositiveInfinity, zMax = double.NegativeInfinity, xSum = 0, xMin = double.PositiveInfinity, xMax = double.NegativeInfinity;
+        foreach ((double x, double pz) in insert)
+        {
+            zMin = Math.Min(zMin, pz);
+            zMax = Math.Max(zMax, pz);
+            xMin = Math.Min(xMin, x);
+            xMax = Math.Max(xMax, x);
+            xSum += x;
+        }
+
+        bool external = xSum >= 0;
+        float reach = (float)(r + (external ? xMin : xMax)); // ponto mais fundo da pastilha: fatia que não chega nele fica de fora
+        int first = Math.Max(0, (int)Math.Ceiling((z + zMin - MinZ) / SliceLength - 0.5));
+        int last = Math.Min(Slices - 1, (int)Math.Floor((z + zMax - MinZ) / SliceLength - 0.5));
+        const float tolerance = 1e-4f;
+        double most = 0;
+        for (int i = first; i <= last; i++)
+        {
+            float outer = _outer[i], inner = _inner[i];
+            if (outer <= inner || (external ? outer <= reach + tolerance : inner >= reach - tolerance))
+            {
+                continue;
+            }
+
+            if (Envelope(insert, SliceCenter(i) - z, external) is not { } e)
+            {
+                continue;
+            }
+
+            float edge = (float)(r + e);
+            float before = outer - inner - (HasGap(i) ? _gapOut[i] - _gapIn[i] : 0);
+            if (external)
+            {
+                if (edge >= outer - tolerance)
+                {
+                    continue;
+                }
+
+                if (HasGap(i) && edge < _gapOut[i])
+                {
+                    // a pastilha passou do vão do canal de face: o vão vira o externo
+                    _outer[i] = Math.Max(inner, Math.Min(edge, _gapIn[i]));
+                }
+                else
+                {
+                    _outer[i] = Math.Max(inner, edge);
+                }
+
+                _outerTool[i] = cutter;
+            }
+            else
+            {
+                if (edge <= inner + tolerance)
+                {
+                    continue;
+                }
+
+                if (HasGap(i) && edge > _gapIn[i])
+                {
+                    _inner[i] = Math.Min(outer, Math.Max(edge, _gapOut[i]));
+                }
+                else
+                {
+                    _inner[i] = Math.Min(outer, edge);
+                }
+
+                _innerTool[i] = cutter;
+            }
+
+            Normalize(i);
+            float after = Math.Max(0, _outer[i] - _inner[i] - (HasGap(i) ? _gapOut[i] - _gapIn[i] : 0));
+            double removed = before - after;
+            most = Math.Max(most, removed);
+            if (removed > report)
+            {
+                removedAt?.Invoke(i, removed);
+            }
+        }
+
+        if (most > 0)
+        {
+            Version++;
+        }
+
+        return most;
+    }
+
+    /// <summary>
+    /// CODE-TORNO-01: o suporte encosta no material? <paramref name="part"/> é uma peça do corpo (<see cref="Scene.LatheToolShape.HolderPart"/>)
+    /// com a ponta da ferramenta em (z, r). Em cada fatia que a peça cobre, a faixa de raios que ela ocupa (X do plano e Y fora dele) é
+    /// comparada com o material da fatia; encosta quando sobrepõe mais que <paramref name="tolerance"/> mm. Não tira material.
+    /// </summary>
+    public bool Touches(double z, double r, Scene.LatheToolShape.HolderPart part, double tolerance = 0.05)
+    {
+        IReadOnlyList<(double X, double Z)> poly = part.Polygon;
+        if (poly.Count < 3)
+        {
+            return false;
+        }
+
+        r = Math.Abs(r);
+        double zMin = poly.Min(q => q.Z), zMax = poly.Max(q => q.Z);
+        int first = Math.Max(0, (int)Math.Ceiling((z + zMin - MinZ) / SliceLength - 0.5));
+        int last = Math.Min(Slices - 1, (int)Math.Floor((z + zMax - MinZ) / SliceLength - 0.5));
+        double y0 = Math.Min(part.Y0, part.Y1), y1 = Math.Max(part.Y0, part.Y1);
+        double dy = y0 <= 0 && y1 >= 0 ? 0 : Math.Min(Math.Abs(y0), Math.Abs(y1));
+        double yFar = Math.Max(Math.Abs(y0), Math.Abs(y1));
+        for (int i = first; i <= last; i++)
+        {
+            float outer = _outer[i], inner = _inner[i];
+            if (outer <= inner + tolerance)
+            {
+                continue;
+            }
+
+            double dz = SliceCenter(i) - z;
+            if (Envelope(poly, dz, true) is not { } lo || Envelope(poly, dz, false) is not { } hi)
+            {
+                continue;
+            }
+
+            lo += r;
+            hi += r;
+            double dx = lo <= 0 && hi >= 0 ? 0 : Math.Min(Math.Abs(lo), Math.Abs(hi));
+            double near = Math.Sqrt((dx * dx) + (dy * dy));
+            double far = part.Round ? Math.Max(Math.Abs(lo), Math.Abs(hi)) : Math.Sqrt((Math.Max(lo * lo, hi * hi)) + (yFar * yFar));
+            if (Math.Min(far, outer) - Math.Max(near, inner) <= tolerance)
+            {
+                continue;
+            }
+
+            // no vão do canal de face não há material
+            if (HasGap(i) && near >= _gapIn[i] - tolerance && far <= _gapOut[i] + tolerance)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Ponto mais baixo (externa) ou mais alto (interna) do polígono na reta Z = dz; null se a reta não corta o polígono.</summary>
+    private static double? Envelope(IReadOnlyList<(double X, double Z)> poly, double dz, bool lowest)
+    {
+        double? best = null;
+        for (int k = 0; k < poly.Count; k++)
+        {
+            (double x0, double z0) = poly[k];
+            (double x1, double z1) = poly[(k + 1) % poly.Count];
+            if (dz < Math.Min(z0, z1) || dz > Math.Max(z0, z1))
+            {
+                continue;
+            }
+
+            double x = Math.Abs(z1 - z0) < 1e-12 ? (lowest ? Math.Min(x0, x1) : Math.Max(x0, x1)) : x0 + ((x1 - x0) * (dz - z0) / (z1 - z0));
+            best = best is not { } b ? x : lowest ? Math.Min(b, x) : Math.Max(b, x);
+        }
+
+        return best;
+    }
+
     /// <summary>Quanto de material (no raio) a fatia tem entre a e b, descontado o vão.</summary>
     private float MaterialIn(int i, float a, float b)
     {

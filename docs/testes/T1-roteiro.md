@@ -66,3 +66,11 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 5. Bruto › Tubo, Ø interno 20: comentário `BRUTO D50 X D20 X 90 EM Z1` no código; um Faceamento novo nasce com Ø interno 20. Ø interno 50 é recusado. Volte para Barra maciça.
 6. Operações › **Sequência**: 10 linhas. Apague o avanço do acabamento da op. 3: a célula fica amarela e o Estado diz "Incompleta: Falta Avanço do acabamento"; Desfazer volta. ▲ ▼ mudam a ordem; o sangramento (🔒) fica por último.
 7. `T1.nc` não muda (o teste da peça confere).
+
+## I. Simulador pela pastilha e pelo suporte (CODE-TORNO-01)
+1. Code › abrir `tests/pecas-teste/T1/T1.nc` e simular até o fim: a peça fica igual à de antes; nenhum "G00 no material" nem "aresta de trás".
+2. Ainda na T1: o botão de avisos mostra "suporte" nas linhas do interno (G71/G70 com a T7). É achado real: a T7 é uma barra Ø16 (S16Q) no pré-furo Ø12 (ver a Volta da CODE-TORNO-01).
+3. Abrir `tests/pecas-teste/CODE-TORNO-01/aresta-de-tras.nc` (VCMT descendo um ombro a 90°): o botão mostra "1 aresta de trás"; ao simular, o Ø40 atrás do mergulho baixa (a pastilha corta) e o G00 da linha 15 avisa.
+4. Abrir `tests/pecas-teste/CODE-TORNO-01/suporte-no-furo.nc` (barra Ø16 num furo Ø12): o botão mostra "suporte" na linha 12.
+5. CAM torno › T1 › Validar: aparecem "Suporte" e "Pastilha" ao lado de "G00 no material".
+6. Web (prévia): os mesmos três programas mostram os avisos no botão ⚠ da barra da simulação, no 3D.

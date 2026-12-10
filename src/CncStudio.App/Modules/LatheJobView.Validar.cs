@@ -29,8 +29,9 @@ public partial class LatheJobView
     private void ValidarProps()
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
-        IReadOnlyList<int>? rapids = _build.Ok && _build.Program.Length > 0 ? LatheJobValidation.RapidsInStock(_build.Program, _job.Dialect) : null;
-        IReadOnlyList<LatheCheckItem> items = LatheJobValidation.Check(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank, rapids);
+        // CODE-TORNO-01: G00 no material, suporte e aresta de trás pela simulação do programa gerado (forma das ferramentas do cabeçalho)
+        Core.Simulation.TurningCheckResult? shape = _build.Ok && _build.Program.Length > 0 ? LatheJobValidation.ShapeChecks(_build.Program, _job.Dialect) : null;
+        IReadOnlyList<LatheCheckItem> items = LatheJobValidation.Check(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank, shape?.Rapids, shape);
         bool clean = items.All(x => x.State == LatheCheckState.Ok);
         PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
         foreach (LatheCheckItem item in items)

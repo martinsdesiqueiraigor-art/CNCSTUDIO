@@ -155,7 +155,8 @@ public static class SimulationFactory
         if (path.Machine == MachineKind.Lathe)
         {
             TurningStock bar = LatheStock(stock, path);
-            return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, analysis.ToolDiameterOf, tool => LatheToolShape.CutOf(setup?.ToolOf(tool))), null, bar, stock);
+            return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, analysis.ToolDiameterOf, tool => LatheToolShape.CutOf(setup?.ToolOf(tool)),
+                tool => LatheToolShape.CuttingInsert(setup?.ToolOf(tool))), null, bar, stock);
         }
 
         Func<int, ToolProfile> profiles = MillProfiles(setup, analysis.ToolDiameterOf);
