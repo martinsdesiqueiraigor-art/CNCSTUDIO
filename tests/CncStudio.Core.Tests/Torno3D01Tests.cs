@@ -236,6 +236,34 @@ public class Torno3D01Tests
         Assert.True(fit[1].Ccw);
     }
 
+    [Fact]
+    public void TrabalhoGuardaEReabreAOrigem3D()
+    {
+        LatheJob job = T1Part.Job();
+        job.Model = new LatheModelSource("T1.stl", RevolutionAxis.Y, true);
+        string json = LatheJobJson.ToJson(job);
+        Assert.Contains("\"model\"", json, StringComparison.Ordinal);
+        LatheJob back = LatheJobJson.FromJson(json).Job!;
+        Assert.Equal(job.Model, back.Model);
+        Assert.Equal(json, LatheJobJson.ToJson(back));
+    }
+
+    [Fact]
+    public void TrabalhoSemModeloRegravaIgual()
+    {
+        string text = T1Part.Read("T1.casillas-job");
+        LatheJob job = LatheJobJson.FromJson(text).Job!;
+        Assert.Null(job.Model);
+        Assert.DoesNotContain("\"model\"", LatheJobJson.ToJson(job), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EixoDesconhecidoNoArquivoDaErro()
+    {
+        string json = LatheJobJson.ToJson(T1Part.Job()).Replace("\"profile\"", "\"model\": { \"file\": \"a.stl\", \"axis\": \"W\" },\n  \"profile\"", StringComparison.Ordinal);
+        Assert.Null(LatheJobJson.FromJson(json).Job);
+    }
+
     private static IEnumerable<(Point3, Point3, Point3)> Box(Point3 lo, Point3 hi)
     {
         Point3 V(int i) => new((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z);

@@ -83,6 +83,12 @@ public static class LatheJobJson
             root["zeroFace"] = LatheZero.FileName(zf);
         }
 
+        // TORNO-3D-01: só quando o perfil veio de um modelo 3D (arquivo antigo regrava igual)
+        if (job.Model is { } m)
+        {
+            root["model"] = new JsonObject { ["file"] = m.FileName, ["axis"] = m.Axis.ToString(), ["flipped"] = m.Flipped };
+        }
+
         if (job.Profile is { } p)
         {
             root["profile"] = CamJobJson.SegmentsToJson(p.Segments);
@@ -382,6 +388,18 @@ public static class LatheJobJson
             {
                 string zf = CamJobJson.Str(root, "zeroFace");
                 job.ZeroFace = LatheZero.FromFileName(zf) ?? throw new CamJobJson.FormatException($"Valor desconhecido de Z0: \"{zf}\".");
+            }
+
+            if (root["model"] is not null)
+            {
+                JsonObject mo = root["model"] as JsonObject ?? throw new CamJobJson.FormatException("Modelo 3D inválido no arquivo.");
+                string axisName = CamJobJson.Str(mo, "axis");
+                if (!Enum.TryParse(axisName, out RevolutionAxis axis) || !Enum.IsDefined(axis) || axisName.Length != 1)
+                {
+                    throw new CamJobJson.FormatException($"Eixo desconhecido do modelo 3D: \"{axisName}\".");
+                }
+
+                job.Model = new LatheModelSource(CamJobJson.Str(mo, "file"), axis, mo["flipped"] is not null && CamJobJson.Bool(mo, "flipped"));
             }
 
             if (root["profile"] is not null)

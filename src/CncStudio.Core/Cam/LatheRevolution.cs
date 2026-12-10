@@ -644,3 +644,6 @@ public static class LatheRevolution
         }
     }
 }
+
+/// <summary>TORNO-3D-01: perfil lido de um modelo 3D: nome do arquivo (sem a pasta), eixo de giro e se a peça foi virada.</summary>
+public sealed record LatheModelSource(string FileName, RevolutionAxis Axis, bool Flipped);
