@@ -64,11 +64,19 @@ public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool)
 /// <summary>
 /// Bruto do Trabalho de torno (TORNO-T1): barra com Ø, comprimento e o Z da face do bruto (no referencial do perfil), todos
 /// digitados e opcionais (null = não informado; nada suposto). Não entra no G-code: serve às operações novas e ao pacote do Code.
+/// TORNO-PERFIL-02: <see cref="Tube"/> = tubo, com o <see cref="InnerDiameter"/> obrigatório para gerar. Voltar a maciço guarda o Ø
+/// interno na memória, mas ele não vai para o arquivo nem trava nada.
 /// </summary>
 public sealed record LatheJobStock(double? Diameter = null, double? Length = null, double? FaceZ = null)
 {
+    /// <summary>TORNO-PERFIL-02: tubo (true) ou barra maciça (false).</summary>
+    public bool Tube { get; init; }
+
+    /// <summary>TORNO-PERFIL-02: Ø interno do tubo (null = não informado). Só vale com <see cref="Tube"/>.</summary>
+    public double? InnerDiameter { get; init; }
+
     /// <summary>Nada informado (não vai para o arquivo).</summary>
-    public bool IsEmpty => Diameter is null && Length is null && FaceZ is null;
+    public bool IsEmpty => Diameter is null && Length is null && FaceZ is null && !Tube;
 
     /// <summary>Motivo de um valor inválido (null = vale): Ø e comprimento informados precisam ser maiores que zero.</summary>
     public string? Validate()
@@ -82,6 +90,16 @@ public sealed record LatheJobStock(double? Diameter = null, double? Length = nul
         if (Bad(Length))
         {
             return "O comprimento do bruto precisa ser maior que zero (ou deixe em branco).";
+        }
+
+        if (Tube && Bad(InnerDiameter))
+        {
+            return "O Ø interno do tubo precisa ser maior que zero.";
+        }
+
+        if (Tube && InnerDiameter is { } inner && Diameter is { } outer && inner >= outer)
+        {
+            return "O Ø interno do tubo precisa ser menor que o Ø externo.";
         }
 
         return FaceZ is { } z && !double.IsFinite(z) ? "O Z da face do bruto precisa ser um número (ou deixe em branco)." : null;
@@ -525,6 +543,11 @@ public static class LatheJobInfo
             missing.Add("Z da face");
         }
 
+        if (stock is { Tube: true, InnerDiameter: null })
+        {
+            missing.Add("Ø interno");
+        }
+
         return missing.Count == 0 ? null : "Bruto incompleto: falta " + string.Join(", ", missing);
     }
 
@@ -708,6 +731,12 @@ public static class LatheJobInfo
     /// <summary>Nome do campo do Ø do bruto na tela (torneamento externo e faceamento).</summary>
     public const string StockField = "Ø do bruto";
 
+    /// <summary>TORNO-PERFIL-02: campo do Ø do pré-furo do torneamento interno.</summary>
+    public const string PreDrillField = "Ø do pré-furo";
+
+    /// <summary>TORNO-PERFIL-02: campo do Ø interno do Faceamento.</summary>
+    public const string FacingInnerField = "Ø interno (0 = até o centro)";
+
     /// <summary>Tipos que o usuário pode criar na árvore: nome mostrado, tipo e se é interno.</summary>
     public static readonly IReadOnlyList<(string Name, LatheOpKind Kind, bool Internal)> NewKinds =
     [
@@ -819,10 +848,10 @@ public static class LatheJobInfo
     {
         LatheOpKind.Turning =>
         [
-            s.IsInternal ? "Ø do pré-furo" : StockField, "Profundidade de corte (raio)", "Recuo", "Sobremetal radial", "Sobremetal em Z",
+            s.IsInternal ? PreDrillField : StockField, "Profundidade de corte (raio)", "Recuo", "Sobremetal radial", "Sobremetal em Z",
             "Avanço do desbaste", "Avanço do acabamento",
         ],
-        LatheOpKind.Facing => [StockField, "Ø interno (0 = até o centro)", StockFaceZField, "Z da face pronta", "Passe em Z", "Avanço"],
+        LatheOpKind.Facing => [StockField, FacingInnerField, StockFaceZField, "Z da face pronta", "Passe em Z", "Avanço"],
         LatheOpKind.Drilling => ["Z da face", "Z do fundo", "Bicada", "Avanço"],
         LatheOpKind.Threading =>
         [
@@ -884,6 +913,21 @@ public static class LatheJobInfo
             spec = spec with { Facing = spec.Facing! with { StockFaceZ = z } };
         }
 
+        // TORNO-PERFIL-02: com tubo, o Faceamento novo nasce no Ø interno e o torneamento interno no Ø do pré-furo
+        if (stock is { Tube: true, InnerDiameter: { } inner })
+        {
+            if (kind == LatheOpKind.Facing)
+            {
+                missing.Remove(FacingInnerField);
+                spec = spec with { Facing = spec.Facing! with { InnerDiameter = inner } };
+            }
+            else if (kind == LatheOpKind.Turning && isInternal)
+            {
+                missing.Remove(PreDrillField);
+                spec = spec with { Turning = spec.Turning! with { StockDiameter = inner } };
+            }
+        }
+
         return spec with { MissingFields = missing };
     }
 
@@ -903,5 +947,7 @@ public static class LatheJobInfo
     /// <summary>Linha do bruto do trabalho: "Bruto do trabalho: Ø 50 × 120 mm · face em Z 2" ("?" no que falta); null = sem bruto.</summary>
     public static string? JobStockTitle(LatheJobStock? stock) => stock is null || stock.IsEmpty
         ? null
-        : $"Bruto do trabalho: Ø {Q(stock.Diameter)} × {Q(stock.Length)} mm · face em Z {Q(stock.FaceZ)}";
+        : stock.Tube
+            ? $"Bruto do trabalho: tubo Ø {Q(stock.Diameter)} × Ø {Q(stock.InnerDiameter)} × {Q(stock.Length)} mm · face em Z {Q(stock.FaceZ)}"
+            : $"Bruto do trabalho: Ø {Q(stock.Diameter)} × {Q(stock.Length)} mm · face em Z {Q(stock.FaceZ)}";
 }

@@ -116,7 +116,7 @@ public static class CamHandoffCode
             return false;
         }
 
-        double? bar = p.Stock is { Kind: HandoffStockKind.Round } s ? s.Diameter : null;
+        double? bar = p.Stock is { Kind: HandoffStockKind.Round or HandoffStockKind.Tube } s ? s.Diameter : null;
         var chuck = new SetupFixture
         {
             Kind = SetupFixtureKind.ThreeJawChuck, Name = "Placa (do CAM)",

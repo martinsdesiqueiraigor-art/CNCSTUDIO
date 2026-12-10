@@ -21,6 +21,15 @@ public sealed record LatheFixation(LatheFixationKind Kind, double? GripDiameter 
     /// <summary>Luneta apoiando o meio da peça (informativo).</summary>
     public bool SteadyRest { get; init; }
 
+    /// <summary>
+    /// TORNO-PERFIL-02: Z da frente da castanha, no referencial do desenho do perfil (null = não informada). Com ela o Validar mede a
+    /// distância dos cortes até a castanha.
+    /// </summary>
+    public double? ChuckFrontZ { get; init; }
+
+    /// <summary>TORNO-PERFIL-02: folga mínima entre os cortes e a frente da castanha, em mm (null = não informada: folga não verificada).</summary>
+    public double? MinClearance { get; init; }
+
     /// <summary>Nomes da tela, na ordem do <see cref="LatheFixationKind"/>.</summary>
     public static readonly IReadOnlyList<string> KindNames = ["Castanhas", "Placa", "Entre pontas (castanhas + contraponto)", "Castanha dura", "Castanha mole"];
 
@@ -59,7 +68,17 @@ public sealed record LatheFixation(LatheFixationKind Kind, double? GripDiameter 
             return "O comprimento preso precisa ser maior que zero (ou deixe em branco).";
         }
 
-        return Bad(StickOut) ? "O balanço livre precisa ser maior que zero (ou deixe em branco)." : null;
+        if (Bad(StickOut))
+        {
+            return "O balanço livre precisa ser maior que zero (ou deixe em branco).";
+        }
+
+        if (ChuckFrontZ is { } z && !double.IsFinite(z))
+        {
+            return "A frente da castanha precisa ser um número (ou deixe em branco).";
+        }
+
+        return MinClearance is { } c && !(double.IsFinite(c) && c >= 0) ? "A folga mínima precisa ser zero ou mais (ou deixe em branco)." : null;
     }
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
@@ -95,6 +114,16 @@ public sealed record LatheFixation(LatheFixationKind Kind, double? GripDiameter 
         if (f.StickOut is { } s)
         {
             parts.Add($"balanço {N(s)} mm");
+        }
+
+        if (f.ChuckFrontZ is { } front)
+        {
+            parts.Add("frente Z" + N(front));
+        }
+
+        if (f.MinClearance is { } gap)
+        {
+            parts.Add($"folga {N(gap)} mm");
         }
 
         if (f.Tailstock)

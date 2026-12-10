@@ -64,6 +64,16 @@ public static class LatheJobJson
                 so["faceZ"] = sz;
             }
 
+            // TORNO-PERFIL-02: só o tubo grava; maciço com Ø interno guardado na memória não grava nada
+            if (stock.Tube)
+            {
+                so["tube"] = true;
+                if (stock.InnerDiameter is { } si)
+                {
+                    so["innerDiameter"] = si;
+                }
+            }
+
             root["stock"] = so;
         }
 
@@ -117,6 +127,17 @@ public static class LatheJobJson
             if (fx.SteadyRest)
             {
                 o["steadyRest"] = true;
+            }
+
+            // TORNO-PERFIL-02: frente da castanha e folga mínima só quando informadas
+            if (fx.ChuckFrontZ is { } front)
+            {
+                o["chuckFrontZ"] = front;
+            }
+
+            if (fx.MinClearance is { } gap)
+            {
+                o["minClearance"] = gap;
             }
 
             root["fixation"] = o;
@@ -347,7 +368,8 @@ public static class LatheJobJson
             if (root["stock"] is JsonObject so)
             {
                 double? Opt(string key) => so[key] is null ? null : CamJobJson.Num(so, key);
-                var stock = new LatheJobStock(Opt("diameter"), Opt("length"), Opt("faceZ"));
+                bool tube = so["tube"] is not null && CamJobJson.Bool(so, "tube");
+                var stock = new LatheJobStock(Opt("diameter"), Opt("length"), Opt("faceZ")) { Tube = tube, InnerDiameter = tube ? Opt("innerDiameter") : null };
                 if (stock.Validate() is { } stockError)
                 {
                     throw new CamJobJson.FormatException(stockError);
@@ -422,6 +444,8 @@ public static class LatheJobJson
         {
             Tailstock = o["tailstock"] is not null && CamJobJson.Bool(o, "tailstock"),
             SteadyRest = o["steadyRest"] is not null && CamJobJson.Bool(o, "steadyRest"),
+            ChuckFrontZ = Opt("chuckFrontZ"),
+            MinClearance = Opt("minClearance"),
         };
         return f.Validate() is { } error ? throw new CamJobJson.FormatException(error) : f;
     }
