@@ -37,6 +37,7 @@ public partial class LatheJobView : UserControl
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
+        WireModel();
         UsePointsButton.Click += (_, _) => UsePoints();
         WireChainBox();
         UndoButton.Click += (_, _) => Undo();
@@ -309,6 +310,7 @@ public partial class LatheJobView : UserControl
         }
 
         _job.Name = Path.GetFileNameWithoutExtension(file.Name).ToUpperInvariant();
+        ForgetModel();
         _job.Profile = set.Outside;
         _job.Bore = set.Bore;
         _job.FaceProfile = set.Face;
@@ -354,6 +356,7 @@ public partial class LatheJobView : UserControl
             return;
         }
 
+        ForgetModel();
         if (bore)
         {
             _job.Bore = profile;
@@ -450,6 +453,7 @@ public partial class LatheJobView : UserControl
         _job.Profile = j.Profile;
         _job.Bore = j.Bore;
         _job.FaceProfile = j.FaceProfile;
+        LoadModel(j.Model);
         _pendingChecks.Clear();
         // DESK-01: a face do zero também vem do arquivo (antes ficava a do trabalho anterior)
         _job.ZeroFace = j.ZeroFace;

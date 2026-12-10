@@ -148,6 +148,9 @@ public sealed class LatheJob
     /// <summary>Z0 do programa (TORNO-T5): face pronta ou face oposta; null = Z0 do perfil (arquivo antigo, programa igual).</summary>
     public LatheZeroFace? ZeroFace { get; set; }
 
+    /// <summary>TORNO-3D-01: de onde veio o perfil, quando foi de um modelo 3D (null = DXF, pontos ou arquivo antigo).</summary>
+    public LatheModelSource? Model { get; set; }
+
     /// <summary>Fixação da peça (null = não informada). Só informativa: não entra no programa.</summary>
     public LatheFixation? Fixation { get; set; }
 

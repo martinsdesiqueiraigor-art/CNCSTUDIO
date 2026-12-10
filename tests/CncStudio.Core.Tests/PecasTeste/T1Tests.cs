@@ -72,7 +72,8 @@ public class T1Tests(Xunit.Abstractions.ITestOutputHelper output)
         Cam3D.TriangleMesh mesh = Cam3D.StlReader.Read(File.ReadAllBytes(T1Part.PathOf("T1.stl"))).Mesh!;
         Assert.True(mesh.IsClosed);
         output.WriteLine($"STL: {mesh.TriangleCount} triângulos, volume {mesh.Volume:0} mm³");
-        Assert.InRange(mesh.Volume, 75000, 75700);
+        // TORNO-3D-01 (Igor autorizou em 10/12): T1.stl refeito com o raio R2 do perfil de hoje, 75.965 mm³ (antes 75.345)
+        Assert.InRange(mesh.Volume, 75700, 76200);
     }
 
     /// <summary>

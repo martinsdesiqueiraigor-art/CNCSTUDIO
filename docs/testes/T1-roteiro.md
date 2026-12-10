@@ -74,3 +74,11 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 4. Abrir `tests/pecas-teste/CODE-TORNO-01/suporte-no-furo.nc` (barra Ø16 num furo Ø12): o botão mostra "suporte" na linha 12.
 5. CAM torno › T1 › Validar: aparecem "Suporte" e "Pastilha" ao lado de "G00 no material".
 6. Web (prévia): os mesmos três programas mostram os avisos no botão ⚠ da barra da simulação, no 3D.
+
+## J. Perfil pelo modelo 3D (TORNO-3D-01)
+1. CAM torno › Preparação › **Abrir 3D (STEP ou STL)…** › `tests/pecas-teste/T1/T1.stl`: o cartão Peça diz "Perfil: 7 trecho(s), Z 0 a -70, Ø 28 a 46" e "Do modelo 3D T1.stl (eixo Z)". Aparecem "Eixo de giro" e "Virar a peça".
+2. Operações › Perfil: contorno de fora (7 trechos, com o raio R2), furo (5) e face com o canal (5), iguais aos do `T1.dxf`. O código gerado é o mesmo do `T1.nc`.
+3. Marque "Virar a peça": o Ø46 passa para a frente (Z0). Desmarque. Eixo X ou Y: "O modelo não parece de revolução em torno do eixo…". Volte para Automático.
+4. Salve, feche e abra o trabalho: o cartão ainda diz "Do modelo 3D T1.stl (eixo Z)". Trocar o eixo agora pede para abrir o arquivo de novo.
+5. Abrir DXF ou "Usar estes pontos": somem a linha do modelo e os campos de eixo e virar.
+6. Um STEP de peça torneada (do SolidCraft ou de outro CAD) abre do mesmo jeito. Peça com rasgo de chaveta ou furo transversal: aviso "Não é de revolução entre Z… e Z…".

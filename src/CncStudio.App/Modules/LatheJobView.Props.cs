@@ -50,7 +50,7 @@ public partial class LatheJobView
     private void BuildPrep()
     {
         MachineCard(PrepMachine);
-        PrepProfileTitle.Text = LatheJobInfo.ProfileTitle(_job.Profile);
+        PrepProfileTitle.Text = LatheJobInfo.ProfileTitle(_job.Profile) + ModelTitle();
         Into(PrepStock, StockProps);
         Into(PrepFixation, () =>
         {
