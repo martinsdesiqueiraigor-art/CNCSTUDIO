@@ -82,3 +82,11 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 4. Salve, feche e abra o trabalho: o cartão ainda diz "Do modelo 3D T1.stl (eixo Z)". Trocar o eixo agora pede para abrir o arquivo de novo.
 5. Abrir DXF ou "Usar estes pontos": somem a linha do modelo e os campos de eixo e virar.
 6. Um STEP de peça torneada (do SolidCraft ou de outro CAD) abre do mesmo jeito. Peça com rasgo de chaveta ou furo transversal: aviso "Não é de revolução entre Z… e Z…".
+
+## K. Rebaixo, resto e Validar novo (TORNO-RESTO-01)
+1. CAM torno › T1 › Validar: três linhas novas, todas ✓: "Alcance da pastilha: nenhum rebaixo fora do alcance", "Rosca com alívio: o fim do passe não bate em ressalto" e "Balanço da barra interna: até 1,9×Ø (aço até 4×Ø)". Gerar dá o mesmo `T1.nc`.
+2. Abrir o trabalho `EIXO-REBAIXO.casillas-job` (pasta do projeto, `torno-resto-01/`): eixo com rebaixo de 60°, DCMT (desbaste e acabamento) e VCMT "Só o resto".
+3. Op. 1 › Geometria › Rebaixo e resto: "Alcance desta pastilha: 30° (DCMT 55°, suporte SDJCR 93°)", Rebaixo "Parar onde a pastilha não alcança" e a nota "Fica resto em Z-20 a Z-28,7 (14,4 mm²)". No Perfil, o resto aparece hachurado em laranja, com a reta do alcance tracejada.
+4. Op. 1 em "Mergulhar até o fundo": a nota vira "a aresta de trás corta a peça" e, no Code, o programa simulado acusa a aresta de trás. Volte para "Parar…".
+5. Op. 3: "Corta o resto em Z-20 a Z-28,7 (…), alcance até 30°" e "Esta pastilha ainda deixa resto em Z-20 a Z-24,2" (a VCMT desce até 50°, o rebaixo tem 60°). Simular no Code: só esse pedacinho fica.
+6. Validar: "Alcance: op. 3 corta o resto da op. 1" ✓ e o aviso da op. 3. Desmarcar "Só o resto" na op. 3: a op. 1 avisa "fica resto … sem operação Só o resto depois".
