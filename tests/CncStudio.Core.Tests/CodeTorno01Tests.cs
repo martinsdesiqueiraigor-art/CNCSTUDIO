@@ -154,7 +154,7 @@ public class CodeTorno01Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         Assert.Empty(r.Rapids);
         Assert.Empty(r.BackEdge);
-        Assert.Empty(r.NoShape.Where(t => t is 1 or 2 or 3 or 4 or 7 or 8 or 9));
+        Assert.DoesNotContain(r.NoShape, t => t is 1 or 2 or 3 or 4 or 7 or 8 or 9);
         // achado real da T1 (aguarda o Igor): T7 é barra Ø16 (S16Q-SCLCR09) no pré-furo Ø12 e no Ø18; só o G71/G70 interno (linhas 143 a 152) avisa
         Assert.All(r.Holder, line => Assert.InRange(line, 143, 152));
     }
@@ -174,5 +174,25 @@ public class CodeTorno01Tests(Xunit.Abstractions.ITestOutputHelper output)
         TurningCheckResult r = Check(BoringBarInSmallBore);
         output.WriteLine(string.Join(" | ", r.Notes()));
         Assert.Contains(13, r.Holder); // G01 Z-20.
+    }
+
+    [Fact]
+    public void Validar_do_CAM_mostra_suporte_e_aresta()
+    {
+        Cam.LatheJob job = Cam.LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        TurningCheckResult shape = Cam.LatheJobValidation.ShapeChecks(T1Part.Read("T1.nc"))!;
+        IReadOnlyList<Cam.LatheCheckItem> items = Cam.LatheJobValidation.Check(job, 4000, T1Part.Bank(), shape.Rapids, shape);
+        Assert.Contains(items, i => i is { State: Cam.LatheCheckState.Ok, Text: "Pastilha: não corta além do caminho da ponta (simulação)" });
+        Assert.Contains(items, i => i.Text.StartsWith("Suporte", StringComparison.Ordinal));
+        Assert.Equal(shape.Rapids, Cam.LatheJobValidation.RapidsInStock(T1Part.Read("T1.nc")));
+    }
+
+    [Fact]
+    public void Notas_do_console()
+    {
+        var r = new TurningCheckResult([27], [13, 14], [], [5]);
+        Assert.Equal(
+            ["G00 no material: 1 (linha 27)", "Pastilha corta além do caminho da ponta (aresta de trás): linhas 13, 14", "Forma não conferida (sem cadastro da ferramenta): T5"],
+            r.Notes());
     }
 }

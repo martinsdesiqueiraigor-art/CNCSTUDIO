@@ -36,7 +36,14 @@ public static class LatheJobValidation
     /// Linhas do Validar. <paramref name="rapidsInStock"/>: linhas dos G00 que entram no bruto na simulação do programa gerado
     /// (<see cref="RapidsInStock"/>); null = não simulado (sem programa ou sem bruto).
     /// </summary>
-    public static IReadOnlyList<LatheCheckItem> Check(LatheJob job, double? maxRpm, ToolBank? bank, IReadOnlyList<int>? rapidsInStock)
+    public static IReadOnlyList<LatheCheckItem> Check(LatheJob job, double? maxRpm, ToolBank? bank, IReadOnlyList<int>? rapidsInStock) =>
+        Check(job, maxRpm, bank, rapidsInStock, null);
+
+    /// <summary>
+    /// CODE-TORNO-01: com a conferência pela forma da ferramenta (<see cref="ShapeChecks"/>), entram as linhas "Suporte" e "Pastilha
+    /// além do caminho da ponta" depois de "G00 no material".
+    /// </summary>
+    public static IReadOnlyList<LatheCheckItem> Check(LatheJob job, double? maxRpm, ToolBank? bank, IReadOnlyList<int>? rapidsInStock, TurningCheckResult? shape)
     {
         IReadOnlyList<LatheOpResult> items = LatheJobBuilder.BuildOperations(job, maxRpm);
         var list = new List<LatheCheckItem> { PartAndStock(job), FixationAndZero(job) };
@@ -57,6 +64,18 @@ public static class LatheJobValidation
             : rapidsInStock.Count == 0 ? new LatheCheckItem(LatheCheckState.Ok, "G00 no material: nenhum (simulação)")
             : new LatheCheckItem(LatheCheckState.Warning,
                 $"G00 no material: {rapidsInStock.Count} (linha{(rapidsInStock.Count > 1 ? "s" : "")} {string.Join(", ", rapidsInStock.Take(5))}{(rapidsInStock.Count > 5 ? "…" : "")})"));
+        if (shape is not null)
+        {
+            list.Add(shape.Holder.Count == 0 ? new LatheCheckItem(LatheCheckState.Ok, "Suporte: não encosta no material (simulação)")
+                : new LatheCheckItem(LatheCheckState.Warning, $"Suporte encosta no material: {TurningCheckResult.Lines(shape.Holder)}"));
+            list.Add(shape.BackEdge.Count == 0 ? new LatheCheckItem(LatheCheckState.Ok, "Pastilha: não corta além do caminho da ponta (simulação)")
+                : new LatheCheckItem(LatheCheckState.Warning, $"Pastilha corta além do caminho da ponta (aresta de trás): {TurningCheckResult.Lines(shape.BackEdge)}"));
+            if (shape.NoShape.Count > 0)
+            {
+                list.Add(new LatheCheckItem(LatheCheckState.Warning, $"Forma não conferida (sem cadastro): T{string.Join(", T", shape.NoShape)}"));
+            }
+        }
+
         return list;
     }
 
@@ -292,7 +311,13 @@ public static class LatheJobValidation
     /// <see cref="SetupBinding.ProgramFirst"/>) e devolve as linhas dos G00 que entram no bruto. Null quando o programa não traz o
     /// bruto (não dá para simular).
     /// </summary>
-    public static IReadOnlyList<int>? RapidsInStock(string program, CamDialect dialect = CamDialect.Fanuc)
+    public static IReadOnlyList<int>? RapidsInStock(string program, CamDialect dialect = CamDialect.Fanuc) => ShapeChecks(program, dialect)?.Rapids;
+
+    /// <summary>
+    /// CODE-TORNO-01: o programa gerado simulado pela forma das ferramentas do cabeçalho (como o Code abre): G00 no material, aresta de
+    /// trás, suporte e forma não conferida. Null quando o programa não traz o bruto.
+    /// </summary>
+    public static TurningCheckResult? ShapeChecks(string program, CamDialect dialect = CamDialect.Fanuc)
     {
         MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe };
         ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings);
@@ -302,13 +327,12 @@ public static class LatheJobValidation
         }
 
         MachiningSetup setup = SetupBinding.ProgramFirst(null, MachineKind.Lathe, program, analysis.ToolPath.CuttingBounds);
-        if (SimulationFactory.Create(analysis, setup, program).Simulation is not TurningSimulator sim)
+        MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
+        if (parts.Bar is null)
         {
             return null;
         }
 
-        sim.RunToEnd();
-        IReadOnlyList<Trajectory.Move> moves = analysis.ToolPath.Moves;
-        return [.. sim.RapidCollisions.Select(i => moves[i].LineNumber).Distinct()];
+        return TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(parts.Stock, analysis.ToolPath), analysis.ToolDiameterOf, setup.ToolOf);
     }
 }
