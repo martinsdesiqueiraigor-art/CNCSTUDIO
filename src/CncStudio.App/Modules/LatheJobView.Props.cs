@@ -111,6 +111,12 @@ public partial class LatheJobView
         OpInfo.IsVisible = false;
         _opTabs = null;
         _fieldBoxes.Clear();
+        if (_validarOpen)
+        {
+            ValidarProps();
+            return;
+        }
+
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
         if (SelectedOp() is not { } i || i >= _job.Operations.Count)
         {
@@ -390,6 +396,9 @@ public partial class LatheJobView
         FixNum("Ø de fixação", f.GripDiameter, (x, v) => x with { GripDiameter = v });
         FixNum("Comprimento preso", f.GripLength, (x, v) => x with { GripLength = v });
         FixNum("Balanço livre", f.StickOut, (x, v) => x with { StickOut = v });
+        // TORNO-PERFIL-02: frente da castanha (Z no desenho do perfil) e folga mínima até os cortes; vazias = não conferidas
+        FixNum("Frente da castanha", f.ChuckFrontZ, (x, v) => x with { ChuckFrontZ = v }, double.IsFinite, "Z mm");
+        FixNum("Folga mínima", f.MinClearance, (x, v) => x with { MinClearance = v }, y => y >= 0);
         // TORNO-T4: apoios informativos
         FixCheck("Contraponto", f.Tailstock, (x, v) => x with { Tailstock = v });
         FixCheck("Luneta", f.SteadyRest, (x, v) => x with { SteadyRest = v });
@@ -414,7 +423,7 @@ public partial class LatheJobView
     }
 
     /// <summary>Medida opcional da fixação: vazio = não informada.</summary>
-    private void FixNum(string label, double? value, Func<LatheFixation, double?, LatheFixation> apply)
+    private void FixNum(string label, double? value, Func<LatheFixation, double?, LatheFixation> apply, Func<double, bool>? valid = null, string unit = "mm")
     {
         var box = new TextBox { Text = value is { } v0 ? Fmt(v0) : "", Watermark = "não informado", MinHeight = 26 };
         void Commit()
@@ -439,7 +448,7 @@ public partial class LatheJobView
                 value = v;
                 LatheFixation next = apply(f, v);
                 // sem refazer o painel (o foco segue para o próximo campo); medida inválida fica em vermelho aqui e na árvore
-                if (v is { } x && !(x > 0))
+                if (v is { } x && !(valid ?? (y => y > 0))(x))
                 {
                     box.Foreground = Avalonia.Media.Brushes.IndianRed;
                 }
@@ -456,7 +465,7 @@ public partial class LatheJobView
                 Commit();
             }
         };
-        PropsPanel.Children.Add(Row(label, box, "mm"));
+        PropsPanel.Children.Add(Row(label, box, unit));
     }
 
     private void SetFixation(LatheFixation? f, bool rebuild)

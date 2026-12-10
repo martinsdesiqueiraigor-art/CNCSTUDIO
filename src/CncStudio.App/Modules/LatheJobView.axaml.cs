@@ -31,8 +31,9 @@ public partial class LatheJobView : UserControl
         InitializeComponent();
         Cube.Pick = view => Scene3D.Fit(view); // cubo de vistas: usa as vistas que a cena já tem
         TabStrip = CamShell.BuildTabs(_tabs, SetTab);
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups, PaletteClick, minButtonWidth: 58, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick, minButtonWidth: 58, opsMenu: true));
         BuildBankSelector();
+        BuildCenterTabs();
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
@@ -100,6 +101,7 @@ public partial class LatheJobView : UserControl
                 card.BringIntoView();
             }
 
+            _validarOpen = false; // escolher algo na árvore fecha o Validar
             BuildProps();
             UpdatePreview();
         };
@@ -256,6 +258,9 @@ public partial class LatheJobView : UserControl
                 return;
             case "salvar-trabalho":
                 await SaveJob();
+                return;
+            case "validar":
+                OpenValidar();
                 return;
         }
 
@@ -584,6 +589,7 @@ public partial class LatheJobView : UserControl
 
         UpdatePreview();
         Update3D();
+        BuildSequence();
     }
 
     /// <summary>Linha de status: operações incompletas e o número do programa que está no trabalho (nada inventado).</summary>

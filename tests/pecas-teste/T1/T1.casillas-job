@@ -123,6 +123,14 @@
       9.5
     ]
   ],
+  "fixation": {
+    "kind": "castanhas",
+    "gripDiameter": 50,
+    "gripLength": 13,
+    "stickOut": 77,
+    "chuckFrontZ": -76,
+    "minClearance": 2
+  },
   "operations": [
     {
       "kind": "Facing",

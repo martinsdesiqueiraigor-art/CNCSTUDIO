@@ -122,10 +122,10 @@ public static partial class CamHandoffProgram
 
     /// <summary>
     /// TORNO-FERR-01 (achado 3 da T1): barra do torno com a posição da face no referencial do programa: "BRUTO D50 X 90 EM Z1"
-    /// (Z da face do lado de fora; a barra vai até Z − comprimento). Null sem barra.
+    /// (Z da face do lado de fora; a barra vai até Z − comprimento). TORNO-PERFIL-02: tubo "BRUTO D50 X D20 X 90 EM Z1". Null sem barra.
     /// </summary>
     public static string? LatheStockNote(HandoffStock? s) =>
-        s is { Kind: HandoffStockKind.Round, Axis: StockAxis.Z } && s.CommentText() is { } text ? $"{text} EM Z{N(s.Z + s.Height)}" : null;
+        s is { Kind: HandoffStockKind.Round or HandoffStockKind.Tube, Axis: StockAxis.Z } && s.CommentText() is { } text ? $"{text} EM Z{N(s.Z + s.Height)}" : null;
 
     /// <summary>
     /// Bruto com a posição no referencial do programa: "BRUTO 70 X 50 X 20 EM X-35 Y-25 Z-20" (prisma: menor canto; redondo e tubo em pé:
@@ -215,7 +215,7 @@ public static partial class CamHandoffProgram
             : null;
     }
 
-    /// <summary>Barra do torno escrita com "EM Z" (a face): redonda no eixo Z, de Z − comprimento até a face. Null sem posição.</summary>
+    /// <summary>Barra do torno escrita com "EM Z" (a face): redonda (ou tubo, TORNO-PERFIL-02) no eixo Z, de Z − comprimento até a face. Null sem posição.</summary>
     public static HandoffStock? LatheStockAt(string line)
     {
         if (LatheStockRegex().Match(line) is not { Success: true } m)
@@ -224,7 +224,9 @@ public static partial class CamHandoffProgram
         }
 
         double h = D(m.Groups["h"].Value);
-        return new HandoffStock(HandoffStockKind.Round) { Axis = StockAxis.Z, Diameter = D(m.Groups["od"].Value), Height = h, X = 0, Y = 0, Z = D(m.Groups["z"].Value) - h };
+        return m.Groups["id"].Success
+            ? new HandoffStock(HandoffStockKind.Tube) { Axis = StockAxis.Z, Diameter = D(m.Groups["od"].Value), InnerDiameter = D(m.Groups["id"].Value), Height = h, X = 0, Y = 0, Z = D(m.Groups["z"].Value) - h }
+            : new HandoffStock(HandoffStockKind.Round) { Axis = StockAxis.Z, Diameter = D(m.Groups["od"].Value), Height = h, X = 0, Y = 0, Z = D(m.Groups["z"].Value) - h };
     }
 
     /// <summary>
@@ -283,7 +285,7 @@ public static partial class CamHandoffProgram
     [GeneratedRegex(@"BRUTO\s+(?:D(?<od>" + Number + @")\s+X\s+(?:D(?<id>" + Number + @")\s+X\s+)?(?<h>" + Number + @")|(?<w>" + Number + @")\s+X\s+(?<dp>" + Number + @")\s+X\s+(?<ph>" + Number + @"))\s+EM\s+X(?<x>" + Number + @")\s+Y(?<y>" + Number + @")\s+Z(?<z>" + Number + @")", RegexOptions.IgnoreCase)]
     private static partial Regex StockRegex();
 
-    [GeneratedRegex(@"BRUTO\s+D(?<od>" + Number + @")\s+X\s+(?<h>" + Number + @")\s+EM\s+Z(?<z>" + Number + @")", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"BRUTO\s+D(?<od>" + Number + @")\s+X\s+(?:D(?<id>" + Number + @")\s+X\s+)?(?<h>" + Number + @")\s+EM\s+Z(?<z>" + Number + @")", RegexOptions.IgnoreCase)]
     private static partial Regex LatheStockRegex();
 
     [GeneratedRegex(@"^(?<k>[RAL])(?<v>" + Number + @")$", RegexOptions.IgnoreCase)]

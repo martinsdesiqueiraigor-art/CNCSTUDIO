@@ -57,3 +57,12 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 4. Na operação 2, marque só os trechos 1 e 3: a operação fica amarela com "Os trechos escolhidos precisam ser seguidos" e o rodapé "Falta Trechos seguidos"; Salvar continua funcionando. Marque o 2 também: volta a gerar.
 5. Abra um trabalho antigo (`torno-eixo` dos exemplos): perfil completo, gera igual ao de antes.
 
+
+## H. Castanha, folga, Validar e Sequência (TORNO-PERFIL-02)
+1. Abra o `T1.casillas-job`. Preparação › Fixação: castanhas, Ø50, preso 13, balanço 77, "Frente da castanha" −76 e "Folga mínima" 2. Bruto: "Barra maciça", Ø50 × 90, face Z1.
+2. Operações › Perfil: castanha cinza de Z−76 a Z−89 com "castanha · frente Z−76 · folga 2", faixa âmbar da folga, faixa vermelha do sangramento (Z−70 a Z−73) e as cotas 70 (peça), 90 (bruto, +1 na face), Ø46 e Ø50.
+3. Faixa › CONFERIR › **Validar**: todas as linhas ✓ com um perfil de máquina ativo (sem perfil, só a rotação fica "!"); "Corte vai até Z−73: 3 mm da castanha (op. 10, SANGRAR)" e "G00 no material: nenhum (simulação)".
+4. Mude a folga mínima para 5: a linha do corte vira "!" e Gerar continua. Apague a folga: "Folga não verificada: falta a folga mínima". Volte para 2.
+5. Bruto › Tubo, Ø interno 20: comentário `BRUTO D50 X D20 X 90 EM Z1` no código; um Faceamento novo nasce com Ø interno 20. Ø interno 50 é recusado. Volte para Barra maciça.
+6. Operações › **Sequência**: 10 linhas. Apague o avanço do acabamento da op. 3: a célula fica amarela e o Estado diz "Incompleta: Falta Avanço do acabamento"; Desfazer volta. ▲ ▼ mudam a ordem; o sangramento (🔒) fica por último.
+7. `T1.nc` não muda (o teste da peça confere).
