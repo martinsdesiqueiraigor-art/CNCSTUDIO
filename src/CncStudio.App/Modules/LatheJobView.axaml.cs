@@ -33,6 +33,7 @@ public partial class LatheJobView : UserControl
         TabStrip = CamShell.BuildTabs(_tabs, SetTab);
         _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick, minButtonWidth: 58, opsMenu: true));
         BuildBankSelector();
+        BuildCenterTabs();
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
@@ -588,6 +589,7 @@ public partial class LatheJobView : UserControl
 
         UpdatePreview();
         Update3D();
+        BuildSequence();
     }
 
     /// <summary>Linha de status: operações incompletas e o número do programa que está no trabalho (nada inventado).</summary>
