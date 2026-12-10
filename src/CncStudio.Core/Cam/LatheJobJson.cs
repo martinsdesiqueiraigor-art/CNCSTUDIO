@@ -207,6 +207,17 @@ public static class LatheJobJson
                 o["turning"]!["compensation"] = NoseCompensations.Code(t.Compensation);
             }
 
+            // TORNO-RESTO-01: só grava o que difere de antes (mergulhar, não só o resto): o arquivo antigo grava igual
+            if (t.Undercut == LatheUndercut.Reach)
+            {
+                o["turning"]!["undercut"] = "alcance";
+            }
+
+            if (t.RestOnly)
+            {
+                o["turning"]!["restOnly"] = true;
+            }
+
             // TORNO-PERFIL-01: só grava quando há trechos ou limites (perfil completo = arquivo igual ao de antes)
             if (t.Region is { IsFull: false } rg)
             {
@@ -498,6 +509,14 @@ public static class LatheJobJson
                     Compensation = tu["compensation"] is null ? NoseCompensation.None
                         : NoseCompensations.From(CamJobJson.Str(tu, "compensation")) ?? throw new CamJobJson.FormatException("Compensação do raio da ponta desconhecida."),
                     Region = tu["region"] is null ? null : RegionFrom(tu["region"] as JsonObject ?? throw new CamJobJson.FormatException("Trechos da operação inválidos no arquivo.")),
+                    Undercut = tu["undercut"] is null ? LatheUndercut.Plunge
+                        : CamJobJson.Str(tu, "undercut") switch
+                        {
+                            "alcance" => LatheUndercut.Reach,
+                            "mergulhar" => LatheUndercut.Plunge,
+                            _ => throw new CamJobJson.FormatException("Modo do rebaixo desconhecido."),
+                        },
+                    RestOnly = tu["restOnly"] is not null && CamJobJson.Bool(tu, "restOnly"),
                 },
             };
         }

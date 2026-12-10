@@ -43,6 +43,11 @@ public sealed class LatheProfileView : Control
     private double? _chuckFront, _chuckLength, _clearance;
     private LatheSetupDims? _dims;
     private (double Front, double Back)? _parting;
+    // TORNO-RESTO-01: faixas de resto da operação escolhida (hachura laranja; o lado da reta do alcance tracejado)
+    private IReadOnlyList<LatheRestArea> _rest = [];
+    private static readonly Color RestColor = Color.Parse("#F0A040");
+    private static readonly IPen RestLinePen = new Pen(new SolidColorBrush(RestColor), 2, new DashStyle([3, 2], 0));
+    private static readonly IPen RestHatchPen = new Pen(new SolidColorBrush(RestColor, 0.9), 1);
     private IReadOnlyList<List<Point2>> _faded = [], _active = [];
     private LatheProfileSelection? _sel;
     private double _minX, _minY, _scale, _ox, _oy;
@@ -77,6 +82,13 @@ public sealed class LatheProfileView : Control
         _chuckLength = fixation?.GripLength;
         _clearance = fixation?.ChuckFrontZ is null ? null : fixation.MinClearance;
         (_dims, _parting) = (dims, parting);
+        InvalidateVisual();
+    }
+
+    /// <summary>TORNO-RESTO-01: resto da operação escolhida (vazio = nada).</summary>
+    public void SetRest(IReadOnlyList<LatheRestArea> rest)
+    {
+        _rest = rest;
         InvalidateVisual();
     }
 
@@ -253,6 +265,11 @@ public sealed class LatheProfileView : Control
             }
         }
 
+        foreach (LatheRestArea restArea in _rest)
+        {
+            DrawRest(context, restArea, Map);
+        }
+
         DrawDims(context, Map, maxY);
 
         // legenda numa faixa no alto, à esquerda (à direita fica o botão 3D); quebra a linha quando não cabe
@@ -275,6 +292,7 @@ public sealed class LatheProfileView : Control
             (_stockInnerR is null ? "bruto (barra)" : "bruto (tubo)", Stock, _stockR is not null),
             ("castanha (altura ilustrativa)", Chuck, jawShown), ($"folga mínima {(_clearance is { } g ? Fmt(g) : "")} mm", Gap, jawShown && _clearance is > 0),
             ("faixa do sangramento", Parting, _parting is not null && _stockR is not null),
+            ("resto (a pastilha não alcança)", RestColor, _rest.Count > 0),
         })
         {
             if (!show)
@@ -403,5 +421,28 @@ public sealed class LatheProfileView : Control
         }
 
         return geometry;
+    }
+
+    /// <summary>Resto: preenchimento leve, hachura a 45° recortada no polígono e a reta do alcance (último → primeiro ponto) tracejada.</summary>
+    private static void DrawRest(DrawingContext context, LatheRestArea area, Func<Point2, Point> map)
+    {
+        if (area.Polygon.Count < 3)
+        {
+            return;
+        }
+
+        Point[] pts = [.. area.Polygon.Select(map)];
+        Geometry poly = Poly([.. pts], true);
+        context.DrawGeometry(new SolidColorBrush(RestColor, 0.2), null, poly);
+        double minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X), minY = pts.Min(p => p.Y), maxY = pts.Max(p => p.Y);
+        using (context.PushGeometryClip(poly))
+        {
+            for (double x = minX - (maxY - minY); x < maxX; x += 6)
+            {
+                context.DrawLine(RestHatchPen, new Point(x, maxY), new Point(x + (maxY - minY), minY));
+            }
+        }
+
+        context.DrawLine(RestLinePen, pts[^1], pts[0]);
     }
 }
