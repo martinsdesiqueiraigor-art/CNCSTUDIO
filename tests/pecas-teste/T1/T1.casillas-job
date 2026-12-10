@@ -359,10 +359,11 @@
         "maxRpm": 3000,
         "rpm": 0,
         "type": "desbaste-interno",
+        "isoCode": "CCMT 060204",
         "noseRadius": 0.4,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "S16Q-SCLCR09"
+        "holderCode": "S08H-SCLCR06"
       },
       "turning": {
         "stockDiameter": 12,

@@ -180,8 +180,8 @@ public class WebFerrIso01Tests
         SetupTool t7 = Assert.Single(FromT1(own).Tools, t => t.Number == 7);
         Assert.Equal(ToolKind.TurnInternal, t7.Kind);
         Assert.Null(own.Tools[0].IsoCode);
-        // O T7 do T1 não tem código ISO no cabeçalho: continua sem
-        Assert.Null(t7.IsoCode);
+        // CODE-TORNO-01 (Igor, 10/12: T1 com barra menor): o T7 da T1 agora traz CCMT060204 no cabeçalho, e o setup sem código recebe o do programa
+        Assert.Equal("CCMT060204", t7.IsoCode);
     }
 
     [Fact]

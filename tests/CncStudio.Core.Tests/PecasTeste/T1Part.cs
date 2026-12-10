@@ -47,7 +47,7 @@ internal static class T1Part
             new BankTool(4) { Name = "Rosca ext. 60", Type = BankToolType.ThreadExternal, TipAngle = 60, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "SER 2525M16" },
             new BankTool(5) { Name = "Broca de centro D6", Type = BankToolType.Drill, Diameter = 6, TipAngle = 90 },
             new BankTool(6) { Name = "Broca D12", Type = BankToolType.Drill, Diameter = 12, TipAngle = 118 },
-            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4, Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "S16Q-SCLCR09" },
+            new BankTool(7) { Name = "Barra interna R0.4", Type = BankToolType.TurnInternal, NoseRadius = 0.4, IsoCode = "CCMT 060204", Hand = LatheToolHand.Right, Reference = LatheToolReference.TheoreticalTip, HolderCode = "S08H-SCLCR06" }, // CODE-TORNO-01: barra Ø8 (cabe no pré-furo Ø12)
             new BankTool(8) { Name = "Bedame de face 3", Type = BankToolType.PartFace, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
             new BankTool(9) { Name = "Bedame sangrar 3", Type = BankToolType.PartExternal, InsertWidth = 3, Hand = LatheToolHand.Right, Reference = LatheToolReference.FrontEdge, HolderCode = "MGEHR 2525-3" },
         ],
