@@ -195,6 +195,25 @@ public sealed record TurningParams(
 
     /// <summary>TORNO-PERFIL-01: trechos e limites de Z do contorno (null = perfil completo, como antes).</summary>
     public LatheRegion? Region { get; init; }
+
+    /// <summary>
+    /// TORNO-RESTO-01: no rebaixo, mergulhar até o fundo (como antes; ausente no arquivo) ou parar onde a pastilha não alcança
+    /// (<see cref="LatheReach"/>). A operação nova da tela nasce em <see cref="LatheUndercut.Reach"/>.
+    /// </summary>
+    public LatheUndercut Undercut { get; init; }
+
+    /// <summary>TORNO-RESTO-01: corta só o resto deixado pelas operações de torneamento anteriores do mesmo lado.</summary>
+    public bool RestOnly { get; init; }
+}
+
+/// <summary>TORNO-RESTO-01: o que a operação faz num rebaixo mais íngreme que a pastilha alcança.</summary>
+public enum LatheUndercut
+{
+    /// <summary>Mergulhar até o fundo (como antes): a aresta de trás pode cortar a peça.</summary>
+    Plunge,
+
+    /// <summary>Parar onde a pastilha não alcança: o caminho segue o envelope e fica resto.</summary>
+    Reach,
 }
 
 /// <summary>Operações de torno 2D. Saídas neutras; o pós-processador escreve o G-code.</summary>
@@ -237,6 +256,44 @@ public static class LatheOperations
         if (p.AllowanceR < 0 || p.AllowanceZ < 0)
         {
             return Fail("O sobremetal não pode ser negativo.");
+        }
+
+        // TORNO-RESTO-01: alcance da pastilha no rebaixo (no pedaço da operação)
+        var warnings = new List<string>();
+        if (LatheReach.MaxAngle(tool) is { } reach)
+        {
+            LatheReachResult rr = LatheReach.Envelope(profile, reach.Degrees, p.Internal);
+            if (rr.HasRest)
+            {
+                double zf = profile.Start.X, zb = profile.End.X;
+                if (p.Region is { IsFull: false } rg0)
+                {
+                    if (LatheRegions.Cut(profile, rg0, p.Internal, out string? cutError) is not { } piece0)
+                    {
+                        return Fail(cutError!);
+                    }
+
+                    zf = piece0.Piece.Start.X;
+                    zb = piece0.Piece.End.X;
+                }
+
+                IReadOnlyList<LatheRestArea> inside = LatheReach.Within(rr.Rest, zf, zb);
+                if (inside.Count > 0 && p.Undercut == LatheUndercut.Reach)
+                {
+                    // os trechos por número mudam com o envelope: o pedaço vira limites de Z
+                    if (p.Region is { IsFull: false })
+                    {
+                        p = p with { Region = new LatheRegion(ZFront: zf, ZBack: zb) };
+                    }
+
+                    profile = rr.Envelope;
+                    warnings.Add($"Fica resto em {LatheReach.Describe(inside)}: a pastilha desce até {LatheReach.N(reach.Degrees)}°. Corte com uma operação \"Só o resto\".");
+                }
+                else if (inside.Count > 0)
+                {
+                    warnings.Add($"Rebaixo mais íngreme que a pastilha alcança ({LatheReach.N(reach.Degrees)}°) em {LatheReach.Describe(inside)}: a aresta de trás corta a peça. Use \"Parar onde a pastilha não alcança\" e uma operação \"Só o resto\".");
+                }
+            }
         }
 
         // TORNO-PERFIL-01: só o pedaço escolhido (trechos e limites de Z); a compensação usa o contorno inteiro nos cantos da borda
@@ -287,7 +344,6 @@ public static class LatheOperations
             return Fail("A folga de aproximação não cabe dentro do pré-furo.");
         }
 
-        var warnings = new List<string>();
         if (undercut)
         {
             warnings.Add("Perfil com rebaixo: o desbaste mergulha dentro do rebaixo (G71 tipo II no Fanuc, CYCLE95 no Siemens). Confira se a pastilha alcança o fundo e as paredes.");

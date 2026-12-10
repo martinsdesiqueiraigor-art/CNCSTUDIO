@@ -308,7 +308,7 @@ public static class LatheJobBuilder
             }
             else
             {
-                items.Add(new LatheOpResult(i, false, BuildOne(job, s)));
+                items.Add(new LatheOpResult(i, false, BuildOne(job, i)));
             }
         }
 
@@ -371,8 +371,9 @@ public static class LatheJobBuilder
     public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
         job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
 
-    private static LatheResult BuildOne(LatheJob job, LatheOperationSpec s)
+    private static LatheResult BuildOne(LatheJob job, int index)
     {
+        LatheOperationSpec s = job.Operations[index];
         if (LatheJobInfo.MissingError(s) is { } missing)
         {
             return new LatheResult(null, missing);
@@ -395,9 +396,23 @@ public static class LatheJobBuilder
         switch (s.Kind)
         {
             case LatheOpKind.Turning:
-                result = job.ContourFor(s) is not { } contour
-                    ? new LatheResult(null, LatheRegions.NoBore)
-                    : LatheOperations.Turning(contour, s.Tool, s.SafeZ, safeR, s.Turning! with { Clearance = s.Clearance });
+                if (job.ContourFor(s) is not { } contour)
+                {
+                    result = new LatheResult(null, LatheRegions.NoBore);
+                }
+                else if (s.Turning!.RestOnly)
+                {
+                    // TORNO-RESTO-01: só a faixa do resto das anteriores, entrando pelo ponto mais alto dela
+                    LatheRestPlan rest = LatheRest.Of(job, index, contour);
+                    result = rest.Error is { } restError
+                        ? new LatheResult(null, restError)
+                        : LatheOperations.Turning(contour, s.Tool, s.SafeZ, safeR, s.Turning with { Clearance = s.Clearance, Region = rest.Region, StockDiameter = rest.StockDiameter });
+                }
+                else
+                {
+                    result = LatheOperations.Turning(contour, s.Tool, s.SafeZ, safeR, s.Turning with { Clearance = s.Clearance });
+                }
+
                 break;
             case LatheOpKind.Facing:
                 FacingSpec f = s.Facing!;
@@ -915,7 +930,8 @@ public static class LatheJobInfo
         spec = kind switch
         {
             // TORNO-TNR-01: a operação nova da tela nasce com a compensação no computador (padrão aprovado pelo Igor, decisão 5a)
-            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) { Compensation = NoseCompensation.Computer } },
+            // TORNO-RESTO-01: e para onde a pastilha não alcança no rebaixo (decisão do Igor, 10/12)
+            LatheOpKind.Turning => spec with { Turning = new TurningParams(0, isInternal, true, true, 0, 0, 0, 0, 0, 0, 0) { Compensation = NoseCompensation.Computer, Undercut = LatheUndercut.Reach } },
             LatheOpKind.Facing => spec with { Facing = new FacingSpec(0, 0, 0, 0, 0, 0) },
             LatheOpKind.Drilling => spec with { Drill = new LatheDrillSpec(0, 0, 0, 0) },
             LatheOpKind.Threading => spec with { Thread = new ThreadingParams(isInternal, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) },

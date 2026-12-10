@@ -128,4 +128,132 @@ public class TornoResto01Tests
         Assert.Empty(LatheReach.Envelope(job.Profile!, 30, false).Rest);
         Assert.Empty(LatheReach.Envelope(job.Bore!, 3, true).Rest);
     }
+
+    // ---------- S2: operação, arquivo e builder ----------
+
+    /// <summary>Rebaixo de 45°: a DCMT (30°) deixa resto, a VCMT (50°) alcança.</summary>
+    internal static LatheProfile Undercut45() => P((0, 14), (-1, 15), (-20, 15), (-25, 10), (-30, 10), (-30, 18), (-60, 18));
+
+    internal static LatheTool Dcmt => new(1, "Desbaste DCMT", 250, 3000) { Type = BankToolType.TurnExternal, IsoCode = "DCMT 11T308", HolderCode = "SDJCR 2525M11", NoseRadius = 0.8, Reference = LatheToolReference.TheoreticalTip, Hand = LatheToolHand.Right };
+
+    internal static LatheTool Vcmt => new(2, "Resto VCMT", 300, 3000) { Type = BankToolType.TurnExternal, IsoCode = "VCMT 160404", HolderCode = "SVJCR 2525M16", NoseRadius = 0.4, Reference = LatheToolReference.TheoreticalTip, Hand = LatheToolHand.Right };
+
+    private static LatheOperationSpec Turn(LatheTool tool, LatheUndercut mode, bool restOnly = false) =>
+        new(LatheOpKind.Turning, tool)
+        {
+            Label = restOnly ? "RESTO" : "DESBASTE",
+            Turning = new TurningParams(40, false, true, true, 2, 1.5, 0.5, 0.2, 0.1, 0.25, 0.1) { Compensation = NoseCompensation.Computer, Undercut = mode, RestOnly = restOnly },
+        };
+
+    internal static LatheJob Job(LatheUndercut first = LatheUndercut.Reach, bool withRest = true)
+    {
+        var job = new LatheJob { Name = "EIXO REBAIXO", Profile = Undercut45(), Stock = new LatheJobStock(40, 64, 1) };
+        job.Operations.Add(Turn(Dcmt, first));
+        if (withRest)
+        {
+            job.Operations.Add(Turn(Vcmt, LatheUndercut.Reach, restOnly: true));
+        }
+
+        return job;
+    }
+
+    [Fact]
+    public void Parar_onde_alcanca_segue_o_envelope_e_avisa_o_resto()
+    {
+        LatheOpResult r = LatheJobBuilder.BuildOperations(Job())[0];
+        LatheOperation op = r.Result!.Operation!;
+        Assert.Contains(op.Warnings, w => w.StartsWith("Fica resto em Z-20 a Z-28,7", StringComparison.Ordinal));
+        // o ciclo (já compensado) não desce mais íngreme que 30°: nenhum trecho com queda > tan 30° (folga para os arcos da compensação)
+        foreach (Segment2 g in op.Cycle!.Profile.Segments.Where(g => !g.IsArc && g.Start.X - g.End.X > 1e-6))
+        {
+            Assert.True((g.Start.Y - g.End.Y) / (g.Start.X - g.End.X) <= Tan30 + 1e-6, $"{g.Start} → {g.End}");
+        }
+    }
+
+    [Fact]
+    public void Mergulhar_avisa_a_aresta_de_tras_e_gera_como_antes()
+    {
+        LatheJob job = Job(LatheUndercut.Plunge, withRest: false);
+        LatheOperation op = LatheJobBuilder.BuildOperations(job)[0].Result!.Operation!;
+        Assert.Contains(op.Warnings, w => w.StartsWith("Rebaixo mais íngreme que a pastilha alcança (30°) em Z-20 a Z-28,7", StringComparison.Ordinal));
+        LatheOperation old = LatheOperations.Turning(Undercut45(), Dcmt with { IsoCode = null }, 50, 40, job.Operations[0].Turning! with { Clearance = 2 }).Operation!;
+        Assert.Equal(old.Cycle!.Profile.Segments, op.Cycle!.Profile.Segments);
+    }
+
+    [Fact]
+    public void So_o_resto_corta_so_a_faixa_do_rebaixo()
+    {
+        LatheOpResult r = LatheJobBuilder.BuildOperations(Job())[1];
+        Assert.True(r.Ok, r.Error);
+        LatheCycle c = r.Result!.Operation!.Cycle!;
+        Assert.Equal(-20 + 2, c.StartZ, 6);
+        Assert.Equal(15 + 2, c.StartR, 6);
+        Assert.DoesNotContain(r.Result.Operation!.Warnings, w => w.StartsWith("Fica resto", StringComparison.Ordinal));
+        LatheRestPlan plan = LatheRest.Of(Job(), 1, Undercut45());
+        Assert.Equal(30, plan.Angle, 6);
+        Assert.Equal([0], plan.From);
+        Assert.Equal(-20, plan.Region!.ZFront!.Value, 6);
+        Assert.Equal(-20 - (5 / Tan30), plan.Region.ZBack!.Value, 3);
+    }
+
+    [Fact]
+    public void So_o_resto_sem_resto_ou_sem_anterior_e_erro()
+    {
+        Assert.Equal(LatheRest.NothingLeft, LatheJobBuilder.BuildOperations(Job(LatheUndercut.Plunge))[1].Error);
+        var job = new LatheJob { Profile = Undercut45() };
+        job.Operations.Add(Turn(Vcmt, LatheUndercut.Reach, restOnly: true));
+        Assert.Equal(LatheRest.NoPrevious, LatheJobBuilder.BuildOperations(job)[0].Error);
+    }
+
+    [Fact]
+    public void Programa_com_resto_gera_e_a_pastilha_nao_corta_alem_da_ponta()
+    {
+        LatheBuild build = LatheJobBuilder.Build(Job());
+        Assert.Empty(build.Errors);
+        Assert.Contains("G71", build.Program, StringComparison.Ordinal);
+        Simulation.TurningCheckResult shape = LatheJobValidation.ShapeChecks(build.Program)!;
+        Assert.Empty(shape.BackEdge);
+
+        // mergulhando com a DCMT, a simulação pela forma acusa a aresta de trás
+        Simulation.TurningCheckResult plunge = LatheJobValidation.ShapeChecks(LatheJobBuilder.Build(Job(LatheUndercut.Plunge, withRest: false)).Program)!;
+        Assert.NotEmpty(plunge.BackEdge);
+    }
+
+    [Fact]
+    public void Arquivo_guarda_rebaixo_e_so_o_resto()
+    {
+        LatheJob job = Job();
+        string json = LatheJobJson.ToJson(job);
+        Assert.Contains("\"undercut\": \"alcance\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"restOnly\": true", json, StringComparison.Ordinal);
+        LatheJob back = LatheJobJson.FromJson(json).Job!;
+        Assert.Equal(LatheUndercut.Reach, back.Operations[0].Turning!.Undercut);
+        Assert.False(back.Operations[0].Turning!.RestOnly);
+        Assert.True(back.Operations[1].Turning!.RestOnly);
+        Assert.Equal(json, LatheJobJson.ToJson(back));
+    }
+
+    [Fact]
+    public void Arquivo_sem_os_campos_mergulha_como_antes()
+    {
+        LatheJob job = Job(LatheUndercut.Plunge, withRest: false);
+        string json = LatheJobJson.ToJson(job);
+        Assert.DoesNotContain("undercut", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("restOnly", json, StringComparison.Ordinal);
+        Assert.Equal(LatheUndercut.Plunge, LatheJobJson.FromJson(json).Job!.Operations[0].Turning!.Undercut);
+    }
+
+    [Fact]
+    public void Operacao_nova_da_tela_nasce_parando_onde_alcanca()
+    {
+        Assert.Equal(LatheUndercut.Reach, LatheJobInfo.NewBlank(LatheOpKind.Turning, false).Turning!.Undercut);
+    }
+
+    [Fact]
+    public void T1_gera_o_mesmo_programa()
+    {
+        LatheJob job = LatheJobJson.FromJson(PecasTeste.T1Part.Read("T1.casillas-job")).Job!;
+        Assert.Equal(PecasTeste.T1Part.Read("T1.nc").Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(),
+            LatheJobBuilder.Build(job, null, PecasTeste.T1Part.Bank()).Program.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd());
+    }
 }
