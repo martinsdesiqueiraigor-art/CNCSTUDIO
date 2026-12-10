@@ -155,8 +155,8 @@ public class CodeTorno01Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Empty(r.Rapids);
         Assert.Empty(r.BackEdge);
         Assert.DoesNotContain(r.NoShape, t => t is 1 or 2 or 3 or 4 or 7 or 8 or 9);
-        // achado real da T1 (aguarda o Igor): T7 é barra Ø16 (S16Q-SCLCR09) no pré-furo Ø12 e no Ø18; só o G71/G70 interno (linhas 143 a 152) avisa
-        Assert.All(r.Holder, line => Assert.InRange(line, 143, 152));
+        // a T7 era barra Ø16 (S16Q) no pré-furo Ø12 e avisava suporte; Igor (10/12) escolheu a barra Ø8 (S08H-SCLCR06): sem aviso
+        Assert.Empty(r.Holder);
     }
 
     [Fact]
@@ -194,5 +194,25 @@ public class CodeTorno01Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(
             ["G00 no material: 1 (linha 27)", "Pastilha corta além do caminho da ponta (aresta de trás): linhas 13, 14", "Forma não conferida (sem cadastro da ferramenta): T5"],
             r.Notes());
+    }
+
+    [Theory]
+    [InlineData("S16Q-SCLCR09", 16.0)]
+    [InlineData("S08H-SCLCR06", 8.0)]
+    [InlineData("A10K-SCLCR06", 10.0)]
+    [InlineData("SDJCR2525M11", null)]
+    [InlineData("", null)]
+    public void Barra_pelo_codigo(string code, double? diameter) => Assert.Equal(diameter, InsertIso.BoringBarDiameter(code));
+
+    [Fact]
+    public void Desenho_da_barra_usa_o_diametro_do_codigo()
+    {
+        LatheToolShape.HolderPart Bar(string code) =>
+            Assert.Single(LatheToolShape.Of(new SetupTool { Kind = ToolKind.TurnInternal, IsoCode = "CCMT060204", HolderCode = code }).Holders);
+        LatheToolShape.HolderPart small = Bar("S08H-SCLCR06"), big = Bar("S16Q-SCLCR09");
+        Assert.Equal(8, small.Polygon.Max(p => p.X) - small.Polygon.Min(p => p.X), 6);
+        Assert.Equal(16, big.Polygon.Max(p => p.X) - big.Polygon.Min(p => p.X), 6);
+        // eixo da barra Ø8 a ~6 mm da ponta (f de catálogo do S08H-SCLCR06)
+        Assert.InRange(-(small.Polygon.Max(p => p.X) + small.Polygon.Min(p => p.X)) / 2, 5.5, 6.5);
     }
 }

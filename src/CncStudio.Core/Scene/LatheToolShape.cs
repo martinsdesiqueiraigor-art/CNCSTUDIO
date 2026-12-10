@@ -93,7 +93,7 @@ public sealed record LatheToolShape(
         };
 
         // Interna: espelha em X (o corpo fica do lado do eixo) e troca o corpo por uma barra que sai do furo
-        return IsInternal(kind) ? shape.Mirrored() : shape;
+        return IsInternal(kind) ? shape.Mirrored(InsertIso.BoringBarDiameter(tool?.HolderCode)) : shape;
     }
 
     // Inserto rômbico de 80° (CNMG 12 = 12,7 mm), ponta na origem; cabo quadrado de 25 mm atrás dele (como um PCLNR 2525)
@@ -293,15 +293,40 @@ public sealed record LatheToolShape(
         return (PartingHeadLength + l.Widen + 10, l.Z0 + ShankSize / 2, 4 + 2);
     }
 
-    /// <summary>Espelho em X; nas ferramentas internas o corpo é uma barra que corre ao longo de Z, para fora do furo.</summary>
-    private LatheToolShape Mirrored()
+    /// <summary>
+    /// Espelho em X; nas ferramentas internas o corpo é uma barra que corre ao longo de Z, para fora do furo. CODE-TORNO-01: o Ø da barra
+    /// vem do código do suporte (S08H = Ø8, S16Q = Ø16; sem código, 16) e o eixo dela fica a Ø/2 + 0,3 × a largura da pastilha da ponta
+    /// (perto do "f" de catálogo: S16Q-SCLCR09 ≈ 11, S08H-SCLCR06 ≈ 6).
+    /// </summary>
+    private LatheToolShape Mirrored(double? barDiameter)
     {
         static IReadOnlyList<(double X, double Z)> Flip(IReadOnlyList<(double X, double Z)> p) =>
             [.. p.Select(v => (-v.X, v.Z)).Reverse()];
 
-        double reach = Insert.Max(p => p.X);
-        double center = -(reach * 0.45 + BoringBarSize / 2);
-        HolderPart bar = Rect(center - BoringBarSize / 2, center + BoringBarSize / 2, 3.5, 100, -BoringBarSize / 2, BoringBarSize / 2, round: true);
+        double size = barDiameter ?? BoringBarSize;
+        double center = -(size / 2 + 0.3 * Width(Insert));
+        HolderPart bar = Rect(center - size / 2, center + size / 2, 3.5, 100, -size / 2, size / 2, round: true);
         return this with { Insert = Flip(Insert), Holders = [bar] };
+    }
+
+    /// <summary>Menor largura do polígono (convexo): na pastilha rômbica, o círculo inscrito.</summary>
+    private static double Width(IReadOnlyList<(double X, double Z)> poly)
+    {
+        double best = double.PositiveInfinity;
+        for (int k = 0; k < poly.Count; k++)
+        {
+            (double x0, double z0) = poly[k];
+            (double x1, double z1) = poly[(k + 1) % poly.Count];
+            double len = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((z1 - z0) * (z1 - z0)));
+            if (len < 1e-9)
+            {
+                continue;
+            }
+
+            double far = poly.Max(q => Math.Abs(((q.X - x0) * (z1 - z0)) - ((q.Z - z0) * (x1 - x0))) / len);
+            best = Math.Min(best, far);
+        }
+
+        return double.IsFinite(best) ? best : 0;
     }
 }

@@ -92,6 +92,16 @@ public sealed partial record InsertIso(char Shape, double NoseAngle, double Size
         return new InsertIso(shape, Angles[shape], size, thickness, nose, m.Value);
     }
 
+    /// <summary>CODE-TORNO-01: Ø da barra de mandrilar pelo código ISO (S16Q-SCLCR09 = 16, A10K… = 10); null quando não reconhece.</summary>
+    public static double? BoringBarDiameter(string? holderCode)
+    {
+        Match m = BarRegex().Match((holderCode ?? "").Replace(" ", "").ToUpperInvariant());
+        return m.Success && int.Parse(m.Groups["d"].Value, CultureInfo.InvariantCulture) is >= 4 and <= 80 and int d ? d : null;
+    }
+
+    [GeneratedRegex(@"^[ACEFS](?<d>\d{2})[A-Z]-")]
+    private static partial Regex BarRegex();
+
     /// <summary>
     /// Ângulo de posição κ do suporte pelo código (ex.: "SDJCR2525M11", "PCLNR", "S16Q-SCLCR09"); null quando não reconhece.
     /// </summary>

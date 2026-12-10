@@ -16,10 +16,9 @@
 
 **Conferido na nuvem:** T1 pela pastilha igual à de antes (diferença 0 mm em todas as fatias); tempo da T1 1,1× o de antes (26 → 29 ms no Linux); mergulho a 90° com VCMT: o Ø40 atrás baixa para r15,15 (52° da aresta de trás) e avisa a linha 13; barra Ø16 em furo Ø12 avisa suporte. Code desktop sem tela: o botão mostra "⚠ 1 aresta de trás" ao abrir o programa (foto em /mnt/project-files/code-torno-01/).
 
-**Achado (decisão do Igor pendente):** a T7 da T1 é uma barra de mandrilar Ø16 (S16Q-SCLCR09, furo mínimo ~Ø20) trabalhando no pré-furo Ø12 e no Ø18. O aviso de suporte acusa o G71/G70 interno (linhas 143 a 152). O teste da T1 aceita, por ora, só esse aviso.
+**Achado e correção (Igor, 10/12: "Barra pelo código + T1 com barra menor"):** a T7 da T1 era uma barra Ø16 (S16Q-SCLCR09, furo mínimo ~Ø20) no pré-furo Ø12 e no Ø18, e o aviso de suporte acusava o G71/G70 interno. Correção (segundo PR): o Ø da barra sai do código do suporte (`InsertIso.BoringBarDiameter`: S08H = 8, S16Q = 16; sem código, 16) e o eixo dela fica a Ø/2 + 0,3 × a largura da pastilha (perto do "f" de catálogo); a T7 da T1 virou S08H-SCLCR06 com CCMT060204. No `T1.nc` só mudou o comentário `(FERRAMENTA T7 …)`; `T1.casillas-ferramentas` e `T1.casillas-job` regravados com `T1_REGRAVAR=1`. Teste alterado com essa autorização: `WebFerrIso01Tests.FerramentaDoSetupSemCodigoRecebeODoPrograma` (o T7 da T1 agora traz código ISO). A T1 não avisa mais suporte; suíte do Core 2.539 verde.
 
 **Limitações e pendências:**
-- O Ø da barra de mandrilar é fixo em 16 mm no desenho e na conferência (não lê o código do suporte).
 - A forma do inserto de rosca e do bedame não entra no corte (fica a faixa de hoje), como a ficha pede.
 - "Aresta de trás" compara com o que a ponta usinou: gouge numa superfície que só existia no bruto (não usinada) não avisa.
 - Web: compilada, mas não aberta na prévia (fica para o Igor pelo celular, roteiro parte I item 6). 3D e o .exe do Windows não conferidos.
