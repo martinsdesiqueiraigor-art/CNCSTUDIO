@@ -148,6 +148,11 @@
       <Setter Property="Padding" Value="2,4" />
       <Setter Property="MinHeight" Value="46" />
     </Style>
+    <Style Selector="ToggleButton.rail">
+      <Setter Property="Padding" Value="0,4" />
+      <Setter Property="MinHeight" Value="50" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Button.pageitem">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -164,7 +169,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto">
 
     <!-- Barra superior: marca + ações -->
-    <Border Grid.Row="0" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="0,0,0,2">
+    <Border x:Name="HeaderBar" Grid.Row="0" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="0,0,0,2">
       <!-- Marca (com versão e situação da conta embaixo) | ações, sempre na mesma linha (ver ApplyHeaderLayout) -->
       <Grid x:Name="HeaderGrid" Margin="12,10" ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -292,8 +297,8 @@
       <Grid x:Name="GraphHost" Grid.Column="2" RowDefinitions="Auto,*,Auto">
         <!-- Barra do gráfico numa linha: modo, vistas (ícones), Setup, Ajustar e o menu Ver -->
         <Grid x:Name="GraphHeader" Grid.Row="0" Margin="6,4" ColumnDefinitions="Auto,Auto,*,Auto">
-          <Border Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="9" ClipToBounds="True" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal">
+          <Border x:Name="ModeSegHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="9" ClipToBounds="True" VerticalAlignment="Center">
+            <StackPanel x:Name="ModeSeg" Orientation="Horizontal">
               <ToggleButton x:Name="Mode2DButton" Classes="seg" Content="2D" IsChecked="True" ToolTip.Tip="Só o desenho 2D" />
               <ToggleButton x:Name="Mode2D3DButton" Classes="seg" Content="2D + 3D" ToolTip.Tip="Desenho 2D ao lado da simulação 3D (no torno, o plano ZX)" />
               <ToggleButton x:Name="Mode3DButton" Classes="seg" Content="3D" ToolTip.Tip="Simulação 3D com remoção de material (peça e ferramenta)" />
@@ -308,7 +313,7 @@
           <Border x:Name="LatheLabel" Grid.Column="2" Classes="hud" Margin="6,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
             <TextBlock Text="Torno · plano ZX" FontSize="12" Opacity="0.85" />
           </Border>
-          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <StackPanel x:Name="GraphTools" Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <!-- WEB-UI-01: cores por ferramenta (modo técnico) na própria barra, só no 3D -->
             <ToggleButton x:Name="ToolColorsButton" Classes="view icon" IsVisible="False" ToolTip.Tip="Cores por ferramenta: cada T corta de uma cor (modo técnico)"
                           AutomationProperties.Name="Cores por ferramenta"><PathIcon Data="M12,3 A9,9 0 0 0 12,21 A2,2 0 0 0 13.5,17.7 A1.5,1.5 0 0 1 14.6,15.2 H17 A4,4 0 0 0 21,11.2 C21,6.6 17,3 12,3 Z M6.5,12 A1.5,1.5 0 1 1 6.5,9 A1.5,1.5 0 0 1 6.5,12 Z M9.5,8 A1.5,1.5 0 1 1 9.5,5 A1.5,1.5 0 0 1 9.5,8 Z M14.5,8 A1.5,1.5 0 1 1 14.5,5 A1.5,1.5 0 0 1 14.5,8 Z M17.5,12 A1.5,1.5 0 1 1 17.5,9 A1.5,1.5 0 0 1 17.5,12 Z" /></ToggleButton>
@@ -335,7 +340,7 @@
 
         <!-- Faixa de baixo: reprodução, progresso com marcas de troca de ferramenta e velocidade num menu;
              embaixo, as informações do ponto atual. No celular em pé a barra de progresso sobe para uma linha própria -->
-        <Border Grid.Row="2" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
+        <Border x:Name="SimFooter" Grid.Row="2" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
           <StackPanel Margin="6,4" Spacing="2">
             <Grid x:Name="SimBar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
               <StackPanel x:Name="SimButtons" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="2">
@@ -399,6 +404,31 @@
     <!-- Biblioteca de programas (cobre a área de trabalho quando aberta) -->
     <Border x:Name="LibraryHost" Grid.Row="1" Grid.RowSpan="2" IsVisible="False" ZIndex="5">
       <web:LibraryPanel x:Name="Library" />
+    </Border>
+
+    <!-- WEB-GRAFICO-01: celular deitado. As abas e o Início ficam numa coluna à esquerda (o resto anda 64 para a direita) -->
+    <Border x:Name="SideRail" Grid.Row="0" Grid.RowSpan="4" Width="64" HorizontalAlignment="Left" IsVisible="False" ZIndex="8"
+            Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="5">
+        <Button x:Name="RailHomeButton" DockPanel.Dock="Bottom" Classes="bar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="38"
+                ToolTip.Tip="Voltar ao Início da plataforma" AutomationProperties.Name="Início">
+          <StackPanel Spacing="0"><PathIcon Data="M3,11 L12,3 L21,11 L19,11 L19,21 L14,21 L14,15 L10,15 L10,21 L5,21 L5,11 Z" Width="15" Height="15" /><TextBlock Text="Início" FontSize="9.5" HorizontalAlignment="Center" /></StackPanel>
+        </Button>
+        <StackPanel Spacing="5">
+          <ToggleButton x:Name="RailFileButton" Classes="page rail" HorizontalAlignment="Stretch" AutomationProperties.Name="Arquivo">
+            <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconOpenFile}" Width="16" Height="16" /><TextBlock Text="Arquivo" FontSize="9.5" HorizontalAlignment="Center" /></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="RailCodeButton" Classes="page rail" HorizontalAlignment="Stretch" AutomationProperties.Name="Editar">
+            <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconEdit}" Width="16" Height="16" /><TextBlock Text="Editar" FontSize="9.5" HorizontalAlignment="Center" /></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="RailGraphButton" Classes="page rail" HorizontalAlignment="Stretch" AutomationProperties.Name="Simular">
+            <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" /><TextBlock Text="Simular" FontSize="9.5" HorizontalAlignment="Center" /></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="RailSettingsButton" Classes="page rail" HorizontalAlignment="Stretch" AutomationProperties.Name="Configurações">
+            <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" /><TextBlock Text="Config." FontSize="9.5" HorizontalAlignment="Center" /></StackPanel>
+          </ToggleButton>
+        </StackPanel>
+      </DockPanel>
     </Border>
 
     <!-- Rodapé: resumo da análise -->

@@ -324,6 +324,11 @@ public partial class MainView : UserControl
         CodePageButton.Click += (_, _) => ShowPage(graph: false);
         GraphPageButton.Click += (_, _) => ShowPage(graph: true);
         SettingsPageButton.Click += (_, _) => ShowPage(MobilePage.Settings);
+        RailFileButton.Click += (_, _) => ShowPage(MobilePage.File);
+        RailCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
+        RailGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
+        RailSettingsButton.Click += (_, _) => ShowPage(MobilePage.Settings);
+        RailHomeButton.Click += (_, _) => WebInterop.GoHome();
         HeaderCodeButton.Click += (_, _) => ShowPage(graph: false);
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
@@ -2072,8 +2077,11 @@ public partial class MainView : UserControl
     {
         base.OnSizeChanged(e);
         UpdateKeyboardSize();
+        // WEB-GRAFICO-01: celular deitado (tela baixa e toque) vira uma aba por vez, como em pé, mesmo com a tela larga
+        bool landscape = _touch && e.NewSize.Height < CompactHeight;
+        ApplyLandscape(landscape);
         ApplyCompact(e.NewSize.Height < CompactHeight);
-        bool narrow = e.NewSize.Width < NarrowWidth;
+        bool narrow = e.NewSize.Width < NarrowWidth || landscape;
         if (narrow == _narrow)
         {
             return;
@@ -2083,7 +2091,7 @@ public partial class MainView : UserControl
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
         PageSwitch.IsVisible = narrow && _compact != true;
-        HeaderPages.IsVisible = narrow && _compact == true;
+        HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
         ApplyHeaderLayout();
         Splitter.IsVisible = !narrow;
         UpdateStatusBar();
@@ -2134,8 +2142,8 @@ public partial class MainView : UserControl
         _compact = compact;
         bool narrow = _narrow == true;
         PageSwitch.IsVisible = narrow && !compact;
-        HeaderPages.IsVisible = narrow && compact;
-        Workspace.Margin = compact ? new Thickness(0, 2, 0, 0) : new Thickness(0, 6, 0, 0);
+        HeaderPages.IsVisible = narrow && compact && !_landscape;
+        UpdateWorkspaceMargin();
         ApplyHeaderLayout();
     }
 
@@ -2190,6 +2198,11 @@ public partial class MainView : UserControl
         SettingsPageButton.IsChecked = page == MobilePage.Settings;
         HeaderCodeButton.IsChecked = page == MobilePage.Edit;
         HeaderGraphButton.IsChecked = page == MobilePage.Simulate;
+        RailFileButton.IsChecked = page == MobilePage.File;
+        RailCodeButton.IsChecked = page == MobilePage.Edit;
+        RailGraphButton.IsChecked = page == MobilePage.Simulate;
+        RailSettingsButton.IsChecked = page == MobilePage.Settings;
+        HeaderBar.IsVisible = !(_landscape && page == MobilePage.Simulate); // deitado no Simular: o 3D fica com a altura toda
         UpdateStatusBar();
         if (_narrow != true)
         {
@@ -2203,5 +2216,77 @@ public partial class MainView : UserControl
         SettingsPage.IsVisible = page == MobilePage.Settings;
         Grid.SetColumn(EditorHost, 0);
         Grid.SetColumn(GraphHost, 0);
+    }
+
+    // ───────────────────────── Celular deitado (WEB-GRAFICO-01) ─────────────────────────
+
+    private bool _landscape;
+    private readonly Dictionary<Control, Thickness> _railBaseMargins = [];
+
+    private void UpdateWorkspaceMargin() =>
+        Workspace.Margin = new Thickness(_landscape ? 64 : 0, _compact == true ? 2 : 6, 0, 0);
+
+    /// <summary>
+    /// Celular deitado: abas e Início numa coluna à esquerda, botões do gráfico numa coluna à direita,
+    /// a barra da simulação embaixo (fora do 3D), sem textos de posição (o painel mostra) nem rodapé.
+    /// </summary>
+    private void ApplyLandscape(bool landscape)
+    {
+        if (landscape == _landscape)
+        {
+            return;
+        }
+
+        _landscape = landscape;
+        SideRail.IsVisible = landscape;
+        foreach (Control c in new Control[] { HeaderBar, PageSwitch, StatsHost, CompareHost, LibraryHost, StatusBar })
+        {
+            if (!_railBaseMargins.TryGetValue(c, out Thickness m))
+            {
+                _railBaseMargins[c] = m = c.Margin;
+            }
+
+            c.Margin = landscape ? new Thickness(m.Left + 64, m.Top, m.Right, m.Bottom) : m;
+        }
+
+        UpdateWorkspaceMargin();
+        HeaderBar.IsVisible = !(landscape && _page == MobilePage.Simulate);
+        HeaderPages.IsVisible = _narrow == true && _compact == true && !landscape;
+
+        // Barra do gráfico: em coluna à direita do 3D
+        GraphHost.ColumnDefinitions = new ColumnDefinitions(landscape ? "*,Auto" : "*");
+        Grid.SetRow(GraphHeader, landscape ? 1 : 0);
+        Grid.SetRowSpan(GraphHeader, landscape ? 2 : 1);
+        Grid.SetColumn(GraphHeader, landscape ? 1 : 0);
+        GraphHeader.ColumnDefinitions = new ColumnDefinitions(landscape ? "Auto" : "Auto,Auto,*,Auto");
+        GraphHeader.RowDefinitions = landscape ? new RowDefinitions("Auto,Auto,*,Auto") : [];
+        Control[] parts = [ModeSegHost, MillViews, LatheLabel, GraphTools];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            Grid.SetRow(parts[i], landscape ? i : 0);
+            Grid.SetColumn(parts[i], landscape ? 0 : i);
+        }
+
+        Orientation orientation = landscape ? Orientation.Vertical : Orientation.Horizontal;
+        ModeSeg.Orientation = orientation;
+        MillViews.Orientation = orientation;
+        GraphTools.Orientation = orientation;
+        MillViews.Margin = landscape ? new Thickness(0, 8, 0, 0) : new Thickness(6, 0, 0, 0);
+        GraphTools.VerticalAlignment = landscape ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+        foreach (Control view in MillViews.Children)
+        {
+            if (view.Margin.Left > 0 || view.Margin.Top > 0)
+            {
+                view.Margin = landscape ? new Thickness(0, 4, 0, 0) : new Thickness(4, 0, 0, 0);
+            }
+        }
+
+        // Rodapé do gráfico numa linha: a posição está no painel por cima do 3D
+        SimPositionText.IsVisible = !landscape;
+        GraphStatusText.IsVisible = !landscape;
+        UpdateStatusBar();
+        ApplyPlotsLayout();
+        // A área do gráfico mudou muito de forma: enquadra a peça de novo depois do novo tamanho
+        Dispatcher.UIThread.Post(Fit3DOr2D, DispatcherPriority.Background);
     }
 }

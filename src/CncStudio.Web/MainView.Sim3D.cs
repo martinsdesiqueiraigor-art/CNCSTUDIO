@@ -204,7 +204,7 @@ public partial class MainView
     /// </summary>
     private void ApplyPlotsLayout()
     {
-        bool wide = GraphHost.Bounds.Width >= SideBySideWidth;
+        bool wide = GraphHost.Bounds.Width >= SideBySideWidth && !_landscape; // deitado no celular: um de cada vez, 3D grande
         Mode2D3DButton.IsVisible = wide;
         bool side = _mode == PlotMode.TwoDPlus3D && wide;
         bool only3D = _mode == PlotMode.ThreeD || (_mode == PlotMode.TwoDPlus3D && !wide);
@@ -224,7 +224,7 @@ public partial class MainView
 
         // 3D sozinho: os controles da simulação flutuam dentro do 3D e saem do rodapé.
         // (G00 que encostaram no material continua no rodapé.) Com 2D ao lado, vale a barra do rodapé.
-        bool floating = only3D && _view3D && _scene3DView is not null;
+        bool floating = only3D && _view3D && _scene3DView is not null && !_landscape; // WEB-GRAFICO-01: deitado a barra fica embaixo, fora do 3D
         if (_scene3DView is not null)
         {
             _scene3DView.SimBarVisible = floating;
@@ -367,7 +367,7 @@ public partial class MainView
             _sectionOption.IsVisible = lathe; // meia seção só existe no torno
         }
 
-        LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD;
+        LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD && !_landscape;
         MillViews.IsVisible = !lathe || _view3D;
         ToolColorsButton.IsVisible = _view3D; // SIM-COR-01: torno, 4º eixo e 3+2 também pintam por ferramenta
         UpdateToolLegend();
