@@ -320,8 +320,10 @@ public partial class MainView : UserControl
         // Espaço ocupado pelos botões (em cima) e pelas informações (embaixo) ao enquadrar a peça
         Backplot.FitPadding = new Thickness(0, 8, 0, 34);
 
+        FilePageButton.Click += (_, _) => ShowPage(MobilePage.File);
         CodePageButton.Click += (_, _) => ShowPage(graph: false);
         GraphPageButton.Click += (_, _) => ShowPage(graph: true);
+        SettingsPageButton.Click += (_, _) => ShowPage(MobilePage.Settings);
         HeaderCodeButton.Click += (_, _) => ShowPage(graph: false);
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
@@ -378,11 +380,21 @@ public partial class MainView : UserControl
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         Hide3DWhileOpen(menu);
         ExamplesButton.Flyout = menu;
+        // WEB-GRAFICO-01: os mesmos itens na página Arquivo do celular, com botões grandes
+        FilePanel.Children.Clear();
+        void AddPage(string header, Func<Task> action)
+        {
+            var button = new Button { Content = header, Classes = { "pageitem" } };
+            button.Click += async (_, _) => await action();
+            FilePanel.Children.Add(button);
+        }
+
         void Add(string header, Func<Task> action)
         {
             var item = new MenuItem { Header = header };
             item.Click += async (_, _) => await action();
             menu.Items.Add(item);
+            AddPage(header, action);
         }
 
         // WEB-UI-01: os mesmos itens, em blocos com título (Arquivo, Ferramentas do programa, Conta)
@@ -396,6 +408,9 @@ public partial class MainView : UserControl
             var header = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold };
             header.Bind(TextBlock.ForegroundProperty, header.GetResourceObservable("BrandOrange"));
             menu.Items.Add(new MenuItem { Header = header, IsHitTestVisible = false, Focusable = false, MinHeight = 24 });
+            var pageHeader = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 14, 4, 2) };
+            pageHeader.Bind(TextBlock.ForegroundProperty, pageHeader.GetResourceObservable("BrandOrange"));
+            FilePanel.Children.Add(pageHeader);
         }
 
         Title("ARQUIVO");
@@ -406,11 +421,22 @@ public partial class MainView : UserControl
         Add("Compartilhar / exportar", ShareCurrentAsync);
         Add("Biblioteca…", OpenLibraryAsync);
         menu.Items.Add(BuildExamplesMenu());
+        // Na página, "Exemplos" abre os mesmos grupos num menu
+        MenuItem pageExamples = BuildExamplesMenu();
+        var examplesFlyout = new MenuFlyout { Placement = PlacementMode.Bottom };
+        foreach (object child in pageExamples.Items.Cast<object>().ToList())
+        {
+            pageExamples.Items.Remove(child);
+            examplesFlyout.Items.Add(child);
+        }
+
+        FilePanel.Children.Add(new Button { Content = "Exemplos  ›", Classes = { "pageitem" }, Flyout = examplesFlyout });
         Title("FERRAMENTAS DO PROGRAMA");
         Add("Comparar com outro programa…", () => { OpenCompare(); return Task.CompletedTask; });
         // Geradores (Macro), Academy e Otimizador abrem pela barra inferior da plataforma
         Add("Estatísticas", () => { OpenStats(); return Task.CompletedTask; });
         Add("Folha de setup…", OpenSetupSheetAsync);
+        AddPage("Setup (bruto, G54 e ferramentas)…", EditMachiningSetupAsync);
         Title("CONTA");
         Add("Conta…", OpenAccountAsync);
     }
@@ -963,7 +989,7 @@ public partial class MainView : UserControl
         Store("cc.text", text);
         Store("cc.dialect", DialectCombo.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Store("cc.line", Editor.TextArea.Caret.Line.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Store("cc.page", GraphPageButton.IsChecked == true ? "graph" : "code");
+        Store("cc.page", _page switch { MobilePage.Simulate => "graph", MobilePage.File => "file", MobilePage.Settings => "settings", _ => "code" });
         Store("cc.view", Backplot.MillView.ToString());
         Store("cc.speed", ((int)Math.Round(SpeedSlider.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture));
         // SIM-INICIO-01: ao reabrir, a simulação volta pausada no mesmo passo
@@ -1023,10 +1049,17 @@ public partial class MainView : UserControl
                 Editor.ScrollToLine(line);
             }
 
-            if (Stored("cc.page") == "graph")
+            switch (Stored("cc.page"))
             {
-                GraphPageButton.IsChecked = true;
-                ShowPage(graph: true);
+                case "graph":
+                    ShowPage(graph: true);
+                    break;
+                case "file":
+                    ShowPage(MobilePage.File);
+                    break;
+                case "settings":
+                    ShowPage(MobilePage.Settings);
+                    break;
             }
         }
         finally
@@ -1064,6 +1097,34 @@ public partial class MainView : UserControl
         legend.Children.Add(Row(0xE5484D, "Rápido que encosta no material"));
         legend.Children.Add(Row(ScenePalette.ToolColors[0], "Cores por ferramenta: uma cor por T (legenda embaixo do 3D)"));
         return legend;
+    }
+
+    private StackPanel? _displayPanel;
+    private ScrollViewer? _displayScroll;
+
+    /// <summary>
+    /// WEB-GRAFICO-01: as opções do Ver são um painel só; no celular ele mora na aba Configurações
+    /// (página inteira, sem esconder o 3D) e no PC volta para o menu Ver.
+    /// </summary>
+    private void MoveDisplayPanel(bool toPage)
+    {
+        if (_displayPanel is null || _displayScroll is null)
+        {
+            return;
+        }
+
+        if (toPage && SettingsPage.Content != _displayPanel)
+        {
+            _displayScroll.Content = null;
+            _displayPanel.Margin = new Thickness(10, 4, 10, 16);
+            SettingsPage.Content = _displayPanel;
+        }
+        else if (!toPage && _displayScroll.Content != _displayPanel)
+        {
+            SettingsPage.Content = null;
+            _displayPanel.Margin = new Thickness(4);
+            _displayScroll.Content = _displayPanel;
+        }
     }
 
     private void BuildDisplayMenu()
@@ -1152,6 +1213,8 @@ public partial class MainView : UserControl
         // A vista 3D é um elemento do navegador e fica por cima de qualquer menu: enquanto o Ver está
         // aberto, ela some (e volta ao fechar). Menu com rolagem para caber em tela baixa (celular deitado).
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        _displayPanel = panel;
+        _displayScroll = scroll;
         var flyout = new Flyout { Content = scroll, Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Opening += (_, _) => scroll.MaxHeight = Math.Max(180, Bounds.Height - 90);
         flyout.Opened += (_, _) => SetNativeHidden(true);
@@ -1510,7 +1573,7 @@ public partial class MainView : UserControl
     /// <summary>No celular, com o gráfico na tela, o rodapé de baixo some: a informação está por cima do gráfico.</summary>
     private void UpdateStatusBar()
     {
-        StatusBar.IsVisible = !(_narrow == true && GraphPageButton.IsChecked == true);
+        StatusBar.IsVisible = !(_narrow == true && _page == MobilePage.Simulate);
     }
 
     // ───────────────────────── Editor ↔ gráfico ─────────────────────────
@@ -2039,10 +2102,14 @@ public partial class MainView : UserControl
             }
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
-            ShowPage(graph: GraphPageButton.IsChecked == true);
+            MoveDisplayPanel(toPage: true);
+            ShowPage(_page);
         }
         else
         {
+            MoveDisplayPanel(toPage: false);
+            FilePage.IsVisible = false;
+            SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");
             Splitter.IsVisible = !_editorCollapsed;
             CollapseEditorButton.IsVisible = true;
@@ -2094,15 +2161,35 @@ public partial class MainView : UserControl
         OpenButton.Padding = phonePortrait ? new Thickness(6, 2) : new Thickness(12, 2); // ícone + "Abrir" embaixo (WEB-UI-01)
         DialectCombo.MinWidth = phonePortrait ? 0 : 100;
         BrandText.IsVisible = !(narrow && compact); // deitado no celular: só o símbolo
+        // WEB-GRAFICO-01: no celular Abrir e o menu de arquivos ficam na aba Arquivo, e o Ver na aba Configurações
+        OpenButton.IsVisible = !narrow;
+        ExamplesButton.IsVisible = !narrow;
+        DisplayButton.IsVisible = !narrow;
         HeaderGrid.Margin = compact ? new Thickness(10, 5) : phonePortrait ? new Thickness(10, 6) : new Thickness(12, 10);
     }
 
-    private void ShowPage(bool graph)
+    /// <summary>Abas do celular (WEB-GRAFICO-01).</summary>
+    private enum MobilePage
     {
-        CodePageButton.IsChecked = !graph;
-        GraphPageButton.IsChecked = graph;
-        HeaderCodeButton.IsChecked = !graph;
-        HeaderGraphButton.IsChecked = graph;
+        File,
+        Edit,
+        Simulate,
+        Settings,
+    }
+
+    private MobilePage _page = MobilePage.Edit;
+
+    private void ShowPage(bool graph) => ShowPage(graph ? MobilePage.Simulate : MobilePage.Edit);
+
+    private void ShowPage(MobilePage page)
+    {
+        _page = page;
+        FilePageButton.IsChecked = page == MobilePage.File;
+        CodePageButton.IsChecked = page == MobilePage.Edit;
+        GraphPageButton.IsChecked = page == MobilePage.Simulate;
+        SettingsPageButton.IsChecked = page == MobilePage.Settings;
+        HeaderCodeButton.IsChecked = page == MobilePage.Edit;
+        HeaderGraphButton.IsChecked = page == MobilePage.Simulate;
         UpdateStatusBar();
         if (_narrow != true)
         {
@@ -2110,8 +2197,10 @@ public partial class MainView : UserControl
         }
 
         // No modo celular a página visível ocupa a coluna 0 inteira
-        EditorHost.IsVisible = !graph;
-        GraphHost.IsVisible = graph;
+        EditorHost.IsVisible = page == MobilePage.Edit;
+        GraphHost.IsVisible = page == MobilePage.Simulate;
+        FilePage.IsVisible = page == MobilePage.File;
+        SettingsPage.IsVisible = page == MobilePage.Settings;
         Grid.SetColumn(EditorHost, 0);
         Grid.SetColumn(GraphHost, 0);
     }
