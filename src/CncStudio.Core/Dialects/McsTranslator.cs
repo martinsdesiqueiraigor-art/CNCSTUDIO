@@ -95,6 +95,7 @@ public static class McsTranslator
         var output = new StringBuilder();
         McsCycle? openCycle = null;
         var cycleValues = new List<KeyValuePair<string, double>>();
+        var cycleSlots = new List<int>(); // linhas da tradução do ciclo: CYC CALL + parâmetros
 
         for (int i = 0; i < lines.Length; i++)
         {
@@ -106,13 +107,14 @@ public static class McsTranslator
             if (openCycle is not null && body.Length > 0 && (colonStyle ? !hasColon : !StartsWithKeyword(body)))
             {
                 ReadCycleParameters(body, lineNumber, cycleValues, state);
+                cycleSlots.Add(state.Lines.Count);
                 state.Lines.Add("");
                 continue;
             }
 
             if (openCycle is not null)
             {
-                state.Cycles.Add(openCycle with { Values = [.. cycleValues] });
+                CloseCycle(openCycle with { Values = [.. cycleValues] }, cycleSlots, state);
                 openCycle = null;
             }
 
@@ -131,11 +133,14 @@ public static class McsTranslator
 
             if (TryCycleCall(upper, out int cycle, out string cycleName, out string cycleRest))
             {
+                int slot = state.Lines.Count;
                 state.Lines.Add(TranslateCycleCall(cycle, cycleName, cycleRest, lineNumber, state));
                 if (CyclesWithParameters.Contains(cycle))
                 {
                     openCycle = new McsCycle(lineNumber, cycle, cycleName, []);
                     cycleValues.Clear();
+                    cycleSlots.Clear();
+                    cycleSlots.Add(slot);
                 }
 
                 continue;
@@ -184,7 +189,7 @@ public static class McsTranslator
 
         if (openCycle is not null)
         {
-            state.Cycles.Add(openCycle with { Values = [.. cycleValues] });
+            CloseCycle(openCycle with { Values = [.. cycleValues] }, cycleSlots, state);
         }
 
         for (int i = 0; i < state.Lines.Count; i++)
@@ -219,6 +224,23 @@ public static class McsTranslator
         public int LastMotionIndex = -1;    // linha da tradução com o último movimento (para RND/CHF)
         public bool G20Reported;
         public bool InLabelAfterEnd;        // dentro de LBS SET n (n > 0) depois do fim do programa
+        public int CurrentLabel;
+        public int LabelFirstMotion = -1;   // linhas da tradução com o 1º e o último movimento do LBS
+        public int LabelLastMotion = -1;
+
+        public void MarkMotion(int index)
+        {
+            LastMotionIndex = index;
+            if (InLabelAfterEnd)
+            {
+                if (LabelFirstMotion < 0)
+                {
+                    LabelFirstMotion = index;
+                }
+
+                LabelLastMotion = index;
+            }
+        }
 
         public void Warn(int line, string message) =>
             Diagnostics.Add(new ParseDiagnostic(line, 0, 0, DiagnosticSeverity.Warning, message));
@@ -455,6 +477,8 @@ public static class McsTranslator
                 return ""; // início do programa / reset dos parâmetros ativos
             case 2:
                 return TranslateIso(rest, lineNumber, state, fromCycle2: true);
+            case 23 or 24:
+                return ""; // MCS-01 S3: traduzido quando os parâmetros terminam (CloseCycle)
             default:
                 string what = CycleNames.TryGetValue(cycle, out string? known) ? $" ({known})" : "";
                 state.Warn(lineNumber, $"CYC CALL {cycle}{what} ainda não é simulado no MCS; o ciclo foi ignorado.");
@@ -503,6 +527,156 @@ public static class McsTranslator
         }
     }
 
+    /// <summary>N do 1º movimento do perfil LBS SET n (P do G71/G70).</summary>
+    public static int ProfileStart(int label) => 80000 + label * 10 + 1;
+
+    /// <summary>N do último movimento do perfil LBS SET n (Q do G71/G70).</summary>
+    public static int ProfileEnd(int label) => 80000 + label * 10 + 2;
+
+    /// <summary>Fim dos parâmetros de um ciclo: guarda e, para 23 e 24, escreve o ISO nas linhas do ciclo.</summary>
+    private static void CloseCycle(McsCycle cycle, List<int> slots, State state)
+    {
+        state.Cycles.Add(cycle);
+        switch (cycle.Number)
+        {
+            case 24:
+                TranslateRoughing(cycle, slots, state);
+                break;
+            case 23:
+                TranslateDeepDrilling(cycle, slots, state);
+                break;
+        }
+    }
+
+    private static bool Require(McsCycle cycle, State state, params string[] names)
+    {
+        var missing = names.Where(n => cycle.Get(n) is null).ToList();
+        if (missing.Count == 0)
+        {
+            return true;
+        }
+
+        state.Warn(cycle.LineNumber, $"CYC CALL {cycle.Number} sem {string.Join(", ", missing)}: o ciclo foi ignorado.");
+        state.X = null;
+        state.Z = null;
+        return false;
+    }
+
+    /// <summary>
+    /// CYC CALL 24 DLONG (apostila): X0 Z0 = ponto inicial (fora do bruto); X1 Z1 = menor Ø e menor Z da peça;
+    /// INCR = profundidade por passe (raio); PERFIL = LBS SET do perfil acabado; SOBREMX/SOBREMZ = sobremetal;
+    /// TIPO 0 desbaste, 1 desbaste e acabamento, 2 só acabamento; FERR 0 ferramenta no lado +X.
+    /// Vira G00 até X0 Z0 + G71 U(INCR) + G71 P Q U(SOBREMX) W(SOBREMZ) e/ou G70 P Q, nas linhas do próprio ciclo.
+    /// </summary>
+    private static void TranslateRoughing(McsCycle cycle, List<int> slots, State state)
+    {
+        if (!Require(cycle, state, "X0", "Z0", "INCR", "PERFIL", "TIPO"))
+        {
+            return;
+        }
+
+        double x0 = cycle.Get("X0")!.Value, z0 = cycle.Get("Z0")!.Value;
+        double depth = cycle.Get("INCR")!.Value;
+        int profile = (int)cycle.Get("PERFIL")!.Value;
+        int type = (int)cycle.Get("TIPO")!.Value;
+        double allowX = cycle.Get("SOBREMX") ?? 0, allowZ = cycle.Get("SOBREMZ") ?? 0;
+
+        if (type is < 0 or > 2)
+        {
+            state.Warn(cycle.LineNumber, $"CYC CALL 24: TIPO {type} não existe (0, 1 ou 2); o ciclo foi ignorado.");
+            return;
+        }
+
+        if (!state.LabelsAfterEnd.Contains(profile))
+        {
+            state.Warn(cycle.LineNumber, $"CYC CALL 24: o PERFIL {profile} (LBS SET {profile}) não foi achado depois do fim do programa; o ciclo foi ignorado.");
+            return;
+        }
+
+        if (depth <= 0 && type != 2)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 24: INCR deve ser maior que zero; o ciclo foi ignorado.");
+            return;
+        }
+
+        int needed = type == 1 ? 4 : type == 0 ? 3 : 2;
+        if (slots.Count < needed)
+        {
+            state.Warn(cycle.LineNumber, $"CYC CALL 24: o ciclo precisa de pelo menos {needed} linhas (CYC CALL e parâmetros) para ser desenhado; foi ignorado.");
+            return;
+        }
+
+        if (cycle.Get("FERR") is { } side && side != 0)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 24: FERR 1 (ferramenta no lado −X) ainda não é simulado; desenhado como FERR 0.");
+        }
+
+        // Interno (X0 abaixo do menor Ø da peça): o sobremetal em X fica para dentro
+        bool inside = cycle.Get("X1") is { } x1 && x0 < x1;
+        double u = inside ? -Math.Abs(allowX) : Math.Abs(allowX);
+        string pq = $"P{ProfileStart(profile)} Q{ProfileEnd(profile)}";
+
+        state.Lines[slots[0]] = $"G00 X{Num(x0)} Z{Num(z0)}";
+        int next = 1;
+        if (type != 2)
+        {
+            state.Lines[slots[next++]] = $"G71 U{Num(depth)}";
+            state.Lines[slots[next++]] = $"G71 {pq} U{Num(u)} W{Num(allowZ)}";
+        }
+
+        if (type != 0)
+        {
+            state.Lines[slots[next]] = $"G70 {pq}";
+        }
+
+        state.Info(cycle.LineNumber, $"CYC CALL 24: desbaste pelo LBS SET {profile} desde X{Num(x0)} Z{Num(z0)}; SOBREMX lido em diâmetro (a confirmar).");
+        state.X = x0;
+        state.Z = z0;
+        state.AfterArc = false;
+    }
+
+    /// <summary>
+    /// CYC CALL 23 FURAÇÃO PROFUNDA (apostila): Z1 = aproximação; Z2 = início do furo; PROF = profundidade;
+    /// INCR = bicada (quebra-cavaco); DIAM, V.CORTE, TEMPO não mudam o desenho.
+    /// Vira G00 até Z1 + G74 Z(Z2 − PROF) Q(INCR): bicadas desde Z1, na posição X atual.
+    /// </summary>
+    private static void TranslateDeepDrilling(McsCycle cycle, List<int> slots, State state)
+    {
+        if (!Require(cycle, state, "Z1", "Z2", "PROF", "INCR"))
+        {
+            return;
+        }
+
+        double z1 = cycle.Get("Z1")!.Value, z2 = cycle.Get("Z2")!.Value;
+        double depth = Math.Abs(cycle.Get("PROF")!.Value), peck = Math.Abs(cycle.Get("INCR")!.Value);
+        double bottom = z2 - depth;
+        if (slots.Count < 2)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 23: o ciclo precisa de pelo menos 2 linhas (CYC CALL e parâmetros) para ser desenhado; foi ignorado.");
+            return;
+        }
+
+        if (state.X is { } x && Math.Abs(x) > 1e-6)
+        {
+            state.Warn(cycle.LineNumber, $"CYC CALL 23 fora do centro (X{Num(x)}): o furo foi desenhado nesse X.");
+        }
+
+        state.Lines[slots[0]] = $"G00 Z{Num(z1)}";
+        state.Lines[slots[1]] = peck > 0 ? $"G74 Z{Num(bottom)} Q{Num(peck)}" : $"G01 Z{Num(bottom)}";
+        if (peck <= 0 && slots.Count > 2)
+        {
+            state.Lines[slots[2]] = $"G00 Z{Num(z1)}"; // sem bicada: volta ao ponto de aproximação
+        }
+
+        state.Info(cycle.LineNumber, $"CYC CALL 23: furo de Z{Num(z2)} até Z{Num(bottom)} (Z2 − PROF, como na apostila), bicadas de {Num(peck)} desde Z{Num(z1)}.");
+        if (cycle.Get("TEMPO") is > 0)
+        {
+            state.Info(cycle.LineNumber, "CYC CALL 23: o tempo de espera no fundo não muda o desenho.");
+        }
+
+        state.Z = z1;
+    }
+
     // ───────────────────────── Sub-rotinas ─────────────────────────
 
     private static string TranslateLabelSet(int label, int lineNumber, State state)
@@ -513,6 +687,13 @@ public static class McsTranslator
             state.Z = null;
             bool closes = state.InLabelAfterEnd;
             state.InLabelAfterEnd = false;
+            if (closes && state.LabelLastMotion > state.LabelFirstMotion && state.LabelFirstMotion >= 0)
+            {
+                // Perfil do ciclo 24: N do primeiro e do último movimento (P e Q do G71/G70)
+                state.Lines[state.LabelFirstMotion] = $"N{ProfileStart(state.CurrentLabel)} " + state.Lines[state.LabelFirstMotion];
+                state.Lines[state.LabelLastMotion] = $"N{ProfileEnd(state.CurrentLabel)} " + state.Lines[state.LabelLastMotion];
+            }
+
             return closes ? "M99" : "";
         }
 
@@ -521,6 +702,9 @@ public static class McsTranslator
         if (state.LabelsAfterEnd.Contains(label))
         {
             state.InLabelAfterEnd = true;
+            state.CurrentLabel = label;
+            state.LabelFirstMotion = -1;
+            state.LabelLastMotion = -1;
             return "O" + (LabelProgramBase + label).ToString(CultureInfo.InvariantCulture);
         }
 
@@ -751,7 +935,7 @@ public static class McsTranslator
             state.Z = null;
         }
 
-        state.LastMotionIndex = state.Lines.Count;
+        state.MarkMotion(state.Lines.Count);
         return line.ToString();
     }
 
@@ -954,7 +1138,7 @@ public static class McsTranslator
                 state.Z = z;
             }
 
-            state.LastMotionIndex = state.Lines.Count;
+            state.MarkMotion(state.Lines.Count);
         }
 
         return string.Join(' ', parts);

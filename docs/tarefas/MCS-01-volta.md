@@ -34,3 +34,30 @@ Nenhum teste existente mudou.
 
 ## Decisões pendentes
 - S3 (CYC CALL 24/34/23/1/4 + LBR REP) e S4 (CYC CALL 33/3/22): esperam o OK do Igor depois de ver esta parte.
+
+---
+
+# Volta MCS-01 S3: desbaste (CYC CALL 24) e furação profunda (CYC CALL 23)
+
+Igor testou S1/S2 na prévia ("Testado e ok", 11/12) e pediu para seguir.
+
+## O que mudou
+- **CYC CALL 24 DLONG**: vira, nas próprias linhas do ciclo, `G00 X0 Z0` + `G71 U(INCR)` + `G71 P Q U(SOBREMX) W(SOBREMZ)` e/ou `G70 P Q` (TIPO 0 desbaste, 1 desbaste e acabamento, 2 só acabamento). O perfil é o `LBS SET n` do PERFIL, depois do M30: o tradutor numera o 1º e o último movimento (N80011/N80012...).
+- Executor: só para programa MCS (`ParseResult.FromMcs`), o G71/G70 acha o perfil fora do programa em execução e não salta para lá; o perfil sem F é lido em avanço.
+- Interno (X0 menor que X1): sobremetal em X para dentro. FERR 1 avisa (desenhado como FERR 0).
+- **CYC CALL 23 FURAÇÃO PROFUNDA**: `G00 Z1` + `G74 Z(Z2 − PROF) Q(INCR)` no X atual; volta a Z1. DIAM, V.CORTE e TEMPO não mudam o desenho.
+- Faltando X0, Z0, INCR, PERFIL ou TIPO (24) ou Z1, Z2, PROF, INCR (23): aviso e o ciclo não é desenhado.
+
+## Conferido
+- 6 testes novos em `Mcs01Tests` (17 no total): passes de 2 mm no raio, nenhum corte além do perfil com sobremetal, acabamento TIPO 1 no perfil exato, TIPO 2 sem desbaste, avisos de PERFIL/INCR/TIPO, furo com bicadas até Z-14 voltando a Z3.
+- Suíte do Core: 2598 passaram, 2 pulados (inclui `CamJobGoldenTests`).
+- Foto 1280×720 do programa real no fim da simulação (mcs-real-s3.png).
+
+## Decisões pendentes (perguntar ao Igor)
+- **SOBREMX**: lido em diâmetro (como o U do Fanuc). Se o MCS usar raio, é uma linha.
+- **CYC CALL 23, Z2**: a apostila diz "ponto onde se inicia o furo"; no programa real Z2 = -7 com PROF 7 dá fundo em Z-14. Se Z2 for o fundo, o furo do programa real vai só até Z-7.
+- Depois de um ciclo, POS sem F sai em rápido (o ciclo termina em G00).
+- O simulador aponta "4 G00 no material" no programa real (linhas 18 e 44...): a 44 é a aproximação do canal em Ø11 dentro do sobremetal deixado pelo TIPO 0 (é do programa). A 18 (saída do desbaste) fica para conferir.
+
+## Testes alterados
+- `Mcs01Tests.RealProgramRunsOnLatheWithOnlyTheExpectedWarnings` (criado na S2): de 5 para 3 avisos, porque os ciclos 24 e 23 deixaram de avisar "ainda não é simulado". Mudança que a própria S3 pede; listada para o OK do Igor.

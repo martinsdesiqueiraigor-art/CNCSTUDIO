@@ -18,7 +18,7 @@ public static class GCodeParser
             // MCS-01: traduz linha por linha para ISO de torno e lê como Fanuc
             McsTranslation mcs = McsTranslator.Translate(text);
             ParseResult iso = Parse(mcs.Text, Dialect.Fanuc);
-            return iso with { Diagnostics = [.. mcs.Diagnostics, .. iso.Diagnostics] };
+            return iso with { Diagnostics = [.. mcs.Diagnostics, .. iso.Diagnostics], FromMcs = true };
         }
 
         var blocks = new List<NcBlock>();

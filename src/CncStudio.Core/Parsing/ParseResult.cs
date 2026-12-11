@@ -9,4 +9,7 @@ public sealed record ParseResult(
     IReadOnlyList<ParseDiagnostic> Diagnostics)
 {
     public bool HasErrors => Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>MCS-01: veio de um programa MCS traduzido para ISO (o perfil do ciclo fica numa sub-rotina depois do fim).</summary>
+    public bool FromMcs { get; init; }
 }
