@@ -115,7 +115,11 @@ public static class SceneMeshes
     }
 
     /// <summary>Peça do torno (revolução em volta de Z), com o quarto de +X/+Y removido se "quarterSection".</summary>
-    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette)
+    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette) =>
+        Turning(stock, quarterSection, palette, highDetail: false);
+
+    /// <summary>Igual ao de cima; com "highDetail" a volta tem o dobro de divisões (WEB-GRAFICO-01).</summary>
+    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette, bool highDetail)
     {
         var mesh = SolidMesh.Create(stock.Slices * 4);
         // Modo técnico: cada superfície usinada com a cor da ferramenta que a cortou (SIM-COR-01)
@@ -126,7 +130,7 @@ public static class SceneMeshes
                 LatheSurface.Stock => palette.Stock,
                 LatheSurface.Section => palette.Section,
                 _ => palette.Machined(0.35, tool),
-            }));
+            }), highDetail ? LatheSolidRenderer.HighDetailSegments : LatheSolidRenderer.NormalSegments);
         return mesh;
     }
 

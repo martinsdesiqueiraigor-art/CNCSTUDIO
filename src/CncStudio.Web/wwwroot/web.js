@@ -218,6 +218,11 @@ export function storageSet(key, value) {
 }
 
 /** Vibração curta no toque (Android; no iPhone o navegador não vibra). */
+/** WEB-GRAFICO-01: pede à plataforma (platform-ui.js) para voltar ao Início. */
+export function goHome() {
+    window.dispatchEvent(new CustomEvent('casillas:go-home'));
+}
+
 export function vibrate(ms) {
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch { }
 }

@@ -331,8 +331,11 @@ function showHome() {
   homeEl = el;
 }
 
+// WEB-GRAFICO-01: no Code com o celular deitado a barra some (o Code mostra o Início na coluna da esquerda)
+const landscapePhone = window.matchMedia('(max-height: 519px) and (pointer: coarse)');
+
 function drawDock() {
-  const home = current === 'inicio';
+  const home = current === 'inicio' || (current === 'code' && landscapePhone.matches);
   // no Início não há barra: os cartões fazem a navegação (a altura vira 0 para as telas usarem o espaço)
   document.documentElement.style.setProperty('--dock-h', home ? '0px' : DOCK_H);
   if (!dockEl) {
@@ -356,6 +359,9 @@ function drawDock() {
     dockEl.append(b);
   });
 }
+
+landscapePhone.addEventListener('change', () => drawDock());
+window.addEventListener('casillas:go-home', () => openModule('inicio'));
 
 // O Academy/Macro fechou sozinho (a pessoa tocou em Fechar): o Code passa a ser o atual
 window.addEventListener('casillas:module-closed', e => {

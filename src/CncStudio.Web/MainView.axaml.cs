@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -320,8 +322,15 @@ public partial class MainView : UserControl
         // Espaço ocupado pelos botões (em cima) e pelas informações (embaixo) ao enquadrar a peça
         Backplot.FitPadding = new Thickness(0, 8, 0, 34);
 
+        FilePageButton.Click += (_, _) => ShowPage(MobilePage.File);
         CodePageButton.Click += (_, _) => ShowPage(graph: false);
         GraphPageButton.Click += (_, _) => ShowPage(graph: true);
+        SettingsPageButton.Click += (_, _) => ShowPage(MobilePage.Settings);
+        RailFileButton.Click += (_, _) => ShowPage(MobilePage.File);
+        RailCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
+        RailGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
+        RailSettingsButton.Click += (_, _) => ShowPage(MobilePage.Settings);
+        RailHomeButton.Click += (_, _) => WebInterop.GoHome();
         HeaderCodeButton.Click += (_, _) => ShowPage(graph: false);
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
@@ -343,6 +352,8 @@ public partial class MainView : UserControl
 
         // 3D: volta como estava (só carrega o motor 3D se a pessoa deixou aberto)
         _technical = Stored("cc.technical") == "1";
+        _strongColors = Stored("cc.strongcolors") == "1";
+        _highDetail = Stored("cc.hd") == "1";
         ToolColorsButton.IsChecked = _technical;
         PlotMode savedMode = Stored("cc.mode") switch
         {
@@ -376,11 +387,21 @@ public partial class MainView : UserControl
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         Hide3DWhileOpen(menu);
         ExamplesButton.Flyout = menu;
+        // WEB-GRAFICO-01: os mesmos itens na página Arquivo do celular, com botões grandes
+        FilePanel.Children.Clear();
+        void AddPage(string header, Func<Task> action)
+        {
+            var button = new Button { Content = header, Classes = { "pageitem" } };
+            button.Click += async (_, _) => await action();
+            FilePanel.Children.Add(button);
+        }
+
         void Add(string header, Func<Task> action)
         {
             var item = new MenuItem { Header = header };
             item.Click += async (_, _) => await action();
             menu.Items.Add(item);
+            AddPage(header, action);
         }
 
         // WEB-UI-01: os mesmos itens, em blocos com título (Arquivo, Ferramentas do programa, Conta)
@@ -394,6 +415,9 @@ public partial class MainView : UserControl
             var header = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold };
             header.Bind(TextBlock.ForegroundProperty, header.GetResourceObservable("BrandOrange"));
             menu.Items.Add(new MenuItem { Header = header, IsHitTestVisible = false, Focusable = false, MinHeight = 24 });
+            var pageHeader = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 14, 4, 2) };
+            pageHeader.Bind(TextBlock.ForegroundProperty, pageHeader.GetResourceObservable("BrandOrange"));
+            FilePanel.Children.Add(pageHeader);
         }
 
         Title("ARQUIVO");
@@ -404,11 +428,22 @@ public partial class MainView : UserControl
         Add("Compartilhar / exportar", ShareCurrentAsync);
         Add("Biblioteca…", OpenLibraryAsync);
         menu.Items.Add(BuildExamplesMenu());
+        // Na página, "Exemplos" abre os mesmos grupos num menu
+        MenuItem pageExamples = BuildExamplesMenu();
+        var examplesFlyout = new MenuFlyout { Placement = PlacementMode.Bottom };
+        foreach (object child in pageExamples.Items.Cast<object>().ToList())
+        {
+            pageExamples.Items.Remove(child);
+            examplesFlyout.Items.Add(child);
+        }
+
+        FilePanel.Children.Add(new Button { Content = "Exemplos  ›", Classes = { "pageitem" }, Flyout = examplesFlyout });
         Title("FERRAMENTAS DO PROGRAMA");
         Add("Comparar com outro programa…", () => { OpenCompare(); return Task.CompletedTask; });
         // Geradores (Macro), Academy e Otimizador abrem pela barra inferior da plataforma
         Add("Estatísticas", () => { OpenStats(); return Task.CompletedTask; });
         Add("Folha de setup…", OpenSetupSheetAsync);
+        AddPage("Setup (bruto, G54 e ferramentas)…", EditMachiningSetupAsync);
         Title("CONTA");
         Add("Conta…", OpenAccountAsync);
     }
@@ -961,7 +996,7 @@ public partial class MainView : UserControl
         Store("cc.text", text);
         Store("cc.dialect", DialectCombo.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Store("cc.line", Editor.TextArea.Caret.Line.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Store("cc.page", GraphPageButton.IsChecked == true ? "graph" : "code");
+        Store("cc.page", _page switch { MobilePage.Simulate => "graph", MobilePage.File => "file", MobilePage.Settings => "settings", _ => "code" });
         Store("cc.view", Backplot.MillView.ToString());
         Store("cc.speed", ((int)Math.Round(SpeedSlider.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture));
         // SIM-INICIO-01: ao reabrir, a simulação volta pausada no mesmo passo
@@ -1021,10 +1056,17 @@ public partial class MainView : UserControl
                 Editor.ScrollToLine(line);
             }
 
-            if (Stored("cc.page") == "graph")
+            switch (Stored("cc.page"))
             {
-                GraphPageButton.IsChecked = true;
-                ShowPage(graph: true);
+                case "graph":
+                    ShowPage(graph: true);
+                    break;
+                case "file":
+                    ShowPage(MobilePage.File);
+                    break;
+                case "settings":
+                    ShowPage(MobilePage.Settings);
+                    break;
             }
         }
         finally
@@ -1064,6 +1106,129 @@ public partial class MainView : UserControl
         return legend;
     }
 
+    private StackPanel? _displayPanel;
+    private ScrollViewer? _displayScroll;
+
+    /// <summary>
+    /// WEB-GRAFICO-01: as opções do Ver são um painel só; no celular ele mora na aba Configurações
+    /// (página inteira, sem esconder o 3D) e no PC volta para o menu Ver.
+    /// </summary>
+    private void MoveDisplayPanel(bool toPage)
+    {
+        if (_displayPanel is null || _displayScroll is null)
+        {
+            return;
+        }
+
+        if (toPage && SettingsPage.Content != _displayPanel)
+        {
+            _displayScroll.Content = null;
+            _displayPanel.Margin = new Thickness(10, 4, 10, 16);
+            SettingsPage.Content = _displayPanel;
+        }
+        else if (!toPage && _displayScroll.Content != _displayPanel)
+        {
+            SettingsPage.Content = null;
+            _displayPanel.Margin = new Thickness(4);
+            _displayScroll.Content = _displayPanel;
+        }
+    }
+
+    // ───────────── Atalhos (WEB-GRAFICO-01): opções do Ver marcadas com o alfinete viram botões no Simular ─────────────
+
+    /// <summary>Atalhos de fábrica: Rápidos, Ferramenta e Painel (Cores por ferramenta já tem botão na barra do 3D).</summary>
+    private const string DefaultPins = "rapids,tool,panel";
+
+    private readonly List<(string Key, string Label, CheckBox Box)> _pinnables = [];
+    private readonly List<ToggleButton> _pinButtons = [];
+    private HashSet<string> _pins = [];
+
+    /// <summary>Linha da opção com o alfinete à direita (o alfinete só aparece no celular, na aba Configurações).</summary>
+    private Control Pinned(string key, string label, CheckBox box)
+    {
+        if (_pinnables.Count == 0)
+        {
+            _pins = [.. (Stored("cc.pins") ?? DefaultPins).Split(',', StringSplitOptions.RemoveEmptyEntries)];
+        }
+
+        _pinnables.Add((key, label, box));
+        var pin = new ToggleButton
+        {
+            IsChecked = _pins.Contains(key),
+            Width = 40,
+            MinHeight = 36,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            IsVisible = _narrow == true,
+            Content = new PathIcon { Width = 16, Height = 16, Data = Geometry.Parse("M14.5,2 L22,9.5 L20.5,11 L19,10 L15,14 L15.5,19 L14,20.5 L10,16.5 L4,22.5 L2.5,22.5 L2.5,21 L8.5,15 L4.5,11 L6,9.5 L11,10 L15,6 L14,4.5 Z") },
+        };
+        ToolTip.SetTip(pin, "Mostrar como botão fixo no Simular");
+        AutomationProperties.SetName(pin, "Atalho: " + label);
+        void Paint() => pin.Opacity = pin.IsChecked == true ? 1 : 0.35;
+        Paint();
+        pin.IsCheckedChanged += (_, _) =>
+        {
+            Paint();
+            if (pin.IsChecked == true)
+            {
+                _pins.Add(key);
+            }
+            else
+            {
+                _pins.Remove(key);
+            }
+
+            Store("cc.pins", string.Join(',', _pinnables.Select(p => p.Key).Where(_pins.Contains)));
+            RebuildShortcuts();
+        };
+        _pinButtons.Add(pin);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        row.Children.Add(box);
+        Grid.SetColumn(pin, 1);
+        row.Children.Add(pin);
+        return row;
+    }
+
+    /// <summary>Refaz os botões de atalho: cada um liga e desliga a mesma caixa das Configurações.</summary>
+    private void RebuildShortcuts()
+    {
+        ShortcutBar.Children.Clear();
+        foreach ((string key, string label, CheckBox box) in _pinnables.Where(p => _pins.Contains(p.Key)))
+        {
+            var button = new ToggleButton { Content = label, IsChecked = box.IsChecked == true, MinHeight = 34, Padding = new Thickness(10, 2), FontSize = 12.5 };
+            button.Classes.Add("view");
+            AutomationProperties.SetName(button, label);
+            button.Click += (_, _) => box.IsChecked = button.IsChecked == true;
+            box.IsCheckedChanged += (_, _) => button.IsChecked = box.IsChecked == true;
+            ShortcutBar.Children.Add(button);
+        }
+
+        UpdateShortcutBar();
+    }
+
+    /// <summary>Atalhos só no celular: em pé numa linha abaixo da barra do gráfico, deitado na linha do play.</summary>
+    private void UpdateShortcutBar()
+    {
+        ShortcutBar.IsVisible = _narrow == true && ShortcutBar.Children.Count > 0;
+        foreach (ToggleButton pin in _pinButtons)
+        {
+            pin.IsVisible = _narrow == true;
+        }
+
+        Panel target = _landscape ? SimButtons : GraphHost;
+        if (ShortcutBar.Parent != target)
+        {
+            ((Panel)ShortcutBar.Parent!).Children.Remove(ShortcutBar);
+            target.Children.Add(ShortcutBar);
+        }
+
+        ShortcutBar.Margin = _landscape ? new Thickness(10, 0, 0, 0) : new Thickness(8, 0, 8, 4);
+        ShortcutBar.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRow(ShortcutBar, 1);
+    }
+
     private void BuildDisplayMenu()
     {
         CheckBox Option(string text, bool initial, Action<bool> apply)
@@ -1088,24 +1253,24 @@ public partial class MainView : UserControl
         }
 
         Title("GRÁFICO");
-        panel.Children.Add(Option("Trajetória", true, v =>
+        panel.Children.Add(Pinned("path", "Trajetória", Option("Trajetória", true, v =>
         {
             SetPath3D(v);
-        }));
-        panel.Children.Add(Option("Rápidos (G00)", true, v =>
+        })));
+        panel.Children.Add(Pinned("rapids", "Rápidos", Option("Rápidos (G00)", true, v =>
         {
             Backplot.ShowRapids = v;
             SetRapids3D(v);
-        }));
-        panel.Children.Add(Option("Ferramenta", true, v =>
+        })));
+        panel.Children.Add(Pinned("tool", "Ferramenta", Option("Ferramenta", true, v =>
         {
             Backplot.ShowTool = v;
             SetTool3D(v);
-        }));
-        panel.Children.Add(Option("Painel de controle (posição, G ativos)", Stored("cc.panel") != "0", SetPanelWanted));
+        })));
+        panel.Children.Add(Pinned("panel", "Painel", Option("Painel de controle (posição, G ativos)", Stored("cc.panel") != "0", SetPanelWanted)));
         _sectionOption = Option("Meia seção (torno)", true, SetQuarterSection);
-        panel.Children.Add(_sectionOption);
-        panel.Children.Add(Option("Percurso à frente (na simulação)", true, v => Backplot.ShowAhead = v));
+        panel.Children.Add(Pinned("section", "Meia seção", _sectionOption));
+        panel.Children.Add(Pinned("ahead", "À frente", Option("Percurso à frente (na simulação)", true, v => Backplot.ShowAhead = v)));
         Title("3D");
         _technicalOption = Option("Cores por ferramenta (modo técnico)", Stored("cc.technical") == "1", v =>
         {
@@ -1114,9 +1279,11 @@ public partial class MainView : UserControl
                 SetTechnical3D(v);
             }
         });
-        panel.Children.Add(_technicalOption);
-        panel.Children.Add(Option("Material transparente", false, SetTransparent3D));
-        panel.Children.Add(Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D));
+        panel.Children.Add(Pinned("colors", "Cores", _technicalOption));
+        panel.Children.Add(Pinned("strong", "Fortes", Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D)));
+        panel.Children.Add(Pinned("hd", "HD", Option("Definição alta (mais pesada no celular)", _highDetail, SetHighDetail3D)));
+        panel.Children.Add(Pinned("transparent", "Transp.", Option("Material transparente", false, SetTransparent3D)));
+        panel.Children.Add(Pinned("light", "Fundo claro", Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D)));
         Title("CÓDIGO");
         panel.Children.Add(Option("Quebrar linhas longas", WrapWanted, SetWrap));
         panel.Children.Add(Option("Fundo colorido nas linhas de movimento", _lineMotion.Tint, v =>
@@ -1148,6 +1315,9 @@ public partial class MainView : UserControl
         // A vista 3D é um elemento do navegador e fica por cima de qualquer menu: enquanto o Ver está
         // aberto, ela some (e volta ao fechar). Menu com rolagem para caber em tela baixa (celular deitado).
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        _displayPanel = panel;
+        _displayScroll = scroll;
+        RebuildShortcuts();
         var flyout = new Flyout { Content = scroll, Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Opening += (_, _) => scroll.MaxHeight = Math.Max(180, Bounds.Height - 90);
         flyout.Opened += (_, _) => SetNativeHidden(true);
@@ -1506,7 +1676,7 @@ public partial class MainView : UserControl
     /// <summary>No celular, com o gráfico na tela, o rodapé de baixo some: a informação está por cima do gráfico.</summary>
     private void UpdateStatusBar()
     {
-        StatusBar.IsVisible = !(_narrow == true && GraphPageButton.IsChecked == true);
+        StatusBar.IsVisible = !(_narrow == true && _page == MobilePage.Simulate);
     }
 
     // ───────────────────────── Editor ↔ gráfico ─────────────────────────
@@ -2005,8 +2175,11 @@ public partial class MainView : UserControl
     {
         base.OnSizeChanged(e);
         UpdateKeyboardSize();
+        // WEB-GRAFICO-01: celular deitado (tela baixa e toque) vira uma aba por vez, como em pé, mesmo com a tela larga
+        bool landscape = _touch && e.NewSize.Height < CompactHeight;
+        ApplyLandscape(landscape);
         ApplyCompact(e.NewSize.Height < CompactHeight);
-        bool narrow = e.NewSize.Width < NarrowWidth;
+        bool narrow = e.NewSize.Width < NarrowWidth || landscape;
         if (narrow == _narrow)
         {
             return;
@@ -2016,7 +2189,7 @@ public partial class MainView : UserControl
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
         PageSwitch.IsVisible = narrow && _compact != true;
-        HeaderPages.IsVisible = narrow && _compact == true;
+        HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
         ApplyHeaderLayout();
         Splitter.IsVisible = !narrow;
         UpdateStatusBar();
@@ -2035,10 +2208,16 @@ public partial class MainView : UserControl
             }
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
-            ShowPage(graph: GraphPageButton.IsChecked == true);
+            MoveDisplayPanel(toPage: true);
+            UpdateShortcutBar();
+            ShowPage(_page);
         }
         else
         {
+            MoveDisplayPanel(toPage: false);
+            UpdateShortcutBar();
+            FilePage.IsVisible = false;
+            SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");
             Splitter.IsVisible = !_editorCollapsed;
             CollapseEditorButton.IsVisible = true;
@@ -2063,8 +2242,8 @@ public partial class MainView : UserControl
         _compact = compact;
         bool narrow = _narrow == true;
         PageSwitch.IsVisible = narrow && !compact;
-        HeaderPages.IsVisible = narrow && compact;
-        Workspace.Margin = compact ? new Thickness(0, 2, 0, 0) : new Thickness(0, 6, 0, 0);
+        HeaderPages.IsVisible = narrow && compact && !_landscape;
+        UpdateWorkspaceMargin();
         ApplyHeaderLayout();
     }
 
@@ -2090,15 +2269,40 @@ public partial class MainView : UserControl
         OpenButton.Padding = phonePortrait ? new Thickness(6, 2) : new Thickness(12, 2); // ícone + "Abrir" embaixo (WEB-UI-01)
         DialectCombo.MinWidth = phonePortrait ? 0 : 100;
         BrandText.IsVisible = !(narrow && compact); // deitado no celular: só o símbolo
+        // WEB-GRAFICO-01: no celular Abrir e o menu de arquivos ficam na aba Arquivo, e o Ver na aba Configurações
+        OpenButton.IsVisible = !narrow;
+        ExamplesButton.IsVisible = !narrow;
+        DisplayButton.IsVisible = !narrow;
         HeaderGrid.Margin = compact ? new Thickness(10, 5) : phonePortrait ? new Thickness(10, 6) : new Thickness(12, 10);
     }
 
-    private void ShowPage(bool graph)
+    /// <summary>Abas do celular (WEB-GRAFICO-01).</summary>
+    private enum MobilePage
     {
-        CodePageButton.IsChecked = !graph;
-        GraphPageButton.IsChecked = graph;
-        HeaderCodeButton.IsChecked = !graph;
-        HeaderGraphButton.IsChecked = graph;
+        File,
+        Edit,
+        Simulate,
+        Settings,
+    }
+
+    private MobilePage _page = MobilePage.Edit;
+
+    private void ShowPage(bool graph) => ShowPage(graph ? MobilePage.Simulate : MobilePage.Edit);
+
+    private void ShowPage(MobilePage page)
+    {
+        _page = page;
+        FilePageButton.IsChecked = page == MobilePage.File;
+        CodePageButton.IsChecked = page == MobilePage.Edit;
+        GraphPageButton.IsChecked = page == MobilePage.Simulate;
+        SettingsPageButton.IsChecked = page == MobilePage.Settings;
+        HeaderCodeButton.IsChecked = page == MobilePage.Edit;
+        HeaderGraphButton.IsChecked = page == MobilePage.Simulate;
+        RailFileButton.IsChecked = page == MobilePage.File;
+        RailCodeButton.IsChecked = page == MobilePage.Edit;
+        RailGraphButton.IsChecked = page == MobilePage.Simulate;
+        RailSettingsButton.IsChecked = page == MobilePage.Settings;
+        HeaderBar.IsVisible = !(_landscape && page == MobilePage.Simulate); // deitado no Simular: o 3D fica com a altura toda
         UpdateStatusBar();
         if (_narrow != true)
         {
@@ -2106,9 +2310,84 @@ public partial class MainView : UserControl
         }
 
         // No modo celular a página visível ocupa a coluna 0 inteira
-        EditorHost.IsVisible = !graph;
-        GraphHost.IsVisible = graph;
+        EditorHost.IsVisible = page == MobilePage.Edit;
+        GraphHost.IsVisible = page == MobilePage.Simulate;
+        FilePage.IsVisible = page == MobilePage.File;
+        SettingsPage.IsVisible = page == MobilePage.Settings;
         Grid.SetColumn(EditorHost, 0);
         Grid.SetColumn(GraphHost, 0);
+    }
+
+    // ───────────────────────── Celular deitado (WEB-GRAFICO-01) ─────────────────────────
+
+    private bool _landscape;
+    private readonly Dictionary<Control, Thickness> _railBaseMargins = [];
+
+    private void UpdateWorkspaceMargin() =>
+        Workspace.Margin = new Thickness(_landscape ? 64 : 0, _compact == true ? 2 : 6, 0, 0);
+
+    /// <summary>
+    /// Celular deitado: abas e Início numa coluna à esquerda, botões do gráfico numa coluna à direita,
+    /// a barra da simulação embaixo (fora do 3D), sem textos de posição (o painel mostra) nem rodapé.
+    /// </summary>
+    private void ApplyLandscape(bool landscape)
+    {
+        if (landscape == _landscape)
+        {
+            return;
+        }
+
+        _landscape = landscape;
+        SideRail.IsVisible = landscape;
+        foreach (Control c in new Control[] { HeaderBar, PageSwitch, StatsHost, CompareHost, LibraryHost, StatusBar })
+        {
+            if (!_railBaseMargins.TryGetValue(c, out Thickness m))
+            {
+                _railBaseMargins[c] = m = c.Margin;
+            }
+
+            c.Margin = landscape ? new Thickness(m.Left + 64, m.Top, m.Right, m.Bottom) : m;
+        }
+
+        UpdateWorkspaceMargin();
+        HeaderBar.IsVisible = !(landscape && _page == MobilePage.Simulate);
+        HeaderPages.IsVisible = _narrow == true && _compact == true && !landscape;
+
+        // Barra do gráfico: em coluna à direita do 3D
+        GraphHost.ColumnDefinitions = new ColumnDefinitions(landscape ? "*,Auto" : "*");
+        Grid.SetRow(GraphHeader, 0);
+        Grid.SetRowSpan(GraphHeader, landscape ? 4 : 1);
+        Grid.SetColumn(GraphHeader, landscape ? 1 : 0);
+        GraphHeader.ColumnDefinitions = new ColumnDefinitions(landscape ? "Auto" : "Auto,Auto,*,Auto");
+        GraphHeader.RowDefinitions = landscape ? new RowDefinitions("Auto,Auto,*,Auto") : [];
+        Control[] parts = [ModeSegHost, MillViews, LatheLabel, GraphTools];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            Grid.SetRow(parts[i], landscape ? i : 0);
+            Grid.SetColumn(parts[i], landscape ? 0 : i);
+        }
+
+        Orientation orientation = landscape ? Orientation.Vertical : Orientation.Horizontal;
+        ModeSeg.Orientation = orientation;
+        MillViews.Orientation = orientation;
+        GraphTools.Orientation = orientation;
+        MillViews.Margin = landscape ? new Thickness(0, 8, 0, 0) : new Thickness(6, 0, 0, 0);
+        GraphTools.VerticalAlignment = landscape ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+        foreach (Control view in MillViews.Children)
+        {
+            if (view.Margin.Left > 0 || view.Margin.Top > 0)
+            {
+                view.Margin = landscape ? new Thickness(0, 4, 0, 0) : new Thickness(4, 0, 0, 0);
+            }
+        }
+
+        // Rodapé do gráfico numa linha: a posição está no painel por cima do 3D
+        SimPositionText.IsVisible = !landscape;
+        GraphStatusText.IsVisible = !landscape;
+        UpdateStatusBar();
+        UpdateShortcutBar();
+        ApplyPlotsLayout();
+        // A área do gráfico mudou muito de forma: enquadra a peça de novo depois do novo tamanho
+        Dispatcher.UIThread.Post(Fit3DOr2D, DispatcherPriority.Background);
     }
 }

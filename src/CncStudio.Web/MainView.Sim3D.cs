@@ -34,6 +34,15 @@ public partial class MainView
     private bool _transparent;
     private bool _loading3D;
     private bool _technical;
+
+    /// <summary>WEB-GRAFICO-01: cores fortes no modo técnico (opção, guardada em cc.strongcolors).</summary>
+    private bool _strongColors;
+
+    /// <summary>WEB-GRAFICO-01: definição alta do 3D (opção desligada por padrão, guardada em cc.hd).</summary>
+    private bool _highDetail;
+
+    /// <summary>Paleta do 3D conforme as opções: realista, técnico ou técnico com cores fortes.</summary>
+    private ScenePalette Palette3D => !_technical ? ScenePalette.Realistic : _strongColors ? ScenePalette.TechnicalStrong : ScenePalette.Technical;
     private bool _showTool3D = true;
     private bool _quarterSection = true;
 
@@ -195,7 +204,7 @@ public partial class MainView
     /// </summary>
     private void ApplyPlotsLayout()
     {
-        bool wide = GraphHost.Bounds.Width >= SideBySideWidth;
+        bool wide = GraphHost.Bounds.Width >= SideBySideWidth && !_landscape; // deitado no celular: um de cada vez, 3D grande
         Mode2D3DButton.IsVisible = wide;
         bool side = _mode == PlotMode.TwoDPlus3D && wide;
         bool only3D = _mode == PlotMode.ThreeD || (_mode == PlotMode.TwoDPlus3D && !wide);
@@ -215,7 +224,7 @@ public partial class MainView
 
         // 3D sozinho: os controles da simulação flutuam dentro do 3D e saem do rodapé.
         // (G00 que encostaram no material continua no rodapé.) Com 2D ao lado, vale a barra do rodapé.
-        bool floating = only3D && _view3D && _scene3DView is not null;
+        bool floating = only3D && _view3D && _scene3DView is not null && !_landscape; // WEB-GRAFICO-01: deitado a barra fica embaixo, fora do 3D
         if (_scene3DView is not null)
         {
             _scene3DView.SimBarVisible = floating;
@@ -358,7 +367,7 @@ public partial class MainView
             _sectionOption.IsVisible = lathe; // meia seção só existe no torno
         }
 
-        LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD;
+        LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD && !_landscape;
         MillViews.IsVisible = !lathe || _view3D;
         ToolColorsButton.IsVisible = _view3D; // SIM-COR-01: torno, 4º eixo e 3+2 também pintam por ferramenta
         UpdateToolLegend();
@@ -379,7 +388,7 @@ public partial class MainView
 
         foreach (int tool in tools)
         {
-            uint rgb = ScenePalette.ToolColors[(tool - 1) % ScenePalette.ToolColors.Count];
+            uint rgb = ScenePalette.ToolColor(tool, _strongColors);
             var item = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Avalonia.Thickness(0, 0, 10, 2) };
             item.Children.Add(new Border
             {
@@ -415,7 +424,7 @@ public partial class MainView
             return;
         }
 
-        int cells = SimulationFactory.CellsFor(GraphHost.Bounds.Width, GraphHost.Bounds.Height);
+        int cells = SimulationFactory.CellsFor(GraphHost.Bounds.Width, GraphHost.Bounds.Height, _highDetail);
         Core.Setup.MachiningSetup simSetup = SimSetup;
         _material = SimulationFactory.Create(analysis, simSetup, Editor.Text, cells);
         // CODE-TORNO-01: aresta de trás e suporte no torno, conferidos uma vez no programa inteiro
@@ -423,7 +432,7 @@ public partial class MainView
         _turningChecks = _material.Bar is not null
             ? TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(checkedStock, analysis.ToolPath), analysis.ToolDiameterOf, simSetup.ToolOf)
             : TurningCheckResult.Empty;
-        ScenePalette palette = _technical ? ScenePalette.Technical : ScenePalette.Realistic;
+        ScenePalette palette = Palette3D;
         _scene = _material.Bar is { } bar
             ? SimulationScene.ForLathe(bar, analysis.ToolPath, simSetup, palette)
             : _material.Voxels is { } voxels
@@ -431,6 +440,7 @@ public partial class MainView
                 : SimulationScene.ForMill(_material.Map!, analysis.ToolPath, _material.Profiles, simSetup, palette);
         _scene3DView.Dimensions = StockDimensions.For(simSetup, analysis.ToolPath.Machine, Editor.Text, analysis.ToolPath.CuttingBounds, _material.Voxels is not null);
         _scene.QuarterSection = _quarterSection;
+        _scene.HighDetail = _highDetail;
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
@@ -724,9 +734,31 @@ public partial class MainView
         UpdateToolLegend();
         if (_scene is not null)
         {
-            _scene.Palette = on ? ScenePalette.Technical : ScenePalette.Realistic;
+            _scene.Palette = Palette3D;
             ApplyToolVisibility();
             _scene3DView?.SyncLines();
         }
+    }
+
+    /// <summary>WEB-GRAFICO-01: cores fortes (cor cheia e saturada) no corte do modo técnico.</summary>
+    private void SetStrongColors3D(bool on)
+    {
+        _strongColors = on;
+        Store("cc.strongcolors", on ? "1" : "0");
+        UpdateToolLegend();
+        if (_scene is not null)
+        {
+            _scene.Palette = Palette3D;
+            ApplyToolVisibility();
+            _scene3DView?.SyncLines();
+        }
+    }
+
+    /// <summary>WEB-GRAFICO-01: definição alta (grade maior no celular, torno mais redondo). Refaz o 3D no passo atual.</summary>
+    private void SetHighDetail3D(bool on)
+    {
+        _highDetail = on;
+        Store("cc.hd", on ? "1" : "0");
+        Rebuild3D();
     }
 }

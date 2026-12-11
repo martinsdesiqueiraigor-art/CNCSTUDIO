@@ -117,6 +117,10 @@ internal static partial class WebInterop
     [JSImport("programLoaded", Module)]
     public static partial void ProgramLoaded([JSMarshalAs<JSType.String>] string name);
 
+    /// <summary>WEB-GRAFICO-01: volta ao Início da plataforma (botão da coluna do celular deitado).</summary>
+    [JSImport("goHome", Module)]
+    public static partial void GoHome();
+
     [JSImport("vibrate", Module)]
     public static partial void Vibrate([JSMarshalAs<JSType.Number>] int milliseconds);
 
