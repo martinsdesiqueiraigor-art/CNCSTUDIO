@@ -218,6 +218,18 @@ export function storageSet(key, value) {
 }
 
 /** Vibração curta no toque (Android; no iPhone o navegador não vibra). */
+/** WEB-GRAFICO-01: medidas da tela (linha no topo das Configurações) para achar corte no celular deitado. */
+export function screenInfo() {
+    const out = document.getElementById('out');
+    const canvas = out ? out.querySelector('canvas') : null;
+    const h = el => el ? Math.round(el.getBoundingClientRect().height) : 0;
+    const dock = getComputedStyle(document.documentElement).getPropertyValue('--dock-h').trim() || '-';
+    const vv = window.visualViewport ? Math.round(window.visualViewport.height) : 0;
+    const lying = window.matchMedia('(max-height: 519px) and (pointer: coarse)').matches ? 'sim' : 'não';
+    const ret = document.documentElement.classList.contains('acad-ret') ? ' · aula sim' : '';
+    return `janela ${innerWidth}×${innerHeight} · visível ${vv} · out ${h(out)} · canvas ${h(canvas)} · barra ${dock} · deitado ${lying} · dpr ${devicePixelRatio}${ret}`;
+}
+
 /** WEB-GRAFICO-01: pede à plataforma (platform-ui.js) para voltar ao Início. */
 export function goHome() {
     window.dispatchEvent(new CustomEvent('casillas:go-home'));
