@@ -256,6 +256,9 @@ public sealed class AppSettings
     /// <summary>Mostrar a explicação do código ao parar o mouse no editor.</summary>
     public bool ShowCodeHelp { get; set; } = true;
 
+    /// <summary>Fundo colorido nas linhas de movimento do editor (G00 vermelho, G01 verde...). Desligado: só a faixa.</summary>
+    public bool LineMotionTint { get; set; }
+
     /// <summary>Verificar limites de curso (coordenadas do programa; no torno, X em diâmetro).</summary>
     public bool TravelLimitsEnabled { get; set; }
     public double? LimitMinX { get; set; }

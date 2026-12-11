@@ -325,6 +325,7 @@ public partial class MainView : UserControl
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
         FillExamplesMenu();
+        _lineMotion.Tint = Stored("cc.linetint") == "1";
         if (Stored("cc.cmyk") == "1")
         {
             ApplyCmyk(true);
@@ -1118,6 +1119,12 @@ public partial class MainView : UserControl
         panel.Children.Add(Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D));
         Title("CÓDIGO");
         panel.Children.Add(Option("Quebrar linhas longas", WrapWanted, SetWrap));
+        panel.Children.Add(Option("Fundo colorido nas linhas de movimento", _lineMotion.Tint, v =>
+        {
+            _lineMotion.Tint = v;
+            Store("cc.linetint", v ? "1" : "0");
+            Editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+        }));
         Title("APARÊNCIA");
         panel.Children.Add(Option("Modo claro do app (oficina com muita luz)", Stored("cc.theme") == "light", v =>
         {

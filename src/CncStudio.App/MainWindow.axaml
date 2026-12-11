@@ -216,6 +216,7 @@
             <StackPanel VerticalAlignment="Center" MinWidth="40"><TextBlock x:Name="FontSizeText" FontSize="12" HorizontalAlignment="Center" /><TextBlock Text="fonte" FontSize="10" Opacity="0.6" HorizontalAlignment="Center" /></StackPanel>
             <Button x:Name="FontLargerButton" Classes="ribbon" ToolTip.Tip="Aumentar a fonte (Ctrl + +, ou Ctrl + roda do mouse)"><StackPanel><TextBlock Classes="big" Text="A+" /><TextBlock Text="Maior" /></StackPanel></Button>
             <ToggleButton x:Name="CodeHelpCheck" Classes="ribbon" ToolTip.Tip="Explicar o código ao parar o mouse: mostra o que é G71, CYCLE83, #3000... e os parâmetros"><StackPanel><TextBlock Classes="big" Text="?" FontWeight="Bold" /><TextBlock Text="Explicar" /></StackPanel></ToggleButton>
+            <ToggleButton x:Name="LineTintCheck" Classes="ribbon" ToolTip.Tip="Fundo colorido nas linhas de movimento (G00 vermelho, G01 verde, G02/G03 azul). Desligado, fica só a faixa na margem"><StackPanel><TextBlock Classes="big" Text="▤" /><TextBlock Text="Fundo" /></StackPanel></ToggleButton>
             </StackPanel>
             <TextBlock Classes="rgroupTitle" Text="TEXTO" />
           </StackPanel>
