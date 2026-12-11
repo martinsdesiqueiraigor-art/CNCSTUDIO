@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -1132,6 +1134,101 @@ public partial class MainView : UserControl
         }
     }
 
+    // ───────────── Atalhos (WEB-GRAFICO-01): opções do Ver marcadas com o alfinete viram botões no Simular ─────────────
+
+    /// <summary>Atalhos de fábrica: Rápidos, Ferramenta e Painel (Cores por ferramenta já tem botão na barra do 3D).</summary>
+    private const string DefaultPins = "rapids,tool,panel";
+
+    private readonly List<(string Key, string Label, CheckBox Box)> _pinnables = [];
+    private readonly List<ToggleButton> _pinButtons = [];
+    private HashSet<string> _pins = [];
+
+    /// <summary>Linha da opção com o alfinete à direita (o alfinete só aparece no celular, na aba Configurações).</summary>
+    private Control Pinned(string key, string label, CheckBox box)
+    {
+        if (_pinnables.Count == 0)
+        {
+            _pins = [.. (Stored("cc.pins") ?? DefaultPins).Split(',', StringSplitOptions.RemoveEmptyEntries)];
+        }
+
+        _pinnables.Add((key, label, box));
+        var pin = new ToggleButton
+        {
+            IsChecked = _pins.Contains(key),
+            Width = 40,
+            MinHeight = 36,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            IsVisible = _narrow == true,
+            Content = new PathIcon { Width = 16, Height = 16, Data = Geometry.Parse("M14.5,2 L22,9.5 L20.5,11 L19,10 L15,14 L15.5,19 L14,20.5 L10,16.5 L4,22.5 L2.5,22.5 L2.5,21 L8.5,15 L4.5,11 L6,9.5 L11,10 L15,6 L14,4.5 Z") },
+        };
+        ToolTip.SetTip(pin, "Mostrar como botão fixo no Simular");
+        AutomationProperties.SetName(pin, "Atalho: " + label);
+        void Paint() => pin.Opacity = pin.IsChecked == true ? 1 : 0.35;
+        Paint();
+        pin.IsCheckedChanged += (_, _) =>
+        {
+            Paint();
+            if (pin.IsChecked == true)
+            {
+                _pins.Add(key);
+            }
+            else
+            {
+                _pins.Remove(key);
+            }
+
+            Store("cc.pins", string.Join(',', _pinnables.Select(p => p.Key).Where(_pins.Contains)));
+            RebuildShortcuts();
+        };
+        _pinButtons.Add(pin);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        row.Children.Add(box);
+        Grid.SetColumn(pin, 1);
+        row.Children.Add(pin);
+        return row;
+    }
+
+    /// <summary>Refaz os botões de atalho: cada um liga e desliga a mesma caixa das Configurações.</summary>
+    private void RebuildShortcuts()
+    {
+        ShortcutBar.Children.Clear();
+        foreach ((string key, string label, CheckBox box) in _pinnables.Where(p => _pins.Contains(p.Key)))
+        {
+            var button = new ToggleButton { Content = label, IsChecked = box.IsChecked == true, MinHeight = 34, Padding = new Thickness(10, 2), FontSize = 12.5 };
+            button.Classes.Add("view");
+            AutomationProperties.SetName(button, label);
+            button.Click += (_, _) => box.IsChecked = button.IsChecked == true;
+            box.IsCheckedChanged += (_, _) => button.IsChecked = box.IsChecked == true;
+            ShortcutBar.Children.Add(button);
+        }
+
+        UpdateShortcutBar();
+    }
+
+    /// <summary>Atalhos só no celular: em pé numa linha abaixo da barra do gráfico, deitado na linha do play.</summary>
+    private void UpdateShortcutBar()
+    {
+        ShortcutBar.IsVisible = _narrow == true && ShortcutBar.Children.Count > 0;
+        foreach (ToggleButton pin in _pinButtons)
+        {
+            pin.IsVisible = _narrow == true;
+        }
+
+        Panel target = _landscape ? SimButtons : GraphHost;
+        if (ShortcutBar.Parent != target)
+        {
+            ((Panel)ShortcutBar.Parent!).Children.Remove(ShortcutBar);
+            target.Children.Add(ShortcutBar);
+        }
+
+        ShortcutBar.Margin = _landscape ? new Thickness(10, 0, 0, 0) : new Thickness(8, 0, 8, 4);
+        ShortcutBar.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetRow(ShortcutBar, 1);
+    }
+
     private void BuildDisplayMenu()
     {
         CheckBox Option(string text, bool initial, Action<bool> apply)
@@ -1156,24 +1253,24 @@ public partial class MainView : UserControl
         }
 
         Title("GRÁFICO");
-        panel.Children.Add(Option("Trajetória", true, v =>
+        panel.Children.Add(Pinned("path", "Trajetória", Option("Trajetória", true, v =>
         {
             SetPath3D(v);
-        }));
-        panel.Children.Add(Option("Rápidos (G00)", true, v =>
+        })));
+        panel.Children.Add(Pinned("rapids", "Rápidos", Option("Rápidos (G00)", true, v =>
         {
             Backplot.ShowRapids = v;
             SetRapids3D(v);
-        }));
-        panel.Children.Add(Option("Ferramenta", true, v =>
+        })));
+        panel.Children.Add(Pinned("tool", "Ferramenta", Option("Ferramenta", true, v =>
         {
             Backplot.ShowTool = v;
             SetTool3D(v);
-        }));
-        panel.Children.Add(Option("Painel de controle (posição, G ativos)", Stored("cc.panel") != "0", SetPanelWanted));
+        })));
+        panel.Children.Add(Pinned("panel", "Painel", Option("Painel de controle (posição, G ativos)", Stored("cc.panel") != "0", SetPanelWanted)));
         _sectionOption = Option("Meia seção (torno)", true, SetQuarterSection);
-        panel.Children.Add(_sectionOption);
-        panel.Children.Add(Option("Percurso à frente (na simulação)", true, v => Backplot.ShowAhead = v));
+        panel.Children.Add(Pinned("section", "Meia seção", _sectionOption));
+        panel.Children.Add(Pinned("ahead", "À frente", Option("Percurso à frente (na simulação)", true, v => Backplot.ShowAhead = v)));
         Title("3D");
         _technicalOption = Option("Cores por ferramenta (modo técnico)", Stored("cc.technical") == "1", v =>
         {
@@ -1182,11 +1279,11 @@ public partial class MainView : UserControl
                 SetTechnical3D(v);
             }
         });
-        panel.Children.Add(_technicalOption);
-        panel.Children.Add(Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D));
-        panel.Children.Add(Option("Definição alta (mais pesada no celular)", _highDetail, SetHighDetail3D));
-        panel.Children.Add(Option("Material transparente", false, SetTransparent3D));
-        panel.Children.Add(Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D));
+        panel.Children.Add(Pinned("colors", "Cores", _technicalOption));
+        panel.Children.Add(Pinned("strong", "Fortes", Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D)));
+        panel.Children.Add(Pinned("hd", "HD", Option("Definição alta (mais pesada no celular)", _highDetail, SetHighDetail3D)));
+        panel.Children.Add(Pinned("transparent", "Transp.", Option("Material transparente", false, SetTransparent3D)));
+        panel.Children.Add(Pinned("light", "Fundo claro", Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D)));
         Title("CÓDIGO");
         panel.Children.Add(Option("Quebrar linhas longas", WrapWanted, SetWrap));
         panel.Children.Add(Option("Fundo colorido nas linhas de movimento", _lineMotion.Tint, v =>
@@ -1220,6 +1317,7 @@ public partial class MainView : UserControl
         var scroll = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         _displayPanel = panel;
         _displayScroll = scroll;
+        RebuildShortcuts();
         var flyout = new Flyout { Content = scroll, Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Opening += (_, _) => scroll.MaxHeight = Math.Max(180, Bounds.Height - 90);
         flyout.Opened += (_, _) => SetNativeHidden(true);
@@ -2111,11 +2209,13 @@ public partial class MainView : UserControl
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
             MoveDisplayPanel(toPage: true);
+            UpdateShortcutBar();
             ShowPage(_page);
         }
         else
         {
             MoveDisplayPanel(toPage: false);
+            UpdateShortcutBar();
             FilePage.IsVisible = false;
             SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");
@@ -2255,8 +2355,8 @@ public partial class MainView : UserControl
 
         // Barra do gráfico: em coluna à direita do 3D
         GraphHost.ColumnDefinitions = new ColumnDefinitions(landscape ? "*,Auto" : "*");
-        Grid.SetRow(GraphHeader, landscape ? 1 : 0);
-        Grid.SetRowSpan(GraphHeader, landscape ? 2 : 1);
+        Grid.SetRow(GraphHeader, 0);
+        Grid.SetRowSpan(GraphHeader, landscape ? 4 : 1);
         Grid.SetColumn(GraphHeader, landscape ? 1 : 0);
         GraphHeader.ColumnDefinitions = new ColumnDefinitions(landscape ? "Auto" : "Auto,Auto,*,Auto");
         GraphHeader.RowDefinitions = landscape ? new RowDefinitions("Auto,Auto,*,Auto") : [];
@@ -2285,6 +2385,7 @@ public partial class MainView : UserControl
         SimPositionText.IsVisible = !landscape;
         GraphStatusText.IsVisible = !landscape;
         UpdateStatusBar();
+        UpdateShortcutBar();
         ApplyPlotsLayout();
         // A área do gráfico mudou muito de forma: enquadra a peça de novo depois do novo tamanho
         Dispatcher.UIThread.Post(Fit3DOr2D, DispatcherPriority.Background);

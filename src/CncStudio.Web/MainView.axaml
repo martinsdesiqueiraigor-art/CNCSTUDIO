@@ -294,7 +294,7 @@
         </Grid>
       </Border>
       <GridSplitter x:Name="Splitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" />
-      <Grid x:Name="GraphHost" Grid.Column="2" RowDefinitions="Auto,*,Auto">
+      <Grid x:Name="GraphHost" Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
         <!-- Barra do gráfico numa linha: modo, vistas (ícones), Setup, Ajustar e o menu Ver -->
         <Grid x:Name="GraphHeader" Grid.Row="0" Margin="6,4" ColumnDefinitions="Auto,Auto,*,Auto">
           <Border x:Name="ModeSegHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="9" ClipToBounds="True" VerticalAlignment="Center">
@@ -325,7 +325,10 @@
 
         <!-- 2D (backplot) e 3D: no PC lado a lado com divisor; no celular um de cada vez.
              A vista 3D é um elemento do navegador: nada do app fica por cima dela -->
-        <Grid x:Name="PlotsGrid" Grid.Row="1" ColumnDefinitions="*,0,0">
+        <!-- WEB-GRAFICO-01: atalhos (opções marcadas com o alfinete nas Configurações); deitado vão para a linha do play -->
+        <StackPanel x:Name="ShortcutBar" Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="8,0,8,4" IsVisible="False" />
+
+        <Grid x:Name="PlotsGrid" Grid.Row="2" ColumnDefinitions="*,0,0">
           <web:BackplotView x:Name="Backplot" Grid.Column="0" />
           <GridSplitter x:Name="PlotsSplitter" Grid.Column="1" ResizeDirection="Columns" IsVisible="False"
                         Background="{DynamicResource SubtleBorder}" />
@@ -333,14 +336,14 @@
         </Grid>
 
         <!-- Tempo de ciclo: toque abre as estatísticas (só no 2D; no 3D ficaria por baixo do navegador) -->
-        <Button x:Name="TimeChip" Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,10,8"
+        <Button x:Name="TimeChip" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,10,8"
                 Padding="10,3" MinHeight="28" CornerRadius="14" FontSize="12" FontWeight="SemiBold" IsVisible="False"
                 Background="{DynamicResource HudBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1"
                 ToolTip.Tip="Tempo de ciclo: toque para ver as estatísticas" />
 
         <!-- Faixa de baixo: reprodução, progresso com marcas de troca de ferramenta e velocidade num menu;
              embaixo, as informações do ponto atual. No celular em pé a barra de progresso sobe para uma linha própria -->
-        <Border x:Name="SimFooter" Grid.Row="2" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
+        <Border x:Name="SimFooter" Grid.Row="3" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
           <StackPanel Margin="6,4" Spacing="2">
             <Grid x:Name="SimBar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
               <StackPanel x:Name="SimButtons" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="2">
