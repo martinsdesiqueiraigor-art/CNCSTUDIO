@@ -31,7 +31,7 @@ Decisões já tomadas: as 4 coisas numa ficha só (Igor, 11/12); abas Arquivo, E
 
 **S3 Abas no celular (M).** No modo celular, Código | Gráfico vira Arquivo | Editar | Simular | Configurações. Arquivo = página com os itens do ☰ de hoje, mais Abrir e Setup (o botão Abrir e o ☰ saem do cabeçalho no celular). Configurações = página com todas as opções do Ver (o botão Ver sai da barra do gráfico no celular). Sendo página, não precisa esconder o 3D como o menu Ver faz hoje. PC sem mudança.
 
-**S4 Celular deitado (M).** Novo modo "deitado" = altura < 520 e toque (não depende da largura). Nele: uma aba por vez, as 4 abas e o Início da plataforma viram coluna à esquerda, o cabeçalho some, barra do gráfico vira coluna à direita, play + progresso + velocidade + legenda numa linha, rodapé de texto some (mensagem vai para o Ver), painel de posição começa recolhido. Em pé e PC sem mudança. Fotos 915×412 e 844×390 antes/depois.
+**S4 Celular deitado (M).** Novo modo "deitado" = altura < 520 e toque (não depende da largura). Nele: uma aba por vez, as 4 abas e o Início da plataforma viram coluna à esquerda, o cabeçalho some, barra do gráfico vira coluna à direita, play + progresso + velocidade + legenda numa linha, rodapé de texto some (mensagem vai para Configurações), painel de posição começa recolhido. Em pé e PC sem mudança. Fotos 915×412 e 844×390 antes/depois.
 
 **S5 Atalhos (P).** 📌 em cada opção das Configurações (`cc.pins`); as marcadas viram botões fixos no Simular, ligados à mesma caixa (sempre iguais, mesmo `cc.*`). Em pé: linha abaixo da barra do gráfico; deitado: coluna da direita (S4).
 
