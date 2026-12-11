@@ -34,6 +34,12 @@ public partial class MainView
     private bool _transparent;
     private bool _loading3D;
     private bool _technical;
+
+    /// <summary>WEB-GRAFICO-01: cores fortes no modo técnico (opção, guardada em cc.strongcolors).</summary>
+    private bool _strongColors;
+
+    /// <summary>Paleta do 3D conforme as opções: realista, técnico ou técnico com cores fortes.</summary>
+    private ScenePalette Palette3D => !_technical ? ScenePalette.Realistic : _strongColors ? ScenePalette.TechnicalStrong : ScenePalette.Technical;
     private bool _showTool3D = true;
     private bool _quarterSection = true;
 
@@ -379,7 +385,7 @@ public partial class MainView
 
         foreach (int tool in tools)
         {
-            uint rgb = ScenePalette.ToolColors[(tool - 1) % ScenePalette.ToolColors.Count];
+            uint rgb = ScenePalette.ToolColor(tool, _strongColors);
             var item = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Avalonia.Thickness(0, 0, 10, 2) };
             item.Children.Add(new Border
             {
@@ -423,7 +429,7 @@ public partial class MainView
         _turningChecks = _material.Bar is not null
             ? TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(checkedStock, analysis.ToolPath), analysis.ToolDiameterOf, simSetup.ToolOf)
             : TurningCheckResult.Empty;
-        ScenePalette palette = _technical ? ScenePalette.Technical : ScenePalette.Realistic;
+        ScenePalette palette = Palette3D;
         _scene = _material.Bar is { } bar
             ? SimulationScene.ForLathe(bar, analysis.ToolPath, simSetup, palette)
             : _material.Voxels is { } voxels
@@ -724,7 +730,21 @@ public partial class MainView
         UpdateToolLegend();
         if (_scene is not null)
         {
-            _scene.Palette = on ? ScenePalette.Technical : ScenePalette.Realistic;
+            _scene.Palette = Palette3D;
+            ApplyToolVisibility();
+            _scene3DView?.SyncLines();
+        }
+    }
+
+    /// <summary>WEB-GRAFICO-01: cores fortes (cor cheia e saturada) no corte do modo técnico.</summary>
+    private void SetStrongColors3D(bool on)
+    {
+        _strongColors = on;
+        Store("cc.strongcolors", on ? "1" : "0");
+        UpdateToolLegend();
+        if (_scene is not null)
+        {
+            _scene.Palette = Palette3D;
             ApplyToolVisibility();
             _scene3DView?.SyncLines();
         }

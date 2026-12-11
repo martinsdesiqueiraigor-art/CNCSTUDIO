@@ -21,9 +21,26 @@ public sealed class ScenePalette
         0x7F8C3A, // oliva
     ];
 
-    private ScenePalette(bool byTool)
+    /// <summary>
+    /// WEB-GRAFICO-01: cores fortes por ferramenta (saturadas e mais escuras), para o corte não sumir no bruto bege.
+    /// Mesma ordem de <see cref="ToolColors"/>: T1 azul, T2 laranja, T3 verde, T4 roxo, …
+    /// </summary>
+    public static readonly IReadOnlyList<uint> StrongToolColors =
+    [
+        0x0047E0, // azul
+        0xE85D00, // laranja
+        0x00963A, // verde
+        0x9B00D9, // roxo
+        0xD6B000, // amarelo
+        0x00A3B0, // turquesa
+        0xD6004F, // vinho
+        0x5C6B00, // oliva
+    ];
+
+    private ScenePalette(bool byTool, bool strong = false)
     {
         ColorByTool = byTool;
+        Strong = strong;
     }
 
     /// <summary>
@@ -59,8 +76,36 @@ public sealed class ScenePalette
         Coating = 0xD2A93A,
     };
 
+    /// <summary>
+    /// WEB-GRAFICO-01: modo técnico com cores fortes: o corte fica com a cor cheia da ferramenta
+    /// (paleta <see cref="StrongToolColors"/>), sem clarear no raso.
+    /// </summary>
+    public static ScenePalette TechnicalStrong { get; } = new(byTool: true, strong: true)
+    {
+        Stock = MillSolidRenderer.StockColor,
+        MachinedShallow = 0x0047E0,
+        MachinedDeep = 0x0047E0,
+        Section = 0xE8A866,
+        Fixture = 0x647789,
+        FixtureJaw = 0x8798A6,
+        Tool = 0xC7E8FF,
+        Holder = 0x526879,
+        Nut = 0x7F95A6,
+        Coating = 0xD2A93A,
+    };
+
     /// <summary>True no modo técnico.</summary>
     public bool ColorByTool { get; }
+
+    /// <summary>True com as cores fortes (<see cref="TechnicalStrong"/>).</summary>
+    public bool Strong { get; }
+
+    /// <summary>Cor de uma ferramenta (número T, a partir de 1) na paleta de cores normais ou fortes.</summary>
+    public static uint ToolColor(int tool, bool strong)
+    {
+        IReadOnlyList<uint> colors = strong ? StrongToolColors : ToolColors;
+        return colors[(Math.Max(tool, 1) - 1) % colors.Count];
+    }
 
     public uint Stock { get; private init; }
     public uint MachinedShallow { get; private init; }
@@ -109,6 +154,11 @@ public sealed class ScenePalette
     public uint Machined(double depth, int tool)
     {
         double t = Math.Sqrt(Math.Clamp(depth, 0, 1));
+        if (ColorByTool && tool > 0 && Strong)
+        {
+            return ToolColor(tool, strong: true);
+        }
+
         if (ColorByTool && tool > 0)
         {
             uint baseColor = ToolColors[(tool - 1) % ToolColors.Count];

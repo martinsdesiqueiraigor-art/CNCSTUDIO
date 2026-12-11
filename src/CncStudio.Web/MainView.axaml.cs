@@ -343,6 +343,7 @@ public partial class MainView : UserControl
 
         // 3D: volta como estava (só carrega o motor 3D se a pessoa deixou aberto)
         _technical = Stored("cc.technical") == "1";
+        _strongColors = Stored("cc.strongcolors") == "1";
         ToolColorsButton.IsChecked = _technical;
         PlotMode savedMode = Stored("cc.mode") switch
         {
@@ -1115,6 +1116,7 @@ public partial class MainView : UserControl
             }
         });
         panel.Children.Add(_technicalOption);
+        panel.Children.Add(Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D));
         panel.Children.Add(Option("Material transparente", false, SetTransparent3D));
         panel.Children.Add(Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D));
         Title("CÓDIGO");
