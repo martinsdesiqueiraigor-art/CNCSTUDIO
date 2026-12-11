@@ -337,7 +337,15 @@ const landscapePhone = window.matchMedia('(max-height: 519px) and (pointer: coar
 function drawDock() {
   const home = current === 'inicio' || (current === 'code' && landscapePhone.matches);
   // no Início não há barra: os cartões fazem a navegação (a altura vira 0 para as telas usarem o espaço)
-  document.documentElement.style.setProperty('--dock-h', home ? '0px' : DOCK_H);
+  const dockH = home ? '0px' : DOCK_H;
+  const changed = document.documentElement.style.getPropertyValue('--dock-h') !== dockH;
+  document.documentElement.style.setProperty('--dock-h', dockH);
+  // WEB-GRAFICO-01: a barra some ou volta sem o navegador mudar de tamanho (ex.: girar o celular no Code);
+  // o Avalonia só remede a área com um "resize", sem ele ficava uma faixa vazia embaixo e o app cortado
+  if (changed) {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 350); // de novo depois da animação de girar a tela
+  }
   if (!dockEl) {
     dockEl = make('nav', null, 'position:fixed;left:0;right:0;bottom:0;height:var(--dock-h);z-index:9000;background:#0d1117;border-top:1px solid #303d4b;display:flex;padding:0 6px env(safe-area-inset-bottom,0px);box-sizing:border-box');
     document.body.append(dockEl);
