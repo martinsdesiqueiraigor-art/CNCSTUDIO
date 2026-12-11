@@ -13,6 +13,14 @@ public static class GCodeParser
     /// <summary>Faz o parse do programa completo.</summary>
     public static ParseResult Parse(string text, Dialect dialect)
     {
+        if (dialect == Dialect.Mcs)
+        {
+            // MCS-01: traduz linha por linha para ISO de torno e lê como Fanuc
+            McsTranslation mcs = McsTranslator.Translate(text);
+            ParseResult iso = Parse(mcs.Text, Dialect.Fanuc);
+            return iso with { Diagnostics = [.. mcs.Diagnostics, .. iso.Diagnostics] };
+        }
+
         var blocks = new List<NcBlock>();
         var diagnostics = new List<ParseDiagnostic>();
         var tokens = new List<Token>();

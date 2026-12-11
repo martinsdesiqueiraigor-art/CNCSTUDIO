@@ -80,6 +80,7 @@ public static class ProgramAnalyzer
         List<ParseDiagnostic> diagnostics = parse.Diagnostics
             .Concat(toolPath.Diagnostics.Where(d => !(d.Message == MachineExecutor.RapidBelowZeroMessage && clearRapids.Contains(d.LineNumber))))
             .Concat(limits)
+            .Select(d => dialect == Dialect.Mcs ? d with { Column = 0, Length = 0 } : d) // MCS-01: colunas são da tradução; marca a linha toda
             .OrderBy(d => d.LineNumber)
             .ThenBy(d => d.Column)
             .ToList();

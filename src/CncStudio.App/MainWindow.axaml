@@ -138,6 +138,7 @@
           <ComboBox x:Name="DialectCombo" Width="92" FontSize="12" MinHeight="24" Padding="8,1" SelectedIndex="0" ToolTip.Tip="Dialeto">
             <ComboBoxItem Content="Fanuc" />
             <ComboBoxItem Content="Siemens" />
+            <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
           </ComboBox>
           <Button x:Name="ThemeButton" Classes="tool" Content="☀" ToolTip.Tip="Tema claro / escuro" />
           <Button x:Name="LicensesButton" Classes="tool" ToolTip.Tip="Licenças de terceiros">
