@@ -1423,15 +1423,8 @@ public partial class MainView : UserControl
         Hide3DWhileOpen(formatFlyout);
         RenumberButton.Flyout = renumFlyout;
         FormatButton.Flyout = formatFlyout;
-        UndoButton.Click += (_, _) =>
-        {
-            if (Editor.CanUndo)
-            {
-                StopSimulation();
-                Editor.Undo();
-                _statusNote = "Desfeito";
-            }
-        };
+        UndoButton.Click += (_, _) => UndoEditor();
+        BuildEditorToolbar(renumFlyout, formatFlyout); // CODE-EDITAR-01: barra no topo do Editar
 
         renumber.Click += (_, _) =>
         {
@@ -2203,12 +2196,13 @@ public partial class MainView : UserControl
                 _editorCollapsed = false;
                 Editor.IsVisible = true;
                 FileNameText.IsVisible = true;
-                EditorActions.IsVisible = true;
+                EditorToolbarScroll.IsVisible = true;
                 EditButton.IsVisible = _touch;
                 UpdateProblemsButton();
             }
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
+            EditorActions.IsVisible = false; // CODE-EDITAR-01: no celular a barra do topo substitui a de baixo
             MoveDisplayPanel(toPage: true);
             UpdateShortcutBar();
             ShowPage(_page);
@@ -2217,6 +2211,7 @@ public partial class MainView : UserControl
         {
             MoveDisplayPanel(toPage: false);
             UpdateShortcutBar();
+            EditorActions.IsVisible = !_editorCollapsed;
             FilePage.IsVisible = false;
             SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");

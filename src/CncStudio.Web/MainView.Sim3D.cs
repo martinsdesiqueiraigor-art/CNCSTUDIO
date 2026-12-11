@@ -254,6 +254,9 @@ public partial class MainView
         FileNameText.IsVisible = !_editorCollapsed;
         EditButton.IsVisible = _touch && !_editorCollapsed;
         EditorActions.IsVisible = !_editorCollapsed;
+        EditorToolbarScroll.IsVisible = !_editorCollapsed;
+        EditorBarHost.IsVisible = EditorBarHost.IsVisible && !_editorCollapsed;
+        EditorPosText.IsVisible = !_editorCollapsed;
         ProblemsButton.IsVisible = !_editorCollapsed && ((_analysis?.ErrorCount ?? 0) + (_analysis?.WarningCount ?? 0) + (_analysis?.InfoCount ?? 0)) > 0;
         CollapseEditorButton.Content = new Avalonia.Controls.PathIcon
         {
