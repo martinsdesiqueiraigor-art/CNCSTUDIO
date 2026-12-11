@@ -190,6 +190,8 @@ public partial class MainView
         {
             UpdateBackplotView();
         }
+
+        UpdateGraphTools();
     }
 
     /// <summary>Área do gráfico com espaço para 2D e 3D lado a lado (PC).</summary>
@@ -367,9 +369,8 @@ public partial class MainView
             _sectionOption.IsVisible = lathe; // meia seção só existe no torno
         }
 
-        LatheLabel.IsVisible = lathe && _mode != PlotMode.ThreeD && !_landscape;
-        MillViews.IsVisible = !lathe || _view3D;
         ToolColorsButton.IsVisible = _view3D; // SIM-COR-01: torno, 4º eixo e 3+2 também pintam por ferramenta
+        UpdateGraphTools(); // WEB-GRAFICO-02: vistas, rótulo do torno e botões soltos do celular
         UpdateToolLegend();
     }
 

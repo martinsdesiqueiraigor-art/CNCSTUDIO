@@ -74,6 +74,9 @@ internal static partial class Scene3DInterop
 
     [JSImport("setSimBarVisible", Module)]
     public static partial void SetSimBarVisible(JSObject host, bool visible);
+
+    [JSImport("setGraphTools", Module)]
+    public static partial void SetGraphTools(JSObject host, string json);
 }
 
 /// <summary>
@@ -101,6 +104,29 @@ internal sealed class Scene3DView : NativeControlHost
     private (bool Playing, int Step, int Max, string Speed) _barState = (false, 0, 1, "5/s");
     private bool _barVisible;
     private string _dimensions = "";
+    private string _graphTools = "";
+
+    /// <summary>WEB-GRAFICO-02: botões soltos no canto do 3D (Setup, Ajustar, vistas), em JSON; vazio esconde.</summary>
+    public string GraphTools
+    {
+        get => _graphTools;
+        set
+        {
+            if (value == _graphTools)
+            {
+                return;
+            }
+
+            _graphTools = value ?? "";
+            if (_host is { } host)
+            {
+                Scene3DInterop.SetGraphTools(host, _graphTools);
+            }
+        }
+    }
+
+    /// <summary>Largura (px) que o Ajustar deixa livre de cada lado, para a peça não ficar sob os botões soltos.</summary>
+    public double FitReserve { get; set; }
 
     /// <summary>WEB-FERR-DESENHO-01: cotas do bruto (JSON de <see cref="StockDimensions"/>); aparecem junto com a cena.</summary>
     public string Dimensions
@@ -181,6 +207,7 @@ internal sealed class Scene3DView : NativeControlHost
         Sync();
         PushBar();
         PushDimensions();
+        Scene3DInterop.SetGraphTools(_host, _graphTools);
         return new JSObjectControlHandle(_host);
     }
 
@@ -283,7 +310,7 @@ internal sealed class Scene3DView : NativeControlHost
             return;
         }
 
-        double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
+        double aspect = Bounds.Height > 1 ? Math.Max(1, Bounds.Width - 2 * FitReserve) / Bounds.Height : 1;
         _scene.Fit(view, aspect);
         PushCamera();
     }

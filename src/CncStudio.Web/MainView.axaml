@@ -339,6 +339,8 @@
 
         <Grid x:Name="PlotsGrid" Grid.Row="2" ColumnDefinitions="*,0,0">
           <web:BackplotView x:Name="Backplot" Grid.Column="0" />
+          <!-- WEB-GRAFICO-02: no celular Setup, Ajustar e as vistas ficam soltos no canto (no 3D o scene3d.js desenha os mesmos) -->
+          <StackPanel x:Name="FloatTools" Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" Spacing="6" IsVisible="False" />
           <GridSplitter x:Name="PlotsSplitter" Grid.Column="1" ResizeDirection="Columns" IsVisible="False"
                         Background="{DynamicResource SubtleBorder}" />
           <Panel x:Name="Scene3DSlot" Grid.Column="2" IsVisible="False" />
