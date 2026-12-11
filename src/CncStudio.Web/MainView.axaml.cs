@@ -1106,24 +1106,6 @@ public partial class MainView : UserControl
         return legend;
     }
 
-    /// <summary>WEB-GRAFICO-01: linha de medidas da tela no topo das Configurações (diagnóstico do celular deitado).</summary>
-    private readonly TextBlock _screenInfo = new() { FontSize = 10.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 4, 6) };
-
-    private void UpdateScreenInfo()
-    {
-        string web;
-        try
-        {
-            web = WebInterop.ScreenInfo();
-        }
-        catch
-        {
-            web = "";
-        }
-
-        _screenInfo.Text = $"Tela: {web} · app {Bounds.Width:0}×{Bounds.Height:0} · área {Workspace.Bounds.Height:0}";
-    }
-
     private StackPanel? _displayPanel;
     private ScrollViewer? _displayScroll;
 
@@ -1140,10 +1122,6 @@ public partial class MainView : UserControl
 
         if (toPage && SettingsPage.Content != _displayPanel)
         {
-            if (!_displayPanel.Children.Contains(_screenInfo))
-            {
-                _displayPanel.Children.Insert(0, _screenInfo);
-            }
 
             _displayScroll.Content = null;
             _displayPanel.Margin = new Thickness(10, 4, 10, 16);
@@ -1151,7 +1129,6 @@ public partial class MainView : UserControl
         }
         else if (!toPage && _displayScroll.Content != _displayPanel)
         {
-            _displayPanel.Children.Remove(_screenInfo);
             SettingsPage.Content = null;
             _displayPanel.Margin = new Thickness(4);
             _displayScroll.Content = _displayPanel;
@@ -2338,10 +2315,6 @@ public partial class MainView : UserControl
         GraphHost.IsVisible = page == MobilePage.Simulate;
         FilePage.IsVisible = page == MobilePage.File;
         SettingsPage.IsVisible = page == MobilePage.Settings;
-        if (page == MobilePage.Settings)
-        {
-            UpdateScreenInfo();
-        }
         Grid.SetColumn(EditorHost, 0);
         Grid.SetColumn(GraphHost, 0);
     }
@@ -2383,9 +2356,9 @@ public partial class MainView : UserControl
 
         // Barra do gráfico: em coluna à direita do 3D
         GraphHost.ColumnDefinitions = new ColumnDefinitions(landscape ? "*,Auto" : "*");
-        Grid.SetRow(GraphHeader, 0);
-        Grid.SetRowSpan(GraphHeader, landscape ? 4 : 1);
-        Grid.SetColumn(GraphHeader, landscape ? 1 : 0);
+        Grid.SetRowSpan(GraphHeaderScroll, landscape ? 4 : 1);
+        Grid.SetColumn(GraphHeaderScroll, landscape ? 1 : 0);
+        GraphHeaderScroll.VerticalScrollBarVisibility = landscape ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
         GraphHeader.ColumnDefinitions = new ColumnDefinitions(landscape ? "Auto" : "Auto,Auto,*,Auto");
         GraphHeader.RowDefinitions = landscape ? new RowDefinitions("Auto,Auto,*,Auto") : [];
         Control[] parts = [ModeSegHost, MillViews, LatheLabel, GraphTools];
