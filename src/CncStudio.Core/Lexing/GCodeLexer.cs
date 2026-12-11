@@ -31,7 +31,7 @@ public static class GCodeLexer
         output.Clear();
         int i = 0;
         int n = line.Length;
-        bool fanuc = dialect == Dialect.Fanuc;
+        bool fanuc = dialect != Dialect.Siemens; // MCS: como Fanuc (o parse traduz antes)
 
         while (i < n)
         {

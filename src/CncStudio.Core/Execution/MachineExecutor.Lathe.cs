@@ -35,6 +35,7 @@ public sealed partial class MachineExecutor
     // ── Parâmetros do 1º bloco de G71/G72/G76 (modais, como no comando) ──
     private double _roughDepth = 1;            // Δd (raio)
     private double _roughRetract = 0.5;        // e
+    private bool _mcs;                         // MCS-01: programa MCS traduzido (perfil do CYC CALL 24 fica depois do fim)
     private int _threadFinishPasses = 1;       // m
     private double _threadMinDepth;            // Δdmin
     private double _threadAllowance;           // d
@@ -486,7 +487,10 @@ public sealed partial class MachineExecutor
         var shift = new Point3(shiftX, 0, shiftZ);
 
         RoughContour(line, contour.Profile, longitudinal, shift, _roughDepth, _roughRetract, _feed, contourPass: true, $"G{code}");
-        _jump = contour.EndIndex + 1;
+        if (!contour.Elsewhere)
+        {
+            _jump = contour.EndIndex + 1;
+        }
     }
 
     /// <summary>G70 P(ns) Q(nf): acabamento seguindo o perfil, com F/S do perfil; volta ao ponto inicial.</summary>
@@ -644,7 +648,11 @@ public sealed partial class MachineExecutor
     private sealed record CapturedContour(
         List<Move> Approach, List<MoveTag> ApproachTags,
         List<Move> Profile, List<MoveTag> ProfileTags,
-        int EndIndex);
+        int EndIndex)
+    {
+        /// <summary>MCS: perfil fora do programa em execução; depois do ciclo não há salto.</summary>
+        public bool Elsewhere { get; init; }
+    }
 
     private CapturedContour? CaptureFanucContour(int line, BlockWords w, int code)
     {
@@ -654,6 +662,35 @@ public sealed partial class MachineExecutor
         LoadedProgram program = frame.Program;
 
         int? start = program.FindBlockNumber(first, frame.Pc, "GOTO", frame.RegionStart, frame.RegionEnd);
+        if (start is null && _mcs && program.FindBlockNumber(first, 0, "GOTOF", 0, program.Blocks.Count) is { } elsewhere)
+        {
+            // MCS: o perfil (LBS SET n) é uma sub-rotina depois do fim; a execução não salta para lá
+            int regionStart = elsewhere;
+            while (regionStart > 0 && program.Blocks[regionStart].ProgramId is null)
+            {
+                regionStart--;
+            }
+
+            int regionEnd = program.RegionEnd(regionStart);
+            int? stop = program.FindBlockNumber(last, elsewhere, "GOTOF", regionStart, regionEnd);
+            if (stop is not { } stopIndex)
+            {
+                Error(line, 0, 0, $"G{code}: fim do perfil (N{last}) não encontrado.");
+                return null;
+            }
+
+            // O perfil é contorno: sem F nos POS, segue em avanço (não herda o G00 da aproximação do ciclo)
+            MotionMode before = _motion;
+            if (_motion == MotionMode.Rapid)
+            {
+                _motion = MotionMode.Linear;
+            }
+
+            CapturedContour? outside = CaptureBlocks(line, program, elsewhere, stopIndex, regionStart, regionEnd, frame.CallerLine, $"G{code}");
+            _motion = before;
+            return outside is null ? null : outside with { Elsewhere = true };
+        }
+
         if (start is not { } s)
         {
             Error(line, 0, 0, $"G{code}: bloco N{first} (início do perfil, P) não encontrado.");

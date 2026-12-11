@@ -68,6 +68,30 @@ public sealed class GCodeColorizer : DocumentColorizingTransformer
         Label: Brush("#4FE0D0"),
         Expression: Brush("#9FDFFF"));
 
+    /// <summary>Cores do MCS série 500 (opção "B · calmo" aprovada pelo Igor): poucas cores, nada vermelho.</summary>
+    private sealed record McsPalette(
+        IBrush Separator, IBrush BlockNumber, IBrush Command, IBrush Value, IBrush FeedSpeed, IBrush Misc, IBrush Tool, IBrush ParameterName);
+
+    private static readonly McsPalette McsDark = new(
+        Separator: Brush("#4B535D"),
+        BlockNumber: Brush("#6E7681"),
+        Command: Brush("#79C0FF"),      // POS, L, CYC CALL, G
+        Value: Brush("#E6EDF3"),        // XA 19.000
+        FeedSpeed: Brush("#8FD19E"),    // F, S
+        Misc: Brush("#E3A86B"),         // M
+        Tool: Brush("#E3C77B"),         // T, D
+        ParameterName: Brush("#9DA7B3")); // INCR, SOBREMX
+
+    private static readonly McsPalette McsLight = new(
+        Separator: Brush("#8C959F"),
+        BlockNumber: Brush("#8C959F"),
+        Command: Brush("#0550AE"),
+        Value: Brush("#1F2328"),
+        FeedSpeed: Brush("#116329"),
+        Misc: Brush("#953800"),
+        Tool: Brush("#7D4E00"),
+        ParameterName: Brush("#57606A"));
+
     private Palette _palette = Dark;
     private bool _light;
     private bool _cmyk;
@@ -95,6 +119,7 @@ public sealed class GCodeColorizer : DocumentColorizingTransformer
     }
 
     private readonly List<Token> _tokens = [];
+    private readonly List<McsSyntaxSpan> _mcsSpans = [];
 
     /// <summary>Dialeto atual. Depois de mudar, chame TextView.Redraw().</summary>
     public Dialect Dialect { get; set; } = Dialect.Fanuc;
@@ -102,6 +127,12 @@ public sealed class GCodeColorizer : DocumentColorizingTransformer
     protected override void ColorizeLine(DocumentLine line)
     {
         string text = CurrentContext.Document.GetText(line);
+        if (Dialect == Dialect.Mcs)
+        {
+            ColorizeMcs(line, text);
+            return;
+        }
+
         GCodeLexer.TokenizeLine(text, Dialect, _tokens);
 
         foreach (Token token in _tokens)
@@ -110,6 +141,29 @@ public sealed class GCodeColorizer : DocumentColorizingTransformer
             int start = line.Offset + token.Column;
             int end = start + token.Length;
             ChangeLinePart(start, end, element => element.TextRunProperties.SetForegroundBrush(brush));
+        }
+    }
+
+    /// <summary>MCS: o lexer do Fanuc não conhece POS, CYC, XA... e pintaria tudo como erro.</summary>
+    private void ColorizeMcs(DocumentLine line, string text)
+    {
+        McsPalette palette = _light ? McsLight : McsDark;
+        McsSyntax.Classify(text, _mcsSpans);
+        foreach (McsSyntaxSpan span in _mcsSpans)
+        {
+            IBrush brush = span.Kind switch
+            {
+                McsSyntaxKind.Separator => palette.Separator,
+                McsSyntaxKind.BlockNumber => palette.BlockNumber,
+                McsSyntaxKind.Command => palette.Command,
+                McsSyntaxKind.FeedSpeed => palette.FeedSpeed,
+                McsSyntaxKind.Misc => palette.Misc,
+                McsSyntaxKind.Tool => palette.Tool,
+                McsSyntaxKind.ParameterName => palette.ParameterName,
+                _ => palette.Value,
+            };
+            int start = line.Offset + span.Column;
+            ChangeLinePart(start, start + span.Length, element => element.TextRunProperties.SetForegroundBrush(brush));
         }
     }
 

@@ -178,6 +178,7 @@
           <ComboBox x:Name="DialectCombo" MinHeight="36" SelectedIndex="0" ToolTip.Tip="Dialeto do comando">
             <ComboBoxItem Content="Fanuc" />
             <ComboBoxItem Content="Siemens" />
+            <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
           </ComboBox>
         </StackPanel>
       </Grid>

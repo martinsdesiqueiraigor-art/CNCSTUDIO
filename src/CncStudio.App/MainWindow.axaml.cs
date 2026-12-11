@@ -111,6 +111,14 @@ public partial class MainWindow : Window
             HideCodeHelp();
         };
         _helpTimer.Tick += (_, _) => ShowCodeHelp();
+        _lineMotions.Tint = _settings.LineMotionTint;
+        LineTintCheck.IsChecked = _settings.LineMotionTint;
+        LineTintCheck.IsCheckedChanged += (_, _) =>
+        {
+            _settings.LineMotionTint = LineTintCheck.IsChecked == true;
+            _lineMotions.Tint = _settings.LineMotionTint;
+            Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+        };
         Editor.TextArea.PointerMoved += OnEditorPointerMoved;
         Editor.TextArea.PointerExited += (_, _) => HideCodeHelp();
         Editor.TextArea.KeyDown += (_, _) => HideCodeHelp();
@@ -181,7 +189,7 @@ public partial class MainWindow : Window
 
     private double EffectiveDiameter(int tool) => CurrentAnalysis?.ToolDiameterOf(tool) ?? _settings.DiameterOf(tool);
 
-    private Dialect CurrentDialect => DialectCombo.SelectedIndex == 1 ? Dialect.Siemens : Dialect.Fanuc;
+    private Dialect CurrentDialect => DialectCombo.SelectedIndex switch { 1 => Dialect.Siemens, 2 => Dialect.Mcs, _ => Dialect.Fanuc };
 
     // ───────────────────────── Arquivos ─────────────────────────
 
@@ -297,7 +305,7 @@ public partial class MainWindow : Window
             FilePath = path,
             DisplayName = displayName,
             IsSample = isSample,
-            Dialect = DialectDetector.FromFileName(displayName),
+            Dialect = DialectDetector.Detect(displayName, text), // MCS-01: MCS pelo texto
         };
         document.Setup = _settings.SetupFor(document.SetupKey);
         AttachCamPackage(document, path, package);
@@ -608,7 +616,7 @@ public partial class MainWindow : Window
     private void SetDialect(Dialect dialect)
     {
         _suppressDialectEvent = true;
-        DialectCombo.SelectedIndex = dialect == Dialect.Siemens ? 1 : 0;
+        DialectCombo.SelectedIndex = dialect switch { Dialect.Siemens => 1, Dialect.Mcs => 2, _ => 0 };
         _suppressDialectEvent = false;
         ApplyDialect();
     }
