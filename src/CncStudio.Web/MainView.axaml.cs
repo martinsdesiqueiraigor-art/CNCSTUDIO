@@ -217,6 +217,7 @@ public partial class MainView : UserControl
 
             InstallButton.IsVisible = false;
         };
+        _lineMotion.Tint = Stored("cc.linetint") == "1"; // antes do menu Ver, que mostra a opção marcada
         BuildDisplayMenu();
 
         // Velocidade em passos de 1 com − e +
@@ -325,7 +326,6 @@ public partial class MainView : UserControl
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
         FillExamplesMenu();
-        _lineMotion.Tint = Stored("cc.linetint") == "1";
         if (Stored("cc.cmyk") == "1")
         {
             ApplyCmyk(true);
