@@ -61,3 +61,27 @@ Igor testou S1/S2 na prévia ("Testado e ok", 11/12) e pediu para seguir.
 
 ## Testes alterados
 - `Mcs01Tests.RealProgramRunsOnLatheWithOnlyTheExpectedWarnings` (criado na S2): de 5 para 3 avisos, porque os ciclos 24 e 23 deixaram de avisar "ainda não é simulado". Mudança que a própria S3 pede; listada para o OK do Igor.
+
+---
+
+# Volta MCS-01 S4: rosca (CYC CALL 33) e canal (CYC CALL 22)
+
+Igor (11/12): "Prossiga"; confirmou que F0 vale até outro F; Z2 do 23 segue a apostila; SOBREMX segue em diâmetro.
+
+## O que mudou
+- **CYC CALL 33 ROSCA**: `G00` até o início (X atual se já estiver fora do filete, senão 1 mm no raio além de X1; Z1 + AFAST) + `G76 P(1 + N VAZIO) R(ACABAMEN)` + `G76 X(raiz no fim) Z2 [R cônica] P(PROF) Q(Δd) F(PASSO)`, com Δd calculado para dar exatamente N PASSA passes. PROF negativo = interna. ANG SAI ≠ 0 só informa (saída a 90°).
+- **CYC CALL 22 CANAL** (só reto: A1, A2, RI, R1/-B1, R2/-B2 iguais a zero): `G00 X1 Z` + `G75` até Ø X1 − 2A, bicadas de RECUO, pelo centro do bedame; base mais larga que o bedame = vários mergulhos; N CANAIS a cada DIST no sentido −Z. Com ângulo, raio ou chanfro: aviso e o canal não é desenhado.
+- Depois de qualquer ciclo (22, 23, 24, 33) o modo de antes volta (F0 rápido ou avanço com o F de antes), numa linha livre do ciclo: o PASSO da rosca não vira avanço.
+
+## Conferido
+- 4 testes novos (21 em `Mcs01Tests`): rosca do artigo COBEF (3 passes + acabamento + 1 vazio, raiz Ø10,7), modo e avanço voltam depois do ciclo, canal do programa real (um mergulho em Z-38,5 até Ø10,2), 3 canais a cada 8 mm, canal com ângulo avisa.
+- Suíte do Core: 2602 passaram, 2 pulados (inclui `CamJobGoldenTests`). Solução sem aviso.
+- Fotos 1280×720: mcs-rosca.png, mcs-real-s4.png (programa real: 0 erros, 2 avisos = os erros de digitação da foto).
+
+## Não deu para conferir
+- Ponto de referência do bedame no MCS (centro, canto esquerdo ou direito): desenhado pelo centro.
+- CYC CALL 3 (rosca passe a passe), 34 (desbaste transversal), 1 e 4: sem os campos numa fonte confiável; continuam avisando.
+- Canal com ângulo, raio ou chanfro; vários canais mais largos que o bedame.
+
+## Testes alterados
+- `Mcs01Tests.RealProgramRunsOnLatheWithOnlyTheExpectedWarnings`: de 3 para 2 avisos (o canal 22 passou a ser simulado).

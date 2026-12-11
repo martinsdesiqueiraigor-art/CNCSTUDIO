@@ -215,7 +215,9 @@ public static class McsTranslator
         public HashSet<int> LabelsAfterEnd { get; } = [];
 
         public bool Incremental;            // G91
+        public double? LastFeed;            // último F > 0 escrito (para voltar depois da rosca)
         public bool AfterArc;               // último POS foi arco: a próxima reta sem F é G01
+        public bool? RapidMode;             // F0 (rápido) ou F > 0 (avanço) em vigor, lido na ordem do texto
         public bool ConstantSpeed;          // M58 ativo
         public double? X;                   // posição atual conhecida (diâmetro)
         public double? Z;
@@ -477,8 +479,8 @@ public static class McsTranslator
                 return ""; // início do programa / reset dos parâmetros ativos
             case 2:
                 return TranslateIso(rest, lineNumber, state, fromCycle2: true);
-            case 23 or 24:
-                return ""; // MCS-01 S3: traduzido quando os parâmetros terminam (CloseCycle)
+            case 22 or 23 or 24 or 33:
+                return ""; // MCS-01 S3/S4: traduzido quando os parâmetros terminam (CloseCycle)
             default:
                 string what = CycleNames.TryGetValue(cycle, out string? known) ? $" ({known})" : "";
                 state.Warn(lineNumber, $"CYC CALL {cycle}{what} ainda não é simulado no MCS; o ciclo foi ignorado.");
@@ -545,7 +547,27 @@ public static class McsTranslator
             case 23:
                 TranslateDeepDrilling(cycle, slots, state);
                 break;
+            case 33:
+                TranslateThreading(cycle, slots, state);
+                break;
+            case 22:
+                TranslateGroove(cycle, slots, state);
+                break;
         }
+    }
+
+    /// <summary>
+    /// Depois do ciclo, volta o modo de movimento (F0 rápido ou avanço) e o avanço que estavam antes, numa linha livre do
+    /// ciclo: o ISO do ciclo termina em G00, e no MCS o POS seguinte sem F continua no modo de antes.
+    /// </summary>
+    private static void RestoreMode(List<int> slots, int used, State state)
+    {
+        if (used >= slots.Count || state.RapidMode is not { } rapid)
+        {
+            return;
+        }
+
+        state.Lines[slots[used]] = rapid ? "G00" : (state.LastFeed is { } f ? $"G01 F{Num(f)}" : "G01");
     }
 
     private static bool Require(McsCycle cycle, State state, params string[] names)
@@ -626,8 +648,10 @@ public static class McsTranslator
 
         if (type != 0)
         {
-            state.Lines[slots[next]] = $"G70 {pq}";
+            state.Lines[slots[next++]] = $"G70 {pq}";
         }
+
+        RestoreMode(slots, next, state);
 
         state.Info(cycle.LineNumber, $"CYC CALL 24: desbaste pelo LBS SET {profile} desde X{Num(x0)} Z{Num(z0)}; SOBREMX lido em diâmetro (a confirmar).");
         state.X = x0;
@@ -668,6 +692,8 @@ public static class McsTranslator
             state.Lines[slots[2]] = $"G00 Z{Num(z1)}"; // sem bicada: volta ao ponto de aproximação
         }
 
+        RestoreMode(slots, peck > 0 ? 2 : 3, state);
+
         state.Info(cycle.LineNumber, $"CYC CALL 23: furo de Z{Num(z2)} até Z{Num(bottom)} (Z2 − PROF, como na apostila), bicadas de {Num(peck)} desde Z{Num(z1)}.");
         if (cycle.Get("TEMPO") is > 0)
         {
@@ -675,6 +701,151 @@ public static class McsTranslator
         }
 
         state.Z = z1;
+    }
+
+    /// <summary>
+    /// CYC CALL 33 ROSCA (apostila): X1 Z1 início, X2 Z2 fim (X1 ≠ X2 = cônica), AFAST = distância de aceleração,
+    /// PASSO, PROF (+ externa, − interna), ACABAMEN = sobremetal do último passe, TIPO 0 entrada a 90° / 1 pelo flanco,
+    /// ANG FER = meio ângulo, N PASSA = passes de corte, N VAZIO = passes sem aprofundar, ANG SAI = saída, FERR.
+    /// Vira G00 até o início (afastado AFAST antes de Z1) + G76 em dois blocos, nas linhas do próprio ciclo.
+    /// </summary>
+    private static void TranslateThreading(McsCycle cycle, List<int> slots, State state)
+    {
+        if (!Require(cycle, state, "X1", "Z1", "X2", "Z2", "PASSO", "PROF", "NPASSA"))
+        {
+            return;
+        }
+
+        double x1 = cycle.Get("X1")!.Value, z1 = cycle.Get("Z1")!.Value;
+        double x2 = cycle.Get("X2")!.Value, z2 = cycle.Get("Z2")!.Value;
+        double pitch = Math.Abs(cycle.Get("PASSO")!.Value), height = cycle.Get("PROF")!.Value;
+        int passes = (int)Math.Round(cycle.Get("NPASSA")!.Value);
+        double approach = Math.Abs(cycle.Get("AFAST") ?? 0);
+        double allowance = Math.Abs(cycle.Get("ACABAMEN") ?? 0);
+        int spring = Math.Max(0, (int)Math.Round(cycle.Get("NVAZIO") ?? 0));
+
+        if (pitch <= 0 || height == 0 || passes < 1 || Math.Abs(z1 - z2) < 1e-9 || allowance >= Math.Abs(height))
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 33: PASSO, PROF, N PASSA ou Z1/Z2 inválidos; a rosca foi ignorada.");
+            return;
+        }
+
+        if (slots.Count < 3)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 33: o ciclo precisa de pelo menos 3 linhas (CYC CALL e parâmetros) para ser desenhado; foi ignorado.");
+            return;
+        }
+
+        if (cycle.Get("FERR") is { } side && side != 0)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 33: FERR 1 (ferramenta no lado −X) ainda não é simulado; desenhado como FERR 0.");
+        }
+
+        bool external = height > 0;
+        double k = Math.Abs(height);
+        // Início: no X atual se estiver do lado de fora da rosca; senão afastado de 1 mm (raio) além do filete
+        double startX = state.X is { } cx && (external ? cx > x1 + 1e-6 : cx < x1 - 1e-6) ? cx : (external ? x1 + 2 : x1 - 2);
+        if (state.X is null || Math.Abs(startX - state.X.Value) > 1e-6)
+        {
+            state.Info(cycle.LineNumber, $"CYC CALL 33: a rosca começa em X{Num(startX)} (fora do filete), Z{Num(z1 + Math.Sign(z1 - z2) * approach)} (Z1 + AFAST).");
+        }
+
+        double startZ = z1 + Math.Sign(z1 - z2) * approach;
+        double root = x2 - 2 * height;                      // diâmetro da raiz no fim (PROF negativo = interna)
+        // Δd do G76 (Δd·√n por passe) para dar exatamente N PASSA passes até PROF − ACABAMEN; arredondado para cima
+        double firstDepth = Math.Ceiling((k - allowance) / Math.Sqrt(passes) * 1e8) / 1e8;
+        int finish = 1 + spring;                             // passe de acabamento + passes sem aprofundar
+
+        state.Lines[slots[0]] = $"G00 X{Num(startX)} Z{Num(startZ)}";
+        state.Lines[slots[1]] = $"G76 P{(finish * 10000).ToString(CultureInfo.InvariantCulture)} R{Num(allowance)}";
+        string taper = Math.Abs(x1 - x2) > 1e-9 ? $" R{Num(x1 - x2)}" : "";
+        state.Lines[slots[2]] = $"G76 X{Num(root)} Z{Num(z2)}{taper} P{Num(k)} Q{firstDepth.ToString("0.0#######", CultureInfo.InvariantCulture)} F{Num(pitch)}";
+        RestoreMode(slots, 3, state); // e o PASSO não fica como avanço dos próximos POS
+
+        if (cycle.Get("ANGSAI") is { } exit && exit != 0)
+        {
+            state.Info(cycle.LineNumber, "CYC CALL 33: a saída inclinada (ANG SAI) não é desenhada; a saída é a 90°.");
+        }
+
+        state.X = startX;
+        state.Z = startZ;
+        state.AfterArc = false;
+    }
+
+    /// <summary>
+    /// CYC CALL 22 CANAL (apostila): X1 = Ø externo do canal, Z1 = centro da base, A = altura (raio), RECUO = profundidade
+    /// para alívio (bicada), B = largura da base, A1/A2 = ângulos das faces, RI = raios internos, R1/-B1 e R2/-B2 = raio ou
+    /// chanfro nas bordas, W = largura do bedame, FERR, N CANAIS e DIST. Só o canal reto (sem ângulo, raio ou chanfro)
+    /// é desenhado: G00 até X1 + G75 com bicadas, pelo centro do bedame.
+    /// </summary>
+    private static void TranslateGroove(McsCycle cycle, List<int> slots, State state)
+    {
+        if (!Require(cycle, state, "X1", "Z1", "A", "B", "W"))
+        {
+            return;
+        }
+
+        double x1 = cycle.Get("X1")!.Value, z1 = cycle.Get("Z1")!.Value;
+        double depth = Math.Abs(cycle.Get("A")!.Value), baseWidth = Math.Abs(cycle.Get("B")!.Value), tool = Math.Abs(cycle.Get("W")!.Value);
+        double peck = Math.Abs(cycle.Get("RECUO") ?? 0);
+        int count = Math.Max(1, (int)Math.Round(cycle.Get("NCANAIS") ?? 1));
+        double pitch = Math.Abs(cycle.Get("DIST") ?? 0);
+
+        string[] shaped = ["A1", "A2", "RI", "R1/-B1", "R2/-B2"];
+        if (shaped.Any(n => cycle.Get(n) is { } v && Math.Abs(v) > 1e-9))
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 22: canal com ângulo, raio ou chanfro ainda não é simulado; o canal foi ignorado.");
+            state.X = null;
+            state.Z = null;
+            return;
+        }
+
+        if (depth <= 0 || tool <= 0 || (count > 1 && pitch <= 0))
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 22: A, W ou DIST inválidos; o canal foi ignorado.");
+            return;
+        }
+
+        if (slots.Count < 2)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 22: o ciclo precisa de pelo menos 2 linhas (CYC CALL e parâmetros) para ser desenhado; foi ignorado.");
+            return;
+        }
+
+        if (cycle.Get("FERR") is { } side && side != 0)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 22: FERR 1 (ferramenta no lado −X) ainda não é simulado; desenhado como FERR 0.");
+        }
+
+        double root = x1 - 2 * depth;
+        // Mergulhos pelo centro do bedame, cobrindo a base; base menor que o bedame = um mergulho no centro
+        double half = Math.Max(0, (baseWidth - tool) / 2);
+        double first = z1 + half, last = z1 - half - (count - 1) * pitch;
+        string peckWord = peck > 0 && peck < depth ? $" P{Num(peck)}" : "";
+        string shift = Math.Abs(first - last) > 1e-9 ? $" Q{Num(count > 1 && half == 0 ? pitch : tool)}" : "";
+
+        if (count > 1 && half > 0)
+        {
+            state.Warn(cycle.LineNumber, "CYC CALL 22: vários canais mais largos que o bedame ainda não são simulados; o canal foi ignorado.");
+            return;
+        }
+
+        state.Lines[slots[0]] = $"G00 X{Num(x1)} Z{Num(first)}";
+        state.Lines[slots[1]] = $"G75 X{Num(root)} Z{Num(last)}{peckWord}{shift}";
+        RestoreMode(slots, 2, state);
+        if (baseWidth < tool - 1e-9)
+        {
+            state.Info(cycle.LineNumber, $"CYC CALL 22: base B {Num(baseWidth)} menor que o bedame W {Num(tool)}: um mergulho no centro (Z{Num(z1)}).");
+        }
+
+        if (count > 1)
+        {
+            state.Info(cycle.LineNumber, $"CYC CALL 22: {count} canais a cada {Num(pitch)} mm, a partir de Z{Num(z1)} no sentido −Z.");
+        }
+
+        state.X = x1;
+        state.Z = first;
+        state.AfterArc = false;
     }
 
     // ───────────────────────── Sub-rotinas ─────────────────────────
@@ -871,6 +1042,10 @@ public static class McsTranslator
         }
 
         state.AfterArc = arc != 0;
+        if (rapid is { } mode)
+        {
+            state.RapidMode = mode;
+        }
 
         if (x is { } nx)
         {
@@ -907,6 +1082,7 @@ public static class McsTranslator
         if (feed is { } newFeed)
         {
             line.Append(" F").Append(Num(newFeed));
+            state.LastFeed = newFeed;
         }
 
         foreach (string e in extra)
@@ -994,6 +1170,7 @@ public static class McsTranslator
                         case 0 or 1 or 2 or 3:
                             motionCode = g;
                             state.AfterArc = g is 2 or 3;
+                            state.RapidMode = g == 0;
                             parts.Add("G" + g.ToString("00", CultureInfo.InvariantCulture));
                             break;
                         case 90:
@@ -1069,11 +1246,13 @@ public static class McsTranslator
             {
                 parts.Insert(0, fv == 0 ? "G00" : "G01");
                 state.AfterArc = false;
+                state.RapidMode = fv == 0;
             }
 
             if (fv > 0)
             {
                 parts.Add("F" + Num(fv));
+                state.LastFeed = fv;
             }
         }
 
