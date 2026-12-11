@@ -146,9 +146,8 @@ public class Mcs01Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         List<string> warnings = Messages(a, DiagnosticSeverity.Warning);
         foreach (string w in warnings) output.WriteLine(w);
-        Assert.Equal(5, warnings.Count);
-        Assert.Contains(warnings, w => w.StartsWith("16: CYC CALL 24 (desbaste longitudinal)", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.StartsWith("32: CYC CALL 23 (furação profunda)", StringComparison.Ordinal));
+        // MCS-01 S3: os ciclos 24 e 23 passaram a ser simulados; fica o 22 (S4) e os 2 erros de digitação
+        Assert.Equal(3, warnings.Count);
         Assert.Contains(warnings, w => w.StartsWith("46: CYC CALL 22 (canal)", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.StartsWith("30: \"FO\"", StringComparison.Ordinal)); // letra O no lugar do zero
         Assert.Contains(warnings, w => w.StartsWith("53: \"ZA\"", StringComparison.Ordinal)); // ZA sem valor
@@ -312,5 +311,115 @@ public class Mcs01Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(1, desbaste.Get("PERFIL"));
         Assert.Equal(0.5, desbaste.Get("SOBREMX"));
         Assert.Equal(10, desbaste.Values.Count);
+    }
+
+    // ───────────────────────── S3: CYC CALL 24 e 23 ─────────────────────────
+
+    /// <summary>Peça do programa real com o desbaste no TIPO pedido (perfil = LBS SET 1 do programa real).</summary>
+    private static string Roughing(int tipo, string perfil = "1") => $"""
+        :CYC CALL 0
+        :G54
+        :G20 G71 G90 G95
+        :T1 D1
+        :CYC CALL 2 M59 S2500
+        :POS L XA 19.000 ZA 2.000 F0 M03
+        :F0.2
+        :CYC CALL 24 DLONG
+        X0 17.000          Z0 2.000
+        X1 2.600           Z1 -40.000
+        INCR 2.000         PERFIL {perfil}
+        SOBREMX 0.500      SOBREMZ 0.100
+        TIPO {tipo}.000         FERR 0.000
+        :POS L XA 150.00 ZA 150.00 F0
+        :CYC CALL 2 M30
+        :LBS SET 1
+        :POS L XA 2.600 ZA 0.000
+        :POS L XA 3.00 ZA -0.20
+        :POS L XA 3.00 ZA -4.10
+        :POS L XA 4.70 ZA -4.28
+        :POS L XA 4.70 ZA -7.98
+        :POS L XA 6.20 ZA -26.26
+        :POL XA 22.19 ZA -25.94
+        :POS CH XA 9.80 ZA -31.00
+        :POS L XA 9.80 ZA -37.00
+        :POS L XA 11.00 ZA -37.00
+        :POS L XA 11.00 ZA -40.00
+        :LBS SET 0
+        """;
+
+    [Fact]
+    public void Cycle24RoughsTheLabelProfileLeavingTheAllowance()
+    {
+        ProgramAnalysis a = Analyze(Roughing(0));
+        Assert.Empty(Messages(a, DiagnosticSeverity.Error));
+        Assert.Empty(Messages(a, DiagnosticSeverity.Warning));
+        List<Move> cycle = [.. a.ToolPath.Moves.Where(m => m.LineNumber is >= 8 and <= 13)];
+
+        // passes de 2 mm no raio desde Ø17 (raio 8.5): raio 6.5, 4.5, 2.5
+        foreach (double level in new[] { 6.5, 4.5, 2.5 })
+        {
+            Assert.Contains(cycle, m => !m.IsRapid && Math.Abs(m.Start.X - level) < 1e-6 && Math.Abs(m.End.X - level) < 1e-6 && m.End.Z < 0);
+        }
+
+        // nenhum corte passa do perfil com sobremetal: X ≥ raio 1.3 + 0.25 e Z ≥ -40 + 0.1
+        Assert.All(cycle.Where(m => !m.IsRapid), m => Assert.True(m.End.X >= 1.55 - 1e-6 && m.End.Z >= -39.9 - 1e-6, $"{m.End}"));
+        Assert.Contains(cycle, m => m.IsArc);                                   // a última passada segue o perfil, com o arco
+        Assert.Equal(8.5, cycle[^1].End.X, 6);                                  // volta ao ponto inicial X17 Z2
+        Assert.Equal(2, cycle[^1].End.Z, 6);
+        Assert.DoesNotContain(a.ToolPath.Moves, m => m.LineNumber > 15);        // o perfil depois do M30 não é executado sozinho
+    }
+
+    [Fact]
+    public void Cycle24Type1AddsTheFinishingPassOnTheProfile()
+    {
+        ProgramAnalysis a = Analyze(Roughing(1));
+        Assert.Empty(Messages(a, DiagnosticSeverity.Warning));
+        // o acabamento (G70) aponta para as linhas do perfil, como no passo a passo do Fanuc
+        List<Move> finish = [.. a.ToolPath.Moves.Where(m => m.LineNumber >= 17)];
+        Assert.Contains(finish, m => Math.Abs(m.End.X - 1.3) < 1e-6 && Math.Abs(m.End.Z) < 1e-6);   // Ø2.6 Z0, sem sobremetal
+        Assert.Contains(finish, m => Math.Abs(m.End.X - 5.5) < 1e-6 && Math.Abs(m.End.Z + 40) < 1e-6); // Ø11 Z-40
+        Assert.Contains(finish, m => m.IsArc && !m.IsRapid);
+    }
+
+    [Fact]
+    public void Cycle24Type2OnlyFinishes()
+    {
+        ProgramAnalysis a = Analyze(Roughing(2));
+        Assert.Empty(Messages(a, DiagnosticSeverity.Warning));
+        Assert.DoesNotContain(a.ToolPath.Moves, m => !m.IsRapid && Math.Abs(m.End.X - 6.5) < 1e-6); // sem passes de desbaste
+        Assert.Contains(a.ToolPath.Moves, m => m.LineNumber >= 17 && Math.Abs(m.End.X - 1.3) < 1e-6 && Math.Abs(m.End.Z) < 1e-6);
+    }
+
+    [Fact]
+    public void Cycle24WithoutTheProfileOrParametersWarns()
+    {
+        List<string> noProfile = Messages(Analyze(Roughing(0, perfil: "7")), DiagnosticSeverity.Warning);
+        Assert.Contains(noProfile, w => w.StartsWith("8: CYC CALL 24: o PERFIL 7", StringComparison.Ordinal));
+
+        string noIncr = Roughing(0).Replace("INCR 2.000         ", "", StringComparison.Ordinal);
+        Assert.Contains(Messages(Analyze(noIncr), DiagnosticSeverity.Warning), w => w.StartsWith("8: CYC CALL 24 sem INCR", StringComparison.Ordinal));
+
+        string badType = Roughing(5);
+        Assert.Contains(Messages(Analyze(badType), DiagnosticSeverity.Warning), w => w.StartsWith("8: CYC CALL 24: TIPO 5", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Cycle23DrillsInPecksFromZ1ToZ2MinusDepth()
+    {
+        ProgramAnalysis a = Analyze(RealProgram);
+        List<Move> drill = [.. a.ToolPath.Moves.Where(m => m.LineNumber is >= 32 and <= 36)];
+        Assert.All(drill, m => Assert.Equal(0, m.End.X, 6));                    // no centro
+        Assert.Equal(-14, drill.Min(m => m.End.Z), 6);                          // Z2 -7 menos PROF 7
+        Assert.True(drill.Count(m => !m.IsRapid) >= 8, "bicadas de 2 mm desde Z3");
+        Assert.Equal(3, drill[^1].End.Z, 6);                                    // volta a Z1
+        Assert.Contains(a.Diagnostics, d => d.LineNumber == 32 && d.Severity == DiagnosticSeverity.Info && d.Message.Contains("Z2 − PROF", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RealProgramRoughingReachesTheProfile()
+    {
+        List<Move> cycle = [.. Analyze(RealProgram).ToolPath.Moves.Where(m => m.LineNumber is >= 16 and <= 21)];
+        Assert.Contains(cycle, m => m.IsArc);
+        Assert.Equal(-39.9, cycle.Min(m => m.End.Z), 6);
     }
 }

@@ -96,7 +96,7 @@ public sealed partial class MachineExecutor
     {
         settings ??= MachineSettings.Default;
         MachineKind machine = settings.Machine ?? MachineDetector.Detect(parse);
-        var executor = new MachineExecutor(parse.Dialect, settings, machine);
+        var executor = new MachineExecutor(parse.Dialect, settings, machine) { _mcs = parse.FromMcs };
         executor.Begin(parse);
         return executor;
     }
