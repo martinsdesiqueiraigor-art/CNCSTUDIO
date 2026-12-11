@@ -146,9 +146,8 @@ public class Mcs01Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         List<string> warnings = Messages(a, DiagnosticSeverity.Warning);
         foreach (string w in warnings) output.WriteLine(w);
-        // MCS-01 S3: os ciclos 24 e 23 passaram a ser simulados; fica o 22 (S4) e os 2 erros de digitação
-        Assert.Equal(3, warnings.Count);
-        Assert.Contains(warnings, w => w.StartsWith("46: CYC CALL 22 (canal)", StringComparison.Ordinal));
+        // MCS-01 S3/S4: os ciclos 24, 23 e 22 são simulados; ficam só os 2 erros de digitação da foto
+        Assert.Equal(2, warnings.Count);
         Assert.Contains(warnings, w => w.StartsWith("30: \"FO\"", StringComparison.Ordinal)); // letra O no lugar do zero
         Assert.Contains(warnings, w => w.StartsWith("53: \"ZA\"", StringComparison.Ordinal)); // ZA sem valor
         Assert.All(a.Diagnostics, d => Assert.Equal(0, d.Column));
@@ -421,5 +420,96 @@ public class Mcs01Tests(Xunit.Abstractions.ITestOutputHelper output)
         List<Move> cycle = [.. Analyze(RealProgram).ToolPath.Moves.Where(m => m.LineNumber is >= 16 and <= 21)];
         Assert.Contains(cycle, m => m.IsArc);
         Assert.Equal(-39.9, cycle.Min(m => m.End.Z), 6);
+    }
+
+    // ───────────────────────── S4: CYC CALL 33 e 22 ─────────────────────────
+
+    /// <summary>Rosca do artigo COBEF 2013 (M12,5 × 1,5, PROF 0,9, 3 passes, 1 vazio) depois de facear.</summary>
+    private const string Thread = """
+        :CYC CALL 0
+        :G20 G71 G90 G95
+        :T7 D7
+        :CYC CALL 2 M59 S800
+        :POS L XA 16.000 ZA 5.000 F0 M03
+        :F0.2
+        :CYC CALL 33 ROSCA
+        X1 12.5            Z1 3
+        X2 12.5            Z2 -13
+        AFAST 1            PASSO 1.5
+        PROF 0.9           ACABAMEN 0.01
+        TIPO 0             ANG FER 0
+        N PASSA 3          N VAZIO 1
+        ANG SAI 0          FERR 0
+        :POS L ZA -20.000
+        :CYC CALL 2 M30
+        """;
+
+    [Fact]
+    public void Cycle33ThreadsWithTheGivenPassesAndPitch()
+    {
+        ProgramAnalysis a = Analyze(Thread);
+        Assert.Empty(Messages(a, DiagnosticSeverity.Error));
+        Assert.Empty(Messages(a, DiagnosticSeverity.Warning));
+        List<Move> cuts = [.. a.ToolPath.Moves.Where(m => m.LineNumber is >= 7 and <= 14 && !m.IsRapid)];
+
+        // 3 passes de corte + acabamento + 1 vazio = 5 passadas de Z4 (Z1 + AFAST) até Z-13
+        Assert.Equal(5, cuts.Count);
+        Assert.All(cuts, m => Assert.Equal(4, m.Start.Z, 6));
+        Assert.All(cuts, m => Assert.Equal(-13, m.End.Z, 6));
+        Assert.Equal(12.5 / 2 - 0.9, cuts[^1].End.X, 6);           // raiz: Ø12,5 − 2 × 0,9
+        Assert.Equal(cuts[^1].End.X, cuts[^2].End.X, 6);           // o vazio repete a raiz
+        Assert.True(cuts[0].End.X > cuts[1].End.X && cuts[1].End.X > cuts[2].End.X);
+    }
+
+    [Fact]
+    public void AfterACycleTheMoveModeAndFeedComeBack()
+    {
+        // F0.2 em vigor antes da rosca: o POS sem F depois dela é avanço, com 0,2 e não com o PASSO 1,5
+        ProgramAnalysis a = Analyze(Thread);
+        Move after = a.ToolPath.Moves.First(m => m.LineNumber == 15);
+        Assert.False(after.IsRapid);
+        Assert.Equal("G01 F0.2", McsTranslator.Translate(Thread).Text.Split('\n')[9]); // linha 10, a 4ª do ciclo
+
+        // F0 em vigor antes do desbaste: o POS sem F depois dele continua rápido
+        string rapidBefore = Roughing(0).Replace(":F0.2\n", ":F0\n", StringComparison.Ordinal).Replace(":POS L XA 150.00 ZA 150.00 F0", ":POS L XA 150.00 ZA 150.00", StringComparison.Ordinal);
+        Assert.True(Analyze(rapidBefore).ToolPath.Moves.First(m => m.LineNumber == 14).IsRapid);
+    }
+
+    [Fact]
+    public void Cycle22OfTheRealProgramPlungesOnceAtTheCenter()
+    {
+        ProgramAnalysis a = Analyze(RealProgram);
+        List<Move> groove = [.. a.ToolPath.Moves.Where(m => m.LineNumber is >= 46 and <= 52)];
+        Assert.Contains(groove, m => !m.IsRapid && Math.Abs(m.End.X - 5.1) < 1e-6 && Math.Abs(m.End.Z + 38.5) < 1e-6); // Ø12 − 2 × 0,9
+        Assert.All(groove, m => Assert.Equal(-38.5, m.End.Z, 6));
+        Assert.Contains(a.Diagnostics, d => d.LineNumber == 46 && d.Severity == DiagnosticSeverity.Info && d.Message.Contains("menor que o bedame", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Cycle22SeveralGroovesAndShapedGroove()
+    {
+        const string program = """
+            :T6 D6
+            :CYC CALL 2 M59 S800
+            :POS L XA 30.000 ZA -5.000 F0 M03
+            :F0.1
+            :CYC CALL 22 CANAL
+            X1 25.000          Z1 -10.000
+            A 2.000            RECUO 0.5
+            B 3.000            A1 0.000
+            A2 0.000           RI 0.000
+            R1/-B1 0           R2/-B2 0
+            W 3.000            FERR 0.000
+            N CANAIS 3         DIST 8.000
+            :CYC CALL 2 M30
+            """;
+        ProgramAnalysis a = Analyze(program);
+        Assert.Empty(Messages(a, DiagnosticSeverity.Warning));
+        List<Move> plunges = [.. a.ToolPath.Moves.Where(m => !m.IsRapid && Math.Abs(m.End.X - 10.5) < 1e-6)];
+        Assert.Equal(new[] { -10.0, -18.0, -26.0 }, plunges.Select(m => Math.Round(m.End.Z, 6)).Distinct().ToArray());
+        Assert.True(a.ToolPath.Moves.Count(m => !m.IsRapid) > 3 * 1, "bicadas de 0,5");
+
+        string shaped = program.Replace("A1 0.000", "A1 15.000", StringComparison.Ordinal);
+        Assert.Contains(Messages(Analyze(shaped), DiagnosticSeverity.Warning), w => w.StartsWith("5: CYC CALL 22: canal com ângulo", StringComparison.Ordinal));
     }
 }
