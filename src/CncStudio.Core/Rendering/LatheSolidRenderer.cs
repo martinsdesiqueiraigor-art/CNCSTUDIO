@@ -23,6 +23,12 @@ public static class LatheSolidRenderer
     private const uint SectionColor = 0xE8A866;
     private const int Segments = 60;              // divisões da volta completa (6°: acerta os cantos do sextavado)
 
+    /// <summary>WEB-GRAFICO-01: divisões da volta completa com a definição alta (3°, ainda acerta o sextavado).</summary>
+    public const int HighDetailSegments = 120;
+
+    /// <summary>Divisões da volta completa na definição normal.</summary>
+    public const int NormalSegments = Segments;
+
     /// <summary>
     /// Renderiza com no máximo "maxPixels" no lado maior. Com "quarterSection", tira o quarto entre
     /// +X (cima) e +Y (observador) e mostra as faces cortadas.
@@ -62,11 +68,15 @@ public static class LatheSolidRenderer
     /// Igual ao de cima, com o número T de quem cortou cada superfície usinada (0 = sem número),
     /// para colorir por ferramenta no modo técnico (SIM-COR-01).
     /// </summary>
-    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad)
+    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad) =>
+        EmitQuads(stock, quarterSection, quad, Segments);
+
+    /// <summary>Igual ao de cima, com o número de divisões da volta completa (múltiplo de 12).</summary>
+    public static void EmitQuads(TurningStock stock, bool quarterSection, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad, int fullSegments)
     {
         // Ângulos desenhados: volta inteira, ou de 90° a 360° (sem o quarto de cima/frente)
         double start = quarterSection ? Math.PI / 2 : 0;
-        int segments = quarterSection ? Segments * 3 / 4 : Segments;
+        int segments = quarterSection ? fullSegments * 3 / 4 : fullSegments;
         double step = (2 * Math.PI - start) / segments;
 
         ReadOnlySpan<float> outer = stock.Outer;

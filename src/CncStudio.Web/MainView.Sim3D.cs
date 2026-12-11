@@ -38,6 +38,9 @@ public partial class MainView
     /// <summary>WEB-GRAFICO-01: cores fortes no modo técnico (opção, guardada em cc.strongcolors).</summary>
     private bool _strongColors;
 
+    /// <summary>WEB-GRAFICO-01: definição alta do 3D (opção desligada por padrão, guardada em cc.hd).</summary>
+    private bool _highDetail;
+
     /// <summary>Paleta do 3D conforme as opções: realista, técnico ou técnico com cores fortes.</summary>
     private ScenePalette Palette3D => !_technical ? ScenePalette.Realistic : _strongColors ? ScenePalette.TechnicalStrong : ScenePalette.Technical;
     private bool _showTool3D = true;
@@ -421,7 +424,7 @@ public partial class MainView
             return;
         }
 
-        int cells = SimulationFactory.CellsFor(GraphHost.Bounds.Width, GraphHost.Bounds.Height);
+        int cells = SimulationFactory.CellsFor(GraphHost.Bounds.Width, GraphHost.Bounds.Height, _highDetail);
         Core.Setup.MachiningSetup simSetup = SimSetup;
         _material = SimulationFactory.Create(analysis, simSetup, Editor.Text, cells);
         // CODE-TORNO-01: aresta de trás e suporte no torno, conferidos uma vez no programa inteiro
@@ -437,6 +440,7 @@ public partial class MainView
                 : SimulationScene.ForMill(_material.Map!, analysis.ToolPath, _material.Profiles, simSetup, palette);
         _scene3DView.Dimensions = StockDimensions.For(simSetup, analysis.ToolPath.Machine, Editor.Text, analysis.ToolPath.CuttingBounds, _material.Voxels is not null);
         _scene.QuarterSection = _quarterSection;
+        _scene.HighDetail = _highDetail;
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
@@ -748,5 +752,13 @@ public partial class MainView
             ApplyToolVisibility();
             _scene3DView?.SyncLines();
         }
+    }
+
+    /// <summary>WEB-GRAFICO-01: definição alta (grade maior no celular, torno mais redondo). Refaz o 3D no passo atual.</summary>
+    private void SetHighDetail3D(bool on)
+    {
+        _highDetail = on;
+        Store("cc.hd", on ? "1" : "0");
+        Rebuild3D();
     }
 }

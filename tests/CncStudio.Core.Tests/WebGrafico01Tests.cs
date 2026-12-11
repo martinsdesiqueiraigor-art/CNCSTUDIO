@@ -1,5 +1,6 @@
 using CncStudio.Core.Rendering;
 using CncStudio.Core.Scene;
+using CncStudio.Core.Simulation;
 using Xunit;
 
 namespace CncStudio.Core.Tests;
@@ -45,6 +46,35 @@ public class WebGrafico01Tests
 
         // o azul da T1, que sumia no bege, passa de 3:1
         Assert.True(Contrast(stock, Luminance(ScenePalette.StrongToolColors[0])) >= 3);
+    }
+
+    [Fact]
+    public void DefinicaoAltaSoAumentaAGradeNoCelular()
+    {
+        Assert.Equal(SimulationFactory.PhoneCells, SimulationFactory.CellsFor(412, 600));
+        Assert.Equal(SimulationFactory.PhoneHighCells, SimulationFactory.CellsFor(412, 600, highDetail: true));
+        Assert.Equal(SimulationFactory.DesktopCells, SimulationFactory.CellsFor(1280, 720, highDetail: true));
+        Assert.Equal(SimulationFactory.DesktopCells, SimulationFactory.CellsFor(1280, 720, highDetail: false));
+        Assert.Equal(SimulationFactory.PhoneCells, SimulationFactory.CellsFor(412, 600, highDetail: false));
+    }
+
+    [Fact]
+    public void DefinicaoAltaNoCelularTemTetoDeVoxelsEntreCelularEPC()
+    {
+        Assert.Equal((160, 2_500_000L), SimulationFactory.VoxelLimits(SimulationFactory.PhoneCells));
+        Assert.Equal((240, 6_000_000L), SimulationFactory.VoxelLimits(SimulationFactory.PhoneHighCells));
+        Assert.Equal((320, 16_000_000L), SimulationFactory.VoxelLimits(SimulationFactory.DesktopCells));
+    }
+
+    [Fact]
+    public void DefinicaoAltaNoTornoDobraAsDivisoesDaVolta()
+    {
+        var stock = new TurningStock(-70, 0, 25);
+        int normal = SceneMeshes.Turning(stock, false, ScenePalette.Realistic).TriangleCount;
+        int high = SceneMeshes.Turning(stock, false, ScenePalette.Realistic, highDetail: true).TriangleCount;
+        Assert.True(normal > 0);
+        Assert.Equal(normal * LatheSolidRenderer.HighDetailSegments / LatheSolidRenderer.NormalSegments, high);
+        Assert.Equal(normal, SceneMeshes.Turning(stock, false, ScenePalette.Realistic, highDetail: false).TriangleCount);
     }
 
     private static double Contrast(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
