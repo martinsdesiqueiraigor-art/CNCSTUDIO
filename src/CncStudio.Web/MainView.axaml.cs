@@ -359,7 +359,7 @@ public partial class MainView : UserControl
         Dispatcher.UIThread.Post(async () => await RefreshAccountAsync(askLogin: true), DispatcherPriority.Background);
     }
 
-    private Dialect CurrentDialect => DialectCombo.SelectedIndex == 1 ? Dialect.Siemens : Dialect.Fanuc;
+    private Dialect CurrentDialect => DialectCombo.SelectedIndex switch { 1 => Dialect.Siemens, 2 => Dialect.Mcs, _ => Dialect.Fanuc };
 
     // ───────────────────────── Arquivos ─────────────────────────
 
@@ -994,7 +994,7 @@ public partial class MainView : UserControl
                 UpdateTitle();
             }
 
-            if (int.TryParse(Stored("cc.dialect"), out int dialect) && dialect is 0 or 1 && dialect != DialectCombo.SelectedIndex)
+            if (int.TryParse(Stored("cc.dialect"), out int dialect) && dialect is 0 or 1 or 2 && dialect != DialectCombo.SelectedIndex)
             {
                 DialectCombo.SelectedIndex = dialect;
             }
@@ -1381,7 +1381,7 @@ public partial class MainView : UserControl
         {
         }
 
-        DialectCombo.SelectedIndex = DialectDetector.FromFileName(fileName) == Dialect.Siemens ? 1 : 0;
+        DialectCombo.SelectedIndex = DialectDetector.Detect(fileName, text) switch { Dialect.Siemens => 1, Dialect.Mcs => 2, _ => 0 }; // MCS-01: MCS pelo texto
         Editor.Document = new TextDocument(text);
         Editor.ScrollToHome();
         _loading = false;
@@ -1513,7 +1513,7 @@ public partial class MainView : UserControl
         }
 
         var caret = Editor.TextArea.Caret;
-        string dialect = DialectCombo.SelectedIndex == 1 ? "SIEMENS" : "FANUC";
+        string dialect = DialectCombo.SelectedIndex switch { 1 => "SIEMENS", 2 => "MCS", _ => "FANUC" };
         EditorStatusText.Text = $"Ln {caret.Line}, Col {caret.Column} · {Editor.Document.LineCount} linha(s) · {dialect}";
     }
 
