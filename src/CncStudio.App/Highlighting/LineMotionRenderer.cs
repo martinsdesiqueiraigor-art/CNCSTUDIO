@@ -7,7 +7,7 @@ namespace CncStudio.App.Highlighting;
 
 /// <summary>
 /// Fundo das linhas do editor conforme o movimento que a linha gera (como no CIMCO):
-/// uma faixa colorida à esquerda e um tom leve no fundo — G00 vermelho, G01 verde,
+/// uma faixa colorida à esquerda e, se <see cref="Tint"/> estiver ligado, um tom leve no fundo — G00 vermelho, G01 verde,
 /// G02 azul-claro, G03 azul-escuro. A linha em execução na simulação ganha destaque amarelo.
 /// </summary>
 public sealed class LineMotionRenderer : IBackgroundRenderer
@@ -32,6 +32,9 @@ public sealed class LineMotionRenderer : IBackgroundRenderer
 
     /// <summary>Mostrar as cores por movimento.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Pintar também o fundo da linha (opção do usuário; desligado por padrão, fica só a faixa).</summary>
+    public bool Tint { get; set; }
 
     public KnownLayer Layer => KnownLayer.Background;
 
@@ -71,7 +74,11 @@ public sealed class LineMotionRenderer : IBackgroundRenderer
             if (Enabled && _motions.TryGetValue(number, out MotionMode motion))
             {
                 int index = (int)motion;
-                drawingContext.FillRectangle(TintBrushes[index], row);
+                if (Tint)
+                {
+                    drawingContext.FillRectangle(TintBrushes[index], row);
+                }
+
                 drawingContext.FillRectangle(BarBrushes[index], new Rect(0, top, 3, line.Height));
             }
         }

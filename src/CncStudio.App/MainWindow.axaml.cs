@@ -111,6 +111,14 @@ public partial class MainWindow : Window
             HideCodeHelp();
         };
         _helpTimer.Tick += (_, _) => ShowCodeHelp();
+        _lineMotions.Tint = _settings.LineMotionTint;
+        LineTintCheck.IsChecked = _settings.LineMotionTint;
+        LineTintCheck.IsCheckedChanged += (_, _) =>
+        {
+            _settings.LineMotionTint = LineTintCheck.IsChecked == true;
+            _lineMotions.Tint = _settings.LineMotionTint;
+            Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
+        };
         Editor.TextArea.PointerMoved += OnEditorPointerMoved;
         Editor.TextArea.PointerExited += (_, _) => HideCodeHelp();
         Editor.TextArea.KeyDown += (_, _) => HideCodeHelp();
