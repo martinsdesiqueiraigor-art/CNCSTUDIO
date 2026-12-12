@@ -199,7 +199,7 @@ public static class LatheCycleTemplates
     /// Monta o bloco completo: [T (comentário)] [G50 S] [G96/G97 S M3/M4 M8] G00 aproximação, o ciclo,
     /// o perfil (G71/G72/G73) e [G00 recuo M9]. Valores com vírgula ou ponto.
     /// </summary>
-    public static CycleBuild Build(string code, IReadOnlyDictionary<string, string> values, IReadOnlyList<(double X, double Z)>? profile = null)
+    public static CycleBuild Build(string code, IReadOnlyDictionary<string, string> values, IReadOnlyList<(double X, double Z)>? profile = null, bool writeProfile = true)
     {
         var problems = new List<string>();
         var warnings = new List<string>();
@@ -295,7 +295,7 @@ public static class LatheCycleTemplates
         switch (cycle.Code)
         {
             case "G71" or "G72" or "G73":
-                BuildProfileCycle(cycle.Code, reader, profile, lines, problems);
+                BuildProfileCycle(cycle.Code, reader, writeProfile ? profile : null, lines, problems, writeProfile);
                 break;
             case "G70":
                 if (reader.Int("ns") is { } ns && reader.Int("nf") is { } nf)
@@ -339,7 +339,7 @@ public static class LatheCycleTemplates
         return new CycleBuild(lines, problems.Distinct().ToList(), warnings);
     }
 
-    private static void BuildProfileCycle(string code, Reader r, IReadOnlyList<(double X, double Z)>? profile, List<string> lines, List<string> problems)
+    private static void BuildProfileCycle(string code, Reader r, IReadOnlyList<(double X, double Z)>? profile, List<string> lines, List<string> problems, bool writeProfile)
     {
         int? ns = r.Int("ns");
         int? nf = r.Int("nf");
@@ -383,7 +383,13 @@ public static class LatheCycleTemplates
         lines.Add(first);
         lines.Add(second.ToString());
 
-        // Perfil: o 1º bloco só anda no eixo de entrada (X no G71, Z no G72), como pede o tipo I
+        // Perfil: o 1º bloco só anda no eixo de entrada (X no G71, Z no G72), como pede o tipo I.
+        // writeProfile = false: o perfil já está em outro lugar do programa e fica como está
+        if (!writeProfile)
+        {
+            return;
+        }
+
         if (profile is null || profile.Count < 2)
         {
             problems.Add("O perfil precisa de pelo menos 2 pontos.");

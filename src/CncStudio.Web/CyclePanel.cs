@@ -22,7 +22,7 @@ public sealed class CyclePanel : UserControl
     private readonly Border _sheet;
     private readonly TextBlock _title = new() { FontSize = 15.5, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Button _back = new() { Content = "← Ciclos", IsVisible = false };
-    private readonly ScrollViewer _body = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(14, 10, 14, 12) };
+    private readonly ScrollViewer _body = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Border _foot = new() { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 8, 14, 12), IsVisible = false };
     private readonly TextBlock _preview = new() { FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace"), FontSize = 12.5, LineHeight = 18 };
     private readonly Border _previewBox = new() { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(10, 6), MaxHeight = 150 };
@@ -36,6 +36,10 @@ public sealed class CyclePanel : UserControl
     private readonly Dictionary<CycleStep, Control> _panes = [];
     private Control? _drawing;
     private string? _note;
+    private CycleOffer? _offer;
+    private string? _readNote;
+    private readonly List<(TextBox X, TextBox Z)> _rows = [];
+    private StackPanel? _rowsPanel;
 
     public CyclePanel()
     {
@@ -103,7 +107,7 @@ public sealed class CyclePanel : UserControl
         root.SizeChanged += (_, e) =>
         {
             _sheet.Height = Math.Max(260, e.NewSize.Height * 0.92); // altura fixa: os campos não pulam ao trocar de passo
-            _previewBox.MaxHeight = e.NewSize.Height < 560 ? 44 : 150;
+            _previewBox.MaxHeight = e.NewSize.Height < 560 ? 44 : e.NewSize.Height < 700 ? 96 : 150; // PC 1280×720: sobra lugar para os campos
         };
     }
 
@@ -118,10 +122,23 @@ public sealed class CyclePanel : UserControl
     /// <summary>Avisa o desenho do campo em foco (S3).</summary>
     public Action<Control, string>? FocusChanged { get; set; }
 
-    /// <summary>Abre na lista. note: aviso no topo (ex.: o programa parece de fresa).</summary>
-    public void Open(string? note)
+    /// <summary>Atualizar (true) troca as linhas lidas do programa; Inserir (false) põe depois do cursor.</summary>
+    public bool UpdateMode { get; private set; }
+
+    /// <summary>Ao atualizar, reescrever também o perfil (ele está logo depois do ciclo).</summary>
+    public bool WriteProfile { get; private set; } = true;
+
+    /// <summary>Pede ao editor os valores do ciclo para um novo (último uso e N livre).</summary>
+    public Func<LatheCycle, (IReadOnlyDictionary<string, string> Values, IReadOnlyList<(double X, double Z)> Profile)>? NewValues { get; set; }
+
+    /// <summary>
+    /// Abre na lista. note: aviso no topo (ex.: o programa parece de fresa).
+    /// offer: o ciclo da linha do cursor, para "Ler do programa".
+    /// </summary>
+    public void Open(string? note, CycleOffer? offer)
     {
         _note = note;
+        _offer = offer;
         ShowCatalog();
     }
 
@@ -153,6 +170,35 @@ public sealed class CyclePanel : UserControl
         }
 
         list.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = chips });
+        if (_offer is { } offer && LatheCycleTemplates.Find(offer.Read.Code) is { } found)
+        {
+            var read = new Button
+            {
+                Content = new StackPanel
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        new TextBlock { Text = $"Ler do programa: {found.Code} da linha {offer.Line}", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Orange },
+                        new TextBlock { Text = "Abre o ciclo do cursor para mudar e atualizar no programa.", FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap },
+                    },
+                },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(12, 10),
+                CornerRadius = new CornerRadius(12),
+                BorderBrush = Orange,
+                BorderThickness = new Thickness(1),
+            };
+            read.Classes.Add("bar");
+            read.Click += (_, _) => ShowWizard(found, offer.Read.Values, offer.Read.Profile, update: true, offer.Read.WriteProfile, offer.Read.Note);
+            list.Children.Add(read);
+        }
+        else
+        {
+            list.Children.Add(new TextBlock { Text = "Para mudar um ciclo que já está no programa, ponha o cursor na linha dele e abra de novo.", FontSize = 11.5, Opacity = 0.6, TextWrapping = TextWrapping.Wrap });
+        }
+
         foreach (LatheCycle cycle in LatheCycleTemplates.All.Where(c => _group == "Todos" || c.Group == _group))
         {
             var text = new StackPanel { Spacing = 2 };
@@ -181,20 +227,35 @@ public sealed class CyclePanel : UserControl
             };
             card.Classes.Add("bar");
             LatheCycle chosen = cycle;
-            card.Click += (_, _) => ShowWizard(chosen);
+            card.Click += (_, _) =>
+            {
+                var start = NewValues?.Invoke(chosen);
+                ShowWizard(chosen, start?.Values, start?.Profile);
+            };
             list.Children.Add(card);
         }
 
-        _body.Content = list;
+        _body.Content = Padded(list);
         _body.Offset = default;
     }
 
     // ───────────── Assistente ─────────────
 
     /// <summary>Abre o assistente do ciclo com valores já preenchidos (último uso ou linha do programa).</summary>
-    public void ShowWizard(LatheCycle cycle, IReadOnlyDictionary<string, string>? values = null)
+    public void ShowWizard(LatheCycle cycle, IReadOnlyDictionary<string, string>? values = null, IReadOnlyList<(double X, double Z)>? profile = null,
+        bool update = false, bool writeProfile = true, string? note = null)
     {
         _cycle = cycle;
+        UpdateMode = update;
+        WriteProfile = !update || writeProfile;
+        _readNote = string.IsNullOrEmpty(note) ? null : note;
+        _insert.Content = update ? "Atualizar no programa" : "Inserir no programa";
+        Profile.Clear();
+        if (profile is not null)
+        {
+            Profile.AddRange(profile);
+        }
+
         _back.IsVisible = true;
         _foot.IsVisible = true;
         _title.Text = $"{cycle.Code} · {cycle.Name}";
@@ -227,6 +288,8 @@ public sealed class CyclePanel : UserControl
 
     /// <summary>Pontos do perfil (G71/G72/G73), preenchidos pela tabela (S4).</summary>
     public List<(double X, double Z)> Profile { get; } = [];
+
+    private string? _profileProblem;
 
     private void LayoutWizard()
     {
@@ -278,7 +341,7 @@ public sealed class CyclePanel : UserControl
         }
 
         stack.Children.Add(pane);
-        _body.Content = stack;
+        _body.Content = Padded(stack);
         _body.Offset = default;
     }
 
@@ -316,16 +379,133 @@ public sealed class CyclePanel : UserControl
 
         if (step == CycleStep.Cycle && cycle.HasProfile)
         {
-            var host = new StackPanel { Spacing = 10, Children = { grid } };
-            ProfileHostReady?.Invoke(host);
-            return host;
+            return new StackPanel { Spacing = 10, Children = { grid, BuildProfileTable(cycle) } };
+        }
+
+        if (step == CycleStep.Header && _readNote is { } note)
+        {
+            return new StackPanel { Spacing = 10, Children = { new TextBlock { Text = note, FontSize = 12, Foreground = Orange, TextWrapping = TextWrapping.Wrap }, grid } };
         }
 
         return grid;
     }
 
-    /// <summary>Recebe o painel do passo Ciclo dos ciclos de perfil, para a tabela de pontos (S4).</summary>
-    public Action<StackPanel>? ProfileHostReady { get; set; }
+    // ───────────── Tabela do perfil (S4) ─────────────
+
+    private Control BuildProfileTable(LatheCycle cycle)
+    {
+        var box = new StackPanel { Spacing = 6 };
+        box.Children.Add(new TextBlock { Text = "Perfil de acabamento", FontSize = 13.5, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+        if (!WriteProfile)
+        {
+            box.Children.Add(new TextBlock { Text = "O perfil fica como está no programa: ao atualizar, só as linhas do ciclo mudam.", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+            return box;
+        }
+
+        string first = cycle.Code == "G72" ? "1º ponto: entra em Z (G00) e depois X." : "1º ponto: entra em X (G00) e depois Z.";
+        box.Children.Add(new TextBlock { Text = $"Só retas, do começo ao fim do acabamento (tipo I). {first} O N inicial vai no 1º e o final no último.", FontSize = 11.5, Opacity = 0.65, TextWrapping = TextWrapping.Wrap });
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*,*,40"), ColumnSpacing = 8 };
+        head.Children.Add(new TextBlock { Text = "X (mm Ø)", FontSize = 12, Opacity = 0.75, [Grid.ColumnProperty] = 1 });
+        head.Children.Add(new TextBlock { Text = "Z (mm)", FontSize = 12, Opacity = 0.75, [Grid.ColumnProperty] = 2 });
+        box.Children.Add(head);
+        _rowsPanel = new StackPanel { Spacing = 6 };
+        _rows.Clear();
+        foreach (var (x, z) in Profile)
+        {
+            AddRow(LatheCycleTemplates.Num(x).TrimEnd('.'), LatheCycleTemplates.Num(z).TrimEnd('.'));
+        }
+
+        if (_rows.Count == 0)
+        {
+            AddRow("", "");
+            AddRow("", "");
+        }
+
+        box.Children.Add(_rowsPanel);
+        var add = new Button { Content = "+ ponto", MinHeight = 38, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 4) };
+        add.Classes.Add("bar");
+        add.Click += (_, _) =>
+        {
+            AddRow("", "");
+            ReadRows();
+            _rows[^1].X.Focus();
+        };
+        box.Children.Add(add);
+        ReadRows();
+        return box;
+    }
+
+    private void AddRow(string x, string z)
+    {
+        if (_rowsPanel is null)
+        {
+            return;
+        }
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*,*,40"), ColumnSpacing = 8 };
+        var number = new TextBlock { FontSize = 12, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+        TextBox Cell(string text, int column)
+        {
+            var cell = new TextBox { Text = text, MinHeight = 38, FontFamily = _preview.FontFamily, VerticalContentAlignment = VerticalAlignment.Center, [Grid.ColumnProperty] = column };
+            cell.TextChanged += (_, _) =>
+            {
+                ReadRows();
+                UpdatePreview();
+            };
+            cell.GotFocus += (_, _) => FocusDrawing("profile");
+            row.Children.Add(cell);
+            return cell;
+        }
+
+        row.Children.Add(number);
+        TextBox bx = Cell(x, 1);
+        TextBox bz = Cell(z, 2);
+        var remove = new Button { Content = new PathIcon { Width = 10, Height = 10, Data = Geometry.Parse("M6,4 L12,10 L18,4 L20,6 L14,12 L20,18 L18,20 L12,14 L6,20 L4,18 L10,12 L4,6 Z") }, MinWidth = 38, MinHeight = 38, HorizontalContentAlignment = HorizontalAlignment.Center, [Grid.ColumnProperty] = 3 };
+        remove.Classes.Add("bar");
+        ToolTip.SetTip(remove, "Tirar o ponto");
+        var entry = (bx, bz);
+        remove.Click += (_, _) =>
+        {
+            _rows.Remove(entry);
+            _rowsPanel.Children.Remove(row);
+            ReadRows();
+            UpdatePreview();
+        };
+        row.Children.Add(remove);
+        _rows.Add(entry);
+        _rowsPanel.Children.Add(row);
+    }
+
+    /// <summary>Lê a tabela: linhas completas viram pontos; meia linha ou texto vira problema (nada suposto).</summary>
+    private void ReadRows()
+    {
+        Profile.Clear();
+        _profileProblem = null;
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            if (_rowsPanel?.Children[i] is Grid g && g.Children[0] is TextBlock n)
+            {
+                n.Text = (i + 1).ToString(CultureInfo.InvariantCulture);
+            }
+
+            string x = (_rows[i].X.Text ?? "").Trim().Replace(',', '.');
+            string z = (_rows[i].Z.Text ?? "").Trim().Replace(',', '.');
+            if (x.Length == 0 && z.Length == 0)
+            {
+                continue;
+            }
+
+            if (double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out double vx)
+                && double.TryParse(z, NumberStyles.Float, CultureInfo.InvariantCulture, out double vz))
+            {
+                Profile.Add((vx, vz));
+            }
+            else
+            {
+                _profileProblem ??= $"Perfil: ponto {i + 1} precisa de X e Z.";
+            }
+        }
+    }
 
     private Control BuildField(CycleField field)
     {
@@ -417,12 +597,18 @@ public sealed class CyclePanel : UserControl
             return;
         }
 
-        CycleBuild build = LatheCycleTemplates.Build(_cycle.Code, _values, _cycle.HasProfile ? Profile : null);
-        _preview.Text = build.Lines.Count == 0 ? "(preencha os campos)" : string.Join('\n', build.Lines);
-        _insert.IsEnabled = build.Ok;
-        if (!build.Ok)
+        CycleBuild build = Build();
+        var problems = build.Problems.ToList();
+        if (_cycle.HasProfile && WriteProfile && _profileProblem is { } pp)
         {
-            _status.Text = "⚠ " + build.Problems[0] + (build.Problems.Count > 1 ? $" (+{build.Problems.Count - 1})" : "");
+            problems.Insert(0, pp);
+        }
+
+        _preview.Text = build.Lines.Count == 0 ? "(preencha os campos)" : string.Join('\n', build.Lines);
+        _insert.IsEnabled = problems.Count == 0;
+        if (problems.Count > 0)
+        {
+            _status.Text = "⚠ " + problems[0] + (problems.Count > 1 ? $" (+{problems.Count - 1})" : "");
             _status.Foreground = new SolidColorBrush(Color.FromRgb(0xD2, 0x99, 0x22));
         }
         else if (build.Warnings.Count > 0)
@@ -432,7 +618,8 @@ public sealed class CyclePanel : UserControl
         }
         else
         {
-            _status.Text = _cycle.IsThread ? "Pronto · rotação fixa (G97) para rosca · Fanuc 2 blocos" : "Pronto para inserir · Fanuc 2 blocos";
+            string ready = UpdateMode ? "Pronto para atualizar" : "Pronto para inserir";
+            _status.Text = _cycle.IsThread ? $"{ready} · rotação fixa (G97) para rosca · Fanuc 2 blocos" : $"{ready} · Fanuc 2 blocos";
             _status.Foreground = new SolidColorBrush(Color.FromRgb(0x3F, 0xB9, 0x50));
         }
     }
@@ -444,12 +631,18 @@ public sealed class CyclePanel : UserControl
             return;
         }
 
-        CycleBuild build = LatheCycleTemplates.Build(_cycle.Code, _values, _cycle.HasProfile ? Profile : null);
-        if (build.Ok)
+        CycleBuild build = Build();
+        if (build.Ok && (!_cycle.HasProfile || !WriteProfile || _profileProblem is null))
         {
             InsertRequested?.Invoke(build.Lines);
         }
     }
+
+    /// <summary>Margem dentro da rolagem: o Padding do ScrollViewer não estreita o conteúdo e a coluna da direita saía da tela.</summary>
+    private static Border Padded(Control content) => new() { Padding = new Thickness(14, 10, 14, 12), Child = content };
+
+    private CycleBuild Build() =>
+        LatheCycleTemplates.Build(_cycle!.Code, _values, _cycle.HasProfile ? Profile : null, WriteProfile);
 
     private static IBrush Orange => new SolidColorBrush(Color.FromRgb(0xF0, 0x88, 0x3E));
 
@@ -463,3 +656,6 @@ public sealed class CyclePanel : UserControl
         }
     }
 }
+
+/// <summary>Ciclo da linha do cursor (Line base 1) oferecido na lista para "Ler do programa".</summary>
+public sealed record CycleOffer(CycleRead Read, int Line);

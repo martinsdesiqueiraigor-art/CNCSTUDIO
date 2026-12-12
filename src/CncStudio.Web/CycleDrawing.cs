@@ -90,7 +90,7 @@ internal sealed class CycleDrawing : Control
         double z1 = L + (R - L) * 0.55, z2 = L + (R - L) * 0.25;
         double y1 = T + 48, y2 = T + 26;
         Point[] profile = [new(R, y1), new(z1, y1), new(z1, y2), new(z2, y2), new(z2, T), new(L, T)];
-        bool on = Is("ns", "nf");
+        bool on = Is("ns", "nf", "profile");
         Poly(dc, profile, on ? Lit : _code == "G70" ? Profile : Path, on ? 2.6 : 2);
         Text(dc, "perfil N…N", new Point(z1 - 10, y1 + 6), on ? Lit : Dim, 11);
         if (_code == "G70")
