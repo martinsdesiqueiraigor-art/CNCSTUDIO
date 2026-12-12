@@ -276,6 +276,11 @@ export function goHome() {
     window.dispatchEvent(new CustomEvent('casillas:go-home'));
 }
 
+/** WEB-CEL-02: pede à plataforma (platform-ui.js) para abrir outro módulo (menu Módulos do Code). */
+export function openModule(id) {
+    window.dispatchEvent(new CustomEvent('casillas:open-module', { detail: id }));
+}
+
 export function vibrate(ms) {
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch { }
 }

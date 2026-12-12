@@ -333,6 +333,7 @@ public partial class MainView : UserControl
         RailGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
         RailSettingsButton.Click += (_, _) => ShowPage(MobilePage.Settings);
         RailHomeButton.Click += (_, _) => WebInterop.GoHome();
+        BuildModulesMenu();
         HeaderCodeButton.Click += (_, _) => ShowPage(graph: false);
         HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
 
@@ -371,6 +372,38 @@ public partial class MainView : UserControl
 
         // Conta: confere a situação ao abrir (e pede para entrar se não houver conta)
         Dispatcher.UIThread.Post(async () => await RefreshAccountAsync(askLogin: true), DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// WEB-CEL-02: menu Módulos do cabeçalho. Início da plataforma separado; depois Calculadoras, Macro e CAM
+    /// (a barra de baixo Início | Code saiu do Code). O Code aparece apagado: é onde a pessoa está.
+    /// </summary>
+    private void BuildModulesMenu()
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        Hide3DWhileOpen(menu);
+        MenuItem Item(string header, string icon, Action action)
+        {
+            var item = new MenuItem
+            {
+                Header = header,
+                MinHeight = 40,
+                Icon = new PathIcon { Width = 16, Height = 16, Data = Geometry.Parse(icon) },
+            };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        menu.Items.Add(Item("Início da plataforma", "M3,11 L12,3 L21,11 L19,11 L19,21 L14,21 L14,15 L10,15 L10,21 L5,21 L5,11 Z", WebInterop.GoHome));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Calculadoras", "M6,2 H18 A1,1 0 0 1 19,3 V21 A1,1 0 0 1 18,22 H6 A1,1 0 0 1 5,21 V3 A1,1 0 0 1 6,2 Z M7,4 V8 H17 V4 Z M7,10 V12 H9 V10 Z M11,10 V12 H13 V10 Z M15,10 V12 H17 V10 Z M7,14 V16 H9 V14 Z M11,14 V16 H13 V14 Z M15,14 V20 H17 V14 Z M7,18 V20 H13 V18 Z",
+            () => WebInterop.OpenModule("calculadoras")));
+        menu.Items.Add(Item("Macro", "M3,3 H21 V21 H3 Z M5,9 V19 H8 V9 Z M10,9 V19 H19 V9 Z M5,5 V7 H19 V5 Z", () => WebInterop.OpenModule("macro")));
+        menu.Items.Add(Item("CAM", "M3,17 L9,11 L13,15 L19.5,8.5 L17,6 H23 V12 L20.5,9.5 L13,17 L9,13 L4.5,17.5 Z", () => WebInterop.OpenModule("cam")));
+        var here = Item("Code (você está aqui)", "M8,7 L3,12 L8,17 L9.4,15.6 L5.8,12 L9.4,8.4 Z M16,7 L14.6,8.4 L18.2,12 L14.6,15.6 L16,17 L21,12 Z", () => { });
+        here.IsEnabled = false;
+        menu.Items.Add(here);
+        ModulesButton.Flyout = menu;
     }
 
     private Dialect CurrentDialect => DialectCombo.SelectedIndex switch { 1 => Dialect.Siemens, 2 => Dialect.Mcs, _ => Dialect.Fanuc };
@@ -2290,7 +2323,6 @@ public partial class MainView : UserControl
         ExamplesButton.MinWidth = buttonWidth;
         ExamplesButton.Padding = phonePortrait ? new Thickness(6, 6) : new Thickness(12, 6);
         OpenButton.Padding = phonePortrait ? new Thickness(6, 2) : new Thickness(12, 2); // ícone + "Abrir" embaixo (WEB-UI-01)
-        DialectCombo.MinWidth = phonePortrait ? 0 : 100;
         BrandText.IsVisible = !(narrow && compact); // deitado no celular: só o símbolo
         // WEB-GRAFICO-01: no celular Abrir e o menu de arquivos ficam na aba Arquivo, e o Ver na aba Configurações
         OpenButton.IsVisible = !narrow;

@@ -121,6 +121,10 @@ internal static partial class WebInterop
     [JSImport("goHome", Module)]
     public static partial void GoHome();
 
+    /// <summary>WEB-CEL-02: abre outro módulo da plataforma pelo menu Módulos (calculadoras, macro, cam).</summary>
+    [JSImport("openModule", Module)]
+    public static partial void OpenModule([JSMarshalAs<JSType.String>] string id);
+
     [JSImport("vibrate", Module)]
     public static partial void Vibrate([JSMarshalAs<JSType.Number>] int milliseconds);
 
