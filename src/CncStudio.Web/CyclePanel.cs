@@ -439,7 +439,7 @@ public sealed class CyclePanel : UserControl
         {
             AddRow("", "");
             ReadRows();
-            NativeInput.Focus(_rows[^1].X, () => $"Ponto {_rows.Count} · X (mm Ø)", number: true);
+            NativeInput.Focus(_rows[^1].X, number: true);
         };
         box.Children.Add(add);
         ReadRows();
@@ -464,7 +464,7 @@ public sealed class CyclePanel : UserControl
                 UpdatePreview();
             };
             cell.GotFocus += (_, _) => FocusDrawing("profile");
-            NativeInput.Attach(cell, () => $"Ponto {_rowsPanel!.Children.IndexOf(row) + 1} · {(column == 1 ? "X (mm Ø)" : "Z (mm)")}", number: true, onTap: () => FocusDrawing("profile"));
+            NativeInput.Attach(cell, number: true, onTap: () => FocusDrawing("profile"));
             row.Children.Add(cell);
             return cell;
         }
@@ -577,7 +577,7 @@ public sealed class CyclePanel : UserControl
                 UpdatePreview();
             };
             box.GotFocus += (_, _) => FocusDrawing(field.Key);
-            NativeInput.Attach(box, () => label, number: field.Kind != CycleFieldKind.Text, hint: field.IsMicron ? "Em µm, sem ponto (920 = 0,92 mm)." : field.Help, onTap: () => FocusDrawing(field.Key));
+            NativeInput.Attach(box, number: field.Kind != CycleFieldKind.Text, onTap: () => FocusDrawing(field.Key));
             if (field.Help.Length > 0)
             {
                 ToolTip.SetTip(box, field.Help);

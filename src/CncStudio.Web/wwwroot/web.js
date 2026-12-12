@@ -113,58 +113,56 @@ export function editText(text, line, title) {
 }
 
 /**
- * Campo de uma linha nativo no topo da tela (o teclado do celular não escreve nos campos do Avalonia).
- * kind: "text" (texto, maiúsculas) ou "number" (números com sinal). Resolve com o valor ou null (cancelar).
+ * Campo nativo de uma linha posto exatamente em cima do campo desenhado pelo Avalonia (o teclado do celular
+ * não escreve nos campos do Avalonia). Parece que se digita no próprio campo. onInput a cada letra;
+ * onDone(valor, enter) ao sair do campo ou no Enter.
  */
-export function editField(label, value, kind, hint) {
-    return new Promise(resolve => {
-        const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);' +
-            'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#c9d1d9';
-        const box = document.createElement('div');
-        box.style.cssText = 'position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 12px;' +
-            'background:#161b22;border-bottom:1px solid #30363d;display:flex;flex-direction:column;gap:8px';
-        const title = document.createElement('div');
-        title.textContent = label || '';
-        title.style.cssText = 'font-size:13px;opacity:.8';
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:8px;align-items:center';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.value = value || '';
-        input.spellcheck = false;
-        input.setAttribute('autocomplete', 'off');
-        input.setAttribute('autocorrect', 'off');
-        input.setAttribute('autocapitalize', kind === 'number' ? 'off' : 'characters');
-        input.setAttribute('enterkeyhint', 'done');
-        input.style.cssText = 'flex:1;min-width:0;min-height:42px;box-sizing:border-box;padding:6px 10px;border-radius:8px;' +
-            'border:1px solid #f0883e;background:#0d1117;color:#e6edf3;caret-color:#f0883e;outline:none;' +
-            'font:17px ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace';
-        const ok = document.createElement('button');
-        ok.type = 'button';
-        ok.textContent = 'OK';
-        ok.style.cssText = 'min-height:42px;padding:6px 16px;border-radius:8px;font-size:15px;font-weight:600;' +
-            'background:#f0883e;color:#0d1117;border:1px solid #f0883e';
-        row.append(input, ok);
-        box.append(title, row);
-        if (hint) {
-            const h = document.createElement('div');
-            h.textContent = hint;
-            h.style.cssText = 'font-size:12px;opacity:.6';
-            box.append(h);
-        }
-        overlay.append(box);
-        document.body.appendChild(overlay);
-        const close = v => { overlay.remove(); resolve(v); };
-        ok.addEventListener('click', () => close(input.value));
-        input.addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-            else if (e.key === 'Escape') { close(null); }
-        });
-        overlay.addEventListener('pointerdown', e => { if (e.target === overlay) close(null); });
-        input.focus();
-        input.select();
+let inlineField = null;
+
+export function openInlineField(x, y, w, h, value, kind, fontSize, onInput, onDone) {
+    closeInlineField();
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value || '';
+    input.spellcheck = false;
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', kind === 'number' ? 'off' : 'characters');
+    input.setAttribute('enterkeyhint', 'done');
+    input.style.cssText = 'position:fixed;z-index:9999;box-sizing:border-box;margin:0;padding:0 10px;' +
+        'border:2px solid #f0883e;border-radius:4px;background:#0d1117;color:#e6edf3;caret-color:#f0883e;outline:none;' +
+        'font:' + (fontSize || 14) + 'px ui-monospace,"Cascadia Mono","DejaVu Sans Mono",Menlo,Consolas,monospace';
+    let done = false;
+    const finish = enter => {
+        if (done) return;
+        done = true;
+        if (inlineField === input) inlineField = null;
+        const v = input.value;
+        input.remove();
+        onDone(v, !!enter);
+    };
+    input.addEventListener('input', () => onInput(input.value));
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { finish(false); }
     });
+    input.addEventListener('blur', () => finish(false));
+    input._finish = finish;
+    inlineField = input;
+    moveInlineField(x, y, w, h);
+    document.body.appendChild(input);
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+}
+
+export function moveInlineField(x, y, w, h) {
+    if (!inlineField) return;
+    Object.assign(inlineField.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+}
+
+export function closeInlineField() {
+    if (inlineField) inlineField._finish(false);
 }
 
 // ───────────── Botão "Abrir" com <input type="file"> de verdade ─────────────

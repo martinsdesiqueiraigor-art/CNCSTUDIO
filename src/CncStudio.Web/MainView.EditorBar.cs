@@ -180,11 +180,21 @@ public partial class MainView
         }
 
         RefreshMatches(keepNearCaret: true);
-        NativeInput.Focus(_findBox!, () => "Buscar");
+        NativeInput.Focus(_findBox!, onDone: FindDone);
+    }
+
+    /// <summary>Enter no teclado do celular na busca: vai para a próxima ocorrência.</summary>
+    private void FindDone(bool enter)
+    {
+        if (enter)
+        {
+            StepMatch(forward: true);
+        }
     }
 
     private void CloseEditorBar()
     {
+        NativeInput.Close();
         EditorBarHost.IsVisible = false;
         EditorBarHost.Child = null;
         Editor.TextArea.Focus();
@@ -205,7 +215,7 @@ public partial class MainView
         _findBox = new TextBox { Watermark = "Buscar", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
         _findCount = new TextBlock { FontSize = 11.5, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), MinWidth = 46, TextAlignment = TextAlignment.Center };
         _findBox.TextChanged += (_, _) => RefreshMatches(keepNearCaret: true);
-        NativeInput.Attach(_findBox, () => "Buscar");
+        NativeInput.Attach(_findBox, onDone: FindDone);
         _findBox.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Enter)
@@ -230,13 +240,13 @@ public partial class MainView
             _replaceRow!.IsVisible = !_replaceRow.IsVisible;
             if (_replaceRow.IsVisible)
             {
-                NativeInput.Focus(_replaceBox!, () => "Trocar por");
+                NativeInput.Focus(_replaceBox!);
             }
         }), 4);
         AddAt(row1, CloseButton("Fechar a busca"), 5);
 
         _replaceBox = new TextBox { Watermark = "Trocar por", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
-        NativeInput.Attach(_replaceBox, () => "Trocar por");
+        NativeInput.Attach(_replaceBox);
         _replaceRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
         _replaceRow.Children.Add(_replaceBox);
         AddAt(_replaceRow, Small("Trocar", "Trocar esta e ir para a próxima", ReplaceCurrent), 1);
@@ -477,7 +487,7 @@ public partial class MainView
         EditorBarHost.IsVisible = true;
         _lineBox!.Text = "";
         _lineBox.Watermark = $"Linha (1 a {Editor.Document.LineCount})";
-        NativeInput.Focus(_lineBox, () => $"Ir para a linha (1 a {Editor.Document.LineCount})", number: true, onDone: () =>
+        NativeInput.Focus(_lineBox, number: true, onDone: _ =>
         {
             if (int.TryParse(_lineBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
             {
@@ -507,7 +517,7 @@ public partial class MainView
             }
         }
 
-        NativeInput.Attach(_lineBox, () => $"Ir para a linha (1 a {Editor.Document.LineCount})", number: true, onDone: Go);
+        NativeInput.Attach(_lineBox, number: true, onDone: _ => Go());
         _lineBox.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Enter)

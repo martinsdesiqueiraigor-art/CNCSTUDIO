@@ -49,6 +49,7 @@ public partial class MainView
 
     private void CloseCycles()
     {
+        NativeInput.Close();
         CycleHost.IsVisible = false;
         SetNativeHidden(false);
         Editor.TextArea.Focus();
