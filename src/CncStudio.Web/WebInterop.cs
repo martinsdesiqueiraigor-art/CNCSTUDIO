@@ -144,14 +144,28 @@ internal static partial class WebInterop
         [JSMarshalAs<JSType.Number>] int line,
         [JSMarshalAs<JSType.String>] string title);
 
-    /// <summary>Campo nativo de uma linha (celular); valor novo ou null se cancelar. kind: "text" ou "number".</summary>
-    [JSImport("editField", Module)]
-    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
-    public static partial Task<string?> EditFieldAsync(
-        [JSMarshalAs<JSType.String>] string label,
+    /// <summary>Campo nativo em cima do campo do Avalonia (celular): onInput a cada letra, onDone(valor, enter) ao sair.</summary>
+    [JSImport("openInlineField", Module)]
+    public static partial void OpenInlineField(
+        [JSMarshalAs<JSType.Number>] double x,
+        [JSMarshalAs<JSType.Number>] double y,
+        [JSMarshalAs<JSType.Number>] double width,
+        [JSMarshalAs<JSType.Number>] double height,
         [JSMarshalAs<JSType.String>] string value,
         [JSMarshalAs<JSType.String>] string kind,
-        [JSMarshalAs<JSType.String>] string hint);
+        [JSMarshalAs<JSType.Number>] double fontSize,
+        [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> onInput,
+        [JSMarshalAs<JSType.Function<JSType.String, JSType.Boolean>>] Action<string, bool> onDone);
+
+    [JSImport("moveInlineField", Module)]
+    public static partial void MoveInlineField(
+        [JSMarshalAs<JSType.Number>] double x,
+        [JSMarshalAs<JSType.Number>] double y,
+        [JSMarshalAs<JSType.Number>] double width,
+        [JSMarshalAs<JSType.Number>] double height);
+
+    [JSImport("closeInlineField", Module)]
+    public static partial void CloseInlineField();
 
     // ───────────── Conta (account.js) ─────────────
 
