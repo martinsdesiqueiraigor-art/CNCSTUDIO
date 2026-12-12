@@ -9,7 +9,7 @@ Testes autorizados a mudar: nenhum.
 Referência de tela: project files `code-ciclos-01/referencia-ciclos.png` (aguarda aprovação do Igor).
 
 Pronto quando (o Igor no celular, prévia do dev):
-1. No Editar, a barra ganha o grupo AJUDA com o botão Ciclos. Ele abre a lista dos ciclos do torno Fanuc que o simulador entende: G71, G72, G70, G90, G94, G76, G92, G75 e G74, cada um com nome, uma linha de explicação e um desenho pequeno.
+1. No Editar, a barra ganha o grupo AJUDA com o botão Ciclos. Ele abre a lista dos ciclos do torno Fanuc que o simulador entende: G71, G72, G70, G90, G94, G76, G92, G75 e G74, cada um com nome e uma linha de explicação, sem desenho (pedido do Igor, 11/12).
 2. Tocar num ciclo abre o desenho com as cotas e os campos. O campo tocado acende a cota correspondente no desenho.
 3. Os campos são em mm. Onde o Fanuc pede µm (P/Q do G76, G74 e G75), o assistente converte. Campo obrigatório vazio apaga o Enviar e diz o que falta.
 4. A prévia mostra o texto exato que entra, com a explicação dos códigos compactos (ex.: P010060 = 1 passe, sem chanfro, 60°).
@@ -24,7 +24,7 @@ Decisões (Igor, 11/12): começar pelo Fanuc torno; CODE-NC-01 (tirar números, 
 ## Fatias
 **S1 Modelos no Core (M).** `Editing/LatheCycleTemplates`: para cada ciclo, os campos (nome, unidade, obrigatório, explicação, mm ou µm), a montagem do texto Fanuc e a validação (falta campo, valor fora de faixa, Z do fim depois do início, etc.). Testes: cada ciclo com valores de exemplo gera o texto esperado e passa no `ProgramAnalyzer` sem erro; µm convertido certo; campo vazio não sai no bloco.
 **S2 Lista e formulário (M).** Botão Ciclos no grupo AJUDA, a página com a lista, o formulário com os campos e a prévia ao vivo, o Enviar com inserção depois da linha do cursor numa só ação de desfazer, e a marca nas linhas novas. Celular: página inteira; PC: painel sobre o editor.
-**S3 Desenhos (P).** Um desenho por ciclo (Avalonia), com a cota de cada campo; o campo tocado acende a cota em laranja. Desenhos pequenos na lista.
+**S3 Desenhos (P).** Um desenho por ciclo (Avalonia), com a cota de cada campo; o campo tocado acende a cota em laranja. A lista fica sem desenhos.
 **S4 Perfil em tabela e ler do programa (M).** Tabela de pontos do G71/G72 com N inicial e final (sugere o próximo N livre do programa, à vista no campo). Ler uma linha de ciclo existente para o formulário e "Atualizar no programa" substituindo as linhas do ciclo. Último valor usado guardado por ciclo.
 
 ## Riscos
