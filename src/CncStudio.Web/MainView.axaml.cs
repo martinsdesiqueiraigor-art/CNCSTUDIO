@@ -325,17 +325,18 @@ public partial class MainView : UserControl
         Backplot.FitPadding = new Thickness(0, 8, 0, 34);
 
         FilePageButton.Click += (_, _) => ShowPage(MobilePage.File);
-        CodePageButton.Click += (_, _) => ShowPage(graph: false);
-        GraphPageButton.Click += (_, _) => ShowPage(graph: true);
+        CodePageButton.Click += (_, _) => ShowPage(MobilePage.Edit);
+        GraphPageButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
         SettingsPageButton.Click += (_, _) => ShowPage(MobilePage.Settings);
+        SplitPageButton.Click += (_, _) => ShowPage(MobilePage.Split);
         RailFileButton.Click += (_, _) => ShowPage(MobilePage.File);
         RailCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
         RailGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
         RailSettingsButton.Click += (_, _) => ShowPage(MobilePage.Settings);
         RailHomeButton.Click += (_, _) => WebInterop.GoHome();
         BuildModulesMenu();
-        HeaderCodeButton.Click += (_, _) => ShowPage(graph: false);
-        HeaderGraphButton.Click += (_, _) => ShowPage(graph: true);
+        HeaderCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
+        HeaderGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
 
         FillExamplesMenu();
         if (Stored("cc.cmyk") == "1")
@@ -1200,7 +1201,7 @@ public partial class MainView : UserControl
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
-            IsVisible = _narrow == true,
+            IsVisible = true, // WEB-CEL-02: alfinetes também no PC (aba Config.)
             Content = new PathIcon { Width = 16, Height = 16, Data = Geometry.Parse("M14.5,2 L22,9.5 L20.5,11 L19,10 L15,14 L15.5,19 L14,20.5 L10,16.5 L4,22.5 L2.5,22.5 L2.5,21 L8.5,15 L4.5,11 L6,9.5 L11,10 L15,6 L14,4.5 Z") },
         };
         ToolTip.SetTip(pin, "Mostrar como botão fixo no Simular");
@@ -1253,7 +1254,7 @@ public partial class MainView : UserControl
         ShortcutBar.IsVisible = _narrow == true && ShortcutBar.Children.Count > 0;
         foreach (ToggleButton pin in _pinButtons)
         {
-            pin.IsVisible = _narrow == true;
+            pin.IsVisible = true;
         }
 
         // WEB-GRAFICO-02: em pé os atalhos ficam na mesma linha do 2D/3D (a barra do gráfico só tem o 2D/3D no celular)
@@ -1713,7 +1714,7 @@ public partial class MainView : UserControl
     /// <summary>No celular, com o gráfico na tela, o rodapé de baixo some: a informação está por cima do gráfico.</summary>
     private void UpdateStatusBar()
     {
-        StatusBar.IsVisible = !(_narrow == true && _page == MobilePage.Simulate);
+        StatusBar.IsVisible = !(_narrow == true && _page is MobilePage.Simulate or MobilePage.Split);
     }
 
     // ───────────────────────── Editor ↔ gráfico ─────────────────────────
@@ -2229,8 +2230,10 @@ public partial class MainView : UserControl
         ApplyLandscape(landscape);
         ApplyCompact(e.NewSize.Height < CompactHeight);
         bool narrow = e.NewSize.Width < NarrowWidth || landscape;
+        _width = e.NewSize.Width;
         if (narrow == _narrow)
         {
+            ApplyPageSwitchPlace();
             UpdateGraphTools(); // a altura do gráfico decide coluna ou linha das vistas soltas
             return;
         }
@@ -2238,49 +2241,66 @@ public partial class MainView : UserControl
         _narrow = narrow;
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
-        PageSwitch.IsVisible = narrow && _compact != true;
         HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
+        ApplyPageSwitchPlace();
         ApplyHeaderLayout();
-        Splitter.IsVisible = !narrow;
         UpdateStatusBar();
 
+        // WEB-CEL-02: celular e PC com as mesmas abas; o que muda é só a disposição (ShowPage)
+        CollapseEditorButton.IsVisible = false; // a aba Simular faz o papel da seta de recolher
+        if (_editorCollapsed)
+        {
+            SetEditorCollapsed(false);
+        }
+
+        EditorActions.IsVisible = false; // CODE-EDITAR-01: a barra do topo tem Renumerar, Formatar e Desfazer
+        ApplyScrollStrip(narrow);
+        MoveDisplayPanel(toPage: true);
+        UpdateShortcutBar();
+        UpdateGraphTools();
+        if (!_pageRestored)
+        {
+            _pageRestored = true;
+            _page = Stored("cc.view") switch
+            {
+                "edit" => MobilePage.Edit,
+                "sim" => MobilePage.Simulate,
+                "split" => MobilePage.Split,
+                _ => narrow ? MobilePage.Edit : MobilePage.Split,
+            };
+        }
+
+        ShowPage(_page);
+    }
+
+    private bool _pageRestored;
+    private double _width = 1280;
+
+    /// <summary>
+    /// WEB-CEL-02: as abas ficam numa linha própria no celular em pé e no cabeçalho do PC (largura que sobra
+    /// entre a marca e o Módulos). Deitado ficam na coluna da esquerda; com o teclado aberto, Código/Gráfico no topo.
+    /// </summary>
+    private void ApplyPageSwitchPlace()
+    {
+        bool narrow = _narrow == true;
+        PageSwitch.IsVisible = !_landscape && !(narrow && _compact == true);
         if (narrow)
         {
-            CollapseEditorButton.IsVisible = false; // no celular as abas já separam código e gráfico
-            if (_editorCollapsed)
-            {
-                _editorCollapsed = false;
-                Editor.IsVisible = true;
-                FileNameText.IsVisible = true;
-                EditorToolbarScroll.IsVisible = true;
-                EditButton.IsVisible = _touch;
-                UpdateProblemsButton();
-            }
-
-            Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
-            EditorActions.IsVisible = false; // CODE-EDITAR-01: no celular a barra do topo substitui a de baixo
-            ApplyScrollStrip(true);
-            MoveDisplayPanel(toPage: true);
-            UpdateShortcutBar();
-            UpdateGraphTools();
-            ShowPage(_page);
+            Grid.SetRow(PageSwitch, 1);
+            PageSwitch.HorizontalAlignment = HorizontalAlignment.Stretch;
+            PageSwitch.VerticalAlignment = VerticalAlignment.Top;
+            PageSwitch.Width = double.NaN;
+            PageSwitch.Margin = new Thickness(8, 6, 8, 0);
+            PageSwitch.ZIndex = 0;
         }
         else
         {
-            MoveDisplayPanel(toPage: false);
-            UpdateShortcutBar();
-            EditorActions.IsVisible = !_editorCollapsed;
-            ApplyScrollStrip(false);
-            UpdateGraphTools();
-            FilePage.IsVisible = false;
-            SettingsPage.IsVisible = false;
-            Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");
-            Splitter.IsVisible = !_editorCollapsed;
-            CollapseEditorButton.IsVisible = true;
-            Grid.SetColumn(EditorHost, 0);
-            Grid.SetColumn(GraphHost, 2);
-            EditorHost.IsVisible = true;
-            GraphHost.IsVisible = true;
+            Grid.SetRow(PageSwitch, 0);
+            PageSwitch.HorizontalAlignment = HorizontalAlignment.Center;
+            PageSwitch.VerticalAlignment = VerticalAlignment.Center;
+            PageSwitch.Width = Math.Clamp(_width - 460, 300, 560);
+            PageSwitch.Margin = new Thickness(0, 0, 40, 2);
+            PageSwitch.ZIndex = 3;
         }
     }
 
@@ -2297,7 +2317,7 @@ public partial class MainView : UserControl
 
         _compact = compact;
         bool narrow = _narrow == true;
-        PageSwitch.IsVisible = narrow && !compact;
+        ApplyPageSwitchPlace();
         HeaderPages.IsVisible = narrow && compact && !_landscape;
         UpdateWorkspaceMargin();
         ApplyHeaderLayout();
@@ -2325,52 +2345,101 @@ public partial class MainView : UserControl
         OpenButton.Padding = phonePortrait ? new Thickness(6, 2) : new Thickness(12, 2); // ícone + "Abrir" embaixo (WEB-UI-01)
         BrandText.IsVisible = !(narrow && compact); // deitado no celular: só o símbolo
         // WEB-GRAFICO-01: no celular Abrir e o menu de arquivos ficam na aba Arquivo, e o Ver na aba Configurações
-        OpenButton.IsVisible = !narrow;
-        ExamplesButton.IsVisible = !narrow;
-        DisplayButton.IsVisible = !narrow;
+        // WEB-CEL-02: também no PC Abrir e o menu de arquivos ficam na aba Arquivo, e o Ver na aba Config.
+        OpenButton.IsVisible = false;
+        ExamplesButton.IsVisible = false;
+        DisplayButton.IsVisible = false;
         HeaderGrid.Margin = compact ? new Thickness(10, 5) : phonePortrait ? new Thickness(10, 6) : new Thickness(12, 10);
     }
 
-    /// <summary>Abas do celular (WEB-GRAFICO-01).</summary>
+    /// <summary>Abas (WEB-GRAFICO-01; WEB-CEL-02: Dividida e as mesmas abas no PC).</summary>
     private enum MobilePage
     {
         File,
         Edit,
+        Split,
         Simulate,
         Settings,
     }
 
     private MobilePage _page = MobilePage.Edit;
 
-    private void ShowPage(bool graph) => ShowPage(graph ? MobilePage.Simulate : MobilePage.Edit);
+    /// <summary>Pedido de mostrar o código ou o gráfico: na aba Dividida os dois já estão na tela.</summary>
+    private void ShowPage(bool graph)
+    {
+        if (_page == MobilePage.Split && !_landscape)
+        {
+            ShowPage(MobilePage.Split);
+            return;
+        }
+
+        ShowPage(graph ? MobilePage.Simulate : MobilePage.Edit);
+    }
 
     private void ShowPage(MobilePage page)
     {
         _page = page;
+        string? view = page switch { MobilePage.Edit => "edit", MobilePage.Split => "split", MobilePage.Simulate => "sim", _ => null };
+        if (view is not null && _pageRestored)
+        {
+            Store("cc.view", view); // WEB-CEL-02: a última tela escolhida volta na próxima abertura
+        }
+
+        // Deitado não há Dividida: mostra a simulação (a coluna da esquerda não tem essa aba)
+        bool graphOnly = page == MobilePage.Simulate || (page == MobilePage.Split && _landscape);
         FilePageButton.IsChecked = page == MobilePage.File;
         CodePageButton.IsChecked = page == MobilePage.Edit;
+        SplitPageButton.IsChecked = page == MobilePage.Split;
         GraphPageButton.IsChecked = page == MobilePage.Simulate;
         SettingsPageButton.IsChecked = page == MobilePage.Settings;
         HeaderCodeButton.IsChecked = page == MobilePage.Edit;
-        HeaderGraphButton.IsChecked = page == MobilePage.Simulate;
+        HeaderGraphButton.IsChecked = graphOnly;
         RailFileButton.IsChecked = page == MobilePage.File;
         RailCodeButton.IsChecked = page == MobilePage.Edit;
-        RailGraphButton.IsChecked = page == MobilePage.Simulate;
+        RailGraphButton.IsChecked = graphOnly;
         RailSettingsButton.IsChecked = page == MobilePage.Settings;
-        HeaderBar.IsVisible = !(_landscape && page == MobilePage.Simulate); // deitado no Simular: o 3D fica com a altura toda
+        HeaderBar.IsVisible = !(_landscape && graphOnly); // deitado no Simular: o 3D fica com a altura toda
         UpdateStatusBar();
-        if (_narrow != true)
+        if (_narrow is null)
         {
             return;
         }
 
-        // No modo celular a página visível ocupa a coluna 0 inteira
-        EditorHost.IsVisible = page == MobilePage.Edit;
-        GraphHost.IsVisible = page == MobilePage.Simulate;
+        bool split = page == MobilePage.Split && !_landscape;
+        bool stacked = split && _narrow == true; // celular em pé: código em cima, simulação embaixo
+        EditorHost.IsVisible = page == MobilePage.Edit || split;
+        GraphHost.IsVisible = graphOnly || split;
         FilePage.IsVisible = page == MobilePage.File;
         SettingsPage.IsVisible = page == MobilePage.Settings;
-        Grid.SetColumn(EditorHost, 0);
-        Grid.SetColumn(GraphHost, 0);
+        Splitter.IsVisible = split;
+        Grid.SetColumnSpan(FilePage, 3);
+        Grid.SetColumnSpan(SettingsPage, 3);
+        Grid.SetRowSpan(FilePage, 3);
+        Grid.SetRowSpan(SettingsPage, 3);
+        if (stacked)
+        {
+            Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
+            Workspace.RowDefinitions = new RowDefinitions("*,6,*");
+            Splitter.ResizeDirection = GridResizeDirection.Rows;
+            Grid.SetColumn(EditorHost, 0);
+            Grid.SetColumn(Splitter, 0);
+            Grid.SetColumn(GraphHost, 0);
+            Grid.SetRow(Splitter, 1);
+            Grid.SetRow(GraphHost, 2);
+        }
+        else
+        {
+            Workspace.ColumnDefinitions = new ColumnDefinitions(split ? "*,6,*" : "*,0,0");
+            Workspace.RowDefinitions = new RowDefinitions("*");
+            Splitter.ResizeDirection = GridResizeDirection.Columns;
+            Grid.SetColumn(EditorHost, 0);
+            Grid.SetColumn(Splitter, 1);
+            Grid.SetColumn(GraphHost, split ? 2 : 0);
+            Grid.SetRow(Splitter, 0);
+            Grid.SetRow(GraphHost, 0);
+        }
+
+        Dispatcher.UIThread.Post(Fit3DOr2D, DispatcherPriority.Background);
     }
 
     // ───────────────────────── Celular deitado (WEB-GRAFICO-01) ─────────────────────────

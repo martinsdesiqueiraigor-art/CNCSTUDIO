@@ -228,19 +228,25 @@
       </Grid>
     </Border>
 
-    <!-- Celular (WEB-GRAFICO-01): abas Arquivo, Editar, Simular e Configurações (no PC código e gráfico ficam lado a lado) -->
-    <Grid x:Name="PageSwitch" Grid.Row="1" ColumnDefinitions="*,*,*,*" Margin="8,6,8,0" IsVisible="False">
+    <!-- WEB-CEL-02: abas Arquivo, Editar, Dividida, Simular e Config. (celular em pé: linha própria; PC: no cabeçalho) -->
+    <Grid x:Name="PageSwitch" Grid.Row="1" ColumnDefinitions="*,*,*,*,*" Margin="8,6,8,0" IsVisible="False">
       <ToggleButton x:Name="FilePageButton" Grid.Column="0" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="6,0,0,6" AutomationProperties.Name="Arquivo">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconOpenFile}" Width="16" Height="16" /><TextBlock Text="Arquivo" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="CodePageButton" Grid.Column="1" Classes="page tab" IsChecked="True" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Editar">
+      <ToggleButton x:Name="CodePageButton" Grid.Column="1" Classes="page tab" IsChecked="True" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Editar"
+                    ToolTip.Tip="Só o código">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconEdit}" Width="16" Height="16" /><TextBlock Text="Editar" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="GraphPageButton" Grid.Column="2" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Simular">
+      <ToggleButton x:Name="SplitPageButton" Grid.Column="2" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Dividida"
+                    ToolTip.Tip="Código e simulação juntos (em pé: um em cima do outro; tela larga: lado a lado)">
+        <StackPanel Spacing="1"><PathIcon Data="F1 M2,4 H22 V20 H2 Z M4,6 V18 H11 V6 Z M13,6 V18 H20 V6 Z" Width="16" Height="16" /><TextBlock Text="Dividida" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+      </ToggleButton>
+      <ToggleButton x:Name="GraphPageButton" Grid.Column="3" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Simular"
+                    ToolTip.Tip="Só a simulação">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" /><TextBlock Text="Simular" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="SettingsPageButton" Grid.Column="3" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0,6,6,0" AutomationProperties.Name="Configurações">
-        <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" /><TextBlock Text="Configurações" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+      <ToggleButton x:Name="SettingsPageButton" Grid.Column="4" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0,6,6,0" AutomationProperties.Name="Configurações">
+        <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" /><TextBlock Text="Config." FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
     </Grid>
 
