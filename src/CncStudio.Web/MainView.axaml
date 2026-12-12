@@ -255,10 +255,13 @@
       <Border x:Name="EditorHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,1,1">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
           <!-- CODE-EDITAR-01: barra do Editar no topo (rola para o lado): IR, EDITAR e NC -->
-          <ScrollViewer x:Name="EditorToolbarScroll" Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                        Background="{DynamicResource BarBackground}">
-            <StackPanel x:Name="EditorToolbar" Orientation="Horizontal" Spacing="4" Margin="6,4" />
-          </ScrollViewer>
+          <!-- WEB-CEL-02: só o Ciclo fica fixo à direita, fora da rolagem -->
+          <DockPanel Grid.Row="0" Background="{DynamicResource BarBackground}">
+            <Border x:Name="EditorToolbarFixed" DockPanel.Dock="Right" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1,0,0,0" Padding="6,4" />
+            <ScrollViewer x:Name="EditorToolbarScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="EditorToolbar" Orientation="Horizontal" Spacing="4" Margin="6,4" />
+            </ScrollViewer>
+          </DockPanel>
           <!-- Linha de busca ou de ir para a linha (abre pela barra) -->
           <Border x:Name="EditorBarHost" Grid.Row="1" IsVisible="False" Background="{DynamicResource BarBackground}"
                   BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,1" Padding="6,4" />
@@ -267,11 +270,15 @@
             <Button x:Name="CollapseEditorButton" DockPanel.Dock="Left" Classes="icon" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
                     ToolTip.Tip="Recolher o editor" AutomationProperties.Name="Recolher o editor"><PathIcon Data="{StaticResource IconCollapse}" /></Button>
             <!-- Celular: edição no editor nativo do aparelho (o teclado virtual funciona direito lá) -->
-            <Button x:Name="EditButton" DockPanel.Dock="Right" Classes="bar" Content="Editar" IsVisible="False"
-                    ToolTip.Tip="Editar o programa com o teclado do aparelho" />
+            <!-- WEB-CEL-02: "Editar texto" (antes "Editar"): no celular o código fica só para ler até abrir aqui -->
+            <Button x:Name="EditButton" DockPanel.Dock="Right" Classes="bar" IsVisible="False"
+                    ToolTip.Tip="Editar o programa com o teclado do aparelho (no celular o código fica só para ler até tocar aqui)"
+                    AutomationProperties.Name="Editar texto">
+              <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconEdit}" Width="13" Height="13" /><TextBlock Text="Editar texto" VerticalAlignment="Center" /></StackPanel>
+            </Button>
             <Button x:Name="ProblemsButton" DockPanel.Dock="Right" Classes="bar problems" IsVisible="False" Margin="0,0,6,0"
                     ToolTip.Tip="Ir para o próximo erro ou aviso" />
-            <TextBlock x:Name="EditorPosText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
+            <TextBlock x:Name="EditorPosText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" IsVisible="False" />
             <!-- WEB-CEL-02: comando (Fanuc, Siemens, MCS) numa pílula ao lado do nome do arquivo -->
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <TextBlock x:Name="FileNameText" VerticalAlignment="Center" FontWeight="SemiBold" Opacity="0.85" Text="sem título"

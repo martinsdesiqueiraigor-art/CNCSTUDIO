@@ -258,7 +258,7 @@ public partial class MainView
         EditorActions.IsVisible = !_editorCollapsed;
         EditorToolbarScroll.IsVisible = !_editorCollapsed;
         EditorBarHost.IsVisible = EditorBarHost.IsVisible && !_editorCollapsed;
-        EditorPosText.IsVisible = !_editorCollapsed;
+        EditorPosText.IsVisible = false; // WEB-CEL-02: a posição está no botão Linha
         ProblemsButton.IsVisible = !_editorCollapsed && ((_analysis?.ErrorCount ?? 0) + (_analysis?.WarningCount ?? 0) + (_analysis?.InfoCount ?? 0)) > 0;
         CollapseEditorButton.Content = new Avalonia.Controls.PathIcon
         {
