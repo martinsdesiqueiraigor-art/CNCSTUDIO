@@ -43,6 +43,19 @@
       <Setter Property="Padding" Value="4,0" />
     </Style>
     <!-- Botões da barra: grandes o bastante para o dedo -->
+    <!-- WEB-CEL-02: pílula do comando ao lado do nome do arquivo -->
+    <Style Selector="ComboBox.pill">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="10,0,4,0" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BrandBlue}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrandBlue}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
     <Style Selector="Button.bar">
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="Padding" Value="12,6" />
@@ -62,6 +75,14 @@
       <Setter Property="FontSize" Value="18" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- WEB-CEL-02: celular em pé, rodapé da simulação mais justo para caber G00, play, Visual e velocidade -->
+    <Style Selector="Grid.tight Button.sim">
+      <Setter Property="MinWidth" Value="38" />
+      <Setter Property="Padding" Value="4,2" />
+    </Style>
+    <Style Selector="Grid.tight Button.play">
+      <Setter Property="MinWidth" Value="48" />
     </Style>
     <Style Selector="Button.sim PathIcon">
       <Setter Property="Width" Value="15" />
@@ -203,28 +224,37 @@
             </StackPanel>
           </Button>
           <Button x:Name="ExamplesButton" Classes="bar" MinWidth="44" ToolTip.Tip="Arquivos: biblioteca, salvar, compartilhar e exemplos" AutomationProperties.Name="Arquivos"><PathIcon Data="{StaticResource IconMenu}" Width="18" Height="18" /></Button>
-          <ComboBox x:Name="DialectCombo" MinHeight="36" SelectedIndex="0" ToolTip.Tip="Dialeto do comando">
-            <ComboBoxItem Content="Fanuc" />
-            <ComboBoxItem Content="Siemens" />
-            <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
-          </ComboBox>
+          <!-- WEB-CEL-02: Módulos no lugar do seletor de comando (Início da plataforma, Calculadoras, Macro e CAM) -->
+          <Button x:Name="ModulesButton" Classes="bar" MinHeight="36" Padding="10,4" ToolTip.Tip="Outros módulos da plataforma Casillas" AutomationProperties.Name="Módulos">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="14" Height="14" Data="M2,2 H6 V6 H2 Z M10,2 H14 V6 H10 Z M18,2 H22 V6 H18 Z M2,10 H6 V14 H2 Z M10,10 H14 V14 H10 Z M18,10 H22 V14 H18 Z M2,18 H6 V22 H2 Z M10,18 H14 V22 H10 Z M18,18 H22 V22 H18 Z" />
+              <TextBlock Text="Módulos" VerticalAlignment="Center" />
+              <PathIcon Width="10" Height="10" Data="M2,7 L12,17 L22,7 L19.5,4.5 L12,12 L4.5,4.5 Z" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- Celular (WEB-GRAFICO-01): abas Arquivo, Editar, Simular e Configurações (no PC código e gráfico ficam lado a lado) -->
-    <Grid x:Name="PageSwitch" Grid.Row="1" ColumnDefinitions="*,*,*,*" Margin="8,6,8,0" IsVisible="False">
+    <!-- WEB-CEL-02: abas Arquivo, Editar, Dividida, Simular e Config. (celular em pé: linha própria; PC: no cabeçalho) -->
+    <Grid x:Name="PageSwitch" Grid.Row="1" ColumnDefinitions="*,*,*,*,*" Margin="8,6,8,0" IsVisible="False">
       <ToggleButton x:Name="FilePageButton" Grid.Column="0" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="6,0,0,6" AutomationProperties.Name="Arquivo">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconOpenFile}" Width="16" Height="16" /><TextBlock Text="Arquivo" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="CodePageButton" Grid.Column="1" Classes="page tab" IsChecked="True" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Editar">
+      <ToggleButton x:Name="CodePageButton" Grid.Column="1" Classes="page tab" IsChecked="True" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Editar"
+                    ToolTip.Tip="Só o código">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconEdit}" Width="16" Height="16" /><TextBlock Text="Editar" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="GraphPageButton" Grid.Column="2" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Simular">
+      <ToggleButton x:Name="SplitPageButton" Grid.Column="2" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Dividida"
+                    ToolTip.Tip="Código e simulação juntos (em pé: um em cima do outro; tela larga: lado a lado)">
+        <StackPanel Spacing="1"><PathIcon Data="F1 M2,4 H22 V20 H2 Z M4,6 V18 H11 V6 Z M13,6 V18 H20 V6 Z" Width="16" Height="16" /><TextBlock Text="Dividida" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+      </ToggleButton>
+      <ToggleButton x:Name="GraphPageButton" Grid.Column="3" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0" AutomationProperties.Name="Simular"
+                    ToolTip.Tip="Só a simulação">
         <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" /><TextBlock Text="Simular" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
-      <ToggleButton x:Name="SettingsPageButton" Grid.Column="3" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0,6,6,0" AutomationProperties.Name="Configurações">
-        <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" /><TextBlock Text="Configurações" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+      <ToggleButton x:Name="SettingsPageButton" Grid.Column="4" Classes="page tab" HorizontalAlignment="Stretch" CornerRadius="0,6,6,0" AutomationProperties.Name="Configurações">
+        <StackPanel Spacing="1"><PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" /><TextBlock Text="Config." FontSize="11" HorizontalAlignment="Center" /></StackPanel>
       </ToggleButton>
     </Grid>
 
@@ -233,10 +263,13 @@
       <Border x:Name="EditorHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,1,1">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
           <!-- CODE-EDITAR-01: barra do Editar no topo (rola para o lado): IR, EDITAR e NC -->
-          <ScrollViewer x:Name="EditorToolbarScroll" Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                        Background="{DynamicResource BarBackground}">
-            <StackPanel x:Name="EditorToolbar" Orientation="Horizontal" Spacing="4" Margin="6,4" />
-          </ScrollViewer>
+          <!-- WEB-CEL-02: só o Ciclo fica fixo à direita, fora da rolagem -->
+          <DockPanel Grid.Row="0" Background="{DynamicResource BarBackground}">
+            <Border x:Name="EditorToolbarFixed" DockPanel.Dock="Right" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1,0,0,0" Padding="6,4" />
+            <ScrollViewer x:Name="EditorToolbarScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="EditorToolbar" Orientation="Horizontal" Spacing="4" Margin="6,4" />
+            </ScrollViewer>
+          </DockPanel>
           <!-- Linha de busca ou de ir para a linha (abre pela barra) -->
           <Border x:Name="EditorBarHost" Grid.Row="1" IsVisible="False" Background="{DynamicResource BarBackground}"
                   BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,1" Padding="6,4" />
@@ -245,13 +278,26 @@
             <Button x:Name="CollapseEditorButton" DockPanel.Dock="Left" Classes="icon" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
                     ToolTip.Tip="Recolher o editor" AutomationProperties.Name="Recolher o editor"><PathIcon Data="{StaticResource IconCollapse}" /></Button>
             <!-- Celular: edição no editor nativo do aparelho (o teclado virtual funciona direito lá) -->
-            <Button x:Name="EditButton" DockPanel.Dock="Right" Classes="bar" Content="Editar" IsVisible="False"
-                    ToolTip.Tip="Editar o programa com o teclado do aparelho" />
+            <!-- WEB-CEL-02: "Editar texto" (antes "Editar"): no celular o código fica só para ler até abrir aqui -->
+            <Button x:Name="EditButton" DockPanel.Dock="Right" Classes="bar" IsVisible="False"
+                    ToolTip.Tip="Editar o programa com o teclado do aparelho (no celular o código fica só para ler até tocar aqui)"
+                    AutomationProperties.Name="Editar texto">
+              <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconEdit}" Width="13" Height="13" /><TextBlock Text="Editar texto" VerticalAlignment="Center" /></StackPanel>
+            </Button>
             <Button x:Name="ProblemsButton" DockPanel.Dock="Right" Classes="bar problems" IsVisible="False" Margin="0,0,6,0"
                     ToolTip.Tip="Ir para o próximo erro ou aviso" />
-            <TextBlock x:Name="EditorPosText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
-            <TextBlock x:Name="FileNameText" VerticalAlignment="Center" FontWeight="SemiBold" Opacity="0.85" Text="sem título"
-                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="EditorPosText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" IsVisible="False" />
+            <!-- WEB-CEL-02: comando (Fanuc, Siemens, MCS) numa pílula ao lado do nome do arquivo -->
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock x:Name="FileNameText" VerticalAlignment="Center" FontWeight="SemiBold" Opacity="0.85" Text="sem título"
+                         TextTrimming="CharacterEllipsis" MaxWidth="260" />
+              <ComboBox x:Name="DialectCombo" Classes="pill" SelectedIndex="0" VerticalAlignment="Center" ToolTip.Tip="Comando da máquina (dialeto)"
+                        AutomationProperties.Name="Comando">
+                <ComboBoxItem Content="Fanuc" />
+                <ComboBoxItem Content="Siemens" />
+                <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
+              </ComboBox>
+            </StackPanel>
           </DockPanel>
           <ae:TextEditor x:Name="Editor" Grid.Row="3"
                          FontFamily="{StaticResource CodeFont}" FontSize="14"
@@ -368,11 +414,18 @@
              embaixo, as informações do ponto atual. No celular em pé a barra de progresso sobe para uma linha própria -->
         <Border x:Name="SimFooter" Grid.Row="3" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
           <StackPanel Margin="6,4" Spacing="2">
-            <Grid x:Name="SimBar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
-              <StackPanel x:Name="SimButtons" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="2">
-                <!-- Rápidos (G00) que encostaram no material: tocar leva à linha e ao passo -->
-                <Button x:Name="RapidsButton" Classes="sim problems" IsVisible="False" Margin="0,0,4,0" FontSize="13"
-                        ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
+            <!-- WEB-CEL-02: linha do tempo numa faixa própria em cima; embaixo G00, play no meio, Visual e velocidade -->
+            <Grid x:Name="SimBar" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto">
+              <StackPanel x:Name="SimProgress" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Margin="8,0,8,2" VerticalAlignment="Center" MinWidth="80">
+                <controls:ToolMarksStrip x:Name="ToolMarks" Height="20" HitRadius="18" />
+                <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-8,0,-4" ToolTip.Tip="Arraste para qualquer ponto do programa" />
+              </StackPanel>
+
+              <!-- Rápidos (G00) que encostaram no material: tocar leva à linha e ao passo -->
+              <Button x:Name="RapidsButton" Grid.Row="1" Grid.Column="0" Classes="sim problems" IsVisible="False" HorizontalAlignment="Left" FontSize="13"
+                      ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
+
+              <StackPanel x:Name="SimButtons" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
                 <Button x:Name="SimStartButton" Classes="sim" ToolTip.Tip="Voltar ao início">
                   <PathIcon Data="M0,0 H2.5 V12 H0 Z M12,0 L3.5,6 L12,12 Z" />
                 </Button>
@@ -390,14 +443,19 @@
                 </Button>
               </StackPanel>
 
-              <StackPanel x:Name="SimProgress" Grid.Row="0" Grid.Column="1" Margin="8,0" VerticalAlignment="Center" MinWidth="80">
-                <controls:ToolMarksStrip x:Name="ToolMarks" Height="24" HitRadius="18" />
-                <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-6,0,0" ToolTip.Tip="Arraste para qualquer ponto do programa" />
+              <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <!-- WEB-CEL-02: Visual junta os atalhos (opções com alfinete em Config.) e a legenda das ferramentas -->
+                <Button x:Name="VisualButton" Classes="sim" Padding="10,2" FontSize="13" ToolTip.Tip="Visual: atalhos marcados com o alfinete em Config. e a legenda das ferramentas"
+                        AutomationProperties.Name="Visual">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Width="15" Height="15" Data="M12,5 C6.5,5 2.7,9.4 1.5,12 C2.7,14.6 6.5,19 12,19 C17.5,19 21.3,14.6 22.5,12 C21.3,9.4 17.5,5 12,5 Z M12,8 A4,4 0 1 1 12,16 A4,4 0 1 1 12,8 Z M12,10 A2,2 0 1 0 12,14 A2,2 0 1 0 12,10 Z" />
+                    <TextBlock x:Name="VisualLabel" Text="Visual" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SpeedButton" Classes="sim" Padding="10,2" FontSize="13" VerticalAlignment="Center"
+                        ToolTip.Tip="Velocidade da execução">
+                </Button>
               </StackPanel>
-
-              <Button x:Name="SpeedButton" Grid.Row="0" Grid.Column="2" Classes="sim" Padding="10,2" FontSize="13" VerticalAlignment="Center"
-                      ToolTip.Tip="Velocidade da execução">
-              </Button>
             </Grid>
 
             <!-- Informações (toque fora da trajetória esconde/mostra) -->

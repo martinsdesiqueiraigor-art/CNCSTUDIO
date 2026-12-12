@@ -344,7 +344,8 @@ function showHome() {
 const landscapePhone = window.matchMedia('(max-height: 519px) and (pointer: coarse)');
 
 function drawDock() {
-  const home = current === 'inicio' || (current === 'code' && landscapePhone.matches);
+  // WEB-CEL-02: o Code não tem mais a barra Início | Code (o Início fica no menu Módulos e na coluna do celular deitado)
+  const home = current === 'inicio' || current === 'code';
   // no Início não há barra: os cartões fazem a navegação (a altura vira 0 para as telas usarem o espaço)
   const dockH = home ? '0px' : DOCK_H;
   const changed = document.documentElement.style.getPropertyValue('--dock-h') !== dockH;
@@ -379,6 +380,7 @@ function drawDock() {
 
 landscapePhone.addEventListener('change', () => drawDock());
 window.addEventListener('casillas:go-home', () => openModule('inicio'));
+window.addEventListener('casillas:open-module', e => openModule(e.detail));
 
 // O Academy/Macro fechou sozinho (a pessoa tocou em Fechar): o Code passa a ser o atual
 window.addEventListener('casillas:module-closed', e => {

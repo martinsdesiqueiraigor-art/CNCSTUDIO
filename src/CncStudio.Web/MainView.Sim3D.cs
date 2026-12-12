@@ -226,7 +226,7 @@ public partial class MainView
 
         // 3D sozinho: os controles da simulação flutuam dentro do 3D e saem do rodapé.
         // (G00 que encostaram no material continua no rodapé.) Com 2D ao lado, vale a barra do rodapé.
-        bool floating = only3D && _view3D && _scene3DView is not null && !_landscape; // WEB-GRAFICO-01: deitado a barra fica embaixo, fora do 3D
+        bool floating = false; // WEB-CEL-02: a barra da simulação fica sempre no rodapé (linha do tempo em faixa própria) // WEB-GRAFICO-01: deitado a barra fica embaixo, fora do 3D
         if (_scene3DView is not null)
         {
             _scene3DView.SimBarVisible = floating;
@@ -258,7 +258,7 @@ public partial class MainView
         EditorActions.IsVisible = !_editorCollapsed;
         EditorToolbarScroll.IsVisible = !_editorCollapsed;
         EditorBarHost.IsVisible = EditorBarHost.IsVisible && !_editorCollapsed;
-        EditorPosText.IsVisible = !_editorCollapsed;
+        EditorPosText.IsVisible = false; // WEB-CEL-02: a posição está no botão Linha
         ProblemsButton.IsVisible = !_editorCollapsed && ((_analysis?.ErrorCount ?? 0) + (_analysis?.WarningCount ?? 0) + (_analysis?.InfoCount ?? 0)) > 0;
         CollapseEditorButton.Content = new Avalonia.Controls.PathIcon
         {
@@ -379,17 +379,28 @@ public partial class MainView
 
     private CheckBox? _technicalOption;
 
-    /// <summary>Legenda T1 ■ T2 ■ … das ferramentas do programa, com as cores do modo técnico.</summary>
+    /// <summary>
+    /// Legenda T1 ■ T2 ■ … das ferramentas do programa, com as cores do modo técnico.
+    /// WEB-CEL-02: aparece sempre que o programa tem mais de uma ferramenta (as mesmas cores das marcas da linha do tempo).
+    /// </summary>
     private void UpdateToolLegend()
     {
-        int[] tools = _analysis is { } a ? a.Statistics.Tools.Select(t => t.Tool).Where(t => t > 0).Distinct().Order().ToArray() : [];
-        ToolLegend.IsVisible = _technical && _view3D && tools.Length > 0;
+        WrapPanel built = BuildToolLegend(names: false);
         ToolLegend.Children.Clear();
-        if (!ToolLegend.IsVisible)
+        foreach (Control item in built.Children.ToList())
         {
-            return;
+            built.Children.Remove(item);
+            ToolLegend.Children.Add(item);
         }
 
+        ToolLegend.IsVisible = ToolLegend.Children.Count > 1;
+    }
+
+    /// <summary>Itens da legenda (quadrado na cor da ferramenta e o T); com nomes, também o tipo vindo do setup.</summary>
+    private WrapPanel BuildToolLegend(bool names)
+    {
+        var panel = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
+        int[] tools = _analysis is { } a ? a.Statistics.Tools.Select(t => t.Tool).Where(t => t > 0).Distinct().Order().ToArray() : [];
         foreach (int tool in tools)
         {
             uint rgb = ScenePalette.ToolColor(tool, _strongColors);
@@ -402,9 +413,11 @@ public partial class MainView
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(0xFF000000 | rgb)),
             });
-            item.Children.Add(new TextBlock { Text = "T" + tool, FontSize = 11 });
-            ToolLegend.Children.Add(item);
+            item.Children.Add(new TextBlock { Text = "T" + tool, FontSize = names ? 12.5 : 11 });
+            panel.Children.Add(item);
         }
+
+        return panel;
     }
 
     /// <summary>Recria a simulação 3D para o programa analisado (programa, setup ou tela mudaram).</summary>

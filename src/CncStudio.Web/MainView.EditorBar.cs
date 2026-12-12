@@ -36,16 +36,35 @@ public partial class MainView
         Group("EDITAR");
         Tool("M12.5,8 C9.9,8 7.5,9 5.6,10.6 L2,7 V16 H11 L7.4,12.4 C8.8,11.2 10.6,10.5 12.5,10.5 C16,10.5 19,12.8 20.1,16 L22.4,15.2 C21,11 17.1,8 12.5,8 Z", "Desfazer", "Desfazer a última alteração", UndoEditor);
         Tool("M11.5,8 C14.1,8 16.5,9 18.4,10.6 L22,7 V16 H13 L16.6,12.4 C15.2,11.2 13.4,10.5 11.5,10.5 C8,10.5 5,12.8 3.9,16 L1.6,15.2 C3,11 6.9,8 11.5,8 Z", "Refazer", "Refazer o que foi desfeito", RedoEditor);
+        // WEB-CEL-02: A− tamanho A+ juntos (o carimbo "Fonte do código" do rodapé saiu)
         Tool(null, "A−", "Fonte menor", () => ChangeFontSize(-1), big: "A−");
+        _fontSizeText = new TextBlock { FontSize = 15, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        var fontStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
+        fontStack.Children.Add(_fontSizeText);
+        fontStack.Children.Add(new TextBlock { Text = "fonte", FontSize = 10.5, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center });
+        ToolTip.SetTip(fontStack, "Tamanho da fonte do código");
+        EditorToolbar.Children.Add(fontStack);
+        UpdateFontSizeText();
         Tool(null, "A+", "Fonte maior", () => ChangeFontSize(1), big: "A+");
         Group("NC");
         Button renumber = Tool(null, "Renumerar", "Renumerar os blocos (N) ou remover a numeração", null, big: "N10");
         renumber.Click += (_, _) => ShowBelow(renumFlyout, renumber);
         Button format = Tool("M3,5 H21 V7 H3 Z M3,11 H21 V13 H3 Z M3,17 H21 V19 H3 Z", "Formatar", "Espaçar ou juntar o código e converter para maiúsculas", null);
         format.Click += (_, _) => ShowBelow(formatFlyout, format);
-        Group("AJUDA");
         Button cycles = Tool("M12,2 A10,10 0 1 1 2,12 H4 A8,8 0 1 0 6.3,6.3 L9,9 H2 V2 L4.9,4.9 A10,10 0 0 1 12,2 Z M11,7 H13 V12.6 L16.5,14.7 L15.5,16.4 L11,13.7 Z", "Ciclo", "Ajuda de programação: escolher um ciclo e preencher", OpenCycles);
         cycles.Classes.Add("setup"); // laranja, como o Setup do gráfico
+        EditorToolbar.Children.Remove(cycles); // WEB-CEL-02: fixo à direita, fora da rolagem
+        EditorToolbarFixed.Child = cycles;
+    }
+
+    private TextBlock? _fontSizeText;
+
+    private void UpdateFontSizeText()
+    {
+        if (_fontSizeText is not null)
+        {
+            _fontSizeText.Text = ((int)Math.Round(Editor.FontSize)).ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     private Button? _findToolButton;
@@ -147,7 +166,7 @@ public partial class MainView
         int size = Math.Clamp((int)Math.Round(Editor.FontSize) + delta, MinFontSize, MaxFontSize);
         Editor.FontSize = size;
         Store("cc.fontsize", size.ToString(CultureInfo.InvariantCulture));
-        SetStatus($"Fonte do código: {size}");
+        UpdateFontSizeText();
     }
 
     // ───────────── S2: Buscar e Trocar ─────────────
@@ -471,6 +490,16 @@ public partial class MainView
         string where = $"linha {line} de {Editor.Document.LineCount}";
         int index = EditorNavigation.ToolIndexAt(tools, line);
         EditorPosText.Text = tools.Length == 0 ? where : $"T{Math.Max(1, index)} de {tools.Length} · {where}";
+        UpdateLineButton(line, Editor.Document.LineCount);
+    }
+
+    /// <summary>WEB-CEL-02: o botão Linha mostra "linha atual/total" (a posição saiu do lado do nome e do rodapé).</summary>
+    private void UpdateLineButton(int line, int total)
+    {
+        if (_lineToolButton?.Content is StackPanel stack && stack.Children.Count > 1 && stack.Children[1] is TextBlock label)
+        {
+            label.Text = $"{line}/{total}";
+        }
     }
 
     /// <summary>Abre ou fecha a linha de ir para uma linha, com Início e Fim.</summary>
