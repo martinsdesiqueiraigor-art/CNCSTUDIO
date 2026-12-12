@@ -368,11 +368,101 @@ public partial class MainView
         SetStatus($"{count} troca(s) feita(s). Desfazer volta todas.");
     }
 
-    private void ToggleLineBar()
-    {
-    }
+    // ───────────── S3: ferramentas e linhas ─────────────
 
+    private Grid? _lineBar;
+    private TextBox? _lineBox;
+
+    /// <summary>Linhas das trocas de ferramenta (o mesmo dado das marcas do Simular), em ordem.</summary>
+    private int[] ToolChangeLines() =>
+        _analysis?.ToolPath.ToolChanges.Select(c => c.LineNumber).Where(l => l > 0).Distinct().Order().ToArray() ?? [];
+
+    /// <summary>◀T e T▶: vai para a troca de ferramenta anterior ou a próxima.</summary>
     private void JumpTool(bool next)
     {
+        int[] lines = ToolChangeLines();
+        int? target = EditorNavigation.ToolLine(lines, Editor.TextArea.Caret.Line, next);
+        if (target is not { } line)
+        {
+            SetStatus(lines.Length == 0 ? "O programa não tem troca de ferramenta." : next ? "Já está na última ferramenta." : "Já está na primeira ferramenta.");
+            return;
+        }
+
+        GoToLine(line);
+    }
+
+    /// <summary>"T3 de 9 · linha 88 de 203" ao lado do nome do arquivo.</summary>
+    private void UpdateEditorPosition()
+    {
+        if (Editor.Document is null)
+        {
+            return;
+        }
+
+        int line = Editor.TextArea.Caret.Line;
+        int[] tools = ToolChangeLines();
+        string where = $"linha {line} de {Editor.Document.LineCount}";
+        int index = EditorNavigation.ToolIndexAt(tools, line);
+        EditorPosText.Text = tools.Length == 0 ? where : $"T{Math.Max(1, index)} de {tools.Length} · {where}";
+    }
+
+    /// <summary>Abre ou fecha a linha de ir para uma linha, com Início e Fim.</summary>
+    private void ToggleLineBar()
+    {
+        if (EditorBarHost.IsVisible && EditorBarHost.Child == _lineBar)
+        {
+            CloseEditorBar();
+            return;
+        }
+
+        _lineBar ??= BuildLineBar();
+        EditorBarHost.Child = _lineBar;
+        EditorBarHost.IsVisible = true;
+        _lineBox!.Text = "";
+        _lineBox.Watermark = $"Linha (1 a {Editor.Document.LineCount})";
+        _lineBox.Focus();
+    }
+
+    private Grid BuildLineBar()
+    {
+        Button Small(string text, string tip, Action action)
+        {
+            var b = new Button { Content = text, MinWidth = 40, MinHeight = 38, Padding = new Thickness(10, 2), HorizontalContentAlignment = HorizontalAlignment.Center, Focusable = false };
+            b.Classes.Add("bar");
+            ToolTip.SetTip(b, tip);
+            AutomationProperties.SetName(b, tip);
+            b.Click += (_, _) => action();
+            return b;
+        }
+
+        _lineBox = new TextBox { MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center };
+        void Go()
+        {
+            if (int.TryParse(_lineBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+            {
+                GoToLine(Math.Clamp(n, 1, Editor.Document.LineCount));
+            }
+        }
+
+        _lineBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+            {
+                Go();
+                e.Handled = true;
+            }
+            else if (e.Key == Avalonia.Input.Key.Escape)
+            {
+                CloseEditorBar();
+                e.Handled = true;
+            }
+        };
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto"), ColumnSpacing = 4 };
+        bar.Children.Add(_lineBox);
+        AddAt(bar, Small("Ir", "Ir para a linha", Go), 1);
+        AddAt(bar, Small("Início", "Ir para o início do programa", () => GoToLine(1)), 2);
+        AddAt(bar, Small("Fim", "Ir para o fim do programa", () => GoToLine(Editor.Document.LineCount)), 3);
+        AddAt(bar, Small("✕", "Fechar", CloseEditorBar), 4);
+        return bar;
     }
 }

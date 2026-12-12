@@ -1687,6 +1687,7 @@ public partial class MainView : UserControl
         var caret = Editor.TextArea.Caret;
         string dialect = DialectCombo.SelectedIndex switch { 1 => "SIEMENS", 2 => "MCS", _ => "FANUC" };
         EditorStatusText.Text = $"Ln {caret.Line}, Col {caret.Column} · {Editor.Document.LineCount} linha(s) · {dialect}";
+        UpdateEditorPosition(); // CODE-EDITAR-01
     }
 
     private void OnCaretMoved()
@@ -1786,6 +1787,7 @@ public partial class MainView : UserControl
                 return index < 0 ? 0 : index / (double)stepCount;
             });
         SyncSlider();
+        UpdateEditorPosition(); // as trocas de ferramenta mudaram com a nova análise
         ShowSimPosition();
     }
 
