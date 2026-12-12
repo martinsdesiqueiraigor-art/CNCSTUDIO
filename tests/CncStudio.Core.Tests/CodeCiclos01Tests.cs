@@ -124,7 +124,7 @@ public class CodeCiclos01Tests
     public void G94G92G75G74Simulam()
     {
         AssertSimulates(LatheCycleTemplates.Build("G94", V(("appX", "55"), ("appZ", "2"), ("x", "20"), ("z", "-1"), ("feed", "0.2"), ("more", "-2 -3"))));
-        AssertSimulates(LatheCycleTemplates.Build("G92", V(("speed", "700"), ("appX", "30"), ("appZ", "5"), ("x", "27.4"), ("z", "-14"), ("pitch", "1.5"), ("more", "27 26.7"))));
+        AssertSimulates(LatheCycleTemplates.Build("G92", V(("speedMode", "G97"), ("speed", "700"), ("appX", "30"), ("appZ", "5"), ("x", "27.4"), ("z", "-14"), ("pitch", "1.5"), ("more", "27 26.7"))));
 
         CycleBuild g75 = LatheCycleTemplates.Build("G75", V(("appX", "52"), ("appZ", "-55"), ("peckRetract", "0.5"), ("x", "36"), ("z", "-58"), ("peck", "1500"), ("shift", "2000"), ("feed", "0.05")));
         Assert.Equal(["G00 X52. Z-55.", "G75 R0.5", "G75 X36. Z-58. P1500 Q2000 F0.05"], g75.Lines);
@@ -147,6 +147,9 @@ public class CodeCiclos01Tests
     {
         CycleBuild b = LatheCycleTemplates.Build("G90", V(("appX", "52"), ("appZ", "2"), ("x", "48"), ("z", "-30"), ("feed", "0.25"), ("retX", "100")));
         Assert.Contains("Recuo final: preencha X e Z, ou deixe os dois vazios.", b.Problems);
+
+        CycleBuild noMode = LatheCycleTemplates.Build("G90", V(("speed", "800"), ("appX", "52"), ("appZ", "2"), ("x", "48"), ("z", "-30"), ("feed", "0.25")));
+        Assert.Contains("Rotação: escolha G96 ou G97.", noMode.Problems); // sem G97 escondido
 
         CycleBuild css = LatheCycleTemplates.Build("G90", V(("speedMode", "G96"), ("speed", "180"), ("maxRpm", "3000"), ("direction", "M3"), ("appX", "52"), ("appZ", "2"), ("x", "48"), ("z", "-30"), ("feed", "0.25")));
         Assert.Equal(["G50 S3000", "G96 S180 M3"], css.Lines.Take(2));

@@ -237,6 +237,11 @@ public static class LatheCycleTemplates
             problems.Add("Rosca pede rotação fixa: escolha G97.");
         }
 
+        if (speed is not null && mode.Length == 0)
+        {
+            problems.Add("Rotação: escolha G96 ou G97.");
+        }
+
         if (speed is <= 0)
         {
             problems.Add("A rotação S tem de ser maior que zero.");
@@ -252,7 +257,7 @@ public static class LatheCycleTemplates
         }
 
         var spindle = new StringBuilder();
-        if (speed is { } s)
+        if (speed is { } s && mode.Length > 0)
         {
             spindle.Append(css ? "G96" : "G97").Append(" S").Append(Speed(s));
         }
