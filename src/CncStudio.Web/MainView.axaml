@@ -76,6 +76,14 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <!-- WEB-CEL-02: celular em pé, rodapé da simulação mais justo para caber G00, play, Visual e velocidade -->
+    <Style Selector="Grid.tight Button.sim">
+      <Setter Property="MinWidth" Value="38" />
+      <Setter Property="Padding" Value="4,2" />
+    </Style>
+    <Style Selector="Grid.tight Button.play">
+      <Setter Property="MinWidth" Value="48" />
+    </Style>
     <Style Selector="Button.sim PathIcon">
       <Setter Property="Width" Value="15" />
       <Setter Property="Height" Value="15" />
@@ -406,11 +414,18 @@
              embaixo, as informações do ponto atual. No celular em pé a barra de progresso sobe para uma linha própria -->
         <Border x:Name="SimFooter" Grid.Row="3" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
           <StackPanel Margin="6,4" Spacing="2">
-            <Grid x:Name="SimBar" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
-              <StackPanel x:Name="SimButtons" Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="2">
-                <!-- Rápidos (G00) que encostaram no material: tocar leva à linha e ao passo -->
-                <Button x:Name="RapidsButton" Classes="sim problems" IsVisible="False" Margin="0,0,4,0" FontSize="13"
-                        ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
+            <!-- WEB-CEL-02: linha do tempo numa faixa própria em cima; embaixo G00, play no meio, Visual e velocidade -->
+            <Grid x:Name="SimBar" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto">
+              <StackPanel x:Name="SimProgress" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Margin="8,0,8,2" VerticalAlignment="Center" MinWidth="80">
+                <controls:ToolMarksStrip x:Name="ToolMarks" Height="20" HitRadius="18" />
+                <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-8,0,-4" ToolTip.Tip="Arraste para qualquer ponto do programa" />
+              </StackPanel>
+
+              <!-- Rápidos (G00) que encostaram no material: tocar leva à linha e ao passo -->
+              <Button x:Name="RapidsButton" Grid.Row="1" Grid.Column="0" Classes="sim problems" IsVisible="False" HorizontalAlignment="Left" FontSize="13"
+                      ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
+
+              <StackPanel x:Name="SimButtons" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
                 <Button x:Name="SimStartButton" Classes="sim" ToolTip.Tip="Voltar ao início">
                   <PathIcon Data="M0,0 H2.5 V12 H0 Z M12,0 L3.5,6 L12,12 Z" />
                 </Button>
@@ -428,14 +443,19 @@
                 </Button>
               </StackPanel>
 
-              <StackPanel x:Name="SimProgress" Grid.Row="0" Grid.Column="1" Margin="8,0" VerticalAlignment="Center" MinWidth="80">
-                <controls:ToolMarksStrip x:Name="ToolMarks" Height="24" HitRadius="18" />
-                <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-6,0,0" ToolTip.Tip="Arraste para qualquer ponto do programa" />
+              <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <!-- WEB-CEL-02: Visual junta os atalhos (opções com alfinete em Config.) e a legenda das ferramentas -->
+                <Button x:Name="VisualButton" Classes="sim" Padding="10,2" FontSize="13" ToolTip.Tip="Visual: atalhos marcados com o alfinete em Config. e a legenda das ferramentas"
+                        AutomationProperties.Name="Visual">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Width="15" Height="15" Data="M12,5 C6.5,5 2.7,9.4 1.5,12 C2.7,14.6 6.5,19 12,19 C17.5,19 21.3,14.6 22.5,12 C21.3,9.4 17.5,5 12,5 Z M12,8 A4,4 0 1 1 12,16 A4,4 0 1 1 12,8 Z M12,10 A2,2 0 1 0 12,14 A2,2 0 1 0 12,10 Z" />
+                    <TextBlock x:Name="VisualLabel" Text="Visual" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SpeedButton" Classes="sim" Padding="10,2" FontSize="13" VerticalAlignment="Center"
+                        ToolTip.Tip="Velocidade da execução">
+                </Button>
               </StackPanel>
-
-              <Button x:Name="SpeedButton" Grid.Row="0" Grid.Column="2" Classes="sim" Padding="10,2" FontSize="13" VerticalAlignment="Center"
-                      ToolTip.Tip="Velocidade da execução">
-              </Button>
             </Grid>
 
             <!-- Informações (toque fora da trajetória esconde/mostra) -->

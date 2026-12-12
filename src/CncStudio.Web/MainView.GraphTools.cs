@@ -34,11 +34,7 @@ public partial class MainView
     /// <summary>Os botões soltos do momento: só no celular; as vistas só onde valem (no torno, só no 3D).</summary>
     private List<GraphTool> CurrentGraphTools()
     {
-        var list = new List<GraphTool>();
-        if (_narrow != true)
-        {
-            return list;
-        }
+        var list = new List<GraphTool>(); // WEB-CEL-02: os botões soltos valem também no PC
 
         list.Add(new("setup", "Setup", null, "Setup: bruto, G54 e fixação", Accent: true));
         list.Add(new("fit", "Ajustar", IconFitPath, "Ajustar: mostra a peça inteira"));
@@ -60,7 +56,7 @@ public partial class MainView
     /// <summary>Atualiza a barra de cima (some no celular) e os botões soltos no 2D e no 3D.</summary>
     private void UpdateGraphTools()
     {
-        bool phone = _narrow == true;
+        bool phone = true; // WEB-CEL-02: PC com a mesma coluna de botões do celular
         bool lathe = _analysis?.ToolPath.Machine == MachineKind.Lathe;
         MillViews.IsVisible = !phone && (!lathe || _view3D);
         GraphTools.IsVisible = !phone;

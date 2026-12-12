@@ -335,6 +335,7 @@ public partial class MainView : UserControl
         RailSettingsButton.Click += (_, _) => ShowPage(MobilePage.Settings);
         RailHomeButton.Click += (_, _) => WebInterop.GoHome();
         BuildModulesMenu();
+        BuildVisualMenu();
         HeaderCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
         HeaderGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
 
@@ -1248,29 +1249,59 @@ public partial class MainView : UserControl
         UpdateShortcutBar();
     }
 
-    /// <summary>Atalhos só no celular: em pé numa linha abaixo da barra do gráfico, deitado na linha do play.</summary>
+    /// <summary>WEB-CEL-02: os atalhos saíram da tela e moram no balão Visual (celular e PC).</summary>
     private void UpdateShortcutBar()
     {
-        ShortcutBar.IsVisible = _narrow == true && ShortcutBar.Children.Count > 0;
+        ShortcutBar.IsVisible = false;
         foreach (ToggleButton pin in _pinButtons)
         {
             pin.IsVisible = true;
         }
+    }
 
-        // WEB-GRAFICO-02: em pé os atalhos ficam na mesma linha do 2D/3D (a barra do gráfico só tem o 2D/3D no celular)
-        bool portrait = _narrow == true && !_landscape;
-        Panel target = _landscape ? SimButtons : portrait ? GraphHeader : GraphHost;
-        if (ShortcutBar.Parent != target)
+    /// <summary>
+    /// WEB-CEL-02: balão Visual do rodapé da simulação. Mostra as opções marcadas com o alfinete em Config.
+    /// (as mesmas caixas, ligadas e desligadas daqui) e, embaixo, a legenda das ferramentas do programa.
+    /// </summary>
+    private void BuildVisualMenu()
+    {
+        var panel = new StackPanel { Spacing = 2, Margin = new Thickness(6, 4), MinWidth = 220 };
+        var flyout = new Flyout { Content = panel, Placement = PlacementMode.TopEdgeAlignedRight };
+        Hide3DWhileOpen(flyout);
+        flyout.Opening += (_, _) =>
         {
-            ((Panel)ShortcutBar.Parent!).Children.Remove(ShortcutBar);
-            target.Children.Add(ShortcutBar);
-        }
+            panel.Children.Clear();
+            var header = new DockPanel { Margin = new Thickness(2, 0, 2, 4) };
+            var hint = new TextBlock { Text = "alfinete em Config.", FontSize = 10.5, Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(hint, Dock.Right);
+            header.Children.Add(hint);
+            header.Children.Add(new TextBlock { Text = "Visual", FontWeight = FontWeight.Bold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(header);
+            foreach ((string _, string label, CheckBox box) in _pinnables.Where(p => _pins.Contains(p.Key) && p.Box.IsVisible))
+            {
+                var toggle = new ToggleSwitch { IsChecked = box.IsChecked == true, OnContent = null, OffContent = null, MinHeight = 34, HorizontalAlignment = HorizontalAlignment.Right };
+                toggle.IsCheckedChanged += (_, _) => box.IsChecked = toggle.IsChecked == true;
+                AutomationProperties.SetName(toggle, label);
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(2, 0) };
+                row.Children.Add(new TextBlock { Text = label, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) });
+                Grid.SetColumn(toggle, 1);
+                row.Children.Add(toggle);
+                panel.Children.Add(row);
+            }
 
-        ShortcutBar.Margin = _landscape ? new Thickness(10, 0, 0, 0) : portrait ? new Thickness(8, 0, 0, 0) : new Thickness(8, 0, 8, 4);
-        ShortcutBar.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetRow(ShortcutBar, portrait ? 0 : 1);
-        Grid.SetColumn(ShortcutBar, portrait ? 1 : 0);
-        Grid.SetColumnSpan(ShortcutBar, portrait ? 3 : 1);
+            if (panel.Children.Count == 1)
+            {
+                panel.Children.Add(new TextBlock { Text = "Nenhum atalho: marque o alfinete das opções em Config.", FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 220, Opacity = 0.8 });
+            }
+
+            WrapPanel legend = BuildToolLegend(names: true);
+            if (legend.Children.Count > 0)
+            {
+                panel.Children.Add(new Separator { Margin = new Thickness(0, 4) });
+                panel.Children.Add(legend);
+            }
+        };
+        VisualButton.Flyout = flyout;
     }
 
     private void BuildDisplayMenu()
@@ -1324,7 +1355,7 @@ public partial class MainView : UserControl
             }
         });
         panel.Children.Add(Pinned("colors", "Cores", _technicalOption));
-        panel.Children.Add(Pinned("strong", "Fortes", Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D)));
+        panel.Children.Add(Pinned("strong", "Cores fortes", Option("Cores fortes (corte bem visível no bruto)", _strongColors, SetStrongColors3D)));
         panel.Children.Add(Pinned("hd", "HD", Option("Definição alta (mais pesada no celular)", _highDetail, SetHighDetail3D)));
         panel.Children.Add(Pinned("transparent", "Transp.", Option("Material transparente", false, SetTransparent3D)));
         panel.Children.Add(Pinned("light", "Fundo claro", Option("Fundo claro", Stored("cc.bg3d") == "1", SetLightBackground3D)));
@@ -2241,6 +2272,8 @@ public partial class MainView : UserControl
         _narrow = narrow;
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
+        SimBar.Classes.Set("tight", narrow);
+        VisualLabel.IsVisible = !narrow || landscape; // em pé só o olho
         HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
         ApplyPageSwitchPlace();
         ApplyHeaderLayout();
