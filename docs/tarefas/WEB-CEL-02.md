@@ -7,7 +7,7 @@ Pode mexer: @src/CncStudio.Web/ (exceto arquivos protegidos) · testes da web em
 Não pode mexer: versão desktop (src/CncStudio.App, .exe do Windows) fica como está; "PC" nesta ficha = web no navegador do computador. Também não: src/CncStudio.Core, account.js, manifest.webmanifest, service-worker.js, PlatformModules.cs
 Testes autorizados a mudar: nenhum (perguntar se algum teste da web citar texto de botão que mudou)
 
-Referência aprovada (project files `web-cel-02/`): `referencia-retrato.png`, `referencia-simular-em-pe.png`, `referencia-paisagem.png` (aprovadas 12/12) e `referencia-pc-1280x720.png` (PC, aguarda OK). Protótipos do Igor ao lado (`prototipo-igor-*.jpg`).
+Referência aprovada (project files `web-cel-02/`): `referencia-retrato.png`, `referencia-simular-em-pe.png`, `referencia-paisagem.png` (aprovadas 12/12) e `referencia-pc-1280x720.png` (PC web; abas no cabeçalho escolhidas pelo Igor 12/12). Protótipos do Igor ao lado (`prototipo-igor-*.jpg`).
 
 ## Fatias
 **S1 · Cabeçalho e Módulos.** Botão "Módulos ▾" no lugar do seletor de comando no topo, no celular. Menu: Início da plataforma (separado por linha), Calculadoras, Macro, CAM e "Code (você está aqui)" apagado. O seletor de comando vira a pílula "MCS ▾" ao lado do nome do arquivo, e tocar nela abre a mesma lista. A barra de baixo Início | Code some no celular, porque o Início fica no Módulos. No PC vale o mesmo (Módulos no topo, pílula do comando, sem barra Início | Code, menu ☰ e Abrir do topo vão para Arquivo).
