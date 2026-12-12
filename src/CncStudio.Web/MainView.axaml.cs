@@ -1138,8 +1138,11 @@ public partial class MainView : UserControl
 
     // ───────────── Atalhos (WEB-GRAFICO-01): opções do Ver marcadas com o alfinete viram botões no Simular ─────────────
 
-    /// <summary>Atalhos de fábrica: Rápidos, Ferramenta e Painel (Cores por ferramenta já tem botão na barra do 3D).</summary>
-    private const string DefaultPins = "rapids,tool,panel";
+    /// <summary>
+    /// Atalhos de fábrica: Cores por ferramenta, Rápidos, Ferramenta e Painel (WEB-GRAFICO-02: Cores saiu da barra do 3D).
+    /// Vale só para quem nunca mexeu nos alfinetes: um cc.pins guardado é respeitado.
+    /// </summary>
+    private const string DefaultPins = "colors,rapids,tool,panel";
 
     private readonly List<(string Key, string Label, CheckBox Box)> _pinnables = [];
     private readonly List<ToggleButton> _pinButtons = [];
@@ -1219,16 +1222,20 @@ public partial class MainView : UserControl
             pin.IsVisible = _narrow == true;
         }
 
-        Panel target = _landscape ? SimButtons : GraphHost;
+        // WEB-GRAFICO-02: em pé os atalhos ficam na mesma linha do 2D/3D (a barra do gráfico só tem o 2D/3D no celular)
+        bool portrait = _narrow == true && !_landscape;
+        Panel target = _landscape ? SimButtons : portrait ? GraphHeader : GraphHost;
         if (ShortcutBar.Parent != target)
         {
             ((Panel)ShortcutBar.Parent!).Children.Remove(ShortcutBar);
             target.Children.Add(ShortcutBar);
         }
 
-        ShortcutBar.Margin = _landscape ? new Thickness(10, 0, 0, 0) : new Thickness(8, 0, 8, 4);
+        ShortcutBar.Margin = _landscape ? new Thickness(10, 0, 0, 0) : portrait ? new Thickness(8, 0, 0, 0) : new Thickness(8, 0, 8, 4);
         ShortcutBar.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetRow(ShortcutBar, 1);
+        Grid.SetRow(ShortcutBar, portrait ? 0 : 1);
+        Grid.SetColumn(ShortcutBar, portrait ? 1 : 0);
+        Grid.SetColumnSpan(ShortcutBar, portrait ? 3 : 1);
     }
 
     private void BuildDisplayMenu()
@@ -2018,6 +2025,12 @@ public partial class MainView : UserControl
     /// </summary>
     private async Task SimCommandAsync(string command, double value)
     {
+        if (command.StartsWith("tool:", StringComparison.Ordinal))
+        {
+            await GraphToolAsync(command[5..]); // WEB-GRAFICO-02: botões soltos do 3D
+            return;
+        }
+
         switch (command)
         {
             case "slower" or "faster":
@@ -2166,6 +2179,8 @@ public partial class MainView : UserControl
         {
             SetSceneView(view switch { MillView.Top => SceneView.Top, MillView.Front => SceneView.Front, _ => SceneView.Isometric });
         }
+
+        UpdateGraphTools();
     }
 
     // ───────────────────────── Layout PC / celular ─────────────────────────
@@ -2181,6 +2196,7 @@ public partial class MainView : UserControl
         bool narrow = e.NewSize.Width < NarrowWidth || landscape;
         if (narrow == _narrow)
         {
+            UpdateGraphTools(); // a altura do gráfico decide coluna ou linha das vistas soltas
             return;
         }
 
@@ -2211,6 +2227,7 @@ public partial class MainView : UserControl
             ApplyScrollStrip(true);
             MoveDisplayPanel(toPage: true);
             UpdateShortcutBar();
+            UpdateGraphTools();
             ShowPage(_page);
         }
         else
@@ -2219,6 +2236,7 @@ public partial class MainView : UserControl
             UpdateShortcutBar();
             EditorActions.IsVisible = !_editorCollapsed;
             ApplyScrollStrip(false);
+            UpdateGraphTools();
             FilePage.IsVisible = false;
             SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");
