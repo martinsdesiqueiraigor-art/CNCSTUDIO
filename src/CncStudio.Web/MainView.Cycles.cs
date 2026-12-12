@@ -18,6 +18,8 @@ public partial class MainView
             _cyclesWired = true;
             CycleView.Closed += (_, _) => CloseCycles();
             CycleView.InsertRequested += InsertCycleLines;
+            CycleView.DrawingFactory = cycle => new CycleDrawing(cycle.Code);
+            CycleView.FocusChanged = (drawing, key) => (drawing as CycleDrawing)?.Focus(key);
         }
 
         string? note = null;

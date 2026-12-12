@@ -128,7 +128,7 @@ public static class LatheCycleTemplates
             F("passes", "Número de passes (R)", CycleFieldKind.Integer, true, "", "d: quantas vezes repete."),
             .. ProfileCycleFields,
         ], HasProfile: true),
-        new("G70", "Acabamento", "Passa uma vez no perfil já escrito para o G71, G72 ou G73.", Desbaste,
+        new("G70", "Acabamento", "Passa uma vez no perfil do G71, G72 ou G73.", Desbaste,
         [
             F("ns", "N inicial do perfil (P)", CycleFieldKind.Integer, true),
             F("nf", "N final do perfil (Q)", CycleFieldKind.Integer, true),

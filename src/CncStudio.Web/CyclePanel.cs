@@ -157,7 +157,7 @@ public sealed class CyclePanel : UserControl
         {
             var text = new StackPanel { Spacing = 2 };
             text.Children.Add(new TextBlock { Text = cycle.Name, FontSize = 14, FontWeight = FontWeight.SemiBold });
-            text.Children.Add(new TextBlock { Text = cycle.Description, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = cycle.Description, FontSize = 12, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
             var tag = new Border
             {
                 CornerRadius = new CornerRadius(6),
@@ -366,14 +366,14 @@ public sealed class CyclePanel : UserControl
                 FontFamily = _preview.FontFamily,
                 VerticalContentAlignment = VerticalAlignment.Center,
             };
-            var hint = new TextBlock { FontSize = 11, Opacity = 0.65, IsVisible = field.IsMicron };
+            var hint = new TextBlock { FontSize = 11, Opacity = 0.65, IsVisible = field.IsMicron, TextWrapping = TextWrapping.Wrap };
             void PaintHint()
             {
                 if (field.IsMicron)
                 {
                     hint.Text = int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int um)
-                        ? (um / 1000.0).ToString("0.000", CultureInfo.GetCultureInfo("pt-BR")) + " mm"
-                        : "em µm, sem ponto (ex.: 920 = 0,92 mm)";
+                        ? (um / 1000.0).ToString("0.000", CultureInfo.InvariantCulture).Replace('.', ',') + " mm"
+                        : "em µm (920 = 0,92 mm)";
                 }
             }
 
