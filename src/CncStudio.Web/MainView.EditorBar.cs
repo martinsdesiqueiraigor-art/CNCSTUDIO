@@ -43,6 +43,9 @@ public partial class MainView
         renumber.Click += (_, _) => ShowBelow(renumFlyout, renumber);
         Button format = Tool("M3,5 H21 V7 H3 Z M3,11 H21 V13 H3 Z M3,17 H21 V19 H3 Z", "Formatar", "Espaçar ou juntar o código e converter para maiúsculas", null);
         format.Click += (_, _) => ShowBelow(formatFlyout, format);
+        Group("AJUDA");
+        Button cycles = Tool("M12,2 A10,10 0 1 1 2,12 H4 A8,8 0 1 0 6.3,6.3 L9,9 H2 V2 L4.9,4.9 A10,10 0 0 1 12,2 Z M11,7 H13 V12.6 L16.5,14.7 L15.5,16.4 L11,13.7 Z", "Ciclo", "Ajuda de programação: escolher um ciclo e preencher", OpenCycles);
+        cycles.Classes.Add("setup"); // laranja, como o Setup do gráfico
     }
 
     private Button? _findToolButton;
