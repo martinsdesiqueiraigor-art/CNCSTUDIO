@@ -105,6 +105,7 @@ public partial class MainView : UserControl
         }
 
         Editor.IsReadOnly = _touch;
+        NativeInput.Enabled = _touch; // campos de uma linha (busca, ciclos) também abrem o campo nativo
         EditButton.IsVisible = _touch;
         EditButton.Click += async (_, _) => await EditNativeAsync();
         BuildToolsMenu();

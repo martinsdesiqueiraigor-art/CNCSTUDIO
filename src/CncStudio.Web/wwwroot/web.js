@@ -112,6 +112,61 @@ export function editText(text, line, title) {
     });
 }
 
+/**
+ * Campo de uma linha nativo no topo da tela (o teclado do celular não escreve nos campos do Avalonia).
+ * kind: "text" (texto, maiúsculas) ou "number" (números com sinal). Resolve com o valor ou null (cancelar).
+ */
+export function editField(label, value, kind, hint) {
+    return new Promise(resolve => {
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);' +
+            'font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#c9d1d9';
+        const box = document.createElement('div');
+        box.style.cssText = 'position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 12px;' +
+            'background:#161b22;border-bottom:1px solid #30363d;display:flex;flex-direction:column;gap:8px';
+        const title = document.createElement('div');
+        title.textContent = label || '';
+        title.style.cssText = 'font-size:13px;opacity:.8';
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;align-items:center';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = value || '';
+        input.spellcheck = false;
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('autocorrect', 'off');
+        input.setAttribute('autocapitalize', kind === 'number' ? 'off' : 'characters');
+        input.setAttribute('enterkeyhint', 'done');
+        input.style.cssText = 'flex:1;min-width:0;min-height:42px;box-sizing:border-box;padding:6px 10px;border-radius:8px;' +
+            'border:1px solid #f0883e;background:#0d1117;color:#e6edf3;caret-color:#f0883e;outline:none;' +
+            'font:17px ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace';
+        const ok = document.createElement('button');
+        ok.type = 'button';
+        ok.textContent = 'OK';
+        ok.style.cssText = 'min-height:42px;padding:6px 16px;border-radius:8px;font-size:15px;font-weight:600;' +
+            'background:#f0883e;color:#0d1117;border:1px solid #f0883e';
+        row.append(input, ok);
+        box.append(title, row);
+        if (hint) {
+            const h = document.createElement('div');
+            h.textContent = hint;
+            h.style.cssText = 'font-size:12px;opacity:.6';
+            box.append(h);
+        }
+        overlay.append(box);
+        document.body.appendChild(overlay);
+        const close = v => { overlay.remove(); resolve(v); };
+        ok.addEventListener('click', () => close(input.value));
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+            else if (e.key === 'Escape') { close(null); }
+        });
+        overlay.addEventListener('pointerdown', e => { if (e.target === overlay) close(null); });
+        input.focus();
+        input.select();
+    });
+}
+
 // ───────────── Botão "Abrir" com <input type="file"> de verdade ─────────────
 // Um campo de arquivo transparente fica exatamente em cima do botão "Abrir" desenhado pelo Avalonia.
 // Assim o toque do usuário cai direto no campo nativo (alguns navegadores e apps só abrem o seletor

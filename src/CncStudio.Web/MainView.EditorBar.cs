@@ -180,8 +180,7 @@ public partial class MainView
         }
 
         RefreshMatches(keepNearCaret: true);
-        _findBox!.Focus();
-        _findBox.SelectAll();
+        NativeInput.Focus(_findBox!, () => "Buscar");
     }
 
     private void CloseEditorBar()
@@ -206,6 +205,7 @@ public partial class MainView
         _findBox = new TextBox { Watermark = "Buscar", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
         _findCount = new TextBlock { FontSize = 11.5, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), MinWidth = 46, TextAlignment = TextAlignment.Center };
         _findBox.TextChanged += (_, _) => RefreshMatches(keepNearCaret: true);
+        NativeInput.Attach(_findBox, () => "Buscar");
         _findBox.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Enter)
@@ -230,12 +230,13 @@ public partial class MainView
             _replaceRow!.IsVisible = !_replaceRow.IsVisible;
             if (_replaceRow.IsVisible)
             {
-                _replaceBox!.Focus();
+                NativeInput.Focus(_replaceBox!, () => "Trocar por");
             }
         }), 4);
         AddAt(row1, CloseButton("Fechar a busca"), 5);
 
         _replaceBox = new TextBox { Watermark = "Trocar por", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
+        NativeInput.Attach(_replaceBox, () => "Trocar por");
         _replaceRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
         _replaceRow.Children.Add(_replaceBox);
         AddAt(_replaceRow, Small("Trocar", "Trocar esta e ir para a próxima", ReplaceCurrent), 1);
@@ -476,7 +477,13 @@ public partial class MainView
         EditorBarHost.IsVisible = true;
         _lineBox!.Text = "";
         _lineBox.Watermark = $"Linha (1 a {Editor.Document.LineCount})";
-        _lineBox.Focus();
+        NativeInput.Focus(_lineBox, () => $"Ir para a linha (1 a {Editor.Document.LineCount})", number: true, onDone: () =>
+        {
+            if (int.TryParse(_lineBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+            {
+                GoToLine(Math.Clamp(n, 1, Editor.Document.LineCount));
+            }
+        });
     }
 
     private Grid BuildLineBar()
@@ -500,6 +507,7 @@ public partial class MainView
             }
         }
 
+        NativeInput.Attach(_lineBox, () => $"Ir para a linha (1 a {Editor.Document.LineCount})", number: true, onDone: Go);
         _lineBox.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Enter)
