@@ -69,7 +69,7 @@ Ordem: S1 → S2 → S3. S1 e S2 no mesmo PR rascunho para `casillas-2.0`; S3 em
 5. iPhone (se houver um à mão): aparece o passo a passo.
 6. Pendente para o PC: Windows com Chrome, card do .exe abre a calculadora instalada.
 
-Decisões já tomadas: nenhuma. Para o Igor decidir: (a) instalar já no `github.io` ou esperar o endereço da CLOUDFLARE-01; (b) texto e lugar do botão de voltar (proposta: primeiro item do menu ☰ e do ⋮).
+Decisões já tomadas (Igor, 12/12): a calculadora fica no `github.io` (instalar já lá); criar o botão de voltar, como primeiro item dos menus ☰ e ⋮.
 
 ## O que o Igor precisa fazer
 - Aprovar esta ficha (e as escolhas a e b).

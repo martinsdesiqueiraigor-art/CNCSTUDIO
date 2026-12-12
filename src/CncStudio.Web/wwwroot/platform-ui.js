@@ -112,7 +112,7 @@ async function allowed(mod) {
 /** Abre um módulo (ou o início). */
 export function openModule(id) {
   const mod = MODULES.find(m => m.id === id);
-  if (mod && mod.url) { window.open(mod.url, '_blank', 'noopener'); return; }
+  if (mod && mod.url) { window.open(withReturn(mod.url), '_blank', 'noopener'); return; }
   if (mod && mod.soon) { toast(mod.name + ': em breve'); return; }
   if (mod && mod.desktop) { toast(mod.name + ' está no Casillas Code para Windows'); return; }
   if (GATED.has(id)) { allowed(mod).then(ok => { if (ok) doOpen(id); }); return; }
@@ -166,6 +166,15 @@ function chip(text, kind) {
 // O Consultor Técnico mora dentro do app Casillas (calculadora): o botão só abre esse módulo lá
 const CONSULTOR_URL = 'https://martinsdesiqueiraigor-art.github.io/Casillas_app_2/#/modulo/consultor-tecnico';
 
+// CALC-PWA-01: a calculadora tem o botão "Plataforma Casillas"; ?voltar= diz para onde voltar (prévia volta para a prévia)
+const CALC_BASE = 'https://martinsdesiqueiraigor-art.github.io/Casillas_app_2/';
+export function withReturn(url, origin = location.origin) {
+  if (!url.startsWith(CALC_BASE) || !/^https:/.test(origin)) return url;
+  const i = url.indexOf('#');
+  const head = i < 0 ? url : url.slice(0, i), hash = i < 0 ? '' : url.slice(i);
+  return head + (head.includes('?') ? '&' : '?') + 'voltar=' + encodeURIComponent(origin) + hash;
+}
+
 function consultorBanner() {
   const b = make('div', null, 'position:relative;overflow:hidden;display:flex;align-items:center;gap:6px;min-height:128px;margin-bottom:10px;padding:12px 8px 12px 14px;border-radius:16px;border:1px solid #ff9a4d55;background:linear-gradient(120deg,#2b1a0b 0%,#161b22 70%);box-sizing:border-box');
   b.className = 'pl-banner';
@@ -177,7 +186,7 @@ function consultorBanner() {
   );
   const go = make('button', 'Abrir Consultor Técnico', 'align-self:flex-start;margin-top:3px;min-height:38px;padding:0 12px;white-space:nowrap;border:0;border-radius:10px;background:linear-gradient(180deg,#ff8a33,#ef6a0e);color:#1a0d02;font:800 12.5px system-ui,sans-serif;cursor:pointer');
   go.type = 'button';
-  go.addEventListener('click', () => window.open(CONSULTOR_URL, '_blank', 'noopener'));
+  go.addEventListener('click', () => window.open(withReturn(CONSULTOR_URL), '_blank', 'noopener'));
   txt.append(go);
   const pics = make('div', null, 'flex:none;display:flex;align-items:flex-end;margin-right:-6px');
   pics.className = 'pl-mascots';
