@@ -296,7 +296,9 @@
       <GridSplitter x:Name="Splitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" />
       <Grid x:Name="GraphHost" Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
         <!-- Barra do gráfico numa linha: modo, vistas (ícones), Setup, Ajustar e o menu Ver -->
-        <Grid x:Name="GraphHeader" Grid.Row="0" Margin="6,4" ColumnDefinitions="Auto,Auto,*,Auto">
+        <!-- WEB-GRAFICO-01: deitado a barra vira coluna à direita e rola se não couber (barra do navegador aparecendo) -->
+        <ScrollViewer x:Name="GraphHeaderScroll" Grid.Row="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+        <Grid x:Name="GraphHeader" Margin="6,4" ColumnDefinitions="Auto,Auto,*,Auto">
           <Border x:Name="ModeSegHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="9" ClipToBounds="True" VerticalAlignment="Center">
             <StackPanel x:Name="ModeSeg" Orientation="Horizontal">
               <ToggleButton x:Name="Mode2DButton" Classes="seg" Content="2D" IsChecked="True" ToolTip.Tip="Só o desenho 2D" />
@@ -322,6 +324,7 @@
             <Button x:Name="DisplayButton" Classes="view" Content="Ver" MinHeight="40" ToolTip.Tip="O que aparece no gráfico" />
           </StackPanel>
         </Grid>
+        </ScrollViewer>
 
         <!-- 2D (backplot) e 3D: no PC lado a lado com divisor; no celular um de cada vez.
              A vista 3D é um elemento do navegador: nada do app fica por cima dela -->
