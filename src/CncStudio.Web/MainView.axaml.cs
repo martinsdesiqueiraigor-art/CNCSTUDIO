@@ -74,6 +74,7 @@ public partial class MainView : UserControl
         Editor.Options.HighlightCurrentLine = true;
         Editor.TextChanged += (_, _) =>
         {
+            RefreshMatches(keepNearCaret: false); // CODE-EDITAR-01: a contagem da busca acompanha o texto
             UpdateEditorStatus();
             ScheduleAnalysis();
             if (!_loading && !_dirty)
@@ -1430,15 +1431,9 @@ public partial class MainView : UserControl
         Hide3DWhileOpen(formatFlyout);
         RenumberButton.Flyout = renumFlyout;
         FormatButton.Flyout = formatFlyout;
-        UndoButton.Click += (_, _) =>
-        {
-            if (Editor.CanUndo)
-            {
-                StopSimulation();
-                Editor.Undo();
-                _statusNote = "Desfeito";
-            }
-        };
+        UndoButton.Click += (_, _) => UndoEditor();
+        BuildEditorToolbar(renumFlyout, formatFlyout); // CODE-EDITAR-01: barra no topo do Editar
+        SetupScrollStrip();
 
         renumber.Click += (_, _) =>
         {
@@ -1700,6 +1695,7 @@ public partial class MainView : UserControl
         var caret = Editor.TextArea.Caret;
         string dialect = DialectCombo.SelectedIndex switch { 1 => "SIEMENS", 2 => "MCS", _ => "FANUC" };
         EditorStatusText.Text = $"Ln {caret.Line}, Col {caret.Column} · {Editor.Document.LineCount} linha(s) · {dialect}";
+        UpdateEditorPosition(); // CODE-EDITAR-01
     }
 
     private void OnCaretMoved()
@@ -1799,6 +1795,8 @@ public partial class MainView : UserControl
                 return index < 0 ? 0 : index / (double)stepCount;
             });
         SyncSlider();
+        UpdateEditorPosition(); // as trocas de ferramenta mudaram com a nova análise
+        UpdateScrollMarks();
         ShowSimPosition();
     }
 
@@ -2219,12 +2217,14 @@ public partial class MainView : UserControl
                 _editorCollapsed = false;
                 Editor.IsVisible = true;
                 FileNameText.IsVisible = true;
-                EditorActions.IsVisible = true;
+                EditorToolbarScroll.IsVisible = true;
                 EditButton.IsVisible = _touch;
                 UpdateProblemsButton();
             }
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
+            EditorActions.IsVisible = false; // CODE-EDITAR-01: no celular a barra do topo substitui a de baixo
+            ApplyScrollStrip(true);
             MoveDisplayPanel(toPage: true);
             UpdateShortcutBar();
             UpdateGraphTools();
@@ -2234,6 +2234,8 @@ public partial class MainView : UserControl
         {
             MoveDisplayPanel(toPage: false);
             UpdateShortcutBar();
+            EditorActions.IsVisible = !_editorCollapsed;
+            ApplyScrollStrip(false);
             UpdateGraphTools();
             FilePage.IsVisible = false;
             SettingsPage.IsVisible = false;

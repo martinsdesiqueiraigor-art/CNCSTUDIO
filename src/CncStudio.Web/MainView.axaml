@@ -231,8 +231,16 @@
     <!-- Área principal: editor e backplot -->
     <Grid x:Name="Workspace" Grid.Row="2" ColumnDefinitions="*,6,*" Margin="0,6,0,0">
       <Border x:Name="EditorHost" Grid.Column="0" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,1,1">
-        <Grid RowDefinitions="Auto,*,Auto,Auto">
-          <DockPanel x:Name="EditorHeader" Grid.Row="0" Margin="10,4,6,4">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+          <!-- CODE-EDITAR-01: barra do Editar no topo (rola para o lado): IR, EDITAR e NC -->
+          <ScrollViewer x:Name="EditorToolbarScroll" Grid.Row="0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                        Background="{DynamicResource BarBackground}">
+            <StackPanel x:Name="EditorToolbar" Orientation="Horizontal" Spacing="4" Margin="6,4" />
+          </ScrollViewer>
+          <!-- Linha de busca ou de ir para a linha (abre pela barra) -->
+          <Border x:Name="EditorBarHost" Grid.Row="1" IsVisible="False" Background="{DynamicResource BarBackground}"
+                  BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,1" Padding="6,4" />
+          <DockPanel x:Name="EditorHeader" Grid.Row="2" Margin="10,4,6,4">
             <!-- Seta no topo do editor: recolhe o código e deixa o gráfico com a tela toda (só no PC) -->
             <Button x:Name="CollapseEditorButton" DockPanel.Dock="Left" Classes="icon" Margin="0,0,6,0" Background="Transparent" BorderThickness="0"
                     ToolTip.Tip="Recolher o editor" AutomationProperties.Name="Recolher o editor"><PathIcon Data="{StaticResource IconCollapse}" /></Button>
@@ -241,17 +249,21 @@
                     ToolTip.Tip="Editar o programa com o teclado do aparelho" />
             <Button x:Name="ProblemsButton" DockPanel.Dock="Right" Classes="bar problems" IsVisible="False" Margin="0,0,6,0"
                     ToolTip.Tip="Ir para o próximo erro ou aviso" />
+            <TextBlock x:Name="EditorPosText" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0" FontSize="11" Opacity="0.75" />
             <TextBlock x:Name="FileNameText" VerticalAlignment="Center" FontWeight="SemiBold" Opacity="0.85" Text="sem título"
                        TextTrimming="CharacterEllipsis" />
           </DockPanel>
-          <ae:TextEditor x:Name="Editor" Grid.Row="1"
+          <ae:TextEditor x:Name="Editor" Grid.Row="3"
                          FontFamily="{StaticResource CodeFont}" FontSize="14"
                          ShowLineNumbers="True" WordWrap="False"
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                          Background="{DynamicResource AppBackground}" Foreground="{DynamicResource EditorForeground}" />
 
+          <!-- CODE-EDITAR-01: rolagem larga com as marcas das trocas de ferramenta (só no celular) -->
+          <web:EditorScrollStrip x:Name="ScrollStrip" Grid.Row="3" HorizontalAlignment="Right" IsVisible="False" />
+
           <!-- Balão do código: explica o G/M/endereço tocado (nome, o que faz, parâmetros) -->
-          <Border x:Name="CodeBalloon" Grid.Row="1" IsVisible="False" VerticalAlignment="Top" Margin="8,6,8,0" Padding="10,6,6,6" CornerRadius="10"
+          <Border x:Name="CodeBalloon" Grid.Row="3" IsVisible="False" VerticalAlignment="Top" Margin="8,6,8,0" Padding="10,6,6,6" CornerRadius="10"
                   Background="{DynamicResource HudBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1" MaxHeight="190">
             <DockPanel LastChildFill="True">
               <Button x:Name="CodeBalloonClose" DockPanel.Dock="Right" VerticalAlignment="Top" Padding="8,2" MinHeight="28" MinWidth="28"
@@ -266,7 +278,7 @@
 
           <!-- Balão ligado/desligado e, no celular, o teclado próprio do editor (letras do G-code e números) -->
           <!-- WEB-UI-01: dois botões redondos pequenos, só com ícone, para não cobrir o código -->
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,8,8">
+          <StackPanel x:Name="EditorFloatButtons" Grid.Row="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,8,8">
             <Button x:Name="BalloonToggle" Classes="bar round" Width="40" Height="40" Padding="0" CornerRadius="20" Focusable="False"
                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip.Tip="Ligar ou desligar o balão que explica o código tocado">
@@ -279,11 +291,11 @@
             </Button>
           </StackPanel>
 
-          <web:EditorKeyboard x:Name="Keyboard" Grid.Row="2" IsVisible="False"
+          <web:EditorKeyboard x:Name="Keyboard" Grid.Row="4" IsVisible="False"
                               Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" />
 
           <!-- Faixa de baixo do editor: linha de estado e as funções do texto (renumerar, formatar, desfazer) -->
-          <Border x:Name="EditorActions" Grid.Row="3" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
+          <Border x:Name="EditorActions" Grid.Row="5" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
             <StackPanel Margin="8,4" Spacing="4">
               <TextBlock x:Name="EditorStatusText" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
               <Grid ColumnDefinitions="*,6,*,6,*">
