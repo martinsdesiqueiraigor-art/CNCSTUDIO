@@ -4,7 +4,7 @@ Base: origin/dev em ed0394e · Ramo: ajuste-WEB-CEL-02 · Pasta: C:\Projetos\_wo
 Objetivo: reorganizar o Code web com a mesma aparência e as mesmas funções no celular (em pé e deitado) e no PC, conforme as imagens de referência de 12/12. Só muda a disposição pela largura da tela.
 Ler: @src/CncStudio.Web/MainView.axaml · @src/CncStudio.Web/MainView.axaml.cs (opções com alfinete, ~linha 1250) · @src/CncStudio.Web/wwwroot/platform-ui.js
 Pode mexer: @src/CncStudio.Web/ (exceto arquivos protegidos) · testes da web em tests/CncStudio.Core.Tests que cobrem o que mudou
-Não pode mexer: src/CncStudio.Core, src/CncStudio.App, account.js, manifest.webmanifest, service-worker.js, PlatformModules.cs
+Não pode mexer: versão desktop (src/CncStudio.App, .exe do Windows) fica como está; "PC" nesta ficha = web no navegador do computador. Também não: src/CncStudio.Core, account.js, manifest.webmanifest, service-worker.js, PlatformModules.cs
 Testes autorizados a mudar: nenhum (perguntar se algum teste da web citar texto de botão que mudou)
 
 Referência aprovada (project files `web-cel-02/`): `referencia-retrato.png`, `referencia-simular-em-pe.png`, `referencia-paisagem.png` (aprovadas 12/12) e `referencia-pc-1280x720.png` (PC, aguarda OK). Protótipos do Igor ao lado (`prototipo-igor-*.jpg`).
