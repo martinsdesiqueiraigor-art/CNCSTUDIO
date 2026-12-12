@@ -144,6 +144,15 @@ internal static partial class WebInterop
         [JSMarshalAs<JSType.Number>] int line,
         [JSMarshalAs<JSType.String>] string title);
 
+    /// <summary>Campo nativo de uma linha (celular); valor novo ou null se cancelar. kind: "text" ou "number".</summary>
+    [JSImport("editField", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    public static partial Task<string?> EditFieldAsync(
+        [JSMarshalAs<JSType.String>] string label,
+        [JSMarshalAs<JSType.String>] string value,
+        [JSMarshalAs<JSType.String>] string kind,
+        [JSMarshalAs<JSType.String>] string hint);
+
     // ───────────── Conta (account.js) ─────────────
 
     /// <summary>Situação da conta neste aparelho (JSON; ver account.js).</summary>
