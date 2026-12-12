@@ -62,4 +62,14 @@ public class CodeEditar01Tests
         Assert.Equal(2, EditorNavigation.ToolIndexAt(tools, 15));
         Assert.Equal(3, EditorNavigation.ToolIndexAt(tools, 99));
     }
+
+    [Fact]
+    public void ToolCallLineVoltaAteOTForaDeComentario()
+    {
+        string[] lines = ["T0101 (DESBASTE)", "G97 S900", "G00 X10. Z2.", "(TROCA T0202)", "G01 Z-5.", "M06 T=\"BROCA\"", "G00 Z5."];
+        Assert.Equal(1, EditorNavigation.ToolCallLine(lines, 3, 0));
+        Assert.Equal(5, EditorNavigation.ToolCallLine(lines, 5, 3)); // comentário não conta: fica no movimento
+        Assert.Equal(6, EditorNavigation.ToolCallLine(lines, 7, 3));
+        Assert.Equal(3, EditorNavigation.ToolCallLine(lines, 3, 1)); // não passa da troca anterior
+    }
 }

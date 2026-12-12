@@ -133,4 +133,50 @@ public static class EditorNavigation
 
         return index;
     }
+
+    /// <summary>
+    /// A troca de ferramenta vale no primeiro movimento depois do T; o Editar quer a linha do próprio T.
+    /// Procura de <paramref name="moveLine"/> para cima (sem passar de <paramref name="floorLine"/>) a última
+    /// linha com T seguido de número ou de = fora de comentário; sem achar, fica na linha do movimento. Linhas de 1 em diante.
+    /// </summary>
+    public static int ToolCallLine(IReadOnlyList<string> lines, int moveLine, int floorLine)
+    {
+        for (int line = Math.Min(moveLine, lines.Count); line > Math.Max(0, floorLine); line--)
+        {
+            if (HasToolWord(lines[line - 1]))
+            {
+                return line;
+            }
+        }
+
+        return moveLine;
+    }
+
+    private static bool HasToolWord(string text)
+    {
+        int depth = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '(')
+            {
+                depth++;
+            }
+            else if (c == ')')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (depth == 0 && c == ';')
+            {
+                return false;
+            }
+            else if (depth == 0 && (c == 'T' || c == 't') && i + 1 < text.Length && (char.IsDigit(text[i + 1]) || text[i + 1] == '=')
+                && (i == 0 || !char.IsLetter(text[i - 1])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

@@ -254,6 +254,9 @@
                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                          Background="{DynamicResource AppBackground}" Foreground="{DynamicResource EditorForeground}" />
 
+          <!-- CODE-EDITAR-01: rolagem larga com as marcas das trocas de ferramenta (só no celular) -->
+          <web:EditorScrollStrip x:Name="ScrollStrip" Grid.Row="3" HorizontalAlignment="Right" IsVisible="False" />
+
           <!-- Balão do código: explica o G/M/endereço tocado (nome, o que faz, parâmetros) -->
           <Border x:Name="CodeBalloon" Grid.Row="3" IsVisible="False" VerticalAlignment="Top" Margin="8,6,8,0" Padding="10,6,6,6" CornerRadius="10"
                   Background="{DynamicResource HudBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1" MaxHeight="190">

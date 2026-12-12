@@ -1426,6 +1426,7 @@ public partial class MainView : UserControl
         FormatButton.Flyout = formatFlyout;
         UndoButton.Click += (_, _) => UndoEditor();
         BuildEditorToolbar(renumFlyout, formatFlyout); // CODE-EDITAR-01: barra no topo do Editar
+        SetupScrollStrip();
 
         renumber.Click += (_, _) =>
         {
@@ -1788,6 +1789,7 @@ public partial class MainView : UserControl
             });
         SyncSlider();
         UpdateEditorPosition(); // as trocas de ferramenta mudaram com a nova análise
+        UpdateScrollMarks();
         ShowSimPosition();
     }
 
@@ -2206,6 +2208,7 @@ public partial class MainView : UserControl
 
             Workspace.ColumnDefinitions = new ColumnDefinitions("*,0,0");
             EditorActions.IsVisible = false; // CODE-EDITAR-01: no celular a barra do topo substitui a de baixo
+            ApplyScrollStrip(true);
             MoveDisplayPanel(toPage: true);
             UpdateShortcutBar();
             ShowPage(_page);
@@ -2215,6 +2218,7 @@ public partial class MainView : UserControl
             MoveDisplayPanel(toPage: false);
             UpdateShortcutBar();
             EditorActions.IsVisible = !_editorCollapsed;
+            ApplyScrollStrip(false);
             FilePage.IsVisible = false;
             SettingsPage.IsVisible = false;
             Workspace.ColumnDefinitions = new ColumnDefinitions(_editorCollapsed ? "44,0,*" : "*,6,*");

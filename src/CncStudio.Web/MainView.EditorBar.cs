@@ -56,7 +56,7 @@ public partial class MainView
             Text = name,
             FontSize = 9,
             FontWeight = FontWeight.Bold,
-            Foreground = (IBrush?)this.FindResource("BrandOrange") ?? Brushes.Orange,
+            Foreground = this.TryFindResource("BrandOrange", ActualThemeVariant, out object? orange) && orange is IBrush brush ? brush : new SolidColorBrush(Color.FromRgb(0xF0, 0x88, 0x3E)),
             VerticalAlignment = VerticalAlignment.Center,
         };
         EditorToolbar.Children.Add(new LayoutTransformControl
@@ -230,7 +230,7 @@ public partial class MainView
                 _replaceBox!.Focus();
             }
         }), 4);
-        AddAt(row1, Small("✕", "Fechar a busca", CloseEditorBar), 5);
+        AddAt(row1, CloseButton("Fechar a busca"), 5);
 
         _replaceBox = new TextBox { Watermark = "Trocar por", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
         _replaceRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
@@ -243,6 +243,25 @@ public partial class MainView
         Grid.SetRow(_replaceRow, 1);
         bar.Children.Add(_replaceRow);
         return bar;
+    }
+
+    /// <summary>Botão de fechar com o X desenhado (a fonte do celular nem sempre tem o ✕).</summary>
+    private Button CloseButton(string tip)
+    {
+        var b = new Button
+        {
+            Content = new PathIcon { Width = 12, Height = 12, Data = Geometry.Parse("M6,4 L12,10 L18,4 L20,6 L14,12 L20,18 L18,20 L12,14 L6,20 L4,18 L10,12 L4,6 Z") },
+            MinWidth = 40,
+            MinHeight = 38,
+            Padding = new Thickness(8, 2),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Focusable = false,
+        };
+        b.Classes.Add("bar");
+        ToolTip.SetTip(b, tip);
+        AutomationProperties.SetName(b, tip);
+        b.Click += (_, _) => CloseEditorBar();
+        return b;
     }
 
     private static void AddAt(Grid grid, Control control, int column)
@@ -311,7 +330,7 @@ public partial class MainView
         }
 
         bool empty = string.IsNullOrEmpty(_findBox?.Text);
-        _findCount.Text = empty ? "" : _matches.Count == 0 ? "nada" : $"{_matchIndex + 1} de {_matches.Count}";
+        _findCount.Text = empty ? "" : _matches.Count == 0 ? "nada" : _matchIndex < 0 ? $"{_matches.Count} achados" : $"{_matchIndex + 1} de {_matches.Count}";
     }
 
     /// <summary>Troca a ocorrência selecionada e vai para a próxima.</summary>
@@ -374,8 +393,42 @@ public partial class MainView
     private TextBox? _lineBox;
 
     /// <summary>Linhas das trocas de ferramenta (o mesmo dado das marcas do Simular), em ordem.</summary>
-    private int[] ToolChangeLines() =>
-        _analysis?.ToolPath.ToolChanges.Select(c => c.LineNumber).Where(l => l > 0).Distinct().Order().ToArray() ?? [];
+    /// <remarks>A troca vale no primeiro movimento; aqui vale a linha do próprio T (procurada para cima).</remarks>
+    private int[] ToolChangeLines() => ToolChangeMarks().Select(m => m.Line).ToArray();
+
+    private object? _toolMarksFor;
+    private (int Line, int Tool)[] _toolMarks = [];
+
+    /// <summary>Trocas de ferramenta (linha do T e número), refeitas só quando a análise muda.</summary>
+    private (int Line, int Tool)[] ToolChangeMarks()
+    {
+        if (_analysis is null || Editor.Document is null)
+        {
+            return [];
+        }
+
+        if (ReferenceEquals(_toolMarksFor, _analysis))
+        {
+            return _toolMarks;
+        }
+
+        string[] lines = Editor.Text.Split('\n');
+        var marks = new List<(int Line, int Tool)>();
+        int floor = 0;
+        foreach (var change in _analysis.ToolPath.ToolChanges.Where(c => c.LineNumber > 0).OrderBy(c => c.LineNumber))
+        {
+            int line = EditorNavigation.ToolCallLine(lines, change.LineNumber, floor);
+            if (marks.Count == 0 || marks[^1].Line != line)
+            {
+                marks.Add((line, change.Tool));
+            }
+
+            floor = change.LineNumber;
+        }
+
+        _toolMarksFor = _analysis;
+        return _toolMarks = [.. marks];
+    }
 
     /// <summary>◀T e T▶: vai para a troca de ferramenta anterior ou a próxima.</summary>
     private void JumpTool(bool next)
@@ -462,7 +515,68 @@ public partial class MainView
         AddAt(bar, Small("Ir", "Ir para a linha", Go), 1);
         AddAt(bar, Small("Início", "Ir para o início do programa", () => GoToLine(1)), 2);
         AddAt(bar, Small("Fim", "Ir para o fim do programa", () => GoToLine(Editor.Document.LineCount)), 3);
-        AddAt(bar, Small("✕", "Fechar", CloseEditorBar), 4);
+        AddAt(bar, CloseButton("Fechar"), 4);
         return bar;
+    }
+
+    // ───────────── S4: rolagem larga ─────────────
+
+    private void SetupScrollStrip()
+    {
+        ScrollStrip.ScrollRequested += f => Editor.ScrollToVerticalOffset(f * Editor.ExtentHeight);
+        Editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => UpdateScrollStrip();
+        Editor.TextArea.TextView.VisualLinesChanged += (_, _) => UpdateScrollStrip();
+    }
+
+    /// <summary>Celular: faixa larga no lugar da rolagem fina do editor. PC: a rolagem de sempre.</summary>
+    private void ApplyScrollStrip(bool phone)
+    {
+        ScrollStrip.IsVisible = phone;
+        Editor.Margin = new Thickness(0, 0, phone ? 30 : 0, 0);
+        Editor.VerticalScrollBarVisibility = phone ? Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        EditorFloatButtons.Margin = new Thickness(0, 0, phone ? 38 : 8, 8);
+        UpdateScrollStrip();
+        UpdateScrollMarks();
+    }
+
+    private void UpdateScrollStrip()
+    {
+        if (!ScrollStrip.IsVisible)
+        {
+            return;
+        }
+
+        double extent = Editor.ExtentHeight;
+        if (extent <= 0)
+        {
+            ScrollStrip.SetViewport(0, 1);
+            return;
+        }
+
+        ScrollStrip.SetViewport(Editor.VerticalOffset / extent, Editor.ViewportHeight / extent);
+    }
+
+    /// <summary>Marcas das trocas de ferramenta na faixa, com as cores por ferramenta do 3D.</summary>
+    private void UpdateScrollMarks()
+    {
+        if (!ScrollStrip.IsVisible)
+        {
+            return;
+        }
+
+        int count = Math.Max(1, Editor.Document?.LineCount ?? 1);
+        var marks = new List<(double, Color)>();
+        foreach ((int line, int tool) in ToolChangeMarks())
+        {
+            if (tool <= 0)
+            {
+                continue;
+            }
+
+            uint rgb = CncStudio.Core.Scene.ScenePalette.ToolColor(tool, _strongColors);
+            marks.Add(((line - 1) / (double)count, Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)));
+        }
+
+        ScrollStrip.SetMarks(marks);
     }
 }
