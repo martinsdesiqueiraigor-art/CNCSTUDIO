@@ -74,6 +74,7 @@ public partial class MainView : UserControl
         Editor.Options.HighlightCurrentLine = true;
         Editor.TextChanged += (_, _) =>
         {
+            RefreshMatches(keepNearCaret: false); // CODE-EDITAR-01: a contagem da busca acompanha o texto
             UpdateEditorStatus();
             ScheduleAnalysis();
             if (!_loading && !_dirty)

@@ -5,6 +5,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using AvaloniaEdit.Document;
+using CncStudio.Core.Editing;
 
 namespace CncStudio.Web;
 
@@ -145,9 +147,225 @@ public partial class MainView
         SetStatus($"Fonte do código: {size}");
     }
 
-    // Preenchidos nas fatias seguintes (S2 busca, S3 linha e ferramentas)
+    // ───────────── S2: Buscar e Trocar ─────────────
+
+    private Grid? _findBar;
+    private TextBox? _findBox;
+    private TextBox? _replaceBox;
+    private TextBlock? _findCount;
+    private Grid? _replaceRow;
+    private IReadOnlyList<int> _matches = [];
+    private int _matchIndex = -1;
+
+    /// <summary>Abre ou fecha a linha de busca (fecha a de ir para a linha, se aberta).</summary>
     private void ToggleFindBar()
     {
+        if (EditorBarHost.IsVisible && EditorBarHost.Child == _findBar)
+        {
+            CloseEditorBar();
+            return;
+        }
+
+        _findBar ??= BuildFindBar();
+        EditorBarHost.Child = _findBar;
+        EditorBarHost.IsVisible = true;
+        // Texto selecionado curto vira a busca
+        string selected = Editor.SelectedText;
+        if (selected.Length is > 0 and < 40 && !selected.Contains('\n'))
+        {
+            _findBox!.Text = selected;
+        }
+
+        RefreshMatches(keepNearCaret: true);
+        _findBox!.Focus();
+        _findBox.SelectAll();
+    }
+
+    private void CloseEditorBar()
+    {
+        EditorBarHost.IsVisible = false;
+        EditorBarHost.Child = null;
+        Editor.TextArea.Focus();
+    }
+
+    private Grid BuildFindBar()
+    {
+        Button Small(string text, string tip, Action action)
+        {
+            var b = new Button { Content = text, MinWidth = 40, MinHeight = 38, Padding = new Thickness(8, 2), HorizontalContentAlignment = HorizontalAlignment.Center, Focusable = false };
+            b.Classes.Add("bar");
+            ToolTip.SetTip(b, tip);
+            AutomationProperties.SetName(b, tip);
+            b.Click += (_, _) => action();
+            return b;
+        }
+
+        _findBox = new TextBox { Watermark = "Buscar", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
+        _findCount = new TextBlock { FontSize = 11.5, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0), MinWidth = 46, TextAlignment = TextAlignment.Center };
+        _findBox.TextChanged += (_, _) => RefreshMatches(keepNearCaret: true);
+        _findBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+            {
+                StepMatch(forward: (e.KeyModifiers & Avalonia.Input.KeyModifiers.Shift) == 0);
+                e.Handled = true;
+            }
+            else if (e.Key == Avalonia.Input.Key.Escape)
+            {
+                CloseEditorBar();
+                e.Handled = true;
+            }
+        };
+
+        var row1 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto,Auto"), ColumnSpacing = 4 };
+        row1.Children.Add(_findBox);
+        AddAt(row1, _findCount, 1);
+        AddAt(row1, Small("▲", "Ocorrência anterior", () => StepMatch(forward: false)), 2);
+        AddAt(row1, Small("▼", "Próxima ocorrência", () => StepMatch(forward: true)), 3);
+        AddAt(row1, Small("Trocar", "Mostrar a troca", () =>
+        {
+            _replaceRow!.IsVisible = !_replaceRow.IsVisible;
+            if (_replaceRow.IsVisible)
+            {
+                _replaceBox!.Focus();
+            }
+        }), 4);
+        AddAt(row1, Small("✕", "Fechar a busca", CloseEditorBar), 5);
+
+        _replaceBox = new TextBox { Watermark = "Trocar por", MinHeight = 38, VerticalContentAlignment = VerticalAlignment.Center, FontFamily = Editor.FontFamily };
+        _replaceRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
+        _replaceRow.Children.Add(_replaceBox);
+        AddAt(_replaceRow, Small("Trocar", "Trocar esta e ir para a próxima", ReplaceCurrent), 1);
+        AddAt(_replaceRow, Small("Todos", "Trocar todas (um Desfazer volta tudo)", ReplaceAllMatches), 2);
+
+        var bar = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
+        bar.Children.Add(row1);
+        Grid.SetRow(_replaceRow, 1);
+        bar.Children.Add(_replaceRow);
+        return bar;
+    }
+
+    private static void AddAt(Grid grid, Control control, int column)
+    {
+        Grid.SetColumn(control, column);
+        grid.Children.Add(control);
+    }
+
+    /// <summary>Refaz a lista de ocorrências (busca ou texto mudou); com keepNearCaret mostra a primeira a partir do cursor.</summary>
+    private void RefreshMatches(bool keepNearCaret)
+    {
+        if (_findBox is null || EditorBarHost.Child != _findBar)
+        {
+            return;
+        }
+
+        string query = _findBox.Text ?? "";
+        _matches = EditorNavigation.FindAll(Editor.Text, query);
+        if (keepNearCaret)
+        {
+            _matchIndex = EditorNavigation.NextMatch(_matches, Editor.SelectionLength > 0 ? Editor.SelectionStart : Editor.CaretOffset, forward: true);
+            ShowMatch();
+        }
+        else
+        {
+            _matchIndex = Math.Min(_matchIndex, _matches.Count - 1);
+            PaintCount();
+        }
+    }
+
+    private void StepMatch(bool forward)
+    {
+        if (_matches.Count == 0)
+        {
+            return;
+        }
+
+        bool onMatch = _matchIndex >= 0 && Editor.SelectionStart == _matches[_matchIndex] && Editor.SelectionLength > 0;
+        int from = forward ? (onMatch ? _matches[_matchIndex] + 1 : Editor.CaretOffset) : (onMatch ? _matches[_matchIndex] : Editor.CaretOffset);
+        _matchIndex = EditorNavigation.NextMatch(_matches, from, forward);
+        ShowMatch();
+    }
+
+    /// <summary>Seleciona a ocorrência atual, rola até ela e mostra "3 de 12".</summary>
+    private void ShowMatch()
+    {
+        PaintCount();
+        if (_matchIndex < 0)
+        {
+            return;
+        }
+
+        int offset = _matches[_matchIndex];
+        int length = (_findBox?.Text ?? "").Length;
+        Editor.Select(offset, length);
+        Editor.TextArea.Caret.Offset = offset + length;
+        int line = Editor.Document.GetLineByOffset(offset).LineNumber;
+        Editor.ScrollToLine(line);
+    }
+
+    private void PaintCount()
+    {
+        if (_findCount is null)
+        {
+            return;
+        }
+
+        bool empty = string.IsNullOrEmpty(_findBox?.Text);
+        _findCount.Text = empty ? "" : _matches.Count == 0 ? "nada" : $"{_matchIndex + 1} de {_matches.Count}";
+    }
+
+    /// <summary>Troca a ocorrência selecionada e vai para a próxima.</summary>
+    private void ReplaceCurrent()
+    {
+        string query = _findBox?.Text ?? "";
+        if (_matchIndex < 0 || query.Length == 0)
+        {
+            return;
+        }
+
+        int offset = _matches[_matchIndex];
+        if (Editor.SelectionStart != offset || Editor.SelectionLength != query.Length)
+        {
+            ShowMatch(); // primeiro mostra; o segundo toque troca
+            return;
+        }
+
+        StopSimulation();
+        string replacement = _replaceBox?.Text ?? "";
+        Editor.Document.Replace(offset, query.Length, replacement);
+        _matches = EditorNavigation.FindAll(Editor.Text, query);
+        _matchIndex = EditorNavigation.NextMatch(_matches, offset + replacement.Length, forward: true);
+        ShowMatch();
+    }
+
+    /// <summary>Troca todas numa só ação de desfazer.</summary>
+    private void ReplaceAllMatches()
+    {
+        string query = _findBox?.Text ?? "";
+        if (query.Length == 0 || _matches.Count == 0)
+        {
+            return;
+        }
+
+        StopSimulation();
+        string replacement = _replaceBox?.Text ?? "";
+        TextDocument doc = Editor.Document;
+        int count = _matches.Count;
+        doc.BeginUpdate();
+        try
+        {
+            for (int i = _matches.Count - 1; i >= 0; i--)
+            {
+                doc.Replace(_matches[i], query.Length, replacement);
+            }
+        }
+        finally
+        {
+            doc.EndUpdate();
+        }
+
+        RefreshMatches(keepNearCaret: true);
+        SetStatus($"{count} troca(s) feita(s). Desfazer volta todas.");
     }
 
     private void ToggleLineBar()
