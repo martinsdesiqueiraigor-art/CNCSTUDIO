@@ -2190,7 +2190,8 @@ public partial class MainView : UserControl
         base.OnSizeChanged(e);
         UpdateKeyboardSize();
         // WEB-GRAFICO-01: celular deitado (tela baixa e toque) vira uma aba por vez, como em pé, mesmo com a tela larga
-        bool landscape = _touch && e.NewSize.Height < CompactHeight;
+        // Tela baixa e em pé = teclado do celular aberto: não é deitado (antes trocava o layout e escondia o campo)
+        bool landscape = _touch && e.NewSize.Height < CompactHeight && e.NewSize.Width > e.NewSize.Height;
         ApplyLandscape(landscape);
         ApplyCompact(e.NewSize.Height < CompactHeight);
         bool narrow = e.NewSize.Width < NarrowWidth || landscape;

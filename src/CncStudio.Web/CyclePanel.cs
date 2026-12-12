@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using CncStudio.Core.Editing;
 
 namespace CncStudio.Web;
@@ -35,6 +36,8 @@ public sealed class CyclePanel : UserControl
     private readonly Dictionary<string, string> _values = [];
     private readonly Dictionary<CycleStep, Control> _panes = [];
     private Control? _drawing;
+    private Border? _frame;
+    private bool _low;
     private string? _note;
     private CycleOffer? _offer;
     private string? _readNote;
@@ -108,6 +111,14 @@ public sealed class CyclePanel : UserControl
         {
             _sheet.Height = Math.Max(260, e.NewSize.Height * 0.92); // altura fixa: os campos não pulam ao trocar de passo
             _previewBox.MaxHeight = e.NewSize.Height < 560 ? 44 : e.NewSize.Height < 700 ? 96 : 150; // PC 1280×720: sobra lugar para os campos
+            // Teclado aberto: o desenho sai para o campo em foco ficar à vista
+            _low = e.NewSize.Height < 560;
+            if (_frame is not null)
+            {
+                _frame.IsVisible = !_low;
+            }
+
+            KeepFocusedVisible();
         };
     }
 
@@ -325,7 +336,7 @@ public sealed class CyclePanel : UserControl
                 old.Children.Remove(_drawing);
             }
 
-            var frame = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(6), Child = null };
+            var frame = _frame = new Border { IsVisible = !_low, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(6), Child = null };
             frame.Bind(Border.BorderBrushProperty, this.GetResourceObservable("SubtleBorder"));
             frame.Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x0F, 0x15));
             var holder = new Panel();
@@ -581,8 +592,19 @@ public sealed class CyclePanel : UserControl
         return cell;
     }
 
+    /// <summary>Depois do teclado abrir (a tela encolhe), rola até o campo em foco.</summary>
+    private void KeepFocusedVisible() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Control focused && focused.FindAncestorOfType<CyclePanel>() == this)
+            {
+                focused.BringIntoView();
+            }
+        }, Avalonia.Threading.DispatcherPriority.Background);
+
     private void FocusDrawing(string key)
     {
+        KeepFocusedVisible();
         if (_drawing is not null)
         {
             FocusChanged?.Invoke(_drawing, key);
