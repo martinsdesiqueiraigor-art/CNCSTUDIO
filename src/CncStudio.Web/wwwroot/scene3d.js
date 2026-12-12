@@ -60,6 +60,7 @@ function resize(v) {
   const w = Math.max(1, v.host.clientWidth), h = Math.max(1, v.host.clientHeight);
   v.renderer.setSize(w, h, false);
   if (v.bar) layoutBar(v);
+  layoutTools(v);
   v.camera.aspect = w / h;
   v.camera.updateProjectionMatrix();
   requestRender(v);
@@ -375,7 +376,7 @@ export function setDimensions(host, json) {
   if (!v) return;
   clearDims(v);
   const list = json ? JSON.parse(json) : [];
-  if (!list.length) { if (v.dimButton) v.dimButton.style.display = 'none'; requestRender(v); return; }
+  if (!list.length) { if (v.dimButton) v.dimButton.style.display = 'none'; layoutTools(v); requestRender(v); return; }
   const span = Math.max(1, ...list.map(d => Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1], d.b[2] - d.a[2])));
   const pts = [], labels = [];
   const add = (p, q) => pts.push(p.x, p.y, p.z, q.x, q.y, q.z);
@@ -405,6 +406,7 @@ export function setDimensions(host, json) {
   v.dims = { lines, labels };
   dimButton(v).style.display = '';
   applyDimsVisible(v);
+  layoutTools(v);
 }
 
 function clearDims(v) {
@@ -659,4 +661,59 @@ export function setSimBarVisible(host, visible) {
   const b = ensureSimBar(v);
   b.visible = visible;
   layoutBar(v);
+}
+
+// ── Botões soltos do gráfico (WEB-GRAFICO-02) ──
+// No celular, Setup, Ajustar e as vistas ficam numa coluna no canto direito, abaixo do Cotas, como ele.
+// O C# manda a lista em JSON: [{id, text?, icon?, accent?, on?}]; vazia esconde. O toque volta pelo
+// mesmo callback da barra da simulação, como "tool:<id>".
+export function setGraphTools(host, json) {
+  const v = viewOf(host);
+  if (!v) return;
+  const list = json ? JSON.parse(json) : [];
+  if (v.tools) v.tools.remove();
+  v.tools = null;
+  if (!list.length) return;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;right:8px;z-index:5;display:flex;gap:6px;align-items:flex-end';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:6px';
+  for (const t of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = t.title || t.text || '';
+    b.setAttribute('aria-label', b.title);
+    const accent = t.accent ? '#f0883e' : null;
+    b.style.cssText = 'min-height:36px;min-width:36px;padding:4px 9px;display:flex;align-items:center;justify-content:center;gap:5px;' +
+      'font:600 12px system-ui,sans-serif;border-radius:6px;cursor:pointer;' +
+      `color:${accent || '#e6edf3'};background:${t.on ? 'rgba(240,136,62,.30)' : 'rgba(22,32,44,.85)'};` +
+      `border:1px solid ${accent || (t.on ? '#f0883e' : '#4a5665')}`;
+    if (t.icon) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '16'); svg.setAttribute('height', '16');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', t.icon); path.setAttribute('fill', 'currentColor'); path.setAttribute('fill-rule', 'evenodd');
+      svg.appendChild(path); b.appendChild(svg);
+    }
+    if (t.text) b.appendChild(document.createTextNode(t.text));
+    b.addEventListener('pointerdown', e => e.stopPropagation());
+    b.addEventListener('click', e => { e.stopPropagation(); v.bar?.handler?.('tool:' + t.id, 0); });
+    (t.view ? row : box).appendChild(b);
+  }
+  box.appendChild(row);
+  box.row = row;
+  v.host.appendChild(box);
+  v.tools = box;
+  layoutTools(v);
+}
+
+// Abaixo do Cotas (ou no lugar dele, sem bruto). Tela baixa (deitado): as vistas numa linha; alta: tudo em coluna
+function layoutTools(v) {
+  const box = v.tools;
+  if (!box) return;
+  const cotas = v.dimButton && v.dimButton.style.display !== 'none';
+  box.style.top = (cotas ? 48 : 8) + 'px';
+  const tall = v.host.clientHeight >= 420;
+  box.style.flexDirection = 'column';
+  box.row.style.flexDirection = tall ? 'column' : 'row';
 }
