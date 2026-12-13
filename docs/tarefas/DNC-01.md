@@ -28,7 +28,7 @@ Nome · velocidade (baud) · bits de dados (7 ou 8) · paridade (nenhuma, par, �
 |---|---|---|
 | Fanuc | `%` sozinho na primeira e na última linha; `O1234` logo depois | Costuma ler em código ISO ou EIA (parâmetro do comando); ISO é o que o Code gera. Nulos antes ajudam leitores antigos. Acentos e minúsculas: o comando recusa; o Core bloqueia e mostra a linha. |
 | Siemens | `%_N_<NOME>_MPF` (ou `_SPF`), `;$PATH=/_N_MPF_DIR`, programa, `M30`, às vezes `%` no fim | Formato "fita" (Lochstreifen). Nome de 2 a 24 letras/números/sublinhado. Sem BOM. Alguns 840D/802 mais antigos querem espaço antes do `%`. |
-| MCS 500 | A conferir: o programa real tem blocos começando com `:`; o artigo COBEF 2013 mostra `%0.103` no início | Sem manual da porta. Igor precisa mandar a tela de ajustes da porta do MCS ou o jeito que transmite hoje. |
+| MCS 500 | A conferir: o programa real tem blocos começando com `:`; o artigo COBEF 2013 mostra `%0.103` no início | Igor (13/12, tabela de ajuste do CIMCO): fluxo XON/XOFF por software; 9600 (ou 4800 em cabo longo), 8N1 ou 7E2 conforme o parâmetro do comando; cabo cruzado (null modem) com malha, até 10 m: DB9 2↔3, 3↔2, 5↔5 (7–8 e 4–6 em curto de cada lado, opcional); MCS antigo DB25: PC 2↔2, 3↔3, 5↔7. Valores exatos: ler no parâmetro da máquina. |
 Fonte Siemens: artigo de terceiro (industrialmonitordirect, "Siemens 840D Program Send Failures"), não é manual Siemens.
 
 ## Fatias
