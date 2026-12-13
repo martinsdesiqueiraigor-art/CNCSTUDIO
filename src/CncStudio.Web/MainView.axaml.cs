@@ -329,6 +329,8 @@ public partial class MainView : UserControl
         GraphPageButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
         SettingsPageButton.Click += (_, _) => ShowPage(MobilePage.Settings);
         SplitPageButton.Click += (_, _) => ShowPage(MobilePage.Split);
+        MachinePageButton.Click += (_, _) => ShowPage(MobilePage.Machine); // DNC-01
+        RailMachineButton.Click += (_, _) => ShowPage(MobilePage.Machine);
         RailFileButton.Click += (_, _) => ShowPage(MobilePage.File);
         RailCodeButton.Click += (_, _) => ShowPage(MobilePage.Edit);
         RailGraphButton.Click += (_, _) => ShowPage(MobilePage.Simulate);
@@ -2331,7 +2333,7 @@ public partial class MainView : UserControl
             Grid.SetRow(PageSwitch, 0);
             PageSwitch.HorizontalAlignment = HorizontalAlignment.Center;
             PageSwitch.VerticalAlignment = VerticalAlignment.Center;
-            PageSwitch.Width = Math.Clamp(_width - 460, 300, 560);
+            PageSwitch.Width = Math.Clamp(_width - 460, 300, 660); // DNC-01: 6 abas
             PageSwitch.Margin = new Thickness(0, 0, 40, 2);
             PageSwitch.ZIndex = 3;
         }
@@ -2393,6 +2395,7 @@ public partial class MainView : UserControl
         Split,
         Simulate,
         Settings,
+        Machine,
     }
 
     private MobilePage _page = MobilePage.Edit;
@@ -2425,6 +2428,8 @@ public partial class MainView : UserControl
         SplitPageButton.IsChecked = page == MobilePage.Split;
         GraphPageButton.IsChecked = page == MobilePage.Simulate;
         SettingsPageButton.IsChecked = page == MobilePage.Settings;
+        MachinePageButton.IsChecked = page == MobilePage.Machine;
+        RailMachineButton.IsChecked = page == MobilePage.Machine;
         HeaderCodeButton.IsChecked = page == MobilePage.Edit;
         HeaderGraphButton.IsChecked = graphOnly;
         RailFileButton.IsChecked = page == MobilePage.File;
@@ -2440,7 +2445,20 @@ public partial class MainView : UserControl
 
         bool split = page == MobilePage.Split && !_landscape;
         bool stacked = split && _narrow == true; // celular em pé: código em cima, simulação embaixo
-        EditorHost.IsVisible = page == MobilePage.Edit || split;
+        // DNC-01: no PC a aba Máquina fica à direita do código (mostra a linha que está saindo); no celular, tela inteira
+        bool machine = page == MobilePage.Machine;
+        bool machineBeside = machine && _narrow != true && !_landscape;
+        MachinePage.IsVisible = machine;
+        Grid.SetColumn(MachinePage, machineBeside ? 2 : 0);
+        Grid.SetColumnSpan(MachinePage, machineBeside ? 1 : 3);
+        Grid.SetRow(MachinePage, 0);
+        Grid.SetRowSpan(MachinePage, 3);
+        if (machine)
+        {
+            EnsureMachinePage();
+        }
+
+        EditorHost.IsVisible = page == MobilePage.Edit || split || machineBeside;
         GraphHost.IsVisible = graphOnly || split;
         FilePage.IsVisible = page == MobilePage.File;
         SettingsPage.IsVisible = page == MobilePage.Settings;
@@ -2462,7 +2480,7 @@ public partial class MainView : UserControl
         }
         else
         {
-            Workspace.ColumnDefinitions = new ColumnDefinitions(split ? "*,6,*" : "*,0,0");
+            Workspace.ColumnDefinitions = new ColumnDefinitions(split ? "*,6,*" : machineBeside ? "5*,6,6*" : "*,0,0");
             Workspace.RowDefinitions = new RowDefinitions("*");
             Splitter.ResizeDirection = GridResizeDirection.Columns;
             Grid.SetColumn(EditorHost, 0);
