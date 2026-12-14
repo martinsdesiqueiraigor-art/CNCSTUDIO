@@ -40,6 +40,22 @@ public sealed record LatheToolShape(
     public const double SeatHeight = 0.8;
 
     /// <summary>
+    /// Escala do calço em relação ao inserto (pelo centro dele): o calço é menor que a pastilha, para as arestas de corte
+    /// ficarem em balanço e não tocarem a peça.
+    /// </summary>
+    public const double ShimScale = 0.9;
+
+    /// <summary>Contorno do calço no plano XZ: o inserto reduzido pelo centro dele (<see cref="ShimScale"/>), por dentro do inserto.</summary>
+    public IReadOnlyList<(double X, double Z)> Shim
+    {
+        get
+        {
+            double cx = Insert.Average(p => p.X), cz = Insert.Average(p => p.Z);
+            return [.. Insert.Select(p => (cx + ((p.X - cx) * ShimScale), cz + ((p.Z - cz) * ShimScale)))];
+        }
+    }
+
+    /// <summary>
     /// Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte. <paramref name="RadialWidth"/>
     /// (TORNO-BEDAME-FACE-01): largura do corte no raio, para dentro do X programado (bedame de face); 0 = corta só no raio da ponta.
     /// </summary>
