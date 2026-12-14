@@ -403,8 +403,8 @@ public static class SceneMeshes
 
             if (first && !part.Round && kind is not (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace))
             {
-                // Sede do inserto: chapa escura um pouco maior que o inserto, sobre o cabo
-                Extrude(holder, Ring(Scale(shape.Insert, 1.16), part.Y1), new Point3(0, LatheToolShape.SeatHeight, 0), dark);
+                // Calço do inserto: chapa escura um pouco menor que o inserto, sobre o cabo (as arestas de corte ficam em balanço)
+                Extrude(holder, Ring(shape.Shim, part.Y1), new Point3(0, LatheToolShape.SeatHeight, 0), dark);
             }
 
             first = false;
@@ -412,13 +412,14 @@ public static class SceneMeshes
 
         if (shape.Holders.Count > 0 && shape.Holders[0].Round)
         {
-            // Barra interna: sede escura no ponto de apoio do inserto
-            Extrude(holder, Ring(Scale(shape.Insert, 1.12), -half - 0.8), new Point3(0, 0.8, 0), dark);
+            // Barra interna: calço escuro, menor que o inserto, no ponto de apoio
+            Extrude(holder, Ring(shape.Shim, -half - 0.8), new Point3(0, 0.8, 0), dark);
         }
 
         // Inserto: pastilha de metal duro (cor escura de cobertura), com chanfro e face de cima mais clara
         var insert = SolidMesh.Create(96);
-        BeveledPrism(insert, shape.Insert, -half, half, Math.Min(0.5, half * 0.3), carbide);
+        double insertBevel = Math.Min(0.5, half * 0.3);
+        BeveledPrism(insert, shape.Insert, -half, half, insertBevel, carbide);
         Extrude(insert, Ring(Scale(shape.Insert, 0.9), half), new Point3(0, 0.06, 0), carbideTop);
 
         double cx = shape.Insert.Average(p => p.X), cz = shape.Insert.Average(p => p.Z);
@@ -456,7 +457,11 @@ public static class SceneMeshes
             Screw(holder, px, ptop + 1.2, pz, 3.2, 0.4, steel);
         }
 
-        return (insert.Transformed(LatheToWorld), holder.Transformed(LatheToWorld));
+        // Aresta de corte (contorno do inserto no alto da face de corte, abaixo do chanfro de cima) na altura do centro da peça:
+        // a ponta da pastilha e a frente do bedame cortam na linha de centro, como a ferramenta é presa na máquina
+        double edgeY = half - Math.Min(insertBevel, shape.Thickness / 3);
+        Point3 ToWorld(Point3 p) => LatheToWorld(p with { Y = p.Y - edgeY });
+        return (insert.Transformed(ToWorld), holder.Transformed(ToWorld));
     }
 
     // ── Primitivas da ferramenta do torno (coordenadas do torno: X raio, Y altura, Z eixo) ──
