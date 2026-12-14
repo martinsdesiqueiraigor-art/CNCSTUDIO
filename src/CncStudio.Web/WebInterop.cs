@@ -117,6 +117,14 @@ internal static partial class WebInterop
     [JSImport("programLoaded", Module)]
     public static partial void ProgramLoaded([JSMarshalAs<JSType.String>] string name);
 
+    /// <summary>WEB-GRAFICO-01: volta ao Início da plataforma (botão da coluna do celular deitado).</summary>
+    [JSImport("goHome", Module)]
+    public static partial void GoHome();
+
+    /// <summary>WEB-CEL-02: abre outro módulo da plataforma pelo menu Módulos (calculadoras, macro, cam).</summary>
+    [JSImport("openModule", Module)]
+    public static partial void OpenModule([JSMarshalAs<JSType.String>] string id);
+
     [JSImport("vibrate", Module)]
     public static partial void Vibrate([JSMarshalAs<JSType.Number>] int milliseconds);
 
@@ -139,6 +147,29 @@ internal static partial class WebInterop
         [JSMarshalAs<JSType.String>] string text,
         [JSMarshalAs<JSType.Number>] int line,
         [JSMarshalAs<JSType.String>] string title);
+
+    /// <summary>Campo nativo em cima do campo do Avalonia (celular): onInput a cada letra, onDone(valor, enter) ao sair.</summary>
+    [JSImport("openInlineField", Module)]
+    public static partial void OpenInlineField(
+        [JSMarshalAs<JSType.Number>] double x,
+        [JSMarshalAs<JSType.Number>] double y,
+        [JSMarshalAs<JSType.Number>] double width,
+        [JSMarshalAs<JSType.Number>] double height,
+        [JSMarshalAs<JSType.String>] string value,
+        [JSMarshalAs<JSType.String>] string kind,
+        [JSMarshalAs<JSType.Number>] double fontSize,
+        [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> onInput,
+        [JSMarshalAs<JSType.Function<JSType.String, JSType.Boolean>>] Action<string, bool> onDone);
+
+    [JSImport("moveInlineField", Module)]
+    public static partial void MoveInlineField(
+        [JSMarshalAs<JSType.Number>] double x,
+        [JSMarshalAs<JSType.Number>] double y,
+        [JSMarshalAs<JSType.Number>] double width,
+        [JSMarshalAs<JSType.Number>] double height);
+
+    [JSImport("closeInlineField", Module)]
+    public static partial void CloseInlineField();
 
     // ───────────── Conta (account.js) ─────────────
 

@@ -19,12 +19,18 @@ public static class SimulationFactory
     /// <summary>No celular: grade menor para manter a tela fluida (um quarto das células).</summary>
     public const int PhoneCells = 200;
 
+    /// <summary>WEB-GRAFICO-01: celular com a definição alta ligada (entre o celular e o PC, para caber na memória do navegador).</summary>
+    public const int PhoneHighCells = 320;
+
     /// <summary>Área de desenho com o lado menor abaixo disto (em unidades da tela) conta como celular.</summary>
     public const double PhoneMaxSide = 600;
 
     /// <summary>Resolução da grade para uma área de desenho de largura × altura (unidades da tela).</summary>
-    public static int CellsFor(double width, double height) =>
-        Math.Min(width, height) < PhoneMaxSide ? PhoneCells : DesktopCells;
+    public static int CellsFor(double width, double height) => CellsFor(width, height, highDetail: false);
+
+    /// <summary>Igual ao de cima; com "highDetail" o celular usa <see cref="PhoneHighCells"/> (o PC não muda).</summary>
+    public static int CellsFor(double width, double height, bool highDetail) =>
+        Math.Min(width, height) >= PhoneMaxSide ? DesktopCells : highDetail ? PhoneHighCells : PhoneCells;
 
     /// <summary>
     /// Perfil de corte de cada ferramenta: o do setup; senão, o que veio no pacote do CAM (<paramref name="fromPackage"/>, UX-04h C2:
@@ -94,7 +100,7 @@ public static class SimulationFactory
 
     /// <summary>Voxels no lado maior e no total: PC e celular (mesma regra de <see cref="CellsFor"/>).</summary>
     public static (int PerSide, long Total) VoxelLimits(int maxCellsPerSide) =>
-        maxCellsPerSide >= DesktopCells ? (320, 16_000_000) : (160, 2_500_000);
+        maxCellsPerSide >= DesktopCells ? (320, 16_000_000) : maxCellsPerSide >= PhoneHighCells ? (240, 6_000_000) : (160, 2_500_000);
 
     /// <summary>
     /// Bruto em voxels, na peça parada: o do setup (bloco, ou cilindro/tubo no eixo escolhido), o bruto dado ou uma

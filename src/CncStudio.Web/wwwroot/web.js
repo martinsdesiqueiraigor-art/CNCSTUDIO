@@ -112,6 +112,59 @@ export function editText(text, line, title) {
     });
 }
 
+/**
+ * Campo nativo de uma linha posto exatamente em cima do campo desenhado pelo Avalonia (o teclado do celular
+ * não escreve nos campos do Avalonia). Parece que se digita no próprio campo. onInput a cada letra;
+ * onDone(valor, enter) ao sair do campo ou no Enter.
+ */
+let inlineField = null;
+
+export function openInlineField(x, y, w, h, value, kind, fontSize, onInput, onDone) {
+    closeInlineField();
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value || '';
+    input.spellcheck = false;
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', kind === 'number' ? 'off' : 'characters');
+    input.setAttribute('enterkeyhint', 'done');
+    input.style.cssText = 'position:fixed;z-index:9999;box-sizing:border-box;margin:0;padding:0 10px;' +
+        'border:2px solid #f0883e;border-radius:4px;background:#0d1117;color:#e6edf3;caret-color:#f0883e;outline:none;' +
+        'font:' + (fontSize || 14) + 'px ui-monospace,"Cascadia Mono","DejaVu Sans Mono",Menlo,Consolas,monospace';
+    let done = false;
+    const finish = enter => {
+        if (done) return;
+        done = true;
+        if (inlineField === input) inlineField = null;
+        const v = input.value;
+        input.remove();
+        onDone(v, !!enter);
+    };
+    input.addEventListener('input', () => onInput(input.value));
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { finish(false); }
+    });
+    input.addEventListener('blur', () => finish(false));
+    input._finish = finish;
+    inlineField = input;
+    moveInlineField(x, y, w, h);
+    document.body.appendChild(input);
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+}
+
+export function moveInlineField(x, y, w, h) {
+    if (!inlineField) return;
+    Object.assign(inlineField.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+}
+
+export function closeInlineField() {
+    if (inlineField) inlineField._finish(false);
+}
+
 // ───────────── Botão "Abrir" com <input type="file"> de verdade ─────────────
 // Um campo de arquivo transparente fica exatamente em cima do botão "Abrir" desenhado pelo Avalonia.
 // Assim o toque do usuário cai direto no campo nativo (alguns navegadores e apps só abrem o seletor
@@ -218,6 +271,16 @@ export function storageSet(key, value) {
 }
 
 /** Vibração curta no toque (Android; no iPhone o navegador não vibra). */
+/** WEB-GRAFICO-01: pede à plataforma (platform-ui.js) para voltar ao Início. */
+export function goHome() {
+    window.dispatchEvent(new CustomEvent('casillas:go-home'));
+}
+
+/** WEB-CEL-02: pede à plataforma (platform-ui.js) para abrir outro módulo (menu Módulos do Code). */
+export function openModule(id) {
+    window.dispatchEvent(new CustomEvent('casillas:open-module', { detail: id }));
+}
+
 export function vibrate(ms) {
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch { }
 }

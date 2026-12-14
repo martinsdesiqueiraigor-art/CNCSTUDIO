@@ -194,6 +194,23 @@ public sealed class SimulationScene
     /// <summary>Material transparente: deixa ver a ferramenta por dentro da peça (opção "Ver").</summary>
     public bool TransparentMaterial { get; set; }
 
+    /// <summary>WEB-GRAFICO-01: definição alta (no torno, a volta da peça com o dobro de divisões).</summary>
+    public bool HighDetail
+    {
+        get => _highDetail;
+        set
+        {
+            if (value != _highDetail)
+            {
+                _highDetail = value;
+                _turningVersion = -1;
+                Refresh();
+            }
+        }
+    }
+
+    private bool _highDetail;
+
     /// <summary>Torno: mostra a peça com 1/4 removido (vê o perfil e o furo por dentro).</summary>
     public bool QuarterSection
     {
@@ -251,7 +268,7 @@ public sealed class SimulationScene
         {
             _turningVersion = _turning.Version;
             SceneObject part = _objects.First(o => o.Id == "material/0");
-            part.Replace(SceneMeshes.Turning(_turning, _quarterSection, _palette));
+            part.Replace(SceneMeshes.Turning(_turning, _quarterSection, _palette, _highDetail));
             changed.Add(part);
         }
 

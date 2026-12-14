@@ -112,7 +112,7 @@ async function allowed(mod) {
 /** Abre um módulo (ou o início). */
 export function openModule(id) {
   const mod = MODULES.find(m => m.id === id);
-  if (mod && mod.url) { window.open(mod.url, '_blank', 'noopener'); return; }
+  if (mod && mod.url) { window.open(withReturn(mod.url), '_blank', 'noopener'); return; }
   if (mod && mod.soon) { toast(mod.name + ': em breve'); return; }
   if (mod && mod.desktop) { toast(mod.name + ' está no Casillas Code para Windows'); return; }
   if (GATED.has(id)) { allowed(mod).then(ok => { if (ok) doOpen(id); }); return; }
@@ -166,6 +166,15 @@ function chip(text, kind) {
 // O Consultor Técnico mora dentro do app Casillas (calculadora): o botão só abre esse módulo lá
 const CONSULTOR_URL = 'https://martinsdesiqueiraigor-art.github.io/Casillas_app_2/#/modulo/consultor-tecnico';
 
+// CALC-PWA-01: a calculadora tem o botão "Plataforma Casillas"; ?voltar= diz para onde voltar (prévia volta para a prévia)
+const CALC_BASE = 'https://martinsdesiqueiraigor-art.github.io/Casillas_app_2/';
+export function withReturn(url, origin = location.origin) {
+  if (!url.startsWith(CALC_BASE) || !/^https:/.test(origin)) return url;
+  const i = url.indexOf('#');
+  const head = i < 0 ? url : url.slice(0, i), hash = i < 0 ? '' : url.slice(i);
+  return head + (head.includes('?') ? '&' : '?') + 'voltar=' + encodeURIComponent(origin) + hash;
+}
+
 function consultorBanner() {
   const b = make('div', null, 'position:relative;overflow:hidden;display:flex;align-items:center;gap:6px;min-height:128px;margin-bottom:10px;padding:12px 8px 12px 14px;border-radius:16px;border:1px solid #ff9a4d55;background:linear-gradient(120deg,#2b1a0b 0%,#161b22 70%);box-sizing:border-box');
   b.className = 'pl-banner';
@@ -177,7 +186,7 @@ function consultorBanner() {
   );
   const go = make('button', 'Abrir Consultor Técnico', 'align-self:flex-start;margin-top:3px;min-height:38px;padding:0 12px;white-space:nowrap;border:0;border-radius:10px;background:linear-gradient(180deg,#ff8a33,#ef6a0e);color:#1a0d02;font:800 12.5px system-ui,sans-serif;cursor:pointer');
   go.type = 'button';
-  go.addEventListener('click', () => window.open(CONSULTOR_URL, '_blank', 'noopener'));
+  go.addEventListener('click', () => window.open(withReturn(CONSULTOR_URL), '_blank', 'noopener'));
   txt.append(go);
   const pics = make('div', null, 'flex:none;display:flex;align-items:flex-end;margin-right:-6px');
   pics.className = 'pl-mascots';
@@ -331,10 +340,22 @@ function showHome() {
   homeEl = el;
 }
 
+// WEB-GRAFICO-01: no Code com o celular deitado a barra some (o Code mostra o Início na coluna da esquerda)
+const landscapePhone = window.matchMedia('(max-height: 519px) and (pointer: coarse)');
+
 function drawDock() {
-  const home = current === 'inicio';
+  // WEB-CEL-02: o Code não tem mais a barra Início | Code (o Início fica no menu Módulos e na coluna do celular deitado)
+  const home = current === 'inicio' || current === 'code';
   // no Início não há barra: os cartões fazem a navegação (a altura vira 0 para as telas usarem o espaço)
-  document.documentElement.style.setProperty('--dock-h', home ? '0px' : DOCK_H);
+  const dockH = home ? '0px' : DOCK_H;
+  const changed = document.documentElement.style.getPropertyValue('--dock-h') !== dockH;
+  document.documentElement.style.setProperty('--dock-h', dockH);
+  // WEB-GRAFICO-01: a barra some ou volta sem o navegador mudar de tamanho (ex.: girar o celular no Code);
+  // o Avalonia só remede a área com um "resize", sem ele ficava uma faixa vazia embaixo e o app cortado
+  if (changed) {
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 350); // de novo depois da animação de girar a tela
+  }
   if (!dockEl) {
     dockEl = make('nav', null, 'position:fixed;left:0;right:0;bottom:0;height:var(--dock-h);z-index:9000;background:#0d1117;border-top:1px solid #303d4b;display:flex;padding:0 6px env(safe-area-inset-bottom,0px);box-sizing:border-box');
     document.body.append(dockEl);
@@ -356,6 +377,10 @@ function drawDock() {
     dockEl.append(b);
   });
 }
+
+landscapePhone.addEventListener('change', () => drawDock());
+window.addEventListener('casillas:go-home', () => openModule('inicio'));
+window.addEventListener('casillas:open-module', e => openModule(e.detail));
 
 // O Academy/Macro fechou sozinho (a pessoa tocou em Fechar): o Code passa a ser o atual
 window.addEventListener('casillas:module-closed', e => {
