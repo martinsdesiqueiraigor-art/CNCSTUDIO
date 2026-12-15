@@ -212,7 +212,7 @@ public static partial class LatheJobValidation
             $"Corte vai até Z{N(d.Z)}: {N(gap)} mm da castanha ({name}{(gap < min ? $"; folga mínima {N(min)} mm" : "")})", "op", d.Index);
     }
 
-    /// <summary>Menor Z cortado pela operação (G1/G2/G3, ciclo de perfil ou fim da rosca com o recuo), com a largura do bedame.</summary>
+    /// <summary>Menor Z cortado pela operação (G1/G2/G3, ciclo de perfil ou fim da rosca com o recuo); o bedame sai pelo canto de menor Z.</summary>
     public static double? LowestCutZ(LatheOperationSpec spec, LatheOperation op)
     {
         var zs = op.Moves.Where(m => m.Kind != MoveKind.Rapid).Select(m => m.Z).ToList();
@@ -231,13 +231,8 @@ public static partial class LatheJobValidation
             return null;
         }
 
-        double width = spec.Kind switch
-        {
-            LatheOpKind.Parting => spec.Parting?.ToolWidth ?? 0,
-            LatheOpKind.Grooving => spec.Groove?.ToolWidth ?? 0,
-            _ => 0,
-        };
-        return zs.Min() - width;
+        // CODE-TORNO-02: o bedame é programado pelo canto do lado da placa, que já é o menor Z que ele corta
+        return zs.Min();
     }
 
     private static string OpName(LatheJob job, int i)
