@@ -309,10 +309,11 @@ public sealed class TurningStock
     /// (<see cref="Scene.LatheToolShape.Insert"/>), posto com a ponta em (z, r). Externa (polígono para +X): em cada fatia que ele cobre,
     /// o material acima do ponto mais baixo do polígono sai; interna (polígono para −X): o material abaixo do ponto mais alto.
     /// Devolve quanto saiu, no maior raio tirado de uma fatia (0 = nada), e chama <paramref name="removedAt"/> com cada fatia que perdeu
-    /// mais que <paramref name="report"/> mm (para os avisos).
+    /// mais que <paramref name="report"/> mm (para os avisos). <paramref name="external"/>: lado da pastilha dito por quem chama (a
+    /// varredura de um rápido longo pode ter mais pontos do lado do eixo que a pastilha; CODE-BEDAME-RAIO-01); vazio = pela soma dos X.
     /// </summary>
     public double CutInsert(double z, double r, IReadOnlyList<(double X, double Z)> insert, int tool = 0, double report = double.PositiveInfinity,
-        Action<int, double>? removedAt = null)
+        Action<int, double>? removedAt = null, bool? external = null)
     {
         if (insert.Count < 3)
         {
@@ -331,8 +332,8 @@ public sealed class TurningStock
             xSum += x;
         }
 
-        bool external = xSum >= 0;
-        float reach = (float)(r + (external ? xMin : xMax)); // ponto mais fundo da pastilha: fatia que não chega nele fica de fora
+        bool outward = external ?? xSum >= 0;
+        float reach = (float)(r + (outward ? xMin : xMax)); // ponto mais fundo da pastilha: fatia que não chega nele fica de fora
         int first = Math.Max(0, (int)Math.Ceiling((z + zMin - MinZ) / SliceLength - 0.5));
         int last = Math.Min(Slices - 1, (int)Math.Floor((z + zMax - MinZ) / SliceLength - 0.5));
         const float tolerance = 1e-4f;
@@ -340,19 +341,19 @@ public sealed class TurningStock
         for (int i = first; i <= last; i++)
         {
             float outer = _outer[i], inner = _inner[i];
-            if (outer <= inner || (external ? outer <= reach + tolerance : inner >= reach - tolerance))
+            if (outer <= inner || (outward ? outer <= reach + tolerance : inner >= reach - tolerance))
             {
                 continue;
             }
 
-            if (Envelope(insert, SliceCenter(i) - z, external) is not { } e)
+            if (Envelope(insert, SliceCenter(i) - z, outward) is not { } e)
             {
                 continue;
             }
 
             float edge = (float)(r + e);
             float before = outer - inner - (HasGap(i) ? _gapOut[i] - _gapIn[i] : 0);
-            if (external)
+            if (outward)
             {
                 if (edge >= outer - tolerance)
                 {
