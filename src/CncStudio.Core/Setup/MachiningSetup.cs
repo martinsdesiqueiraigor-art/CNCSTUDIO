@@ -459,7 +459,8 @@ public sealed class SetupTool
             return $"T{Number}: as medidas da ferramenta precisam ser positivas.";
         }
 
-        if (!double.IsFinite(CornerRadius) || CornerRadius < 0 || CornerRadius > Diameter / 2)
+        bool parting = Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace;
+        if (!double.IsFinite(CornerRadius) || CornerRadius < 0 || (!parting && CornerRadius > Diameter / 2)) // no bedame o limite é a largura (abaixo)
         {
             return $"T{Number}: o raio de canto vai de 0 até metade do diâmetro.";
         }
@@ -475,7 +476,7 @@ public sealed class SetupTool
         }
 
         // CODE-BEDAME-RAIO-01: no bedame o raio é o dos cantos da frente (bedame esférico: metade da largura)
-        if (Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace && CornerRadius > InsertWidth / 2 + 1e-9)
+        if (parting && CornerRadius > InsertWidth / 2 + 1e-9)
         {
             return $"T{Number}: o raio do canto do bedame vai de 0 até metade da largura do inserto.";
         }
