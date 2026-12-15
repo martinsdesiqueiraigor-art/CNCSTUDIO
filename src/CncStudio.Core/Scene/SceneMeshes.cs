@@ -418,7 +418,7 @@ public static class SceneMeshes
 
         // Inserto: pastilha de metal duro (cor escura de cobertura), com chanfro e face de cima mais clara
         var insert = SolidMesh.Create(96);
-        double insertBevel = Math.Min(0.5, half * 0.3);
+        double insertBevel = Math.Min(0.2, half * 0.3); // chanfro fino: a aresta de corte fica rente à face de cima
         BeveledPrism(insert, shape.Insert, -half, half, insertBevel, carbide);
         Extrude(insert, Ring(Scale(shape.Insert, 0.9), half), new Point3(0, 0.06, 0), carbideTop);
 
@@ -457,10 +457,9 @@ public static class SceneMeshes
             Screw(holder, px, ptop + 1.2, pz, 3.2, 0.4, steel);
         }
 
-        // Aresta de corte (contorno do inserto no alto da face de corte, abaixo do chanfro de cima) na altura do centro da peça:
-        // a ponta da pastilha e a frente do bedame cortam na linha de centro, como a ferramenta é presa na máquina
-        double edgeY = half - Math.Min(insertBevel, shape.Thickness / 3);
-        Point3 ToWorld(Point3 p) => LatheToWorld(p with { Y = p.Y - edgeY });
+        // Face de cima do inserto (face de corte) na altura do centro da peça: a ponta da pastilha e a frente do bedame cortam na
+        // linha de centro, como a ferramenta é presa na máquina (o quebra-cavaco e o parafuso sobem dela)
+        Point3 ToWorld(Point3 p) => LatheToWorld(p with { Y = p.Y - half });
         return (insert.Transformed(ToWorld), holder.Transformed(ToWorld));
     }
 

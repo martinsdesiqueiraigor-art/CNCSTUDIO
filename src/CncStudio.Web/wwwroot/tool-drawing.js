@@ -246,10 +246,11 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
     part = [[-20, -14], [20, -14], [20, 6], [0, 6], [0, 0], [-w, 0], [-w, 6], [-20, 6]]; // ponta no fundo do canal, 6 mm abaixo da face
     caption = 'Bedame de face: lâmina paralela ao eixo, dentro do canal na face';
   } else if (parting) {
-    const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = -w / 2 - th / 2, z1 = z0 + th;
-    insert = [[0, -w], [14, -w], [14, 0], [0, 0]];
+    const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = w / 2 - th / 2, z1 = z0 + th;
+    // CODE-TORNO-02: o zero do bedame é o canto do lado da placa; o inserto vai de Z 0 a +L (para o lado da face)
+    insert = [[0, 0], [14, 0], [14, w], [0, w]];
     holders = [rect(1.5, PCROP, z0, z1)];
-    part = [[-10, -24], [7, -24], [7, -w], [0, -w], [0, 0], [7, 0], [7, 24], [-10, 24]];
+    part = [[-10, -24], [7, -24], [7, 0], [0, 0], [0, w], [7, w], [7, 24], [-10, 24]];
     caption = 'Bedame: lâmina com inserto, dentro do canal';
   } else if (thread) {
     // Referência aprovada (torno v2): pastilha triangular 60° deitada na ponta do cabo, com parafuso no centro
@@ -278,13 +279,13 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
     part = [[-10, -24], [2.5, -24], [2.5, -2.2], [0, 0], [0, 24], [-10, 24]];
     caption = 'Desbaste: pastilha rômbica 80° presa por grampo';
   }
-  legend = kind === 'bedame-face' ? 'ponta (aresta de maior Ø) · largura L ' + fmt(width) : parting ? 'ponta (canto do lado da face) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
+  legend = kind === 'bedame-face' ? 'ponta (aresta de maior Ø) · largura L ' + fmt(width) : parting ? 'ponta (canto do lado da placa) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
   let clamp = !parting && !thread && !isoCaption ? [[5.4, 8.6], [8.6, 5.4], [14.8, 11.6], [11.6, 14.8]] : null;
   let bar = null;
   if (inner) {
     const flip = pts => pts.map(([x, z]) => [-x, z]);
     insert = flip(insert); part = flip(part); circles = circles.map(([x, z, r]) => [-x, z, r]); clamp = clamp && flip(clamp);
-    const reach = Math.max(...insert.map(p => -p[0])), c = -(reach * 0.45 + BAR / 2), zStart = parting ? -Math.max(0.5, has(width) ? +width : 3) / 2 : Math.min(3.5, Math.min(...insert.map(p => p[1])) + 2.5);
+    const reach = Math.max(...insert.map(p => -p[0])), c = -(reach * 0.45 + BAR / 2), zStart = parting ? Math.max(0.5, has(width) ? +width : 3) / 2 : Math.min(3.5, Math.min(...insert.map(p => p[1])) + 2.5);
     holders = [rect(c - BAR / 2, c + BAR / 2, zStart, CROP)];
     bar = { c, zStart };
     if (parting) circles = [];

@@ -28,7 +28,7 @@ public class LathePartingTests
         LatheResult r = LatheParting.Build(Tool, 50, 40, P());
         Assert.True(r.Ok, r.Error);
         List<LatheMove> cuts = r.Operation!.Moves.Where(m => m.Kind == MoveKind.Feed).ToList();
-        Assert.All(cuts, m => Assert.Equal(-30, m.Z));
+        Assert.All(cuts, m => Assert.Equal(-33, m.Z)); // CODE-TORNO-02: canto do lado da placa = Z do corte − largura 3
         Assert.Equal(0, cuts[^1].R, 9);
         // acima do Ø 8 (raio 4) o avanço normal; do Ø 8 para baixo o reduzido, com a troca exatamente no Ø 8
         Assert.All(cuts.Where(m => m.R >= 4 - 1e-9), m => Assert.Equal(0.08, m.Feed));
@@ -40,7 +40,7 @@ public class LathePartingTests
         // sai radialmente antes de ir ao Z seguro
         LatheMove last = r.Operation.Moves[^1], beforeLast = r.Operation.Moves[^2];
         Assert.Equal((50d, 40d), (last.Z, last.R));
-        Assert.Equal((-30d, 40d), (beforeLast.Z, beforeLast.R));
+        Assert.Equal((-33d, 40d), (beforeLast.Z, beforeLast.R));
     }
 
     [Fact]
@@ -134,12 +134,12 @@ public class LathePartingTests
         Assert.Contains("SIMULE ANTES DE RODAR NA MAQUINA", program);
         Assert.Contains(dialect == CamDialect.Fanuc ? "(Sangramento)" : "; Sangramento", program);
         Assert.Contains(dialect == CamDialect.Fanuc ? "G50 S1800" : "LIMS=1800", program);
-        Assert.Contains(dialect == CamDialect.Fanuc ? "G1 X0. Z-30. F0.03" : "G1 X0 Z-30 F0.03", program);
+        Assert.Contains(dialect == CamDialect.Fanuc ? "G1 X0. Z-33. F0.03" : "G1 X0 Z-33 F0.03", program); // canto do lado da placa
         Assert.All(program.Where(c => c > 127), c => Assert.Fail($"caractere fora do ASCII no programa: {c}"));
 
         var path = MachineExecutor.Execute(GCodeParser.Parse(program, dialect == CamDialect.Fanuc ? Dialect.Fanuc : Dialect.Siemens), new MachineSettings { Machine = MachineKind.Lathe });
         var cuts = path.Moves.Where(m => !m.IsRapid).ToList();
-        Assert.All(cuts, m => Assert.Equal(-30, m.End.Z, 3));
+        Assert.All(cuts, m => Assert.Equal(-33, m.End.Z, 3));
         Assert.Equal(0, cuts.Min(m => m.End.X), 3);
     }
 

@@ -77,11 +77,12 @@ public sealed record LatheToolShape(
 
     /// <summary>
     /// Largura e posição do corte em Z. Torneamento e rosca cortam na ponta (raio de ponta);
-    /// o bedame corta a largura inteira do inserto a partir do canto da ponta do lado da face (+Z), para o lado de −Z (em direção ao mandril).
+    /// o bedame corta a largura inteira do inserto a partir do canto da ponta do lado da placa (−Z), para o lado de +Z (em direção à face).
+    /// CODE-TORNO-02 (Igor, 14/12): o zero do bedame é o canto do lado da placa, no CAM, na simulação e no desenho.
     /// </summary>
     public static CutSpec CutOf(SetupTool? tool) => KindOf(tool) switch
     {
-        ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, -Math.Max(0.1, tool.InsertWidth) / 2),
+        ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, Math.Max(0.1, tool.InsertWidth) / 2),
         // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
         ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
         ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
@@ -252,7 +253,7 @@ public sealed record LatheToolShape(
     }
 
     // Bedame (como um porta-lâmina de canal tipo DGTR 25B, 25 × 25 mm): inserto de metal duro de largura "width" com o canto da
-    // ponta (lado da face, +Z) na origem (ocupa Z de −width a 0), assentado no topo de uma cabeça fina (um pouco mais fina que o
+    // ponta do lado da placa (−Z) na origem (ocupa Z de 0 a +width, CODE-TORNO-02), assentado no topo de uma cabeça fina (um pouco mais fina que o
     // inserto, para entrar no canal), com a garra atrás dele. Atrás da cabeça o corpo alarga a 45° só para o lado +Z (oposto
     // ao mandril) até o cabo de 25 × 25 mm, com o parafuso de fixação na frente do cabo. Medidas ilustrativas, não cotas de fabricante.
     private const double PartingInsertLength = 14, PartingHeadLength = 32, PartingHeight = 25, PartingBodyLength = 140;
@@ -262,7 +263,7 @@ public sealed record LatheToolShape(
         public static PartingLayout Of(double width, double insertHeight)
         {
             double thickness = Math.Max(0.4, width - 2 * Math.Min(0.2, width * 0.1)); // cabeça mais fina que o inserto (ex.: 3 → 2,6)
-            double z0 = -width / 2 - thickness / 2;                                    // cabeça centrada no inserto
+            double z0 = width / 2 - thickness / 2;                                     // cabeça centrada no inserto
             return new PartingLayout(-insertHeight / 2, thickness, z0, z0 + thickness, ShankSize - thickness);
         }
     }
@@ -274,7 +275,7 @@ public sealed record LatheToolShape(
         double bottom = l.Top - PartingHeight + insertHeight; // cabeça e cabo com 25 mm de altura no total, abaixo do inserto
         double bodyStart = PartingHeadLength + l.Widen;
         return new LatheToolShape(
-            [(0, -width), (PartingInsertLength, -width), (PartingInsertLength, 0), (0, 0)],
+            [(0, 0), (PartingInsertLength, 0), (PartingInsertLength, width), (0, width)],
             [
                 Rect(1.5, PartingHeadLength, l.Z0, l.Z1, bottom, l.Top),                                          // cabeça (sob o inserto)
                 Rect(PartingInsertLength, PartingHeadLength, l.Z0, l.Z1, l.Top, insertHeight / 2 - 1),            // garra atrás do inserto

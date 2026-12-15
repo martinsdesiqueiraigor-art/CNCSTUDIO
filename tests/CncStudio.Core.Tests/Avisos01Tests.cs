@@ -136,9 +136,11 @@ public class Avisos01Tests
     }
 
     [Fact]
-    public void T1ComBedameRadialNoCanalDeFaceAindaAchaOG00()
+    public void T1ComBedameRadialNoCanalDeFaceUsaOSetupSalvo()
     {
-        // o setup salvo manda: com o T8 cadastrado como bedame externo, a descida do canal de face continua acusada
+        // o setup salvo manda: o T8 cadastrado como bedame externo vale na simulação. CODE-TORNO-02 (autorizado pelo Igor em 14/12):
+        // o zero do bedame passou para o canto do lado da placa e o inserto fica de Z a Z + 3; na descida G00 X27. Z2. ele fica
+        // todo fora da face (Z2 a Z5) e o G00 deixou de bater
         string program = T1Part.Read("T1.nc");
         ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc);
         var own = new MachiningSetup { Tools = [new SetupTool { Kind = ToolKind.PartExternal, Number = 8, InsertWidth = 3 }] };
@@ -146,8 +148,7 @@ public class Avisos01Tests
         MaterialSimulationParts parts = SimulationFactory.Create(a, sim, program);
         parts.Simulation.RunToEnd();
 
-        int move = Assert.Single(parts.Simulation.RapidCollisions);
-        Assert.Equal(8, a.ToolPath.Moves[move].Tool);
-        Assert.Equal("G00 X27. Z2.", program.Split('\n')[a.ToolPath.Moves[move].LineNumber - 1].Trim());
+        Assert.Equal(ToolKind.PartExternal, Assert.Single(sim.Tools, t => t.Number == 8).Kind);
+        Assert.Empty(parts.Simulation.RapidCollisions);
     }
 }
