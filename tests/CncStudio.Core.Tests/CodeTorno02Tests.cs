@@ -48,11 +48,26 @@ public class CodeTorno02Tests
         // canto de corte: os vértices do contorno do inserto mais perto da ponta programada
         double near = v.Min(q => Math.Sqrt((q.X * q.X) + (q.Z * q.Z)));
         var corner = v.Where(q => Math.Sqrt((q.X * q.X) + (q.Z * q.Z)) < near + 1e-4).ToList();
-        Assert.Equal(0, corner.Min(q => q.Y), 3);                                  // a aresta de corte no centro
+        // a aresta de corte no centro: a face de cima na altura do centro, a aresta logo abaixo do chanfro fino (até 0,2 mm)
+        Assert.InRange(corner.Min(q => q.Y), 0, 0.2 + 1e-3);
         Assert.True(corner.Max(q => q.Y) <= shape.Thickness + 1e-3);              // o corpo do inserto fica de um lado só
 
         // o corpo do inserto (sem quebra-cavaco e parafuso, que sobem da face) fica todo do lado do cabo
         Assert.True(v.Max(q => q.Y) > shape.Thickness * 0.6);
+    }
+
+    [Theory]
+    [MemberData(nameof(Tools))]
+    public void FaceDeCimaDoBedameNaLinhaDeCentro(SetupTool tool)
+    {
+        if (tool.Kind is not (ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace))
+        {
+            return;
+        }
+
+        // pedido do Igor (14/12): olhando pelo eixo, a linha de centro encosta na face do inserto (sem quebra-cavaco no bedame)
+        (SolidMesh insert, _) = SceneMeshes.LatheTool(ScenePalette.Realistic, tool);
+        Assert.InRange(Vertices(insert).Min(q => q.Y), -0.07, 0);
     }
 
     [Theory]
