@@ -94,7 +94,11 @@ public class CodeBedameRaio01Tests(Xunit.Abstractions.ITestOutputHelper output)
     public void CanalComBedameEsfericoSaiComFundoRedondo()
     {
         var (sim, bar, analysis) = CodeTorno01Tests.Simulate(Plunge("R1.5 "), withInsert: true);
-        foreach (int m in sim.RapidCollisions) output.WriteLine($"G00 no material: linha {analysis.ToolPath.Moves[m].LineNumber} {analysis.ToolPath.Moves[m].Start} -> {analysis.ToolPath.Moves[m].End}");
+        foreach (int m in sim.RapidCollisions)
+        {
+            output.WriteLine($"G00 no material: linha {analysis.ToolPath.Moves[m].LineNumber}");
+        }
+
         Assert.Empty(sim.RapidCollisions);
         // canal de Z−20 (canto do lado da placa) a Z−17; fundo no Ø20 (raio 10) no meio, subindo em arco R1,5 para as paredes
         for (int i = 0; i < bar.Slices; i++)
@@ -121,6 +125,20 @@ public class CodeBedameRaio01Tests(Xunit.Abstractions.ITestOutputHelper output)
         var (_, bar, _) = CodeTorno01Tests.Simulate(Plunge(""), withInsert: true);
         Assert.Equal(10, bar.Outer[(int)((-19.9 - bar.MinZ) / bar.SliceLength)], 2);
         Assert.Equal(10, bar.Outer[(int)((-17.1 - bar.MinZ) / bar.SliceLength)], 2);
+    }
+
+    [Fact]
+    public void ExemploDoBedameEsfericoSimulaSemRapidoNoMaterial()
+    {
+        string program = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "torno", "BEDAME_RAIO.nc"));
+        var (sim, bar, analysis) = CodeTorno01Tests.Simulate(program, withInsert: true);
+        Assert.Equal(0, analysis.ErrorCount);
+        Assert.True(sim.IsFinished);
+        Assert.Empty(sim.RapidCollisions);
+        // canal redondo de Z−15 a Z−12: fundo no Ø32 no meio e Ø40 fora
+        Assert.Equal(16, bar.Outer[(int)((-13.5 - bar.MinZ) / bar.SliceLength)], 1);
+        Assert.True(bar.Outer[(int)((-14.9 - bar.MinZ) / bar.SliceLength)] > 16.5, "o canto do canal tem que sair redondo");
+        Assert.Equal(20, bar.Outer[(int)((-10 - bar.MinZ) / bar.SliceLength)], 3);
     }
 
     [Fact]
