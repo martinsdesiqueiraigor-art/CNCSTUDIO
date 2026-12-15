@@ -48,10 +48,10 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
   const fields=document.createElement('div');fields.style.cssText='display:flex;flex-direction:column;gap:8px';
   ui.append(selector,buttons,count,preview,fields);
   selector.onchange=()=>{selected=Number(selector.value);render();};
-  const numeric=(label,key,integer=false,optional=false)=>{
+  const numeric=(label,key,integer=false,optional=false,hint='vazio = 0,4 na simulação')=>{
     const row=document.createElement('label');row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,1fr);align-items:center;gap:12px';
     const title=document.createElement('span');title.textContent=label;
-    const input=document.createElement('input');input.type='number';input.inputMode='decimal';input.step=integer?'1':'any';input.min=integer?'1':'0.001';input.required=!optional;input.value=Number.isFinite(tools[selected][key])&&!(optional&&tools[selected][key]===0)?String(tools[selected][key]):'';if(optional)input.placeholder='vazio = 0,4 na simulação';
+    const input=document.createElement('input');input.type='number';input.inputMode='decimal';input.step=integer?'1':'any';input.min=integer?'1':'0.001';input.required=!optional;input.value=Number.isFinite(tools[selected][key])&&!(optional&&tools[selected][key]===0)?String(tools[selected][key]):'';if(optional){input.placeholder=hint;input.min='0';}
     input.style.cssText='width:100%;min-width:0;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:17px';
     input.oninput=()=>{tools[selected][key]=input.value===''?(optional?0:NaN):Number(input.value);draw();updateLabels();};
     inputs[key]=input;row.append(title,input);fields.append(row);
@@ -137,7 +137,7 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     const n=v=>Number.isFinite(+v)?(+v).toLocaleString('pt-BR',{maximumFractionDigits:3}):'?';
     const name=(KINDS.find(k=>k[0]===t.Kind)||[0,'escolha o tipo'])[1];
     const mark=t._fromProgram?' · do programa'+(t._comment?' ('+t._comment+')':''):'';
-    if(LATHE.includes(t.Kind))return 'T'+t.Number+' · '+name+(PARTING.includes(t.Kind)?' L'+n(t.InsertWidth):(+t.CornerRadius>0?' R'+n(t.CornerRadius):''))+mark;
+    if(LATHE.includes(t.Kind))return 'T'+t.Number+' · '+name+(PARTING.includes(t.Kind)?' L'+n(t.InsertWidth)+(+t.CornerRadius>0?' R'+n(t.CornerRadius):''):(+t.CornerRadius>0?' R'+n(t.CornerRadius):''))+mark;
     return 'T'+t.Number+' · '+name+(Number.isFinite(+t.Diameter)?' Ø'+n(t.Diameter):'')+mark;
   }
   // Desenho ao vivo e conferência da geometria (as mesmas regras do Salvar), com o campo errado marcado
@@ -158,7 +158,8 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     selector.value=String(selected);fields.replaceChildren();for(const k of Object.keys(inputs))delete inputs[k];
     if(!tools.length){updateLabels();draw();return;}
     toolType();numeric('Número T','Number',true);
-    if(PARTING.includes(tools[selected].Kind))numeric('Largura do inserto (mm)','InsertWidth');
+    // CODE-BEDAME-RAIO-01: bedame com raio nos cantos da frente (bedame esférico: R = metade da largura)
+    if(PARTING.includes(tools[selected].Kind)){numeric('Largura do inserto (mm)','InsertWidth');numeric('Raio do canto (mm)','CornerRadius',false,true,'vazio = canto vivo');}
     if(ISO_KINDS.includes(tools[selected].Kind)){
       const p=programInserts[String(tools[selected].Number)];
       insertLists(p);}
@@ -186,6 +187,7 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
         if(!lathe&&t.Kind!=='fresa-toroidal')t.CornerRadius=0;
         if(!lathe&&!['Diameter','CuttingLength','HolderDiameter','HolderLength'].every(k=>ok(t[k])))return 'T'+t.Number+': preencha Ø de corte, comprimento de corte e o porta-ferramenta.';
         if(PARTING.includes(t.Kind)&&!ok(t.InsertWidth))return 'T'+t.Number+': informe a largura do inserto.';
+        if(PARTING.includes(t.Kind)&&!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&t.CornerRadius<=t.InsertWidth/2+1e-9))return 'T'+t.Number+': o raio do canto vai de 0 até metade da largura do inserto.';
         if(t.Kind==='broca'&&!ok(t.TipAngle))return 'T'+t.Number+': informe o ângulo da ponta.';
         if(!Number.isInteger(t.Number)||t.Number<1||t.Number>9999||nums.has(t.Number))return 'Números T devem ser únicos, entre 1 e 9999.';
         nums.add(t.Number);

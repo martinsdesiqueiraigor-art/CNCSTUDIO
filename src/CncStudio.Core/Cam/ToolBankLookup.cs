@@ -75,6 +75,7 @@ public static class ToolBankLookup
                     Number = t.Number,
                     Diameter = t.Diameter ?? 10,
                     InsertWidth = t.InsertWidth ?? SetupTool.DefaultInsertWidth,
+                    CornerRadius = BankToolTypes.IsParting(type) ? t.NoseRadius ?? 0 : 0, // CODE-BEDAME-RAIO-01: raio do canto do bedame
                     IsoCode = t.IsoCode,        // WEB-FERR-ISO-01: desenho da pastilha e posição pelo suporte
                     HolderCode = t.HolderCode,
                 };
