@@ -59,7 +59,11 @@ public sealed record LatheToolShape(
     /// Largura de corte e posição dela em Z: a ponta programada fica em "Offset" do centro do corte. <paramref name="RadialWidth"/>
     /// (TORNO-BEDAME-FACE-01): largura do corte no raio, para dentro do X programado (bedame de face); 0 = corta só no raio da ponta.
     /// </summary>
-    public readonly record struct CutSpec(double HalfWidth, double Offset, double RadialWidth = 0);
+    public readonly record struct CutSpec(double HalfWidth, double Offset, double RadialWidth = 0)
+    {
+        /// <summary>CODE-BEDAME-RAIO-01: corta só pela varredura da pastilha (<see cref="CuttingInsert"/>), sem a faixa reta.</summary>
+        public bool InsertOnly { get; init; }
+    }
 
     /// <summary>Meia largura em Z do corte do bedame de face: só a aresta da ponta (a lâmina é paralela a Z).</summary>
     public const double FaceBladeEdge = 0.05;
@@ -82,7 +86,9 @@ public sealed record LatheToolShape(
     /// </summary>
     public static CutSpec CutOf(SetupTool? tool) => KindOf(tool) switch
     {
-        ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, Math.Max(0.1, tool.InsertWidth) / 2),
+        // CODE-BEDAME-RAIO-01: bedame com raio corta pelo contorno arredondado (pastilha), não pela faixa reta
+        ToolKind.PartExternal or ToolKind.PartInternal => new CutSpec(Math.Max(0.1, tool!.InsertWidth) / 2, Math.Max(0.1, tool.InsertWidth) / 2)
+        { InsertOnly = PartingRadius(tool) > 0 },
         // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
         ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
         ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
@@ -95,7 +101,46 @@ public sealed record LatheToolShape(
     /// ferramenta cadastrada (setup ou cabeçalho do programa). Sem cadastro, rosca, bedame e broca: null (corta como antes, pela ponta).
     /// </summary>
     public static IReadOnlyList<(double X, double Z)>? CuttingInsert(SetupTool? tool) =>
-        tool is { IsLathe: true, Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } ? Of(tool).Insert : null;
+        tool is { IsLathe: true, Kind: ToolKind.TurnExternal or ToolKind.TurnInternal }
+        || (tool is { IsLathe: true, Kind: ToolKind.PartExternal or ToolKind.PartInternal } && PartingRadius(tool) > 0) ? Of(tool).Insert : null;
+
+    /// <summary>CODE-BEDAME-RAIO-01: raio dos cantos da frente do bedame, limitado à metade da largura; 0 = canto vivo.</summary>
+    public static double PartingRadius(SetupTool? tool) =>
+        tool is { Kind: ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace, CornerRadius: > 0 } t && double.IsFinite(t.CornerRadius)
+            ? Math.Min(t.CornerRadius, Math.Max(0.5, t.InsertWidth) / 2) : 0;
+
+    /// <summary>
+    /// CODE-BEDAME-RAIO-01: frente do bedame (aresta em X = 0, de Z 0 a "width") com os dois cantos arredondados em "radius", do
+    /// ponto (radius, 0) ao (radius, width), em arcos de 5°. Sem raio: os dois cantos vivos. Mesma conta do roundedFront do tool-drawing.js.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)> RoundedFront(double width, double radius)
+    {
+        double r = Math.Clamp(radius, 0, width / 2);
+        if (r < 1e-6)
+        {
+            return [(0, 0), (0, width)];
+        }
+
+        const int n = 18;
+        var pts = new List<(double X, double Z)>(2 * n + 2);
+        for (int i = 0; i <= n; i++)
+        {
+            double a = (90 - (90.0 * i / n)) * Math.PI / 180;
+            pts.Add((r - (r * Math.Cos(a)), r - (r * Math.Sin(a))));
+        }
+
+        for (int i = 0; i <= n; i++)
+        {
+            double a = 90.0 * i / n * Math.PI / 180;
+            (double X, double Z) p = (r - (r * Math.Cos(a)), width - r + (r * Math.Sin(a)));
+            if (Math.Abs(p.X - pts[^1].X) > 1e-9 || Math.Abs(p.Z - pts[^1].Z) > 1e-9)
+            {
+                pts.Add(p);
+            }
+        }
+
+        return pts;
+    }
 
     public static LatheToolShape Of(SetupTool? tool)
     {
@@ -103,8 +148,8 @@ public sealed record LatheToolShape(
         double width = Math.Max(0.5, tool?.InsertWidth ?? SetupTool.DefaultInsertWidth);
         LatheToolShape shape = kind switch
         {
-            ToolKind.PartExternal or ToolKind.PartInternal => Parting(width),
-            ToolKind.PartFace => FaceParting(width),
+            ToolKind.PartExternal or ToolKind.PartInternal => Parting(width, PartingRadius(tool)),
+            ToolKind.PartFace => FaceParting(width, PartingRadius(tool)),
             ToolKind.ThreadExternal or ToolKind.ThreadInternal => Thread(),
             _ => InsertIso.Parse(tool?.IsoCode) is { } iso ? IsoTurning(iso, InsertIso.HolderApproach(tool?.HolderCode)) : Turning(),
         };
@@ -268,14 +313,14 @@ public sealed record LatheToolShape(
         }
     }
 
-    private static LatheToolShape Parting(double width)
+    private static LatheToolShape Parting(double width, double radius = 0)
     {
         const double insertHeight = 8;
         PartingLayout l = PartingLayout.Of(width, insertHeight);
         double bottom = l.Top - PartingHeight + insertHeight; // cabeça e cabo com 25 mm de altura no total, abaixo do inserto
         double bodyStart = PartingHeadLength + l.Widen;
         return new LatheToolShape(
-            [(0, 0), (PartingInsertLength, 0), (PartingInsertLength, width), (0, width)],
+            [(PartingInsertLength, 0), (PartingInsertLength, width), .. RoundedFront(width, radius).Reverse()],
             [
                 Rect(1.5, PartingHeadLength, l.Z0, l.Z1, bottom, l.Top),                                          // cabeça (sob o inserto)
                 Rect(PartingInsertLength, PartingHeadLength, l.Z0, l.Z1, l.Top, insertHeight / 2 - 1),            // garra atrás do inserto
@@ -290,12 +335,12 @@ public sealed record LatheToolShape(
     /// TORNO-BEDAME-FACE-01: bedame de face. A lâmina sai paralela a Z (para longe da face) com a largura no raio, do X programado
     /// (aresta de maior Ø, na origem) para dentro (−X); o cabo de 25 mm volta para fora (+X), atrás da lâmina.
     /// </summary>
-    private static LatheToolShape FaceParting(double width)
+    private static LatheToolShape FaceParting(double width, double radius = 0)
     {
         const double insertHeight = 8, blade = 24;
         double top = insertHeight / 2, shankZ = PartingInsertLength + blade;
         return new LatheToolShape(
-            [(-width, 0), (0, 0), (0, PartingInsertLength), (-width, PartingInsertLength)],
+            [.. RoundedFront(width, radius).Select(p => (-p.Z, p.X)).Reverse(), (0, PartingInsertLength), (-width, PartingInsertLength)],
             [
                 Rect(-width, 0, PartingInsertLength, shankZ, -top, top - 1),                                   // lâmina, da largura do inserto
                 Rect(-width, 80, shankZ, shankZ + ShankSize, top - ShankSize, top),                            // cabo 25 × 25
