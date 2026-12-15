@@ -186,7 +186,7 @@ public static partial class ProgramSetupHeader
         {
             Type = type,
             IsoCode = turning && shortIso is null ? t.IsoCode : null,
-            NoseRadius = turning && t.CornerRadius > 0 ? t.CornerRadius : null,
+            NoseRadius = (turning || t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace) && t.CornerRadius > 0 ? t.CornerRadius : null, // CODE-BEDAME-RAIO-01: R do bedame
             InsertWidth = t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace ? t.InsertWidth : null,
             HolderCode = turning ? t.HolderCode : null,
         });
