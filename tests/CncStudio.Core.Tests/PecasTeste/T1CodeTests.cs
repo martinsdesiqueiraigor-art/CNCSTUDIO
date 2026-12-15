@@ -27,12 +27,14 @@ public class T1CodeTests(Xunit.Abstractions.ITestOutputHelper output)
         output.WriteLine($"barra Ø{2 * bar.Radius:0.##}, Z {bar.MinZ:0.##} a {bar.MaxZ:0.##}");
 
         // Ø no fim, longe das arestas: Ø40, cone no meio (Ø43), Ø46 e fundo do canal Ø27 (tolerância 0,1 no Ø). O canal só no
-        // começo (Z−21,5): o pacote do torno não leva a largura do bedame e o simulador corta só no ponto programado (achado 4). No cone, 0,4: o
+        // começo (Z−24,5): o pacote do torno não leva a largura do bedame e o simulador corta só no ponto programado (achado 4). No cone, 0,4: o
         // simulador corta a fatia da ponta com a largura do raio dela no mesmo raio, e no cone isso rebaixa um pouco a fatia de trás
         // TORNO-TNR-01 (autorizado na ficha): com a compensação no computador o programa leva a ponta teórica, que no cone fica dentro
         // do perfil; o simulador corta só pela ponta programada (achado 1, CODE-TORNO-01), então o cone simulado fica menor: Ø42,73
         // antes da TNR-01, Ø42,53 agora (tolerância 0,4 → 0,6). Na máquina a pastilha R0,4 deixa o cone em Ø43.
-        (double Z, double D, double Tol)[] outer = [(-35, 40, 0.1), (-50, 43, 0.6), (-62, 46, 0.1), (-21.5, 27, 0.1)];
+        // CODE-TORNO-02 (autorizado pelo Igor em 14/12): o bedame passou a ser programado pelo canto do lado da placa; o ponto
+        // programado do canal (Z−21 a −25) foi de Z−21…−22 para Z−24…−25, e a conferência do fundo foi de Z−21,5 para Z−24,5.
+        (double Z, double D, double Tol)[] outer = [(-35, 40, 0.1), (-50, 43, 0.6), (-62, 46, 0.1), (-24.5, 27, 0.1)];
         foreach ((double z, double d, double tol) in outer)
         {
             double got = 2 * At(bar, z).Outer;

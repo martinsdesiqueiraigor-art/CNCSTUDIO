@@ -23,6 +23,8 @@ export function checkTool(t) {
     if (PARTING_KINDS.includes(t.Kind)) {
       if (!ok(t.InsertWidth)) return { message: 'Informe a largura do inserto.', field: 'InsertWidth' };
       if (t.InsertWidth > 50) return { message: 'A largura do inserto vai de 0 até 50 mm.', field: 'InsertWidth' };
+      if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= t.InsertWidth / 2 + 1e-9))
+        return { message: 'O raio do canto vai de 0 até metade da largura (' + fmt(t.InsertWidth / 2) + ' mm).', field: 'CornerRadius' };
     }
     if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= 5)) return { message: 'O raio da ponta vai de 0 até 5 mm.', field: 'CornerRadius' };
     return null;
@@ -234,22 +236,36 @@ function threadSurface(z0, z1, pitch, depth) {
 }
 
 /** Desenho do torno em mm: pastilha, corpo, detalhes (furos e parafusos) e a peça em volta da ponta. */
-export function latheDrawing(kind, width, isoCode, holderCode) {
+// CODE-BEDAME-RAIO-01: frente do bedame (aresta em X = 0, de Z 0 a w) com os dois cantos arredondados em r, do canto (r, 0) ao (r, w);
+// a mesma conta do LatheToolShape.RoundedFront do Core (arco em passos de até 5°)
+export function roundedFront(w, r) {
+  r = Math.max(0, Math.min(+r || 0, w / 2));
+  if (r < 1e-6) return [[0, 0], [0, w]];
+  const n = 18, pts = [];
+  for (let i = 0; i <= n; i++) { const a = (90 - 90 * i / n) * Math.PI / 180; pts.push([r - r * Math.cos(a), r - r * Math.sin(a)]); }
+  for (let i = 0; i <= n; i++) { const a = (90 * i / n) * Math.PI / 180; pts.push([r - r * Math.cos(a), w - r + r * Math.sin(a)]); }
+  return pts.filter((p, i, all) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 1e-9);
+}
+
+export function latheDrawing(kind, width, isoCode, holderCode, cornerRadius = 0) {
   const parting = PARTING_KINDS.includes(kind), thread = kind.startsWith('rosca');
   const inner = kind.endsWith('interna') || kind === 'bedame-interno';
   let insert, holders, circles = [], part, caption, legend, isoCaption = null;
   if (kind === 'bedame-face') {
     // TORNO-BEDAME-FACE-01: lâmina paralela a Z, largura no raio, do X programado (aresta de maior Ø, na ponta) para dentro
     const w = Math.max(0.5, has(width) ? +width : 3), zs = PCROP + 6;
-    insert = [[-w, 0], [0, 0], [0, 14], [-w, 14]];
+    const front = roundedFront(w, cornerRadius).map(([depth, along]) => [-along, depth]); // frente em Z = 0, de X 0 a −w
+    insert = [...front.slice().reverse(), [0, 14], [-w, 14]];
     holders = [rect(-w, 0, 14, zs), rect(-w, CROP, zs, zs + SHANK)];
-    part = [[-20, -14], [20, -14], [20, 6], [0, 6], [0, 0], [-w, 0], [-w, 6], [-20, 6]]; // ponta no fundo do canal, 6 mm abaixo da face
+    part = [[-20, -14], [20, -14], [20, 6], [0, 6], ...front, [-w, 6], [-20, 6]]; // ponta no fundo do canal, 6 mm abaixo da face
     caption = 'Bedame de face: lâmina paralela ao eixo, dentro do canal na face';
   } else if (parting) {
-    const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = -w / 2 - th / 2, z1 = z0 + th;
-    insert = [[0, -w], [14, -w], [14, 0], [0, 0]];
+    const w = Math.max(0.5, has(width) ? +width : 3), th = Math.max(0.4, w - 2 * Math.min(0.2, w * 0.1)), z0 = w / 2 - th / 2, z1 = z0 + th;
+    // CODE-TORNO-02: o zero do bedame é o canto do lado da placa; o inserto vai de Z 0 a +L (para o lado da face)
+    const front = roundedFront(w, cornerRadius);
+    insert = [[14, 0], [14, w], ...front.slice().reverse()];
     holders = [rect(1.5, PCROP, z0, z1)];
-    part = [[-10, -24], [7, -24], [7, -w], [0, -w], [0, 0], [7, 0], [7, 24], [-10, 24]];
+    part = [[-10, -24], [7, -24], [7, 0], ...front, [7, w], [7, 24], [-10, 24]];
     caption = 'Bedame: lâmina com inserto, dentro do canal';
   } else if (thread) {
     // Referência aprovada (torno v2): pastilha triangular 60° deitada na ponta do cabo, com parafuso no centro
@@ -278,13 +294,15 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
     part = [[-10, -24], [2.5, -24], [2.5, -2.2], [0, 0], [0, 24], [-10, 24]];
     caption = 'Desbaste: pastilha rômbica 80° presa por grampo';
   }
-  legend = kind === 'bedame-face' ? 'ponta (aresta de maior Ø) · largura L ' + fmt(width) : parting ? 'ponta (canto do lado da face) · largura L ' + fmt(width) : thread ? 'ponta da rosca · perfil 60°' : null;
+  const rr = +cornerRadius > 0 ? ' · R ' + fmt(cornerRadius) : '';
+  legend = kind === 'bedame-face' ? (rr ? 'ponta teórica (maior Ø) · L ' + fmt(width) + rr : 'ponta (aresta de maior Ø) · largura L ' + fmt(width))
+    : parting ? (rr ? 'ponta teórica (lado da placa) · L ' + fmt(width) + rr : 'ponta (canto do lado da placa) · largura L ' + fmt(width)) : thread ? 'ponta da rosca · perfil 60°' : null;
   let clamp = !parting && !thread && !isoCaption ? [[5.4, 8.6], [8.6, 5.4], [14.8, 11.6], [11.6, 14.8]] : null;
   let bar = null;
   if (inner) {
     const flip = pts => pts.map(([x, z]) => [-x, z]);
     insert = flip(insert); part = flip(part); circles = circles.map(([x, z, r]) => [-x, z, r]); clamp = clamp && flip(clamp);
-    const reach = Math.max(...insert.map(p => -p[0])), c = -(reach * 0.45 + BAR / 2), zStart = parting ? -Math.max(0.5, has(width) ? +width : 3) / 2 : Math.min(3.5, Math.min(...insert.map(p => p[1])) + 2.5);
+    const reach = Math.max(...insert.map(p => -p[0])), c = -(reach * 0.45 + BAR / 2), zStart = parting ? Math.max(0.5, has(width) ? +width : 3) / 2 : Math.min(3.5, Math.min(...insert.map(p => p[1])) + 2.5);
     holders = [rect(c - BAR / 2, c + BAR / 2, zStart, CROP)];
     bar = { c, zStart };
     if (parting) circles = [];
@@ -294,7 +312,7 @@ export function latheDrawing(kind, width, isoCode, holderCode) {
 }
 
 function latheSvg(t, kind) {
-  const d = latheDrawing(kind, t.InsertWidth, t.IsoCode, t.HolderCode);
+  const d = latheDrawing(kind, t.InsertWidth, t.IsoCode, t.HolderCode, PARTING_KINDS.includes(kind) ? t.CornerRadius : 0);
   const all = d.insert.concat(...d.holders, d.part);
   const minZ = Math.min(...all.map(p => p[1])), maxZ = Math.max(...all.map(p => p[1]));
   const minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0]));

@@ -387,6 +387,11 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
             return $"{t}: o raio de ponta vai de 0 a 50 mm.";
         }
 
+        if (BankToolTypes.IsParting(tool.Type) && tool.NoseRadius is > 0 and var pr && tool.InsertWidth is > 0 and var pw && pr > pw / 2 + 1e-9)
+        {
+            return $"{t}: no bedame o raio do canto vai de 0 até metade da largura do inserto.";
+        }
+
         if (tool.InsertWidth is not null && tool.Type is not null && !BankToolTypes.IsParting(tool.Type))
         {
             return $"{t}: a largura do inserto só vale para bedames.";

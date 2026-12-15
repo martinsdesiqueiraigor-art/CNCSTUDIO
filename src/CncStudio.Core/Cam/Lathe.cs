@@ -569,8 +569,9 @@ public static class LatheOperations
             return Fail("Furo pequeno demais para a folga de aproximação.");
         }
 
-        double zUpper = p.ZStart;
-        double zLowerTool = p.ZStart - p.Width + p.ToolWidth;   // Z da ferramenta com a aresta na parede de menor Z
+        // CODE-TORNO-02 (Igor, 14/12): o Z programado é o canto do bedame do lado da placa (menor Z); o inserto vai até Z + largura
+        double zUpper = p.ZStart - p.ToolWidth;                 // Z da ferramenta com a aresta de maior Z na parede de maior Z
+        double zLowerTool = p.ZStart - p.Width;                 // Z da ferramenta com a aresta na parede de menor Z
         double span = zUpper - zLowerTool;                      // curso útil da ferramenta (0 = largura exata)
         bool finish = p.Finish && p.Allowance > 0 && span > 1e-6;
         double wall = finish ? Math.Min(p.Allowance, span / 2) : 0;
@@ -669,7 +670,7 @@ public static class LatheOperations
     }
 }
 
-/// <summary>Canal radial. Largura do canal e da ferramenta em mm; Z de início = parede de maior Z.</summary>
+/// <summary>Canal radial. Largura do canal e da ferramenta em mm; Z de início = parede de maior Z. O G-code sai pelo canto do bedame do lado da placa.</summary>
 public sealed record GroovingParams(
     bool Internal, double SurfaceDiameter, double BottomDiameter, double ZStart, double Width, double ToolWidth,
     double Peck = 2, double Feed = 0.08, double Retract = 0.5, double Allowance = 0.1, bool Finish = true, double Clearance = 2);

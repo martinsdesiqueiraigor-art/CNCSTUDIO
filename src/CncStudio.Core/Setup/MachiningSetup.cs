@@ -474,6 +474,12 @@ public sealed class SetupTool
             return $"T{Number}: a largura do inserto vai de 0 até 50 mm.";
         }
 
+        // CODE-BEDAME-RAIO-01: no bedame o raio é o dos cantos da frente (bedame esférico: metade da largura)
+        if (Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace && CornerRadius > InsertWidth / 2 + 1e-9)
+        {
+            return $"T{Number}: o raio do canto do bedame vai de 0 até metade da largura do inserto.";
+        }
+
         if ((IsoCode?.Length ?? 0) > 40 || (HolderCode?.Length ?? 0) > 40)
         {
             return $"T{Number}: os códigos da pastilha e do suporte têm no máximo 40 caracteres.";

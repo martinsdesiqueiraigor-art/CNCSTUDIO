@@ -222,7 +222,7 @@ public sealed class TurningSimulator : IMaterialSimulation
         double drillRadius = Math.Max(0.5, _diameterOf(_moves[_moveIndex].Tool) / 2);
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         bool removed = false;
-        for (int k = first; k <= last; k++)
+        for (int k = cut.InsertOnly && insert is not null ? last + 1 : first; k <= last; k++) // CODE-BEDAME-RAIO-01: só a pastilha
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
             removed |= cut.RadialWidth > 0
@@ -236,7 +236,8 @@ public sealed class TurningSimulator : IMaterialSimulation
             Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
             if (Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6)
             {
-                removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool) > 0;
+                removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool,
+                    external: insert.Sum(q => q.X) >= 0) > 0; // lado pela pastilha, não pela varredura
             }
         }
 

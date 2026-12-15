@@ -1,7 +1,8 @@
 namespace CncStudio.Core.Cam;
 
 /// <summary>
-/// Sangramento (corte da peça), TORNO-T3: G1 radial no <see cref="CutZ"/> (Z da aresta de maior Z do bedame), do
+/// Sangramento (corte da peça), TORNO-T3: G1 radial no <see cref="CutZ"/> (Z da aresta de maior Z do bedame; o G-code sai pelo
+/// canto do lado da placa, <see cref="CutZ"/> menos a largura, CODE-TORNO-02), do
 /// <see cref="StartDiameter"/> até o <see cref="FinalDiameter"/> (0 = até o centro, a peça se solta; maior que 0 deixa um pino).
 /// <see cref="ReducedFeed"/> vale do <see cref="ReducedFromDiameter"/> para baixo. Mergulho e recuo quebram o cavaco.
 /// Tudo em mm; avanços em mm/rot.
@@ -53,6 +54,7 @@ public static class LatheParting
 
         double rStart = p.StartDiameter / 2, rFinal = p.FinalDiameter / 2, rReduced = p.ReducedFromDiameter / 2;
         double clear = rStart + p.Clearance;
+        double toolZ = p.CutZ - p.ToolWidth; // canto do bedame do lado da placa
         var moves = new List<LatheMove>();
         void Rapid(double z, double r) => moves.Add(new LatheMove(MoveKind.Rapid, z, r));
 
@@ -61,17 +63,17 @@ public static class LatheParting
         {
             if (from > rReduced + 1e-9 && to < rReduced - 1e-9)
             {
-                moves.Add(new LatheMove(MoveKind.Feed, p.CutZ, rReduced, p.Feed));
-                moves.Add(new LatheMove(MoveKind.Feed, p.CutZ, to, p.ReducedFeed));
+                moves.Add(new LatheMove(MoveKind.Feed, toolZ, rReduced, p.Feed));
+                moves.Add(new LatheMove(MoveKind.Feed, toolZ, to, p.ReducedFeed));
             }
             else
             {
-                moves.Add(new LatheMove(MoveKind.Feed, p.CutZ, to, to < rReduced - 1e-9 ? p.ReducedFeed : p.Feed));
+                moves.Add(new LatheMove(MoveKind.Feed, toolZ, to, to < rReduced - 1e-9 ? p.ReducedFeed : p.Feed));
             }
         }
 
-        Rapid(p.CutZ, safeR);
-        Rapid(p.CutZ, clear);
+        Rapid(toolZ, safeR);
+        Rapid(toolZ, clear);
         double depthTotal = rStart - rFinal;
         double done = 0, position = clear;
         while (done < depthTotal - 1e-9)
@@ -81,18 +83,18 @@ public static class LatheParting
             if (previous > 0)
             {
                 position = rStart - Math.Max(0, previous - 0.2);       // volta perto do fundo anterior
-                Rapid(p.CutZ, position);
+                Rapid(toolZ, position);
             }
 
             CutTo(position, rStart - done);
             if (done < depthTotal - 1e-9)
             {
-                Rapid(p.CutZ, rStart - Math.Max(0, done - p.Retract));  // quebra-cavaco
+                Rapid(toolZ, rStart - Math.Max(0, done - p.Retract));  // quebra-cavaco
             }
         }
 
-        Rapid(p.CutZ, clear);
-        Rapid(p.CutZ, safeR);
+        Rapid(toolZ, clear);
+        Rapid(toolZ, safeR);
         Rapid(safeZ, safeR);
         List<string> warnings = [Warning];
         if (p.FinalDiameter == 0)

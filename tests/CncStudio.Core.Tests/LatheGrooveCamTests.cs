@@ -22,7 +22,10 @@ public class LatheGrooveCamTests
         return (path.Moves.Where(m => !m.IsRapid).ToList(), text);
     }
 
-    /// <summary>Faixas de Z cobertas pela ferramenta (aresta de maior Z = Z do programa) em pontos com raio na altura do fundo ou mais fundo.</summary>
+    /// <summary>
+    /// Faixas de Z cobertas pela ferramenta em pontos com raio na altura do fundo ou mais fundo. CODE-TORNO-02 (Igor, 14/12): o Z do
+    /// programa é o canto do lado da placa (aresta de menor Z); o bedame cobre de Z a Z + largura.
+    /// </summary>
     private static bool Covers(List<Move> cuts, double toolWidth, double zFrom, double zTo, Func<double, bool> deepEnough)
     {
         var intervals = new List<(double Lo, double Hi)>();
@@ -34,7 +37,7 @@ public class LatheGrooveCamTests
                 double x = m.Start.X + (m.End.X - m.Start.X) * t, zz = m.Start.Z + (m.End.Z - m.Start.Z) * t;
                 if (deepEnough(x))
                 {
-                    intervals.Add((zz - toolWidth, zz));
+                    intervals.Add((zz, zz + toolWidth));
                 }
             }
         }
@@ -61,8 +64,8 @@ public class LatheGrooveCamTests
         Assert.Equal(11, cuts.Min(m => Math.Min(m.Start.X, m.End.X)), 3);          // fundo Ø22, nunca abaixo
         double zTop = cuts.Where(m => Math.Min(m.Start.X, m.End.X) < 14.99).Max(m => Math.Max(m.Start.Z, m.End.Z));
         double zBottom = cuts.Where(m => Math.Min(m.Start.X, m.End.X) < 14.99).Min(m => Math.Min(m.Start.Z, m.End.Z));
-        Assert.Equal(-20, zTop, 3);                // aresta alta na parede de cima
-        Assert.Equal(-28, zBottom - 3, 3);         // aresta baixa (Z − largura) na parede de baixo
+        Assert.Equal(-20, zTop + 3, 3);            // aresta alta (Z + largura) na parede de cima
+        Assert.Equal(-28, zBottom, 3);             // canto do lado da placa (Z do programa) na parede de baixo
         Assert.True(Covers(cuts, 3, -20, -28, x => x <= 11.0 + 1e-6), text);
     }
 
@@ -82,7 +85,7 @@ public class LatheGrooveCamTests
     {
         var (cuts, _) = Run(new GroovingParams(false, 30, 24, -10, 3, 3), CamDialect.Fanuc);
         Assert.Equal(12, cuts.Min(m => Math.Min(m.Start.X, m.End.X)), 3);
-        Assert.All(cuts, m => Assert.True(m.Start.Z <= -10 + 1e-6 && m.End.Z <= -10 + 1e-6 && m.Start.Z >= -10 - 1e-6));
+        Assert.All(cuts, m => Assert.True(Math.Abs(m.Start.Z + 13) < 1e-6 && Math.Abs(m.End.Z + 13) < 1e-6)); // canto do lado da placa: −10 − 3
     }
 
     [Fact]

@@ -62,7 +62,9 @@ public static class TurningChecks
     {
         Func<int, LatheToolShape.CutSpec> cutOf = t => LatheToolShape.CutOf(toolOf(t));
         TurningStock reference = bar();
-        new TurningSimulator(reference, moves, diameterOf, cutOf).RunToEnd();
+        // CODE-BEDAME-RAIO-01: o bedame com raio corta pela pastilha também na referência (aresta de trás não vale para bedame)
+        new TurningSimulator(reference, moves, diameterOf, cutOf,
+            t => toolOf(t) is { Kind: ToolKind.PartExternal or ToolKind.PartInternal } p ? LatheToolShape.CuttingInsert(p) : null).RunToEnd();
         float[] refOuter = reference.Outer.ToArray(), refInner = reference.Inner.ToArray();
 
         TurningStock stock = bar();
@@ -79,7 +81,8 @@ public static class TurningChecks
             if (!holders.TryGetValue(move.Tool, out IReadOnlyList<LatheToolShape.HolderPart>? parts))
             {
                 // só no torneamento (suportes ISO); o corpo do bedame e do suporte de rosca é ilustrativo e daria aviso falso
-                parts = LatheToolShape.CuttingInsert(tool) is not null ? LatheToolShape.Of(tool).Holders : null;
+                parts = tool is { Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } && LatheToolShape.CuttingInsert(tool) is not null
+                    ? LatheToolShape.Of(tool).Holders : null;
                 holders[move.Tool] = parts;
             }
 
