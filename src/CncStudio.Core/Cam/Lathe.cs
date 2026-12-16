@@ -535,7 +535,7 @@ public static class LatheOperations
     /// <summary>
     /// Canal radial retangular em movimentos simples (roda em qualquer controle). Z do canal vai de
     /// <paramref name="zStart"/> (parede de maior Z) a <paramref name="zStart"/> − <paramref name="width"/>.
-    /// A ferramenta tem a largura <paramref name="toolWidth"/> e seu Z de programa é a aresta do lado de maior Z.
+    /// A ferramenta tem a largura <paramref name="toolWidth"/> e seu Z de programa é o canto do lado da placa (menor Z; CODE-TORNO-02B).
     /// Desbaste em mergulhos com quebra-cavaco; acabamento (opcional) com sobremetal <paramref name="allowance"/> nas paredes e no fundo.
     /// </summary>
     public static LatheResult Grooving(LatheTool tool, double safeZ, double safeR, GroovingParams p)

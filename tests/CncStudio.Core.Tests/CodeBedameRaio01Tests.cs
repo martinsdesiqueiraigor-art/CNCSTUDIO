@@ -120,6 +120,21 @@ public class CodeBedameRaio01Tests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void SangriaAteOEixoComBedameEsfericoCortaAteOCentro()
+    {
+        // revisão do PR 295: o trecho que termina no eixo não varria a pastilha e, com raio, nada cortava
+        var (_, bar, _) = CodeTorno01Tests.Simulate(Plunge("R1.5 ").Replace("G01 X20.", "G01 X0."), withInsert: true);
+        Assert.InRange(bar.Outer[(int)((-18.5 - bar.MinZ) / bar.SliceLength)], 0, 0.06); // 0,05 = raio mínimo da barra no simulador
+    }
+
+    [Fact]
+    public void BedameLargoAceitaRaioMaiorQueCincoMilimetros()
+    {
+        // revisão do PR 295: o limite pelo diâmetro (10 mm de fábrica no torno) recusava L12 R6
+        Assert.Null(new SetupTool { Kind = ToolKind.PartExternal, Number = 3, InsertWidth = 12, CornerRadius = 6, Diameter = 10 }.Validate());
+    }
+
+    [Fact]
     public void BedameSemRaioContinuaComFundoReto()
     {
         var (_, bar, _) = CodeTorno01Tests.Simulate(Plunge(""), withInsert: true);
