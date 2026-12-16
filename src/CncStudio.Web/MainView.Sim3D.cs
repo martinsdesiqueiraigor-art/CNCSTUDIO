@@ -271,7 +271,7 @@ public partial class MainView
     {
         IReadOnlyList<int> hits = _view3D && _material is not null ? _material.Simulation.RapidCollisions : [];
         TurningCheckResult checks = _view3D ? _turningChecks : TurningCheckResult.Empty;
-        RapidsButton.IsVisible = hits.Count + checks.Holder.Count + checks.BackEdge.Count > 0;
+        RapidsButton.IsVisible = hits.Count + checks.Holder.Count + checks.BackEdge.Count + checks.Threads.Count > 0;
         if (!RapidsButton.IsVisible || _analysis is not { } analysis)
         {
             return;
@@ -292,6 +292,11 @@ public partial class MainView
         if (checks.BackEdge.Count > 0)
         {
             parts.Add($"{checks.BackEdge.Count} aresta");
+        }
+
+        if (checks.Threads.Count > 0)
+        {
+            parts.Add($"{checks.Threads.Count} rosca"); // CODE-ROSCA-02: furo menor que o Dmin
         }
 
         RapidsButton.Content = "⚠ " + string.Join(" · ", parts);
@@ -316,6 +321,18 @@ public partial class MainView
                 };
                 list.Children.Add(item);
             }
+        }
+
+        foreach ((int line, string text) in checks.Threads) // CODE-ROSCA-02
+        {
+            int move = Math.Max(0, analysis.ToolPath.Moves.ToList().FindIndex(m => m.LineNumber == line));
+            var item = new Button { Content = $"{text}: linha {line}", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, MinHeight = 36 };
+            item.Click += (_, _) =>
+            {
+                RapidsButton.Flyout?.Hide();
+                GoToRapid(move, line);
+            };
+            list.Children.Add(item);
         }
 
         if (checks.NoShape.Count > 0)

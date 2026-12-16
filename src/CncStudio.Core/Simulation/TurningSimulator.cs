@@ -220,6 +220,17 @@ public sealed class TurningSimulator : IMaterialSimulation
         LatheToolShape.CutSpec cut = _cutOf?.Invoke(_moves[_moveIndex].Tool) ?? new LatheToolShape.CutSpec(LatheToolShape.NoseRadius, 0);
         IReadOnlyList<(double X, double Z)>? insert = _insertOf?.Invoke(_moves[_moveIndex].Tool); // CODE-TORNO-01
         double drillRadius = Math.Max(0.5, _diameterOf(_moves[_moveIndex].Tool) / 2);
+        Move move = _moves[_moveIndex];
+        if (move.Lead > 0 && cut.ThreadTooth > 0)
+        {
+            // CODE-ROSCA-02: passe de rosca com pastilha de rosca corta o dente de 60° (fase no início do movimento)
+            Point3 q0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, q1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
+            if (_stock.CutThread(q0.Z, q0.X, q1.Z, q1.X, move.Start.Z, move.Lead, cut.ThreadTooth, !cut.ThreadInternal, move.Tool) is { } threaded)
+            {
+                return threaded;
+            }
+        }
+
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         bool removed = false;
         Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;

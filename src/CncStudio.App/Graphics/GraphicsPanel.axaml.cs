@@ -619,7 +619,7 @@ public partial class GraphicsPanel : UserControl
 
         _rapidsShown = frame.CollisionMoves.Length;
         TurningCheckResult checks = _turningChecks;
-        int shapeCount = checks.BackEdge.Count + checks.Holder.Count;
+        int shapeCount = checks.BackEdge.Count + checks.Holder.Count + checks.Threads.Count;
         RapidsButton.IsVisible = _rapidsShown > 0 || shapeCount > 0;
         if (!RapidsButton.IsVisible)
         {
@@ -640,6 +640,11 @@ public partial class GraphicsPanel : UserControl
         if (checks.BackEdge.Count > 0)
         {
             parts.Add($"{checks.BackEdge.Count} aresta de trás");
+        }
+
+        if (checks.Threads.Count > 0)
+        {
+            parts.Add($"{checks.Threads.Count} rosca"); // CODE-ROSCA-02: furo menor que o Dmin
         }
 
         RapidsButton.Content = "⚠ " + string.Join(" · ", parts);
@@ -665,6 +670,13 @@ public partial class GraphicsPanel : UserControl
                 item.Click += (_, _) => LineRequested?.Invoke(this, line);
                 menu.Items.Add(item);
             }
+        }
+
+        foreach ((int line, string text) in checks.Threads) // CODE-ROSCA-02
+        {
+            var item = new MenuItem { Header = $"{text}: linha {line}" };
+            item.Click += (_, _) => LineRequested?.Invoke(this, line);
+            menu.Items.Add(item);
         }
 
         if (checks.NoShape.Count > 0)

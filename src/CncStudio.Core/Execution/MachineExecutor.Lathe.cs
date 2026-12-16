@@ -24,6 +24,7 @@ public sealed partial class MachineExecutor
     private double _maxSpindleSpeed;           // G50 S / LIMS= / G26 S (0 = usa o da máquina)
     private bool _threading;                   // G32/G33 modal
     private double _threadLead;                // Siemens G33 K
+    private double _threadMoveLead;            // CODE-ROSCA-02: passo do movimento de rosca sendo criado (0 = não é rosca)
     private bool _rpmWarned;
 
     // ── Ciclos simples G90/G92/G94 (modais) ──
@@ -201,7 +202,9 @@ public sealed partial class MachineExecutor
         double savedFeed = _feed;
         _feedPerRevolution = true;
         _feed = lead;
+        _threadMoveLead = lead; // CODE-ROSCA-02: o movimento guarda o passo
         AddLine(line, target, MotionMode.Linear);
+        _threadMoveLead = 0;
         _feedPerRevolution = savedMode;
         _feed = savedFeed;
     }
