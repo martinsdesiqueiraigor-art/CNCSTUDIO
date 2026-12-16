@@ -90,6 +90,7 @@ public partial class MainView
         Mode2DButton.IsChecked = _mode == PlotMode.TwoD;
         Mode2D3DButton.IsChecked = _mode == PlotMode.TwoDPlus3D;
         Mode3DButton.IsChecked = _mode == PlotMode.ThreeD;
+        UpdateGraphTools(); // WEB-SIM-BARRA-01: o 2D | 3D está nos botões soltos
     }
 
     private async Task SetModeAsync(PlotMode mode, bool startAtBeginning = false)
@@ -224,19 +225,16 @@ public partial class MainView
         PlotsSplitter.IsVisible = side;
         RefreshNativeLayers();
 
-        // 3D sozinho: os controles da simulação flutuam dentro do 3D e saem do rodapé.
-        // (G00 que encostaram no material continua no rodapé.) Com 2D ao lado, vale a barra do rodapé.
-        bool floating = false; // WEB-CEL-02: a barra da simulação fica sempre no rodapé (linha do tempo em faixa própria) // WEB-GRAFICO-01: deitado a barra fica embaixo, fora do 3D
+        // WEB-SIM-BARRA-01: 3D sozinho, a barra suspensa é a do HTML (o 3D fica por cima do app);
+        // com o 2D na tela, a barra do Avalonia fica suspensa por cima do 2D
         if (_scene3DView is not null)
         {
-            _scene3DView.SimBarVisible = floating;
+            _scene3DView.SimBarVisible = only3D && _view3D;
         }
 
-        foreach (Control control in new Control[] { SimStartButton, SimBackButton, SimPlayButton, SimStepButton, SimEndButton, SimProgress, SpeedButton })
-        {
-            control.IsVisible = !floating;
-        }
+        SimFooter.IsVisible = !(only3D && _view3D);
         UpdateTimeChip();
+        UpdateGraphTools(); // WEB-SIM-BARRA-01: o "2D + 3D" do seletor depende da largura
     }
 
     private bool _editorCollapsed;
@@ -462,6 +460,7 @@ public partial class MainView
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
         UpdateRapidsButton(); // CODE-TORNO-01: avisos da ferramenta aparecem já ao abrir
+        UpdateCompactStatus(); // WEB-SIM-BARRA-01: o ⚠ vai também para a barra do 3D
         // SIM-INICIO-01: a cena nova só aparece depois de chegar ao passo atual. Antes o 3D cortava a peça do zero
         // na frente da pessoa (abrir o Code, voltar do setup), parecendo que a simulação tinha começado sozinha.
         _scenePending = !_driver.AtTarget && _driver.Target > 0;
@@ -612,6 +611,7 @@ public partial class MainView
                 _scene.SetRapidCollisions(sim.RapidCollisions);
                 _scene3DView.SyncLines();
                 UpdateRapidsButton();
+                UpdateCompactStatus();
             }
 
             ShowSimPosition();

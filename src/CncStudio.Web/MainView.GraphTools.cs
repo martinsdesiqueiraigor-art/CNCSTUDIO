@@ -21,13 +21,14 @@ public partial class MainView
     private const string IconIsoPath = "M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,4.3 L5.3,8 L12,11.7 L18.7,8 Z";
     private const string IconTopPath = "M3,3 H21 V21 H3 Z M5,9 V19 H19 V9 Z";
     private const string IconFrontPath = "M3,3 H21 V21 H3 Z M5,5 V15 H19 V5 Z";
+    private const string IconSidePath = "M3,3 H21 V21 H3 Z M5,5 V19 H15 V5 Z"; // WEB-SIM-BARRA-01: faixa cheia à direita
     private const string IconAxisPath = "M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 Z M10.8,12 H13.2 V5.5 H10.8 Z";
     private const string IconFitPath = "M3,3 H9 V5 H5 V9 H3 Z M15,3 H21 V9 H19 V5 H15 Z M3,15 H5 V19 H9 V21 H3 Z M19,15 H21 V21 H15 V19 H19 Z";
 
     /// <summary>Largura que o Ajustar deixa livre à direita no 2D (coluna dos botões soltos).</summary>
     private const double FloatToolsWidth = 76;
 
-    private sealed record GraphTool(string Id, string? Text, string? Icon, string Title, bool Accent = false, bool On = false, bool View = false);
+    private sealed record GraphTool(string Id, string? Text, string? Icon, string Title, bool Accent = false, bool On = false, bool View = false, bool Seg = false);
 
     private string _graphToolsKey = "";
 
@@ -36,6 +37,14 @@ public partial class MainView
     {
         var list = new List<GraphTool>(); // WEB-CEL-02: os botões soltos valem também no PC
 
+        // WEB-SIM-BARRA-01: o 2D | 3D sai da faixa de cima e fica no topo da coluna, em cima do Cotas
+        list.Add(new("mode2d", "2D", null, "Só o desenho 2D", On: _mode == PlotMode.TwoD, Seg: true));
+        if (Mode2D3DButton.IsVisible)
+        {
+            list.Add(new("mode23", "2D + 3D", null, "Desenho 2D ao lado da simulação 3D", On: _mode == PlotMode.TwoDPlus3D, Seg: true));
+        }
+
+        list.Add(new("mode3d", "3D", null, "Simulação 3D com remoção de material", On: _mode == PlotMode.ThreeD, Seg: true));
         list.Add(new("setup", "Setup", null, "Setup: bruto, G54 e fixação", Accent: true));
         list.Add(new("fit", "Ajustar", IconFitPath, "Ajustar: mostra a peça inteira"));
         bool lathe = _analysis?.ToolPath.Machine == MachineKind.Lathe;
@@ -44,6 +53,8 @@ public partial class MainView
             list.Add(new("iso", null, IconIsoPath, "Isométrica", On: _millViewChoice == MillView.Iso, View: true));
             list.Add(new("top", null, IconTopPath, "Vista de cima (XY)", On: _millViewChoice == MillView.Top, View: true));
             list.Add(new("front", null, IconFrontPath, "Vista de frente (XZ)", On: _millViewChoice == MillView.Front, View: true));
+            // WEB-SIM-BARRA-01: no torno o 3D olha a face da peça pelo eixo
+            list.Add(new("side", null, IconSidePath, lathe ? "Vista lateral: a face da peça" : "Vista lateral (YZ)", On: _millViewChoice == MillView.Side, View: true));
             if (AxisViewButton.IsVisible)
             {
                 list.Add(new("axis", null, IconAxisPath, "De frente para o eixo rotativo", On: _millViewChoice == MillView.Axis, View: true));
@@ -58,6 +69,7 @@ public partial class MainView
     {
         bool phone = true; // WEB-CEL-02: PC com a mesma coluna de botões do celular
         bool lathe = _analysis?.ToolPath.Machine == MachineKind.Lathe;
+        GraphHeaderScroll.IsVisible = false; // WEB-SIM-BARRA-01: a faixa de cima sai; o 2D | 3D está na coluna
         MillViews.IsVisible = !phone && (!lathe || _view3D);
         GraphTools.IsVisible = !phone;
         LatheLabel.IsVisible = !phone && lathe && _mode != PlotMode.ThreeD && !_landscape;
@@ -80,6 +92,7 @@ public partial class MainView
 
         _graphToolsKey = key;
         BuildFloatTools2D(tools, tall);
+        ApplySimBarLayout();
     }
 
     /// <summary>JSON à mão (no navegador a reflexão do System.Text.Json é cortada).</summary>
@@ -110,7 +123,7 @@ public partial class MainView
                 sb.Append(",\"icon\":").Append(Str(icon));
             }
 
-            sb.Append(CultureInfo.InvariantCulture, $",\"accent\":{(t.Accent ? "true" : "false")},\"on\":{(t.On ? "true" : "false")},\"view\":{(t.View ? "true" : "false")}}}");
+            sb.Append(CultureInfo.InvariantCulture, $",\"accent\":{(t.Accent ? "true" : "false")},\"on\":{(t.On ? "true" : "false")},\"view\":{(t.View ? "true" : "false")},\"seg\":{(t.Seg ? "true" : "false")}}}");
         }
 
         return sb.Append(']').ToString();
@@ -120,8 +133,38 @@ public partial class MainView
     private void BuildFloatTools2D(List<GraphTool> tools, bool tall)
     {
         FloatTools.Children.Clear();
+        var seg = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (GraphTool t in tools.Where(t => t.Seg))
+        {
+            var toggle = new ToggleButton { Content = t.Text, IsChecked = t.On, MinHeight = 36 };
+            toggle.Classes.Add("seg");
+            ToolTip.SetTip(toggle, t.Title);
+            string id = t.Id;
+            toggle.Click += async (_, _) =>
+            {
+                toggle.IsChecked = true; // tocar no modo já escolhido não desmarca
+                await GraphToolAsync(id);
+            };
+            seg.Children.Add(toggle);
+        }
+
+        if (seg.Children.Count > 0)
+        {
+            // Mesmo visual do seletor que ficava na faixa de cima
+            FloatTools.Children.Add(new Border
+            {
+                Child = seg,
+                CornerRadius = new CornerRadius(9),
+                ClipToBounds = true,
+                BorderThickness = new Thickness(1),
+                BorderBrush = ModeSegHost.BorderBrush,
+                Background = new SolidColorBrush(Color.FromArgb(0xD9, 0x16, 0x20, 0x2C)),
+                HorizontalAlignment = HorizontalAlignment.Right,
+            });
+        }
+
         var views = new StackPanel { Orientation = tall ? Orientation.Vertical : Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (GraphTool t in tools)
+        foreach (GraphTool t in tools.Where(t => !t.Seg))
         {
             object content = t.Icon is { } icon
                 ? t.Text is { } label
@@ -180,6 +223,18 @@ public partial class MainView
                 break;
             case "front":
                 SetMillView(MillView.Front);
+                break;
+            case "mode2d":
+                await SetModeAsync(PlotMode.TwoD);
+                break;
+            case "mode23":
+                await SetModeAsync(PlotMode.TwoDPlus3D);
+                break;
+            case "mode3d":
+                await SetModeAsync(PlotMode.ThreeD);
+                break;
+            case "side":
+                SetMillView(MillView.Side);
                 break;
             case "axis":
                 SetMillView(MillView.Axis);
