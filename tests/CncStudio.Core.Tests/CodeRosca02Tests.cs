@@ -138,4 +138,80 @@ public class CodeRosca02Tests
         Assert.True(LatheToolShape.CutOf(inn).ThreadInternal);
         Assert.Equal(0, LatheToolShape.CutOf(new SetupTool { Number = 1, Kind = ToolKind.TurnExternal }).ThreadTooth);
     }
+
+    // ───────── S3: avisos ─────────
+
+    private static TurningCheckResult Check(string program, SetupTool tool, Func<TurningStock> bar) =>
+        TurningChecks.Run(Run(program).Moves, bar, _ => 0, _ => tool);
+
+    private const string InternalM20 = "G97 S800\nG00 X17 Z5\nG76 P020060 Q50 R0.05\nG76 X20 Z-15 P920 Q300 F1.5";
+    private const string InternalM26 = "G97 S800\nG00 X23 Z5\nG76 P020060 Q50 R0.05\nG76 X26 Z-15 P920 Q300 F1.5";
+
+    [Fact]
+    public void FuroMenorQueODminAvisa()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadInternal, HolderCode = "SNR0016Q16" };
+        TurningCheckResult r = Check(InternalM20, tool, () => new TurningStock(-40, 0, 25, 9));
+        var note = Assert.Single(r.Threads);
+        Assert.Equal(4, note.Line);
+        Assert.Equal("Furo Ø18 menor que o Dmin 20 da barra SNR0016Q16 (T0)", note.Text);
+        Assert.Contains(r.Notes(), n => n.StartsWith("Furo Ø18 menor que o Dmin 20", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FuroMaiorQueODminNaoAvisa()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadInternal, HolderCode = "SNR0016Q16" };
+        TurningCheckResult r = Check(InternalM26, tool, () => new TurningStock(-40, 0, 25, 12));
+        Assert.Empty(r.Threads);
+        Assert.Empty(r.Holder);
+    }
+
+    [Fact]
+    public void DminDigitadoMandaSobreALista()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadInternal, HolderCode = "SNR0016Q16", ThreadDmin = 26 };
+        TurningCheckResult r = Check(InternalM26, tool, () => new TurningStock(-40, 0, 25, 12));
+        Assert.Contains("Furo Ø24 menor que o Dmin 26", Assert.Single(r.Threads).Text);
+    }
+
+    [Fact]
+    public void SemSuporteNaoConfereNada()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadInternal };
+        TurningCheckResult r = Check(InternalM20, tool, () => new TurningStock(-40, 0, 25, 9));
+        Assert.Empty(r.Threads);
+        Assert.Empty(r.Holder);
+    }
+
+    [Fact]
+    public void BarraEncostaNaParedeDoFuroEstreito()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadInternal, HolderCode = "SNR0016Q16" };
+        TurningCheckResult r = Check(InternalM20, tool, () => new TurningStock(-40, 0, 25, 9));
+        Assert.Contains(4, r.Holder);
+    }
+
+    [Fact]
+    public void CabecaDoSuporteBateNoRessalto()
+    {
+        var tool = new SetupTool { Number = 1, Kind = ToolKind.ThreadExternal, HolderCode = "SER2525M16" };
+        const string program = "G97 S800\nG00 X34 Z5\nG00 X40 Z-40\nG00 X34 Z-40\nG76 P020060 Q50 R0.05\nG76 X28.16 Z-55 P920 Q322 F1.5";
+        // ressalto Ø40 até Z-38, rosca Ø30 de Z-38 a Z-60: a cabeça (para o lado da face) passa por cima do ressalto
+        TurningStock Bar()
+        {
+            var stock = new TurningStock(-70, 0, 20);
+            for (double z = -38; z >= -70; z -= stock.SliceLength / 2)
+            {
+                stock.Cut(z, 15, 0.01, 0);
+            }
+
+            return stock;
+        }
+
+        TurningCheckResult withShoulder = Check(program, tool, Bar);
+        Assert.Contains(6, withShoulder.Holder);
+        TurningCheckResult free = Check(program.Replace("Z-40", "Z-20", StringComparison.Ordinal).Replace("Z-55", "Z-35", StringComparison.Ordinal), tool, () => new TurningStock(-70, 0, 15));
+        Assert.Empty(free.Holder);
+    }
 }

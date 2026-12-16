@@ -73,6 +73,11 @@ public static partial class LatheJobValidation
                 : new LatheCheckItem(LatheCheckState.Warning, $"Suporte encosta no material: {TurningCheckResult.Lines(shape.Holder)}"));
             list.Add(shape.BackEdge.Count == 0 ? new LatheCheckItem(LatheCheckState.Ok, "Pastilha: não corta além do caminho da ponta (simulação)")
                 : new LatheCheckItem(LatheCheckState.Warning, $"Pastilha corta além do caminho da ponta (aresta de trás): {TurningCheckResult.Lines(shape.BackEdge)}"));
+            foreach ((int line, string text) in shape.Threads) // CODE-ROSCA-02
+            {
+                list.Add(new LatheCheckItem(LatheCheckState.Warning, $"{text}: linha {line}"));
+            }
+
             if (shape.NoShape.Count > 0)
             {
                 list.Add(new LatheCheckItem(LatheCheckState.Warning, $"Forma não conferida (sem cadastro): T{string.Join(", T", shape.NoShape)}"));

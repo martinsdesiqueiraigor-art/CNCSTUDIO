@@ -12,6 +12,9 @@ namespace CncStudio.Core.Simulation;
 /// </summary>
 public sealed record TurningCheckResult(IReadOnlyList<int> Rapids, IReadOnlyList<int> BackEdge, IReadOnlyList<int> Holder, IReadOnlyList<int> NoShape)
 {
+    /// <summary>CODE-ROSCA-02: avisos da rosca com linha e texto (furo menor que o Dmin da barra), um por ferramenta.</summary>
+    public IReadOnlyList<(int Line, string Text)> Threads { get; init; } = [];
+
     public static readonly TurningCheckResult Empty = new([], [], [], []);
 
     /// <summary>Texto curto das linhas: "linhas 12, 40, 41…" (até 5).</summary>
@@ -35,6 +38,11 @@ public sealed record TurningCheckResult(IReadOnlyList<int> Rapids, IReadOnlyList
         if (Holder.Count > 0)
         {
             list.Add($"Suporte encosta no material: {Lines(Holder)}");
+        }
+
+        foreach ((int line, string text) in Threads)
+        {
+            list.Add($"{text}: linha {line}");
         }
 
         if (NoShape.Count > 0)
@@ -74,14 +82,18 @@ public static class TurningChecks
         var holder = new SortedSet<int>();
         var noShape = new SortedSet<int>();
         var holders = new Dictionary<int, IReadOnlyList<LatheToolShape.HolderPart>?>();
+        var threads = new List<(int Line, string Text)>();
+        var dminChecked = new HashSet<int>();
         for (int m = 0; m < moves.Count; m++)
         {
             Move move = moves[m];
             SetupTool? tool = toolOf(move.Tool);
             if (!holders.TryGetValue(move.Tool, out IReadOnlyList<LatheToolShape.HolderPart>? parts))
             {
-                // só no torneamento (suportes ISO); o corpo do bedame e do suporte de rosca é ilustrativo e daria aviso falso
-                parts = tool is { Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } && LatheToolShape.CuttingInsert(tool) is not null
+                // torneamento (suportes ISO) e, CODE-ROSCA-02, rosca com o suporte conhecido (lista ou medidas); o corpo do bedame e o
+                // suporte de rosca padrão são ilustrativos e dariam aviso falso
+                parts = (tool is { Kind: ToolKind.TurnExternal or ToolKind.TurnInternal } && LatheToolShape.CuttingInsert(tool) is not null)
+                    || LatheToolShape.ThreadHolderKnown(tool)
                     ? LatheToolShape.Of(tool).Holders : null;
                 holders[move.Tool] = parts;
             }
@@ -89,6 +101,14 @@ public static class TurningChecks
             if (tool is not { IsLathe: true } && !move.IsRapid && move.Tool > 0 && (Math.Abs(move.Start.X) > 1e-6 || Math.Abs(move.End.X) > 1e-6))
             {
                 noShape.Add(move.Tool);
+            }
+
+            // CODE-ROSCA-02: furo antes do 1º passe de rosca menor que o Dmin da barra
+            if (move.Lead > 0 && tool is { Kind: ToolKind.ThreadInternal } && LatheToolShape.ThreadHolderKnown(tool) && dminChecked.Add(move.Tool)
+                && LatheToolShape.ThreadHolderOf(tool, true) is { Dmin: > 0 } threadBar && BoreDiameter(stock, move.Start.Z, move.End.Z) is { } bore
+                && bore < threadBar.Dmin - 0.01)
+            {
+                threads.Add((move.LineNumber, $"Furo Ø{Mm(bore)} menor que o Dmin {Mm(threadBar.Dmin)} da barra {threadBar.Code} (T{move.Tool})"));
             }
 
             // suporte: anda o movimento aos pedaços de HolderStep mm (a pastilha corta primeiro) e confere o suporte na ponta
@@ -121,6 +141,28 @@ public static class TurningChecks
             }
         }
 
-        return new TurningCheckResult([.. sim.RapidCollisions.Select(i => moves[i].LineNumber).Distinct()], [.. backEdge], [.. holder], [.. noShape]);
+        return new TurningCheckResult([.. sim.RapidCollisions.Select(i => moves[i].LineNumber).Distinct()], [.. backEdge], [.. holder], [.. noShape])
+        {
+            Threads = threads,
+        };
+    }
+
+    private static string Mm(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+
+    /// <summary>CODE-ROSCA-02: menor Ø do furo entre z0 e z1 (fatias com material); null = sem material no trecho.</summary>
+    internal static double? BoreDiameter(TurningStock stock, double z0, double z1)
+    {
+        int first = Math.Max(0, (int)Math.Floor((Math.Min(z0, z1) - stock.MinZ) / stock.SliceLength));
+        int last = Math.Min(stock.Slices - 1, (int)Math.Floor((Math.Max(z0, z1) - stock.MinZ) / stock.SliceLength));
+        double? least = null;
+        for (int i = first; i <= last; i++)
+        {
+            if (stock.Outer[i] > stock.Inner[i] && (least is null || stock.Inner[i] < least))
+            {
+                least = stock.Inner[i];
+            }
+        }
+
+        return least * 2;
     }
 }

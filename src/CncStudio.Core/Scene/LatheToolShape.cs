@@ -311,6 +311,12 @@ public sealed record LatheToolShape(
     /// <summary>Espessura da pastilha de rosca (11 e 16 ER/NR), mm.</summary>
     public const double ThreadInsertThickness = 3.5;
 
+    /// <summary>CODE-ROSCA-02: o suporte de rosca é conhecido (código da lista ou alguma medida digitada); sem ele o desenho é o padrão, ilustrativo.</summary>
+    public static bool ThreadHolderKnown(SetupTool? tool) =>
+        tool is { Kind: ToolKind.ThreadExternal or ToolKind.ThreadInternal }
+        && (ThreadHolder.Find(tool.HolderCode) is not null || tool.ThreadShank.HasValue || tool.ThreadB.HasValue || tool.ThreadBarDiameter.HasValue
+            || tool.ThreadF.HasValue || tool.ThreadL.HasValue || tool.ThreadL1.HasValue || tool.ThreadDmin.HasValue);
+
     /// <summary>
     /// CODE-ROSCA-01: suporte da rosca pelo código do cadastro (lista <see cref="ThreadHolder.Catalog"/>); sem código ou código fora da
     /// lista, o desenho padrão (SER2525M16 na externa, SNR0016Q16 na interna). A pastilha vem do código dela ("16ER", "11NR") ou do suporte.
