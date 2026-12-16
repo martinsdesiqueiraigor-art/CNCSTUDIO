@@ -264,7 +264,7 @@ public static partial class CamHandoffProgram
             {
                 tool = tool with { IsoCode = up["PASTILHA-".Length..] }; // SETUP-PROGRAMA-01: pastilha das listas (D11)
             }
-            else if (tool.IsoCode is null && IsoRegex().IsMatch(w))
+            else if (tool.IsoCode is null && (IsoRegex().IsMatch(w) || ThreadInsertRegex().IsMatch(w)))
             {
                 tool = tool with { IsoCode = up };
             }
@@ -294,4 +294,8 @@ public static partial class CamHandoffProgram
     /// <summary>Código ISO de pastilha: 4 letras seguidas de números (VNMG160404, DCMT11T308).</summary>
     [GeneratedRegex(@"^[A-Za-z]{4}\d[0-9A-Za-z.]*$")]
     private static partial Regex IsoRegex();
+
+    /// <summary>CODE-ROSCA-01: pastilha de rosca deitada: tamanho e tipo (16ER, 11NR, 16ERAG60).</summary>
+    [GeneratedRegex(@"^\d{2}[EeNn][RrLl][0-9A-Za-z.]*$")]
+    private static partial Regex ThreadInsertRegex();
 }

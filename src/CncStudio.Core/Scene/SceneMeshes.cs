@@ -394,7 +394,15 @@ public static class SceneMeshes
             {
                 (double X, double Z) c = (part.Polygon.Average(p => p.X), 0);
                 double z0 = part.Polygon.Min(p => p.Z), z1 = part.Polygon.Max(p => p.Z);
-                Cylinder(holder, c.X, (part.Y0 + part.Y1) / 2, (part.Y1 - part.Y0) / 2, z0, z1, 1.2, steel);
+                if (part.SegmentTop is { } top)
+                {
+                    // CODE-ROSCA-01: cabeça da barra de rosca, rebaixada até a face de baixo da pastilha
+                    CylinderSegment(holder, c.X, (part.Y0 + part.Y1) / 2, (part.Y1 - part.Y0) / 2, top, z0, z1, steel);
+                }
+                else
+                {
+                    Cylinder(holder, c.X, (part.Y0 + part.Y1) / 2, (part.Y1 - part.Y0) / 2, z0, z1, 1.2, steel);
+                }
             }
             else
             {
@@ -447,6 +455,12 @@ public static class SceneMeshes
                 Screw(insert, cx, half + 0.7, cz, 2.2, 1.0, dark);
                 Screw(insert, cx, half + 1.7, cz, 1.4, 0.4, steel);
             }
+        }
+
+        if (shape.Pin is { } pin)
+        {
+            // CODE-ROSCA-01: pino de apoio da pastilha de rosca, do assento até um pouco acima da pastilha
+            Screw(holder, pin.X, -half - LatheToolShape.SeatHeight, pin.Z, 1.6, shape.Thickness + LatheToolShape.SeatHeight + 0.8, dark);
         }
 
         if (kind == ToolKind.PartExternal)
@@ -545,6 +559,26 @@ public static class SceneMeshes
         Loft(mesh, b, c, color);
         Loft(mesh, c, d, MillSolidRenderer.Lerp(color, 0xFFFFFF, 0.1));
         Cap(mesh, d, new Point3(0, 0, 1), color);
+    }
+
+    /// <summary>
+    /// CODE-ROSCA-01: parte de um cilindro ao longo de Z (centro cx, cy; raio "radius") abaixo da altura "top" (segmento circular), de z0 a z1.
+    /// </summary>
+    private static void CylinderSegment(SolidMesh mesh, double cx, double cy, double radius, double top, double z0, double z1, uint color)
+    {
+        double h = Math.Clamp(top - cy, -radius * 0.95, radius * 0.95);
+        double a0 = Math.Asin(h / radius), a1 = Math.PI - a0; // de "top" à direita, por baixo, até "top" à esquerda
+        const int n = 16;
+        List<Point3> Arc(double z) =>
+            [.. Enumerable.Range(0, n + 1).Select(i =>
+            {
+                double a = a0 - ((a0 + Math.PI + (Math.PI - a1)) * i / n);
+                return new Point3(cx + (radius * Math.Cos(a)), cy + (radius * Math.Sin(a)), z);
+            })];
+        List<Point3> front = Arc(z0), rear = Arc(z1);
+        Cap(mesh, front, new Point3(0, 0, -1), color);
+        Cap(mesh, rear, new Point3(0, 0, 1), color);
+        Loft(mesh, front, rear, color);
     }
 
     /// <summary>Cilindro vertical (eixo Y) de raio "radius" em (cx, cz), de "y" até "y + height" (cabeça de parafuso).</summary>
