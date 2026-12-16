@@ -4,6 +4,7 @@ using CncStudio.Core.Parsing;
 using CncStudio.Core.Scene;
 using CncStudio.Core.Simulation;
 using CncStudio.Core.Setup;
+using CncStudio.Core.Tests.PecasTeste;
 using CncStudio.Core.Trajectory;
 
 namespace CncStudio.Core.Tests;
@@ -213,5 +214,27 @@ public class CodeRosca02Tests
         Assert.Contains(6, withShoulder.Holder);
         TurningCheckResult free = Check(program.Replace("Z-40", "Z-20", StringComparison.Ordinal).Replace("Z-55", "Z-35", StringComparison.Ordinal), tool, () => new TurningStock(-70, 0, 15));
         Assert.Empty(free.Holder);
+    }
+
+    // ───────── S4: T1 ─────────
+
+    [Fact]
+    public void T1RoscaM30TemDentesESemAvisoNovo()
+    {
+        string program = T1Part.Read("T1.nc");
+        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe };
+        ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, Dialect.Fanuc, settings);
+        MachiningSetup setup = SetupBinding.ProgramFirst(null, MachineKind.Lathe, program, analysis.ToolPath.CuttingBounds);
+        Assert.True(LatheToolShape.ThreadHolderKnown(setup.ToolOf(4))); // SUP SER2525M16 do cabeçalho
+        MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
+        TurningCheckResult checks = TurningChecks.Run(analysis.ToolPath.Moves, () => SimulationFactory.LatheStock(parts.Stock, analysis.ToolPath), analysis.ToolDiameterOf, setup.ToolOf);
+        Assert.Empty(checks.Threads);
+        Assert.Empty(checks.Holder);
+
+        var sim = (TurningSimulator)parts.Simulation;
+        sim.RunToEnd();
+        TurningStock stock = sim.Stock;
+        Assert.InRange(At(stock, stock.Outer, -10), 14.08 - 1e-3, 14.08 + 0.06);   // dente em Z5 − 1,5·10
+        Assert.InRange(At(stock, stock.Outer, -10.75), 15 - 0.06, 15 + 1e-3);      // crista
     }
 }
