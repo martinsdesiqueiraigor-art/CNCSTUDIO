@@ -158,4 +158,37 @@ public class CodeRosca01Tests
         var mine = new MachiningSetup { Tools = [new SetupTool { Kind = ToolKind.ThreadExternal, Number = 4, HolderCode = "SER2020K16" }] };
         Assert.Equal("SER2020K16", SetupBinding.ProgramFirst(mine, MachineKind.Lathe, T1Part.Read("T1.nc"), Bounds3.Empty).Tools.Single(t => t.Number == 4).HolderCode);
     }
+
+    [Theory]
+    [InlineData(ToolKind.ThreadExternal, "SER2525M16")]
+    [InlineData(ToolKind.ThreadInternal, "SNR0010K11")]
+    [InlineData(ToolKind.ThreadInternal, "SNR0032T16")]
+    public void CalcoFicaPorDentroDaPastilha(ToolKind kind, string code)
+    {
+        LatheToolShape shape = LatheToolShape.Of(Tool(kind, code));
+        IReadOnlyList<(double X, double Z)> ins = shape.Insert;
+        Assert.Equal(ins.Count, shape.Shim.Count);
+
+        // ponto dentro do polígono (pastilha não convexa) e com folga de 0,3 mm de todas as arestas
+        static double SegDist((double X, double Z) p, (double X, double Z) a, (double X, double Z) b)
+        {
+            double dx = b.X - a.X, dz = b.Z - a.Z, t = Math.Clamp((((p.X - a.X) * dx) + ((p.Z - a.Z) * dz)) / ((dx * dx) + (dz * dz)), 0, 1);
+            return Math.Sqrt(Math.Pow(p.X - a.X - (t * dx), 2) + Math.Pow(p.Z - a.Z - (t * dz), 2));
+        }
+
+        foreach ((double X, double Z) p in shape.Shim)
+        {
+            bool inside = false;
+            for (int i = 0, j = ins.Count - 1; i < ins.Count; j = i++)
+            {
+                if ((ins[i].Z > p.Z) != (ins[j].Z > p.Z) && p.X < ((ins[j].X - ins[i].X) * (p.Z - ins[i].Z) / (ins[j].Z - ins[i].Z)) + ins[i].X)
+                {
+                    inside = !inside;
+                }
+            }
+
+            Assert.True(inside, $"calço fora da pastilha em ({p.X:0.##}, {p.Z:0.##})");
+            Assert.True(Enumerable.Range(0, ins.Count).Min(i => SegDist(p, ins[i], ins[(i + 1) % ins.Count])) > 0.3);
+        }
+    }
 }
