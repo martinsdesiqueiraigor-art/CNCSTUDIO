@@ -72,6 +72,9 @@ internal static partial class Scene3DInterop
     [JSImport("setDimensions", Module)]
     public static partial void SetDimensions(JSObject host, string json);
 
+    [JSImport("setSimBarInfo", Module)]
+    public static partial void SetSimBarInfo(JSObject host, string json);
+
     [JSImport("setSimBarVisible", Module)]
     public static partial void SetSimBarVisible(JSObject host, bool visible);
 
@@ -169,6 +172,27 @@ internal sealed class Scene3DView : NativeControlHost
         }
     }
 
+    private string _barInfo = "";
+
+    /// <summary>WEB-SIM-BARRA-01: textos e marcas da barra (JSON montado pelo MainView).</summary>
+    public string SimBarInfo
+    {
+        get => _barInfo;
+        set
+        {
+            if (value == _barInfo)
+            {
+                return;
+            }
+
+            _barInfo = value ?? "";
+            if (_host is { } host)
+            {
+                Scene3DInterop.SetSimBarInfo(host, _barInfo);
+            }
+        }
+    }
+
     /// <summary>Atualiza o estado da barra: reproduzindo, passo atual, total de passos e velocidade.</summary>
     public void UpdateSimBar(bool playing, int step, int max, string speed)
     {
@@ -189,6 +213,7 @@ internal sealed class Scene3DView : NativeControlHost
         }
 
         Scene3DInterop.SetSimBar(host, _barState.Playing, _barState.Step, _barState.Max, _barState.Speed);
+        Scene3DInterop.SetSimBarInfo(host, _barInfo);
         Scene3DInterop.SetSimBarVisible(host, _barVisible);
     }
 

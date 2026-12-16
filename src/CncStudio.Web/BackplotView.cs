@@ -24,6 +24,9 @@ public enum MillView
     /// <summary>Frente (plano XZ).</summary>
     Front,
 
+    /// <summary>WEB-SIM-BARRA-01: lado direito (plano YZ).</summary>
+    Side,
+
     /// <summary>De frente para o eixo rotativo: o bruto gira com A/B, a ferramenta fica parada (só em programa que gira a peça).</summary>
     Axis,
 }
@@ -310,6 +313,7 @@ public sealed class BackplotView : Control
         {
             MillView.Top => ViewCamera.Top.Project(p),
             MillView.Front => ViewCamera.Front.Project(p),
+            MillView.Side => ViewCamera.Side.Project(p),
             _ => ViewCamera.Iso.Project(p),
         };
     }

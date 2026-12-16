@@ -279,6 +279,7 @@ public partial class MainView : UserControl
         }
         FitButton.Click += (_, _) => Fit3DOr2D();
         Wire3D();
+        WireSimBar();
         DialectCombo.SelectionChanged += (_, _) =>
         {
             UpdateEditorStatus();
@@ -288,12 +289,6 @@ public partial class MainView : UserControl
             }
         };
         Backplot.LineRequested += (_, line) => GoToLine(line);
-        // Toque fora da trajetória: esconde/mostra as informações por cima do gráfico
-        Backplot.EmptyTapped += (_, _) =>
-        {
-            GraphInfo.IsVisible = !GraphInfo.IsVisible;
-            UpdateTimeChip();
-        };
         TimeChip.Click += (_, _) => OpenStats();
         // Barra de progresso: arrastar vai a qualquer passo; tocar numa marca vai à troca de ferramenta
         SimSlider.PropertyChanged += (_, e) =>
@@ -601,7 +596,7 @@ public partial class MainView : UserControl
     {
         bool has = _analysis is { } a && a.ToolPath.Moves.Count > 0;
         // No 3D o chip ficaria embaixo da vista 3D (elemento do navegador, sempre por cima)
-        TimeChip.IsVisible = has && GraphInfo.IsVisible && !_view3D;
+        TimeChip.IsVisible = false; // WEB-SIM-BARRA-01: tempo no status da barra; Estatísticas no status completo
         if (has)
         {
             TimeChip.Content = "Ciclo " + DurationFormat.Format(_analysis!.Statistics.TotalTime) + "  ›";
@@ -1742,6 +1737,7 @@ public partial class MainView : UserControl
     {
         StatusText.Text = text;
         GraphStatusText.Text = text;
+        UpdateCompactStatus();
     }
 
     /// <summary>No celular, com o gráfico na tela, o rodapé de baixo some: a informação está por cima do gráfico.</summary>
@@ -2046,6 +2042,8 @@ public partial class MainView : UserControl
         if (_stepEnds.Length == 0 || _analysis is not { } analysis)
         {
             SimPositionText.Text = "Sem movimentos";
+            _simCompact = "";
+            UpdateCompactStatus();
             return;
         }
 
@@ -2063,6 +2061,7 @@ public partial class MainView : UserControl
         if (visible == 0)
         {
             SimPositionText.Text = $"{step} · {distance}";
+            _simCompact = "";
         }
         else
         {
@@ -2082,9 +2081,11 @@ public partial class MainView : UserControl
             string tool = m.Tool != 0 ? $" · T{m.Tool}" : "";
             string feed = m.IsRapid ? "" : $" · F{m.Feed.ToString("0.###", culture)}";
             SimPositionText.Text = $"{pos}{tool} · {g} · L{m.LineNumber}{feed} · {step} · {distance}";
+            _simCompact = $"{pos}{tool} · {g}";
         }
 
         SimPositionText.Text += Progress3D();
+        UpdateCompactStatus();
     }
 
     /// <summary>
@@ -2101,6 +2102,19 @@ public partial class MainView : UserControl
 
         switch (command)
         {
+            // WEB-SIM-BARRA-01: a barra do 3D pede os mesmos menus da barra do 2D
+            case "visual":
+                ShowBarFlyout(VisualButton.Flyout);
+                return;
+            case "edge" or "collapse":
+                SyncBarFrom3D(command, value);
+                return;
+            case "speed":
+                ShowBarFlyout(SpeedButton.Flyout);
+                return;
+            case "rapids":
+                ShowBarFlyout(RapidsButton.Flyout);
+                return;
             case "slower" or "faster":
                 ChangeSpeed(command == "faster");
                 return;
@@ -2245,7 +2259,7 @@ public partial class MainView : UserControl
         UpdateBackplotView();
         if (view != MillView.Axis)
         {
-            SetSceneView(view switch { MillView.Top => SceneView.Top, MillView.Front => SceneView.Front, _ => SceneView.Isometric });
+            SetSceneView(view switch { MillView.Top => SceneView.Top, MillView.Front => SceneView.Front, MillView.Side => SceneView.Side, _ => SceneView.Isometric });
         }
 
         UpdateGraphTools();
@@ -2275,7 +2289,7 @@ public partial class MainView : UserControl
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
         SimBar.Classes.Set("tight", narrow);
-        VisualLabel.IsVisible = !narrow || landscape; // em pé só o olho
+        VisualLabel.IsVisible = false; // WEB-SIM-BARRA-01: na barra suspensa só o olho
         HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
         ApplyPageSwitchPlace();
         ApplyHeaderLayout();
@@ -2557,8 +2571,7 @@ public partial class MainView : UserControl
         }
 
         // Rodapé do gráfico numa linha: a posição está no painel por cima do 3D
-        SimPositionText.IsVisible = !landscape;
-        GraphStatusText.IsVisible = !landscape;
+        // WEB-SIM-BARRA-01: as linhas completas ficam no status aberto pelo ⌄ da barra
         UpdateStatusBar();
         UpdateShortcutBar();
         ApplyPlotsLayout();
