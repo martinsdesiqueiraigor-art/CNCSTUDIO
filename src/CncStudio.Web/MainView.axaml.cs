@@ -55,6 +55,7 @@ public partial class MainView : UserControl
     private int[] _stepEnds = [];
     private int[] _stepPass = [];      // passe do ciclo neste passo (1, 2, 3…)
     private int[] _stepPassCount = []; // total de passes da linha (1 = linha comum)
+    private int[] _stepLines = []; // LINHA-SIM-01: linha do último movimento de cada passo
     private int _step; // passos já executados (== _stepEnds.Length → trajetória completa)
 
     private string _fileName = "sem título.nc";
@@ -91,6 +92,7 @@ public partial class MainView : UserControl
         {
             _analysisTimer.Stop();
             Analyze(keepView: true);
+            FollowCaret(); // LINHA-SIM-01: digitando, a simulação vai à linha que está sendo escrita
         };
 
         // No celular o teclado virtual não funciona bem dentro do editor desenhado pelo Avalonia:
@@ -1568,6 +1570,7 @@ public partial class MainView : UserControl
         };
         _analysisTimer.Stop();
         Analyze(keepView: true);
+        FollowCaret(); // LINHA-SIM-01
     }
 
     /// <summary>Aplica uma transformação de texto ao programa inteiro, como uma única ação desfazível.</summary>
@@ -1588,6 +1591,7 @@ public partial class MainView : UserControl
         _statusNote = doneMessage;
         _analysisTimer.Stop();
         Analyze(keepView: true);
+        FollowCaret(); // LINHA-SIM-01
     }
 
     private async Task EditNativeAsync()
@@ -1604,6 +1608,7 @@ public partial class MainView : UserControl
         _analysisTimer.Stop();
         Analyze(keepView: true);
         GoToLine(Math.Min(line, Editor.Document.LineCount));
+        FollowCaret(); // o cursor pode não ter mudado de lugar
     }
 
     private void LoadProgram(string fileName, string text, string? libraryPath = null)
@@ -1772,6 +1777,40 @@ public partial class MainView : UserControl
 
         int line = Editor.TextArea.Caret.Line;
         Backplot.HighlightLine(line);
+        FollowCaret();
+    }
+
+    /// <summary>
+    /// LINHA-SIM-01: a simulação (2D e 3D) acompanha a linha do cursor, mesmo sem play: vai ao fim da linha
+    /// (ciclo: último passe; linha sem movimento: passo anterior). Com play rodando, continua dali.
+    /// O passo só rola o editor (não mexe no cursor), então não há laço editor ↔ passo.
+    /// </summary>
+    private void FollowCaret()
+    {
+        // Carregando/restaurando: vale o passo guardado. Análise pendente (digitando): segue depois dela.
+        if (_loading || _restoring || _analysis is null || _stepEnds.Length == 0 || _analysisTimer.IsEnabled)
+        {
+            return;
+        }
+
+        int target = LineStep.StepsForLine(_stepLines, Editor.TextArea.Caret.Line);
+        if (target == _step)
+        {
+            return;
+        }
+
+        bool playing = _simTimer.IsEnabled;
+        if (playing && target >= _stepEnds.Length)
+        {
+            StopSimulation(); // foi ao fim: não há o que tocar
+        }
+        else if (playing)
+        {
+            MarkStepStart();
+        }
+
+        SetStep(target);
+        SyncSlider();
     }
 
     private void GoToLine(int line)
@@ -1839,6 +1878,7 @@ public partial class MainView : UserControl
         }
 
         _stepEnds = ends.ToArray();
+        _stepLines = ends.Select(end => moves[end - 1].LineNumber).ToArray(); // LINHA-SIM-01
         _stepPass = passes.ToArray();
         _stepPassCount = counts.ToArray();
         _step = _stepEnds.Length;
