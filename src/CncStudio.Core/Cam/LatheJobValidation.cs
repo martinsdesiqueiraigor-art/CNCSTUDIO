@@ -167,8 +167,8 @@ public static partial class LatheJobValidation
     }
 
     /// <summary>
-    /// Folga dos cortes (G1/G2/G3, no referencial do desenho) até a frente da castanha. Bedame de canal e de sangramento contam o lado
-    /// de trás (Z − largura). Sem frente: null (a linha some). Sem folga: "folga não verificada".
+    /// Folga dos cortes (G1/G2/G3, no referencial do desenho) até a frente da castanha. Bedame de canal e de sangramento são programados
+    /// pelo canto do lado da placa (CODE-TORNO-02B), que já é o lado de trás. Sem frente: null (a linha some). Sem folga: "folga não verificada".
     /// </summary>
     private static LatheCheckItem? Clearance(LatheJob job, IReadOnlyList<LatheOpResult> items)
     {

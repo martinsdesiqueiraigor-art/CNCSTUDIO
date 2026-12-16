@@ -25,6 +25,7 @@ export function checkTool(t) {
       if (t.InsertWidth > 50) return { message: 'A largura do inserto vai de 0 até 50 mm.', field: 'InsertWidth' };
       if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= t.InsertWidth / 2 + 1e-9))
         return { message: 'O raio do canto vai de 0 até metade da largura (' + fmt(t.InsertWidth / 2) + ' mm).', field: 'CornerRadius' };
+      return null; // no bedame o limite do raio é só a largura
     }
     if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= 5)) return { message: 'O raio da ponta vai de 0 até 5 mm.', field: 'CornerRadius' };
     return null;

@@ -193,7 +193,7 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
         nums.add(t.Number);
         if(!['Diameter','CuttingLength','HolderDiameter','HolderLength'].every(k=>Number.isFinite(t[k])&&t[k]>0&&t[k]<=100000))return 'Confira as dimensões das ferramentas.';
         if(!(Number.isFinite(t.InsertWidth)&&t.InsertWidth>0&&t.InsertWidth<=50))return 'T'+t.Number+': a largura do inserto vai de 0 até 50 mm.';
-        if(!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&t.CornerRadius<=t.Diameter/2))return 'T'+t.Number+': o raio de canto vai de 0 até metade do diâmetro.';
+        if(!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&(PARTING.includes(t.Kind)||t.CornerRadius<=t.Diameter/2)))return 'T'+t.Number+': o raio de canto vai de 0 até metade do diâmetro.';
         if(!(Number.isFinite(t.TipAngle)&&t.TipAngle>0&&t.TipAngle<180))return 'T'+t.Number+': o ângulo da ponta precisa estar entre 0° e 180°.';
         if(!ISO_KINDS.includes(t.Kind)){delete t.IsoCode;delete t.HolderCode;}
         if((t.IsoCode||'').length>40||(t.HolderCode||'').length>40)return 'T'+t.Number+': os códigos da pastilha e do suporte têm no máximo 40 caracteres.';
