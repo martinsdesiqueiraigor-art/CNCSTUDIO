@@ -181,14 +181,15 @@ public static partial class ProgramSetupHeader
         }
 
         bool turning = t.Kind is ToolKind.TurnExternal or ToolKind.TurnInternal;
+        bool thread = t.Kind is ToolKind.ThreadExternal or ToolKind.ThreadInternal; // CODE-ROSCA-01: SUP e pastilha (16ER) da rosca
         string? shortIso = turning && Scene.InsertIso.Parse(t.IsoCode) is { } iso && ShortIsoRegex().IsMatch(iso.Code) ? iso.Code : null;
         string? note = CamHandoffProgram.LatheToolNote(new LatheTool(t.Number)
         {
             Type = type,
-            IsoCode = turning && shortIso is null ? t.IsoCode : null,
+            IsoCode = (turning && shortIso is null) || (thread && Scene.ThreadHolder.InsertSizeOf(t.IsoCode) is not null) ? t.IsoCode : null,
             NoseRadius = (turning || t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace) && t.CornerRadius > 0 ? t.CornerRadius : null, // CODE-BEDAME-RAIO-01: R do bedame
             InsertWidth = t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace ? t.InsertWidth : null,
-            HolderCode = turning ? t.HolderCode : null,
+            HolderCode = turning || thread ? t.HolderCode : null,
         });
         return shortIso is null ? note : InsertAfterType(note!, "PASTILHA-" + shortIso);
     }

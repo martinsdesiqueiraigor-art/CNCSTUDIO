@@ -204,6 +204,13 @@ public static class SetupBinding
                 own.IsoCode = t.IsoCode;
                 own.HolderCode ??= t.Holder;
             }
+
+            // CODE-ROSCA-01: a rosca do setup sem suporte recebe o suporte e a pastilha do cabeçalho (só desenho)
+            if (kind is ToolKind.ThreadExternal or ToolKind.ThreadInternal && own.Kind == kind && own.HolderCode is null && t.Holder is not null)
+            {
+                own.HolderCode = t.Holder;
+                own.IsoCode ??= Scene.ThreadHolder.InsertSizeOf(t.IsoCode) is not null ? t.IsoCode : null;
+            }
         }
     }
 
