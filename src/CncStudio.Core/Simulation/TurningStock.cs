@@ -249,6 +249,80 @@ public sealed class TurningStock
     }
 
     /// <summary>
+    /// CODE-ROSCA-02: passe de rosca com a ponta de (z0, r0) a (z1, r1). O dente de 60° fica nos Z = <paramref name="phaseZ"/> + k·passo
+    /// que caem no trecho (a hélice vista de lado: um dente por volta); em cada fatia o raio cortado é o da ponta no dente mais perto mais
+    /// distância·√3 (flanco de 30°), até <paramref name="tooth"/>. Externa baixa o externo; interna abre o furo. Devolve null quando o passo
+    /// é menor que 4 fatias (barra longa demais para desenhar o dente): quem chama corta liso, como antes.
+    /// </summary>
+    public bool? CutThread(double z0, double r0, double z1, double r1, double phaseZ, double lead, double tooth, bool external, int tool = 0)
+    {
+        if (lead < SliceLength * 4 || tooth <= 0)
+        {
+            return null;
+        }
+
+        ushort cutter = (ushort)Math.Clamp(tool, 0, ushort.MaxValue);
+        r0 = Math.Abs(r0);
+        r1 = Math.Abs(r1);
+        double zMin = Math.Min(z0, z1), zMax = Math.Max(z0, z1);
+        long kFirst = (long)Math.Ceiling((zMin - phaseZ) / lead - 1e-9), kLast = (long)Math.Floor((zMax - phaseZ) / lead + 1e-9);
+        if (kLast < kFirst)
+        {
+            return false; // nenhum dente neste pedaço
+        }
+
+        double reach = tooth / Math.Sqrt(3); // meia largura do dente na base
+        int first = Math.Max(0, (int)Math.Floor((phaseZ + (kFirst * lead) - reach - MinZ) / SliceLength));
+        int last = Math.Min(Slices - 1, (int)Math.Floor((phaseZ + (kLast * lead) + reach - MinZ) / SliceLength));
+        const float tolerance = 1e-4f;
+        bool changed = false;
+        for (int i = first; i <= last; i++)
+        {
+            float outer = _outer[i], inner = _inner[i];
+            if (outer <= inner)
+            {
+                continue;
+            }
+
+            double zc = SliceCenter(i);
+            long k = Math.Clamp((long)Math.Round((zc - phaseZ) / lead), kFirst, kLast);
+            double zg = phaseZ + (k * lead);
+            double t = Math.Abs(z1 - z0) > 1e-9 ? (zg - z0) / (z1 - z0) : 0;
+            double tip = r0 + ((r1 - r0) * t);
+            double rise = Math.Min(Math.Abs(zc - zg) * Math.Sqrt(3), tooth);
+            if (external)
+            {
+                float r = (float)(tip + rise);
+                if (r < outer - tolerance && r > inner)
+                {
+                    _outer[i] = r;
+                    _outerTool[i] = cutter;
+                    Normalize(i);
+                    changed = true;
+                }
+            }
+            else
+            {
+                float r = (float)Math.Max(0, tip - rise);
+                if (r > inner + tolerance && r < outer)
+                {
+                    _inner[i] = r;
+                    _innerTool[i] = cutter;
+                    Normalize(i);
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            Version++;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
     /// TORNO-BEDAME-FACE-01: corte do bedame de face com a aresta de maior raio em (z, rOuter): tira o anel de rOuter − width a rOuter,
     /// na faixa de ±halfWidth em Z. Anel que encosta no externo baixa o externo; que encosta no furo abre o furo; no meio do material,
     /// abre (ou aumenta) o vão anelar da fatia. Retorna true se havia material no anel (é o que conta como colisão de rápido).

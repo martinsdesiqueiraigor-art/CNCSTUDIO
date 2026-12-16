@@ -78,7 +78,16 @@ public sealed record LatheToolShape(
     {
         /// <summary>CODE-BEDAME-RAIO-01: corta só pela varredura da pastilha (<see cref="CuttingInsert"/>), sem a faixa reta.</summary>
         public bool InsertOnly { get; init; }
+
+        /// <summary>CODE-ROSCA-02: altura do dente de 60° da pastilha de rosca (mm); 0 = não corta rosca em V.</summary>
+        public double ThreadTooth { get; init; }
+
+        /// <summary>CODE-ROSCA-02: rosca interna (abre o furo); falso = externa.</summary>
+        public bool ThreadInternal { get; init; }
     }
+
+    /// <summary>CODE-ROSCA-02: altura do dente de 60° da pastilha de rosca (o mesmo do desenho, <see cref="ThreadInsert"/>).</summary>
+    public const double ThreadToothDepth = 1.5;
 
     /// <summary>Meia largura em Z do corte do bedame de face: só a aresta da ponta (a lâmina é paralela a Z).</summary>
     public const double FaceBladeEdge = 0.05;
@@ -106,7 +115,7 @@ public sealed record LatheToolShape(
         { InsertOnly = PartingRadius(tool) > 0 },
         // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
         ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
-        ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
+        ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0) { ThreadTooth = ThreadToothDepth, ThreadInternal = tool!.Kind == ToolKind.ThreadInternal },
         // WEB-01 S3: raio da ponta digitado no setup (campo "Raio da ponta"); sem ele, o padrão de sempre
         _ => new CutSpec(tool is { IsLathe: true, CornerRadius: > 0 } t ? t.CornerRadius : NoseRadius, 0),
     };
@@ -335,7 +344,7 @@ public sealed record LatheToolShape(
     /// </summary>
     public static IReadOnlyList<(double X, double Z)> ThreadInsert(double edge, bool isInternal)
     {
-        const double tooth = 1.5;
+        const double tooth = ThreadToothDepth;
         double half = tooth * Math.Tan(Math.PI / 6), s = isInternal ? -1 : 1, h = Math.Sqrt(3) / 2;
         (double X, double Z) a = (s * tooth, 0), b = (s * (tooth + edge), 0), c = (s * (tooth + (edge / 2)), edge * h);
         (double X, double Z) Toward((double X, double Z) from, (double X, double Z) to, double d) =>
