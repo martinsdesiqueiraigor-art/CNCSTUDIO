@@ -434,6 +434,15 @@
           <StackPanel x:Name="FloatTools" Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" Spacing="6" IsVisible="False" />
           <!-- WEB-SIM-BARRA-01: barra da simulação suspensa dentro do gráfico (no 2D; no 3D sozinho o scene3d.js
                desenha a mesma barra em HTML). Arrastar pela alça: gruda na borda mais perto, embaixo ou em cima -->
+          <!-- SIM-FLUIDO-01: balão acima do dedo ao arrastar a barra (linha, ferramenta e tempo) -->
+          <Border x:Name="SeekBalloon" Grid.Column="0" IsVisible="False" IsHitTestVisible="False" ZIndex="20"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" Padding="10,6" CornerRadius="10"
+                  Background="#161B22" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1.5" BoxShadow="0 6 20 0 #99000000">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="SeekBalloonTitle2D" FontFamily="monospace" FontWeight="SemiBold" FontSize="13" />
+              <TextBlock x:Name="SeekBalloonCode2D" FontSize="11" Opacity="0.75" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
           <Border x:Name="SimFooter" Grid.Column="0" Classes="simfloat" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MaxWidth="760"
                   Margin="8" Padding="6,4" CornerRadius="14" Background="#E60D1117" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1"
                   BoxShadow="0 2 12 0 #73000000">

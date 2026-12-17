@@ -571,19 +571,28 @@ function ensureSimBar(v) {
   const marks = mk('div', 'position:absolute;left:0;right:0;top:0;height:12px');
   slider.append(track, fill, marks, thumb);
   b.slider = { slider, track, fill, thumb, marks };
+  // SIM-FLUIDO-01: valor em ms de máquina; arrastar manda "seek" (o 3D mostra), soltar manda "seekend" (salta)
   let lastSeek = -1;
   const seek = e => {
     const r = slider.getBoundingClientRect();
     const f = (e.clientX - r.left) / Math.max(1, r.width);
-    const step = Math.round(Math.max(0, Math.min(1, f)) * b.max);
-    if (step !== lastSeek) { lastSeek = step; send('seek', step); }
+    const value = Math.round(Math.max(0, Math.min(1, f)) * b.max);
+    if (value !== lastSeek) {
+      lastSeek = value; b.step = value; paintBar(v);
+      send('seek', value);
+    }
   };
   let seeking = false;
-  slider.addEventListener('pointerdown', e => { seeking = true; lastSeek = -1; slider.setPointerCapture(e.pointerId); seek(e); });
+  slider.addEventListener('pointerdown', e => { seeking = true; b.seeking = true; lastSeek = -1; slider.setPointerCapture(e.pointerId); seek(e); });
   slider.addEventListener('pointermove', e => { if (seeking) seek(e); });
-  const endSeek = () => { seeking = false; };
+  const endSeek = () => { if (!seeking) return; seeking = false; b.seeking = false; send('seekend', lastSeek); };
   slider.addEventListener('pointerup', endSeek);
   slider.addEventListener('pointercancel', endSeek);
+  // Balão acima do dedo: linha, ferramenta e tempo (o C# manda o texto)
+  b.balloon = mk('div', 'display:none;position:absolute;z-index:8;pointer-events:none;background:#161b22;border:1.5px solid #f0883e;border-radius:10px;padding:6px 10px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.6)');
+  b.balloonTitle = mk('div', 'font:600 13px ui-monospace,"DejaVu Sans Mono",monospace;color:#e6edf3');
+  b.balloonCode = mk('div', 'font:11px system-ui,sans-serif;color:#9baab9;margin-top:2px;max-width:260px;overflow:hidden;text-overflow:ellipsis');
+  b.balloon.append(b.balloonTitle, b.balloonCode);
   b.count = mk('span', 'flex:none;font:600 12px ui-monospace,"DejaVu Sans Mono",monospace;color:#c9d1d9;margin-left:6px');
   const progress = row('flex:1 1 auto;padding:0 3px');
   progress.append(slider, b.count);
@@ -673,7 +682,8 @@ function paintBar(v) {
   const { fill, thumb } = b.slider;
   fill.style.width = (f * 100) + '%';
   thumb.style.left = `calc(${f * 100}% - 9px)`;
-  b.count.textContent = `${b.step}/${b.max}`;
+  b.count.textContent = b.countText ?? `${b.step}/${b.max}`;
+  placeBalloon(v, f);
   b.setIcon(b.play, b.playing ? BAR_ICONS.pause : BAR_ICONS.play);
 }
 
@@ -683,14 +693,43 @@ export function onSimBar(host, handler) {
   if (v) ensureSimBar(v).handler = handler;
 }
 
-/** Atualiza o estado mostrado: reproduzindo, passo atual, total de passos e texto da velocidade. */
-export function setSimBar(host, playing, step, max, speedText) {
+/**
+ * Atualiza o estado mostrado: reproduzindo, posição e total (SIM-FLUIDO-01: ms de máquina), velocidade
+ * ("10×") e o texto ao lado da linha do tempo ("03:12 / 12:29"). Enquanto o dedo arrasta, a posição é a do dedo.
+ */
+export function setSimBar(host, playing, value, max, speedText, countText) {
   const v = viewOf(host);
   if (!v) return;
   const b = ensureSimBar(v);
-  b.playing = playing; b.step = step; b.max = Math.max(1, max);
+  b.playing = playing; b.max = Math.max(1, max); b.countText = countText;
+  if (!b.seeking) b.step = value;
   b.speedText.textContent = speedText;
   paintBar(v);
+}
+
+/** Balão do arrasto: título vazio esconde. */
+export function setSeekBalloon(host, title, code) {
+  const v = viewOf(host);
+  if (!v) return;
+  const b = ensureSimBar(v);
+  b.balloonTitle.textContent = title || '';
+  b.balloonCode.textContent = code || '';
+  b.balloon.style.display = title ? 'block' : 'none';
+  paintBar(v);
+}
+
+// Balão em cima do polegar (embaixo dele quando a barra está em cima), dentro do 3D
+function placeBalloon(v, f) {
+  const b = v.bar;
+  if (!b.balloon || b.balloon.style.display === 'none') return;
+  if (b.balloon.parentNode !== v.host) v.host.appendChild(b.balloon);
+  const host = v.host.getBoundingClientRect();
+  const r = b.slider.slider.getBoundingClientRect();
+  const w = b.balloon.offsetWidth, h = b.balloon.offsetHeight;
+  const x = r.left - host.left + f * r.width;
+  b.balloon.style.left = Math.max(4, Math.min(host.width - w - 4, x - w / 2)) + 'px';
+  const bar = b.el.getBoundingClientRect(); // acima da barra inteira (abaixo dela quando está em cima)
+  b.balloon.style.top = (b.edge === 'top' ? bar.bottom - host.top + 10 : bar.top - host.top - h - 10) + 'px';
 }
 
 /**

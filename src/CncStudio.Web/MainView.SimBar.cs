@@ -215,8 +215,10 @@ public partial class MainView
     /// <summary>Status curto da barra (posição, T, G, tempo e veredito) e o mesmo texto na barra do 3D.</summary>
     private void UpdateCompactStatus()
     {
-        SimCountText.Text = $"{Math.Min(_step, _stepEnds.Length)}/{_stepEnds.Length}";
-        var sb = new StringBuilder(_simCompact);
+        SimCountText.Text = TimeCountText; // SIM-FLUIDO-01: "tempo / total" no lugar de "passo/total"
+        // Salto demorado: "3D nn%" na frente do status (a imagem só troca quando chega)
+        string progress = Progress3D();
+        var sb = new StringBuilder(progress.Length > 0 ? progress[3..] + " · indo ao passo…" : _simCompact);
         string verdict = "";
         bool ok = true;
         if (_analysis is { } a && a.ToolPath.Moves.Count > 0)
@@ -267,12 +269,10 @@ public partial class MainView
           .Append(",\"min\":").Append(_barCollapsed ? "true" : "false")
           .Append(",\"top\":").Append(PanelShown ? PanelInset(PlotsGrid.Bounds.Width) : 0)
           .Append(",\"marks\":[");
-        int stepCount = Math.Max(1, _stepEnds.Length);
         bool first = true;
         foreach (ToolChange change in _analysis?.ToolPath.ToolChanges ?? [])
         {
-            int index = Array.FindIndex(_stepEnds, end => end > change.MoveIndex);
-            double f = index < 0 ? 0 : index / (double)stepCount;
+            double f = ToolChangeFraction(change.MoveIndex); // SIM-FLUIDO-01: no instante da troca
             uint rgb = ScenePalette.ToolColor(change.Tool, _strongColors);
             sb.Append(first ? "" : ",")
               .Append(CultureInfo.InvariantCulture, $"{{\"f\":{f:0.####},\"c\":\"#{rgb & 0xFFFFFF:X6}\",\"t\":\"T{change.Tool}\"}}");

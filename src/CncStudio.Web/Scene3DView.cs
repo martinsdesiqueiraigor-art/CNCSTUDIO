@@ -67,7 +67,10 @@ internal static partial class Scene3DInterop
         [JSMarshalAs<JSType.Function<JSType.String, JSType.Number>>] Action<string, double> handler);
 
     [JSImport("setSimBar", Module)]
-    public static partial void SetSimBar(JSObject host, bool playing, int step, int max, string speedText);
+    public static partial void SetSimBar(JSObject host, bool playing, int value, int max, string speedText, string countText);
+
+    [JSImport("setSeekBalloon", Module)]
+    public static partial void SetSeekBalloon(JSObject host, string title, string code);
 
     [JSImport("setDimensions", Module)]
     public static partial void SetDimensions(JSObject host, string json);
@@ -104,7 +107,7 @@ internal sealed class Scene3DView : NativeControlHost
 
     // Barra da simulação flutuante (HTML dentro do div do 3D): comandos que voltam e último estado enviado
     private Action<string, double>? _barHandler;
-    private (bool Playing, int Step, int Max, string Speed) _barState = (false, 0, 1, "5/s");
+    private (bool Playing, int Value, int Max, string Speed, string Count) _barState = (false, 0, 1, "10×", "");
     private bool _barVisible;
     private string _dimensions = "";
     private string _graphTools = "";
@@ -193,11 +196,32 @@ internal sealed class Scene3DView : NativeControlHost
         }
     }
 
-    /// <summary>Atualiza o estado da barra: reproduzindo, passo atual, total de passos e velocidade.</summary>
-    public void UpdateSimBar(bool playing, int step, int max, string speed)
+    /// <summary>
+    /// Atualiza o estado da barra: reproduzindo, posição e total (SIM-FLUIDO-01: em ms de máquina), velocidade
+    /// e o texto ao lado da linha do tempo ("tempo / total"). Só vai ao navegador quando muda.
+    /// </summary>
+    public void UpdateSimBar(bool playing, int value, int max, string speed, string count)
     {
-        _barState = (playing, step, max, speed);
-        PushBar();
+        var state = (playing, value, max, speed, count);
+        if (state == _barState)
+        {
+            return;
+        }
+
+        _barState = state;
+        if (_host is { } host)
+        {
+            Scene3DInterop.SetSimBar(host, playing, value, max, speed, count);
+        }
+    }
+
+    /// <summary>SIM-FLUIDO-01: balão acima do dedo ao arrastar a barra (título vazio esconde).</summary>
+    public void SetSeekBalloon(string title, string code)
+    {
+        if (_host is { } host)
+        {
+            Scene3DInterop.SetSeekBalloon(host, title, code);
+        }
     }
 
     private void PushBar()
@@ -212,7 +236,7 @@ internal sealed class Scene3DView : NativeControlHost
             Scene3DInterop.OnSimBar(host, handler);
         }
 
-        Scene3DInterop.SetSimBar(host, _barState.Playing, _barState.Step, _barState.Max, _barState.Speed);
+        Scene3DInterop.SetSimBar(host, _barState.Playing, _barState.Value, _barState.Max, _barState.Speed, _barState.Count);
         Scene3DInterop.SetSimBarInfo(host, _barInfo);
         Scene3DInterop.SetSimBarVisible(host, _barVisible);
     }
@@ -344,6 +368,9 @@ internal sealed class Scene3DView : NativeControlHost
     /// Envia o que mudou na cena: malhas trocadas (pela versão), posição da ferramenta e visibilidade.
     /// Chamado a cada quadro pela tela; quando nada mudou, não faz nada.
     /// </summary>
+    /// <summary>SIM-FLUIDO-01 S0: bytes de malha e de linhas enviados ao navegador (para a medida).</summary>
+    public long BytesSent { get; private set; }
+
     public void Sync()
     {
         if (_host is not { } host || _scene is not { } scene)
@@ -356,12 +383,14 @@ internal sealed class Scene3DView : NativeControlHost
             if (!_sent.TryGetValue(o.Id, out var sent) || sent.Version != o.Version || !ReferenceEquals(sent.Object, o))
             {
                 SolidMesh mesh = o.Mesh;
+                ReadOnlySpan<float> edges = mesh.Edges;
+                BytesSent += (long)mesh.Positions.Length * 3 * 4 + mesh.Indices.Length * 4L + edges.Length * 4L;
                 Scene3DInterop.SetMesh(host, o.Id, o.Role.ToString(),
-                    MemoryMarshal.AsBytes(mesh.Positions).ToArray(),
-                    MemoryMarshal.AsBytes(mesh.Normals).ToArray(),
-                    MemoryMarshal.AsBytes(mesh.Colors).ToArray(),
-                    MemoryMarshal.AsBytes(mesh.Indices).ToArray());
-                Scene3DInterop.SetEdges(host, o.Id, MemoryMarshal.AsBytes(mesh.Edges).ToArray(), (int)scene.Palette.Edge);
+                    Writable(MemoryMarshal.AsBytes(mesh.Positions)),
+                    Writable(MemoryMarshal.AsBytes(mesh.Normals)),
+                    Writable(MemoryMarshal.AsBytes(mesh.Colors)),
+                    Writable(MemoryMarshal.AsBytes(mesh.Indices)));
+                Scene3DInterop.SetEdges(host, o.Id, Writable(MemoryMarshal.AsBytes(edges)), (int)scene.Palette.Edge);
                 _sent[o.Id] = (o.Version, o);
                 _placed.Remove(o.Id);
             }
@@ -400,6 +429,13 @@ internal sealed class Scene3DView : NativeControlHost
     /// Reenvia as linhas da trajetória (mudam quando aparece um rápido no material e a cada novo
     /// trecho em execução). Só vai ao navegador o que mudou desde o último envio.
     /// </summary>
+    /// <summary>
+    /// S5: o interop pede Span (gravável), mas o navegador só copia (slice) — passar a própria memória evita uma
+    /// cópia inteira da malha a cada envio.
+    /// </summary>
+    private static Span<byte> Writable(ReadOnlySpan<byte> span) =>
+        MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(span), span.Length);
+
     public void SyncLines()
     {
         if (_host is not { } host || _scene is not { } scene)
@@ -422,6 +458,7 @@ internal sealed class Scene3DView : NativeControlHost
             }
 
             _sentLines[lines.Role] = (positions, visible);
+            BytesSent += positions.Length * 4L;
             Scene3DInterop.SetLines(host, lines.Role.ToString(), MemoryMarshal.AsBytes(positions.AsSpan()).ToArray(),
                 (int)scene.Palette.Of(lines.Role), visible, lines.Role is SceneRole.RapidInMaterial or SceneRole.CurrentPath);
         }

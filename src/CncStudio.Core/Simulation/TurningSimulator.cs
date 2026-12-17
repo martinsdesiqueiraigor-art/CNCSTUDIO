@@ -35,17 +35,56 @@ public sealed class TurningSimulator : IMaterialSimulation
     // Pontos de retorno (ver MaterialSimulator): o perfil no início de alguns movimentos
     private sealed record Checkpoint(TurningStock.Snapshot Profile, double Travelled, int[] RapidCollisions, Point3 ToolPosition);
 
-    private const int MaxCheckpoints = 16;
+    // SIM-FLUIDO-01: quantos pontos de retorno cabem em {CheckpointBudgetBytes} (pelo menos 16, como antes; até 128
+    // quando cada cópia é pequena). Mais pontos = voltar e saltar refazem menos movimentos.
+    private const int MinCheckpoints = 16;
+    private const int MaxCheckpointsCap = 128;
+    private const long CheckpointBudgetBytes = 24L * 1024 * 1024;
+    private int? _maxCheckpoints;
+
+    private int MaxCheckpoints => _maxCheckpoints ??=
+        (int)Math.Clamp(CheckpointBudgetBytes / Math.Max(1, (long)_stock.Slices * 48), MinCheckpoints, MaxCheckpointsCap);
     private readonly SortedList<int, Checkpoint> _checkpoints = [];
 
     private int CheckpointStride => Math.Max(1, (_moves.Count + MaxCheckpoints - 1) / MaxCheckpoints);
 
     private void TakeCheckpoint()
     {
-        if (_moveIndex > 0 && _moveIndex % CheckpointStride == 0 && !_checkpoints.ContainsKey(_moveIndex))
+        if (_moveIndex > 0 && (_moveIndex % CheckpointStride == 0 || _moveIndex == _moves.Count) && !_checkpoints.ContainsKey(_moveIndex))
         {
             _checkpoints[_moveIndex] = new Checkpoint(_stock.TakeSnapshot(), Travelled, [.. _rapidCollisions], ToolPosition);
         }
+    }
+
+    /// <summary>
+    /// SIM-FLUIDO-01: indo para a frente, pula para o ponto de retorno mais adiantado que não passa do alvo
+    /// (o fim do programa também é um). Assim "ir ao fim" depois da primeira vez é só copiar o material.
+    /// </summary>
+    private void JumpForward(int moveIndex)
+    {
+        Checkpoint? best = null;
+        int bestIndex = 0;
+        foreach ((int index, Checkpoint checkpoint) in _checkpoints)
+        {
+            if (index > _moveIndex && index <= moveIndex)
+            {
+                best = checkpoint;
+                bestIndex = index;
+            }
+        }
+
+        if (best is null)
+        {
+            return;
+        }
+
+        _stock.Restore(best.Profile);
+        _moveIndex = bestIndex;
+        Travelled = best.Travelled;
+        _rapidCollisions.Clear();
+        _rapidCollisions.AddRange(best.RapidCollisions);
+        ToolPosition = best.ToolPosition;
+        Load();
     }
 
     private void RewindFor(int moveIndex)
@@ -141,6 +180,10 @@ public sealed class TurningSimulator : IMaterialSimulation
         if (moveIndex < _moveIndex || (moveIndex == _moveIndex && (_pieceIndex > 0 || _distanceInPiece > 0)))
         {
             RewindFor(moveIndex);
+        }
+        else if (moveIndex > _moveIndex)
+        {
+            JumpForward(moveIndex);
         }
 
         while (_moveIndex < moveIndex && maxDistance > 0)

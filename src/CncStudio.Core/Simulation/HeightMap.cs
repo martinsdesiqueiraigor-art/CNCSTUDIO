@@ -160,7 +160,10 @@ public sealed class HeightMap
 
     public Snapshot TakeSnapshot() => new((float[])_heights.Clone(), (ushort[])_cutBy.Clone());
 
-    /// <summary>Volta ao estado guardado (a malha 3D refaz todos os blocos).</summary>
+    /// <summary>
+    /// Volta ao estado guardado. SIM-FLUIDO-01: só os blocos com alguma célula diferente ficam marcados como
+    /// alterados (antes eram todos), então a malha 3D refaz só o que mudou entre os dois estados.
+    /// </summary>
     public void Restore(Snapshot snapshot)
     {
         if (snapshot.Heights.Length != _heights.Length)
@@ -168,11 +171,22 @@ public sealed class HeightMap
             throw new ArgumentException("O estado guardado é de outra grade.", nameof(snapshot));
         }
 
-        Array.Copy(snapshot.Heights, _heights, _heights.Length);
-        Array.Copy(snapshot.CutBy, _cutBy, _cutBy.Length);
-        Version++;
-        Array.Fill(_tileVersion, Version);
-        Array.Fill(_haloVersion, Version);
+        bool changed = false;
+        for (int i = 0; i < _heights.Length; i++)
+        {
+            if (_heights[i] != snapshot.Heights[i] || _cutBy[i] != snapshot.CutBy[i])
+            {
+                _heights[i] = snapshot.Heights[i];
+                _cutBy[i] = snapshot.CutBy[i];
+                Touch(i % Columns, i / Columns);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Version++;
+        }
     }
 
     /// <summary>True se o bruto tem células sem material (bruto redondo ou tubo), que valem o fundo.</summary>
