@@ -23,7 +23,6 @@ public partial class MainView
     private MaterialSimulationParts? _material;
     private SimulationDriver? _driver;
     private SimulationScene? _scene;
-    private DispatcherTimer? _frame3D;
     private int _collisionsShown;
 
     /// <summary>CODE-TORNO-01: avisos da forma da ferramenta no torno (aresta de trás, suporte, forma não conferida).</summary>
@@ -135,8 +134,6 @@ public partial class MainView
             _scene3DView.SimBarCommand = (command, value) => _ = SimCommandAsync(command, value);
             Scene3DSlot.Children.Add(_scene3DView);
             RefreshFloatingBar();
-            _frame3D = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-            _frame3D.Tick += (_, _) => Frame3D();
         }
 
         _mode = mode;
@@ -156,12 +153,11 @@ public partial class MainView
                 SetStep(0);
             }
 
-            _frame3D?.Start();
+            RequestFrame(); // SIM-FLUIDO-01: o laço único leva o 3D ao passo
             SetStatus(Limit3D);
         }
         else
         {
-            _frame3D?.Stop();
             RapidsButton.IsVisible = false;
         }
     }
@@ -450,6 +446,8 @@ public partial class MainView
         _collisionsShown = 0;
         _collisionsReported = 0;
         _scenePending = false;
+        _jump = false;
+        _meshStale = false;
         RapidsButton.IsVisible = false;
         if (_analysis is not { } analysis || analysis.ToolPath.Moves.Count == 0)
         {
@@ -488,6 +486,7 @@ public partial class MainView
         }
 
         _sceneView = SceneView.Isometric;
+        RequestFrame();
     }
 
     /// <summary>Movimentos já executados no passo atual (todos quando a simulação está completa).</summary>
@@ -500,139 +499,116 @@ public partial class MainView
         return _step >= _stepEnds.Length ? total : _step == 0 ? 0 : _stepEnds[_step - 1];
     }
 
-    /// <summary>O passo mudou: o 3D passa a correr atrás do novo alvo.</summary>
+    /// <summary>
+    /// O passo mudou: o 3D passa a correr atrás do novo alvo. SIM-FLUIDO-01: fora do play é um salto (fim,
+    /// início, passos, soltar a barra): a imagem fica parada até chegar e troca de uma vez, sem animar.
+    /// </summary>
     private void OnStepChanged3D()
     {
-        if (_driver is not null)
+        if (_driver is null)
         {
-            _driver.Target = TargetMoves();
+            return;
         }
+
+        _driver.Target = TargetMoves();
+        if (!_playing && !_driver.AtTarget)
+        {
+            if (!_jump)
+            {
+                _jumpStartMs = _clock.ElapsedMilliseconds;
+            }
+
+            _jump = true;
+        }
+
+        RequestFrame();
     }
 
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-    private long _stepStartedMs;
     private Point3? _animTip;
     private int _animTool;
 
-    /// <summary>Marca o começo do tempo do passo em andamento (play ou fim do passo anterior).</summary>
-    private void MarkStepStart() => _stepStartedMs = _clock.ElapsedMilliseconds;
+    /// <summary>SIM-FLUIDO-01: salto em andamento (sem desenhar o caminho até o alvo).</summary>
+    private bool _jump;
+    private long _jumpStartMs;
 
-    private DispatcherTimer? _animTimer;
+    /// <summary>Arrastando a barra: material atualizado no máximo a cada <see cref="DragRefreshMs"/>.</summary>
+    private bool _drag3D;
 
-    /// <summary>Começa a animar a ferramenta pelo passo (2D e 3D).</summary>
-    private void StartAnimation()
-    {
-        MarkStepStart();
-        _animTimer ??= CreateAnimationTimer();
-        _animTimer.Start();
-    }
+    private long _lastRefreshMs = -100000;
+    private bool _meshStale;
 
-    private DispatcherTimer CreateAnimationTimer()
-    {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        timer.Tick += (_, _) =>
-        {
-            long t0 = Stopwatch.GetTimestamp();
-            UpdateStepAnimation();
-            DiagAnim(Ms(Stopwatch.GetTimestamp() - t0));
-        };
-        return timer;
-    }
+    /// <summary>Orçamento por quadro de um salto (a tela continua respondendo; nada é desenhado até chegar).</summary>
+    private static readonly TimeSpan JumpBudget = TimeSpan.FromMilliseconds(30);
 
-    /// <summary>Para a animação: 2D e 3D voltam ao fim do último passo inteiro.</summary>
-    private void StopAnimation()
-    {
-        _animTimer?.Stop();
-        _animTip = null;
-        Backplot.ClearPartial();
-        if (_stepEnds.Length > 0)
-        {
-            Backplot.VisibleMoves = _step >= _stepEnds.Length ? null : _step == 0 ? 0 : _stepEnds[_step - 1];
-        }
+    /// <summary>Salto mais demorado que isto mostra "3D nn%" na barra.</summary>
+    private const long JumpProgressAfterMs = 300;
 
-        OnStepChanged3D();
-    }
+    /// <summary>S5: intervalo mínimo entre duas malhas novas do material no play (torno: a peça inteira é refeita).</summary>
+    private const long PlayRefreshMsLathe = 100, PlayRefreshMsMill = 66;
+
+    /// <summary>S5: arrastando a barra, o material segue no máximo nesse ritmo; completa ao soltar.</summary>
+    private const long DragRefreshMs = 150, DragRefreshMsLathe = 300;
+
+    private int _jumpPercentShown = -1;
 
     /// <summary>
-    /// Durante o play, a ferramenta percorre o passo (corte e retornos dos ciclos) em vez de saltar para o
-    /// fim dele: no 2D o trecho vai sendo traçado e a ferramenta acompanha a ponta; no 3D o alvo avança
-    /// movimento a movimento e a ponta é interpolada dentro do movimento atual.
+    /// Um quadro do 3D (chamado pelo laço). Simula um pedaço dentro do orçamento e envia ao navegador só o que
+    /// mudou. Salto: simula sem desenhar e troca a imagem uma vez ao chegar. Play e arrasto: a ferramenta vai
+    /// a cada quadro; a malha do material, com teto por segundo. Retorna true se ainda há trabalho.
     /// </summary>
-    private void UpdateStepAnimation()
-    {
-        _animTip = null;
-        if (_analysis is not { } analysis || !_simTimer.IsEnabled || _step >= _stepEnds.Length)
-        {
-            return;
-        }
-
-        IReadOnlyList<Move> moves = analysis.ToolPath.Moves;
-        int start = _step == 0 ? 0 : _stepEnds[_step - 1];
-        int end = _stepEnds[_step];
-        double interval = Math.Max(1, _simTimer.Interval.TotalMilliseconds);
-        double progress = (_clock.ElapsedMilliseconds - _stepStartedMs) / interval;
-        StepPose pose = StepAnimation.At(moves, start, end, progress);
-
-        int target = start + pose.Completed;
-
-        // 2D: movimentos terminados + o pedaço do movimento em andamento
-        Backplot.VisibleMoves = target;
-        if (target < end)
-        {
-            Backplot.SetPartial(pose.MoveIndex, pose.Fraction);
-        }
-        else
-        {
-            Backplot.ClearPartial();
-        }
-
-        // 3D
-        Move current = moves[pose.MoveIndex];
-        _animTip = current.PointAt(pose.Fraction);
-        _animTool = current.Tool;
-        if (_driver is not null && _driver.Target != target)
-        {
-            _driver.Target = target;
-        }
-    }
-
-    // A cada quadro: simula um pedaço (no máximo ~12 ms) e envia ao 3D só o que mudou
-    private void Frame3D()
+    private bool Frame3D()
     {
         if (!_view3D || _driver is null || _scene is null || _material is null || _scene3DView is null)
         {
-            return;
+            _jump = false;
+            return false;
         }
 
-        bool sceneReady = false;
+        IMaterialSimulation sim = _material.Simulation;
         if (!_driver.AtTarget)
         {
-            DiagBegin(_material.Simulation.CurrentMoveIndex, _driver.Target); // SIM-FLUIDO-01 S0 (só com cc.simdiag)
+            DiagBegin(sim.CurrentMoveIndex, _driver.Target); // S0 (só com cc.simdiag)
         }
 
+        bool jumping = _jump || _scenePending;
         long t0 = Stopwatch.GetTimestamp();
-        bool ran = _driver.Run(SimulationDriver.DefaultBudget);
+        bool ran = _driver.Run(jumping ? JumpBudget : SimulationDriver.DefaultBudget);
         double runMs = Ms(Stopwatch.GetTimestamp() - t0);
-        double refreshMs = 0;
-        if (ran)
-        {
-            t0 = Stopwatch.GetTimestamp();
-            if (_scenePending)
-            {
-                if (!_driver.AtTarget)
-                {
-                    ShowSimPosition(); // rodapé mostra "3D nn%" enquanto prepara
-                    DiagFrame(runMs, 0, 0);
-                    return;
-                }
+        long now = _clock.ElapsedMilliseconds;
 
-                _scenePending = false;
-                sceneReady = true;
+        if (jumping && !_driver.AtTarget)
+        {
+            // Salto ainda a caminho: nada de malha nem ferramenta (era isso que parecia um play)
+            if (now - (_scenePending ? now : _jumpStartMs) >= JumpProgressAfterMs || _scenePending)
+            {
+                ShowJumpProgress();
             }
 
-            IMaterialSimulation sim = _material.Simulation;
+            DiagFrame(runMs, 0, 0);
+            return true;
+        }
+
+        bool arrived = jumping && _driver.AtTarget;
+        bool sceneReady = arrived && _scenePending;
+        if (arrived)
+        {
+            _jump = false;
+            _scenePending = false;
+            _jumpPercentShown = -1;
+        }
+
+        // A malha fica "atrasada" quando a simulação andou e ainda não foi redesenhada (teto por segundo)
+        _meshStale |= ran;
+        long limit = _drag3D ? (_material.Bar is not null ? DragRefreshMsLathe : DragRefreshMs) : _playing ? (_material.Bar is not null ? PlayRefreshMsLathe : PlayRefreshMsMill) : 0;
+        bool refreshNow = _meshStale && (arrived || now - _lastRefreshMs >= limit);
+        double refreshMs = 0;
+        if (refreshNow)
+        {
+            t0 = Stopwatch.GetTimestamp();
+            _lastRefreshMs = now;
+            _meshStale = false;
             _scene.Refresh();
-            _scene.SetTool(sim.CurrentTool, sim.ToolPosition, sim.CurrentMoveIndex);
             bool currentChanged = _scene.SetCurrentMove(sim.CurrentMoveIndex);
             if (currentChanged)
             {
@@ -648,7 +624,6 @@ public partial class MainView
                 UpdateCompactStatus();
             }
 
-            ShowSimPosition();
             if (_driver.AtTarget && sim.RapidCollisions.Count > 0 && _collisionsReported != sim.RapidCollisions.Count)
             {
                 _collisionsReported = sim.RapidCollisions.Count;
@@ -659,9 +634,23 @@ public partial class MainView
             refreshMs = Ms(Stopwatch.GetTimestamp() - t0);
         }
 
-        if (_animTip is { } tip && _driver.AtTarget && _animTimer?.IsEnabled == true)
+        // Ferramenta: no play, a ponta animada; arrastando, a do dedo; senão, onde a simulação está
+        if (_playing && _animTip is { } tip)
         {
             _scene.SetTool(_animTool, tip);
+        }
+        else if (_drag3D && _previewTip is { } preview)
+        {
+            _scene.SetTool(_previewTool, preview);
+        }
+        else if (refreshNow)
+        {
+            _scene.SetTool(sim.CurrentTool, sim.ToolPosition, sim.CurrentMoveIndex);
+        }
+
+        if (arrived)
+        {
+            ShowSimPosition();
         }
 
         t0 = Stopwatch.GetTimestamp();
@@ -679,16 +668,39 @@ public partial class MainView
             DiagFrame(runMs, refreshMs, Ms(Stopwatch.GetTimestamp() - t0));
         }
 
-        if (_driver.AtTarget && !_simTimer.IsEnabled)
+        bool behind = !_driver.AtTarget || _meshStale;
+        if (!behind && !_playing)
         {
             DiagEnd();
         }
+
+        return behind;
     }
+
+    /// <summary>"3D nn%" na barra durante um salto demorado (só quando o número muda).</summary>
+    private void ShowJumpProgress()
+    {
+        if (_driver is null || _material is null)
+        {
+            return;
+        }
+
+        int total = Math.Max(1, _driver.Target);
+        int percent = (int)Math.Min(99, 100.0 * _material.Simulation.CurrentMoveIndex / total);
+        if (percent != _jumpPercentShown)
+        {
+            _jumpPercentShown = percent;
+            ShowSimPosition();
+        }
+    }
+
+    /// <summary>Salto do 3D ainda a caminho, já com mais de 0,3 s (para o status "3D nn%").</summary>
+    private bool JumpSlow => (_jump && _clock.ElapsedMilliseconds - _jumpStartMs >= JumpProgressAfterMs) || _scenePending;
 
     /// <summary>Andamento do 3D para o rodapé do gráfico ("" quando em dia).</summary>
     private string Progress3D()
     {
-        if (!_view3D || _driver is null || _material is null || _driver.AtTarget)
+        if (!_view3D || _driver is null || _material is null || _driver.AtTarget || !JumpSlow)
         {
             return "";
         }
