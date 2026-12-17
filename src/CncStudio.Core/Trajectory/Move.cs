@@ -56,6 +56,9 @@ public readonly record struct Move
     /// <summary>Número da ferramenta ativa (0 = nenhuma definida).</summary>
     public int Tool { get; init; }
 
+    /// <summary>CODE-ROSCA-02: passo da rosca (mm por rotação) quando o movimento é um passe de rosca (G32/G33, G76, G92, CYCLE97); 0 = não é rosca.</summary>
+    public double Lead { get; init; }
+
     /// <summary>Posição na lista <c>ToolPath.Modals</c>: o estado modal da máquina neste movimento.</summary>
     public int ModalId { get; init; }
 

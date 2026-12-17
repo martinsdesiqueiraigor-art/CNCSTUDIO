@@ -85,6 +85,11 @@ public class CodeTorno02Tests
     [MemberData(nameof(Tools))]
     public void CalcoMenorQueAPastilha(SetupTool tool)
     {
+        if (tool.Kind is ToolKind.ThreadExternal or ToolKind.ThreadInternal)
+        {
+            return; // CODE-ROSCA-01 (Igor autorizou em 16/12): pastilha de rosca não é convexa; o calço dela é conferido em CodeRosca01Tests
+        }
+
         LatheToolShape shape = LatheToolShape.Of(tool);
         IReadOnlyList<(double X, double Z)> ins = shape.Insert, shim = shape.Shim;
         Assert.Equal(ins.Count, shim.Count);

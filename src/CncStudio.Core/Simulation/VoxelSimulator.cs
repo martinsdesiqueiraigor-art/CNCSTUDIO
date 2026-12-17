@@ -43,17 +43,54 @@ public sealed class VoxelSimulator : IMaterialSimulation
 
     private sealed record Checkpoint(ulong[] Material, double Travelled, Point3 ToolPosition);
 
-    private const int MaxCheckpoints = 12;
+    // SIM-FLUIDO-01: quantos pontos de retorno cabem em {CheckpointBudgetBytes} (pelo menos 12, como antes; até 128
+    // quando cada cópia é pequena). Mais pontos = voltar e saltar refazem menos movimentos.
+    private const int MinCheckpoints = 12;
+    private const int MaxCheckpointsCap = 128;
+    private const long CheckpointBudgetBytes = 24L * 1024 * 1024;
+    private int? _maxCheckpoints;
+
+    private int MaxCheckpoints => _maxCheckpoints ??=
+        (int)Math.Clamp(CheckpointBudgetBytes / Math.Max(1, _stock.SnapshotBytes), MinCheckpoints, MaxCheckpointsCap);
     private readonly SortedList<int, Checkpoint> _checkpoints = [];
 
     private int CheckpointStride => Math.Max(1, (_moves.Count + MaxCheckpoints - 1) / MaxCheckpoints);
 
     private void TakeCheckpoint()
     {
-        if (_moveIndex > 0 && _moveIndex % CheckpointStride == 0 && !_checkpoints.ContainsKey(_moveIndex))
+        if (_moveIndex > 0 && (_moveIndex % CheckpointStride == 0 || _moveIndex == _moves.Count) && !_checkpoints.ContainsKey(_moveIndex))
         {
             _checkpoints[_moveIndex] = new Checkpoint(_stock.TakeSnapshot(), Travelled, ToolPosition);
         }
+    }
+
+    /// <summary>
+    /// SIM-FLUIDO-01: indo para a frente, pula para o ponto de retorno mais adiantado que não passa do alvo
+    /// (o fim do programa também é um). Assim "ir ao fim" depois da primeira vez é só copiar o material.
+    /// </summary>
+    private void JumpForward(int moveIndex)
+    {
+        Checkpoint? best = null;
+        int bestIndex = 0;
+        foreach ((int index, Checkpoint checkpoint) in _checkpoints)
+        {
+            if (index > _moveIndex && index <= moveIndex)
+            {
+                best = checkpoint;
+                bestIndex = index;
+            }
+        }
+
+        if (best is null)
+        {
+            return;
+        }
+
+        _stock.Restore(best.Material);
+        _moveIndex = bestIndex;
+        Travelled = best.Travelled;
+        ToolPosition = best.ToolPosition;
+        LoadCurrentMove();
     }
 
     private void RewindFor(int moveIndex)
@@ -152,6 +189,10 @@ public sealed class VoxelSimulator : IMaterialSimulation
         if (moveIndex < _moveIndex || (moveIndex == _moveIndex && (_pieceIndex > 0 || _distanceInPiece > 0)))
         {
             RewindFor(moveIndex);
+        }
+        else if (moveIndex > _moveIndex)
+        {
+            JumpForward(moveIndex);
         }
 
         while (_moveIndex < moveIndex && maxDistance > 0)

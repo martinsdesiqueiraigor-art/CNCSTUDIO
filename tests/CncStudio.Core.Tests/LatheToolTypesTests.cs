@@ -23,6 +23,15 @@ public class LatheToolTypesTests
     public void ShapeIsConvexQuadsWithTipAtOrigin(ToolKind kind)
     {
         LatheToolShape shape = LatheToolShape.Of(Tool(kind));
+        // A ponta de corte (canto do inserto) está na origem
+        Assert.Contains(shape.Insert, p => Math.Abs(p.X) < 0.3 && Math.Abs(p.Z) < 0.3);
+        if (kind is ToolKind.ThreadExternal or ToolKind.ThreadInternal)
+        {
+            // CODE-ROSCA-01 (Igor autorizou em 16/12): a pastilha de rosca real tem o dente de 60° e não é quadrilátero;
+            // a forma dela é conferida em CodeRosca01Tests
+            return;
+        }
+
         Assert.Equal(4, shape.Insert.Count);
         Assert.All(shape.Holders, h => Assert.Equal(4, h.Polygon.Count));
         foreach (var poly in shape.Holders.Select(h => h.Polygon).Prepend(shape.Insert))

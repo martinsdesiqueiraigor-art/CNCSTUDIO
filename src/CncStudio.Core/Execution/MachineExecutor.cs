@@ -1048,7 +1048,7 @@ public sealed partial class MachineExecutor
             move = move with { Feed = move.Feed * SpindleRpm(move, move.LineNumber) };
         }
 
-        move = move with { ModalId = CurrentModalId() };
+        move = move with { ModalId = CurrentModalId(), Lead = _threadMoveLead };
         _moves.Add(move);
         _tags.Add(new MoveTag { CompensationSide = _compensationSide, CompensationRadius = _compensationRadius });
     }

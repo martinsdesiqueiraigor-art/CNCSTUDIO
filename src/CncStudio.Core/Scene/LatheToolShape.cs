@@ -25,7 +25,17 @@ public sealed record LatheToolShape(
     /// Peça do corpo: polígono no plano XZ e faixa em Y relativa ao plano do inserto (o inserto vai de
     /// −Thickness/2 a +Thickness/2; o corpo comum fica por baixo dele).
     /// </summary>
-    public sealed record HolderPart(IReadOnlyList<(double X, double Z)> Polygon, double Y0, double Y1, bool Round = false);
+    public sealed record HolderPart(IReadOnlyList<(double X, double Z)> Polygon, double Y0, double Y1, bool Round = false)
+    {
+        /// <summary>CODE-ROSCA-01: na peça redonda, corta a barra numa altura (Y) e deixa só a parte de baixo (cabeça com rebaixo).</summary>
+        public double? SegmentTop { get; init; }
+    }
+
+    /// <summary>CODE-ROSCA-01: calço próprio (a pastilha de rosca não é convexa: o calço é o triângulo dela, sem o dente, reduzido).</summary>
+    public IReadOnlyList<(double X, double Z)>? ShimPolygon { get; init; }
+
+    /// <summary>CODE-ROSCA-01: pino de apoio da pastilha de rosca (centro no plano XZ), ao lado da pastilha.</summary>
+    public (double X, double Z)? Pin { get; init; }
 
     /// <summary>Seção do cabo de um porta-ferramenta de torneamento (25 × 25 mm, padrão de mercado, ex.: PCLNR 2525).</summary>
     public const double ShankSize = 25;
@@ -50,6 +60,11 @@ public sealed record LatheToolShape(
     {
         get
         {
+            if (ShimPolygon is { } own)
+            {
+                return own;
+            }
+
             double cx = Insert.Average(p => p.X), cz = Insert.Average(p => p.Z);
             return [.. Insert.Select(p => (cx + ((p.X - cx) * ShimScale), cz + ((p.Z - cz) * ShimScale)))];
         }
@@ -63,7 +78,16 @@ public sealed record LatheToolShape(
     {
         /// <summary>CODE-BEDAME-RAIO-01: corta só pela varredura da pastilha (<see cref="CuttingInsert"/>), sem a faixa reta.</summary>
         public bool InsertOnly { get; init; }
+
+        /// <summary>CODE-ROSCA-02: altura do dente de 60° da pastilha de rosca (mm); 0 = não corta rosca em V.</summary>
+        public double ThreadTooth { get; init; }
+
+        /// <summary>CODE-ROSCA-02: rosca interna (abre o furo); falso = externa.</summary>
+        public bool ThreadInternal { get; init; }
     }
+
+    /// <summary>CODE-ROSCA-02: altura do dente de 60° da pastilha de rosca (o mesmo do desenho, <see cref="ThreadInsert"/>).</summary>
+    public const double ThreadToothDepth = 1.5;
 
     /// <summary>Meia largura em Z do corte do bedame de face: só a aresta da ponta (a lâmina é paralela a Z).</summary>
     public const double FaceBladeEdge = 0.05;
@@ -91,7 +115,7 @@ public sealed record LatheToolShape(
         { InsertOnly = PartingRadius(tool) > 0 },
         // TORNO-BEDAME-FACE-01: a lâmina do bedame de face é paralela a Z; a largura fica no raio, do X programado para dentro
         ToolKind.PartFace => new CutSpec(FaceBladeEdge, 0, Math.Max(0.1, tool!.InsertWidth)),
-        ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0),
+        ToolKind.ThreadExternal or ToolKind.ThreadInternal => new CutSpec(0.2, 0) { ThreadTooth = ThreadToothDepth, ThreadInternal = tool!.Kind == ToolKind.ThreadInternal },
         // WEB-01 S3: raio da ponta digitado no setup (campo "Raio da ponta"); sem ele, o padrão de sempre
         _ => new CutSpec(tool is { IsLathe: true, CornerRadius: > 0 } t ? t.CornerRadius : NoseRadius, 0),
     };
@@ -150,12 +174,12 @@ public sealed record LatheToolShape(
         {
             ToolKind.PartExternal or ToolKind.PartInternal => Parting(width, PartingRadius(tool)),
             ToolKind.PartFace => FaceParting(width, PartingRadius(tool)),
-            ToolKind.ThreadExternal or ToolKind.ThreadInternal => Thread(),
+            ToolKind.ThreadExternal or ToolKind.ThreadInternal => Thread(tool, kind == ToolKind.ThreadInternal),
             _ => InsertIso.Parse(tool?.IsoCode) is { } iso ? IsoTurning(iso, InsertIso.HolderApproach(tool?.HolderCode)) : Turning(),
         };
 
         // Interna: espelha em X (o corpo fica do lado do eixo) e troca o corpo por uma barra que sai do furo
-        return IsInternal(kind) ? shape.Mirrored(InsertIso.BoringBarDiameter(tool?.HolderCode)) : shape;
+        return IsInternal(kind) && kind != ToolKind.ThreadInternal ? shape.Mirrored(InsertIso.BoringBarDiameter(tool?.HolderCode)) : shape;
     }
 
     // Inserto rômbico de 80° (CNMG 12 = 12,7 mm), ponta na origem; cabo quadrado de 25 mm atrás dele (como um PCLNR 2525)
@@ -284,17 +308,97 @@ public sealed record LatheToolShape(
         return [.. lower, .. upper];
     }
 
-    // Inserto triangular de 60° (TNMG/16ER) com a ponta cortada em 0,4 mm; cabo de 20 mm centrado no inserto
-    private static LatheToolShape Thread()
+    /// <summary>Espessura da pastilha de rosca (11 e 16 ER/NR), mm.</summary>
+    public const double ThreadInsertThickness = 3.5;
+
+    /// <summary>CODE-ROSCA-02: o suporte de rosca é conhecido (código da lista ou alguma medida digitada); sem ele o desenho é o padrão, ilustrativo.</summary>
+    public static bool ThreadHolderKnown(SetupTool? tool) =>
+        tool is { Kind: ToolKind.ThreadExternal or ToolKind.ThreadInternal }
+        && (ThreadHolder.Find(tool.HolderCode) is not null || tool.ThreadShank.HasValue || tool.ThreadB.HasValue || tool.ThreadBarDiameter.HasValue
+            || tool.ThreadF.HasValue || tool.ThreadL.HasValue || tool.ThreadL1.HasValue || tool.ThreadDmin.HasValue);
+
+    /// <summary>
+    /// CODE-ROSCA-01: suporte da rosca pelo código do cadastro (lista <see cref="ThreadHolder.Catalog"/>); sem código ou código fora da
+    /// lista, o desenho padrão (SER2525M16 na externa, SNR0016Q16 na interna). A pastilha vem do código dela ("16ER", "11NR") ou do suporte.
+    /// </summary>
+    public static ThreadHolder ThreadHolderOf(SetupTool? tool, bool isInternal)
     {
-        const double length = 9.5, halfBase = 5.5, thickness = 3.5, shank = 20;
+        ThreadHolder holder = ThreadHolder.Find(tool?.HolderCode) is { } h && h.Internal == isInternal ? h : ThreadHolder.Default(isInternal);
+        if (ThreadHolder.InsertSizeOf(tool?.IsoCode) is { } size)
+        {
+            holder = holder with { InsertSize = size };
+        }
+
+        // medidas digitadas no cadastro mandam sobre as da lista
+        return tool is null ? holder : holder with
+        {
+            Shank = tool.ThreadShank ?? holder.Shank,
+            B = tool.ThreadB ?? holder.B,
+            D = tool.ThreadBarDiameter ?? holder.D,
+            F = tool.ThreadF ?? holder.F,
+            L = tool.ThreadL ?? holder.L,
+            L1 = tool.ThreadL1 ?? holder.L1,
+            Dmin = tool.ThreadDmin ?? holder.Dmin,
+        };
+    }
+
+    /// <summary>
+    /// CODE-ROSCA-01: pastilha de rosca deitada (laydown, 3 dentes) com a ponta do dente de 60° na origem e a bissetriz do dente no raio
+    /// (−X na externa, +X na interna). Atrás do dente fica o canto do triângulo; um lado do triângulo corre paralelo ao eixo da
+    /// ferramenta (X) e o outro sai a 60° para +Z (lado do corpo), como na imagem aprovada (v3). Os outros dois cantos ficam
+    /// aparados em 1 mm. Não é convexo (canto para dentro entre o dente e o lado a 60°), mas é estrela a partir da ponta.
+    /// </summary>
+    public static IReadOnlyList<(double X, double Z)> ThreadInsert(double edge, bool isInternal)
+    {
+        const double tooth = ThreadToothDepth;
+        double half = tooth * Math.Tan(Math.PI / 6), s = isInternal ? -1 : 1, h = Math.Sqrt(3) / 2;
+        (double X, double Z) a = (s * tooth, 0), b = (s * (tooth + edge), 0), c = (s * (tooth + (edge / 2)), edge * h);
+        (double X, double Z) Toward((double X, double Z) from, (double X, double Z) to, double d) =>
+            (from.X + ((to.X - from.X) / edge * d), from.Z + ((to.Z - from.Z) / edge * d));
+        // começa na ponta: o contorno é "estrela" a partir dela (o dente faz um canto para dentro do lado de +Z, como a pastilha real)
+        return [(0, 0), (a.X, -half), Toward(b, a, 1), Toward(b, c, 1), Toward(c, b, 1), Toward(c, a, 1), (a.X, half)];
+    }
+
+    private static LatheToolShape Thread(SetupTool? tool, bool isInternal)
+    {
+        ThreadHolder h = ThreadHolderOf(tool, isInternal);
+        double edge = ThreadHolder.InsertEdge(h.InsertSize), t = ThreadInsertThickness;
+        IReadOnlyList<(double X, double Z)> insert = ThreadInsert(edge, isInternal);
+        (double X, double Z) c = (insert.Average(p => p.X), insert.Average(p => p.Z));
+        double s = isInternal ? -1 : 1;
+        // calço: o triângulo (sem o dente) reduzido pelo centro dele, com o mesmo número de pontos da pastilha
+        List<(double X, double Z)> body = [insert[2], insert[3], insert[4], insert[5], (s * 1.5, 0)];
+        (double X, double Z) bc = (body.Average(p => p.X), body.Average(p => p.Z));
+        List<(double X, double Z)> shim = [.. body.Select(p => (bc.X + ((p.X - bc.X) * ShimScale * 0.95), bc.Z + ((p.Z - bc.Z) * ShimScale * 0.95)))];
+        shim = [shim[4], shim[4], shim[0], shim[1], shim[2], shim[3], shim[4]];
+        // pino de apoio atrás do canto de cima (+Z) da pastilha
+        (double X, double Z) pin = (s * ((1.5 + (edge / 2)) + 1.2), (edge * Math.Sqrt(3) / 2) + 1.6);
+        if (!isInternal)
+        {
+            // SER: cabeça de largura B (da ponta até o lado de trás do cabo) e comprimento L1, chanfro no canto de trás, degrau até o cabo
+            double y1 = -t / 2 - SeatHeight, y0 = y1 - h.Shank, step = h.L1 + 1.5, back = h.B;
+            List<(double X, double Z)> head = [(2.6, 0.3), (h.L1, 0.3), (step, back - h.Shank), (step, back), (2.6 + 7, back), (2.6, back - 7)];
+            double wall = Math.Max(c.X, insert.Max(p => p.X)) + 1.5;
+            return new LatheToolShape(
+                insert,
+                [
+                    new HolderPart(head, y0, y1),
+                    Rect(Math.Min(wall, step - 1), step, 0.3, back, y1, t / 2 + 1.5),            // encosto alto atrás da pastilha
+                    Rect(step, Math.Max(step + 10, h.L), back - h.Shank, back, y0, y1),         // cabo quadrado
+                ],
+                t, true) { Pin = pin, ShimPolygon = shim };
+        }
+
+        // SNR: barra redonda Ød com o eixo na altura do centro (Y = t/2, a face de cima da pastilha fica no eixo) e a f da ponta;
+        // na cabeça (L1) a barra é rebaixada até a face de baixo da pastilha
+        double axis = -h.F, r = h.D / 2, yAxis = t / 2;
         return new LatheToolShape(
-            [(0, -0.2), (length, -halfBase), (length, halfBase), (0, 0.2)],
+            insert,
             [
-                new HolderPart([(1.2, -6), (20, -shank / 2), (20, shank / 2), (1.2, 6)], -thickness / 2 - SeatHeight - shank, -thickness / 2 - SeatHeight),
-                Rect(19, 80, -shank / 2, shank / 2, -thickness / 2 - SeatHeight - shank, -thickness / 2 - SeatHeight),
+                Rect(axis - r, axis + r, 0.3, h.L1, yAxis - r, yAxis + r, round: true) with { SegmentTop = -t / 2 },
+                Rect(axis - r, axis + r, h.L1, Math.Max(h.L1 + 10, h.L), yAxis - r, yAxis + r, round: true),
             ],
-            thickness, false);
+            t, true) { Pin = pin, ShimPolygon = shim };
     }
 
     // Bedame (como um porta-lâmina de canal tipo DGTR 25B, 25 × 25 mm): inserto de metal duro de largura "width" com o canto da

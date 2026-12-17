@@ -35,17 +35,56 @@ public sealed class TurningSimulator : IMaterialSimulation
     // Pontos de retorno (ver MaterialSimulator): o perfil no início de alguns movimentos
     private sealed record Checkpoint(TurningStock.Snapshot Profile, double Travelled, int[] RapidCollisions, Point3 ToolPosition);
 
-    private const int MaxCheckpoints = 16;
+    // SIM-FLUIDO-01: quantos pontos de retorno cabem em {CheckpointBudgetBytes} (pelo menos 16, como antes; até 128
+    // quando cada cópia é pequena). Mais pontos = voltar e saltar refazem menos movimentos.
+    private const int MinCheckpoints = 16;
+    private const int MaxCheckpointsCap = 128;
+    private const long CheckpointBudgetBytes = 24L * 1024 * 1024;
+    private int? _maxCheckpoints;
+
+    private int MaxCheckpoints => _maxCheckpoints ??=
+        (int)Math.Clamp(CheckpointBudgetBytes / Math.Max(1, (long)_stock.Slices * 48), MinCheckpoints, MaxCheckpointsCap);
     private readonly SortedList<int, Checkpoint> _checkpoints = [];
 
     private int CheckpointStride => Math.Max(1, (_moves.Count + MaxCheckpoints - 1) / MaxCheckpoints);
 
     private void TakeCheckpoint()
     {
-        if (_moveIndex > 0 && _moveIndex % CheckpointStride == 0 && !_checkpoints.ContainsKey(_moveIndex))
+        if (_moveIndex > 0 && (_moveIndex % CheckpointStride == 0 || _moveIndex == _moves.Count) && !_checkpoints.ContainsKey(_moveIndex))
         {
             _checkpoints[_moveIndex] = new Checkpoint(_stock.TakeSnapshot(), Travelled, [.. _rapidCollisions], ToolPosition);
         }
+    }
+
+    /// <summary>
+    /// SIM-FLUIDO-01: indo para a frente, pula para o ponto de retorno mais adiantado que não passa do alvo
+    /// (o fim do programa também é um). Assim "ir ao fim" depois da primeira vez é só copiar o material.
+    /// </summary>
+    private void JumpForward(int moveIndex)
+    {
+        Checkpoint? best = null;
+        int bestIndex = 0;
+        foreach ((int index, Checkpoint checkpoint) in _checkpoints)
+        {
+            if (index > _moveIndex && index <= moveIndex)
+            {
+                best = checkpoint;
+                bestIndex = index;
+            }
+        }
+
+        if (best is null)
+        {
+            return;
+        }
+
+        _stock.Restore(best.Profile);
+        _moveIndex = bestIndex;
+        Travelled = best.Travelled;
+        _rapidCollisions.Clear();
+        _rapidCollisions.AddRange(best.RapidCollisions);
+        ToolPosition = best.ToolPosition;
+        Load();
     }
 
     private void RewindFor(int moveIndex)
@@ -142,6 +181,10 @@ public sealed class TurningSimulator : IMaterialSimulation
         {
             RewindFor(moveIndex);
         }
+        else if (moveIndex > _moveIndex)
+        {
+            JumpForward(moveIndex);
+        }
 
         while (_moveIndex < moveIndex && maxDistance > 0)
         {
@@ -220,9 +263,22 @@ public sealed class TurningSimulator : IMaterialSimulation
         LatheToolShape.CutSpec cut = _cutOf?.Invoke(_moves[_moveIndex].Tool) ?? new LatheToolShape.CutSpec(LatheToolShape.NoseRadius, 0);
         IReadOnlyList<(double X, double Z)>? insert = _insertOf?.Invoke(_moves[_moveIndex].Tool); // CODE-TORNO-01
         double drillRadius = Math.Max(0.5, _diameterOf(_moves[_moveIndex].Tool) / 2);
+        Move move = _moves[_moveIndex];
+        if (move.Lead > 0 && cut.ThreadTooth > 0)
+        {
+            // CODE-ROSCA-02: passe de rosca com pastilha de rosca corta o dente de 60° (fase no início do movimento)
+            Point3 q0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, q1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
+            if (_stock.CutThread(q0.Z, q0.X, q1.Z, q1.X, move.Start.Z, move.Lead, cut.ThreadTooth, !cut.ThreadInternal, move.Tool) is { } threaded)
+            {
+                return threaded;
+            }
+        }
+
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         bool removed = false;
-        for (int k = cut.InsertOnly && insert is not null ? last + 1 : first; k <= last; k++) // CODE-BEDAME-RAIO-01: só a pastilha
+        Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
+        bool sweep = insert is not null && Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6; // trecho que toca o eixo não varre a pastilha
+        for (int k = cut.InsertOnly && sweep ? last + 1 : first; k <= last; k++) // CODE-BEDAME-RAIO-01: só a pastilha (no eixo, o retângulo)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
             removed |= cut.RadialWidth > 0
@@ -231,14 +287,10 @@ public sealed class TurningSimulator : IMaterialSimulation
         }
 
         // CODE-TORNO-01: a pastilha inteira varre o trecho de uma vez (envoltória do começo e do fim: a pastilha é convexa)
-        if (insert is not null)
+        if (sweep)
         {
-            Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
-            if (Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6)
-            {
-                removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool,
-                    external: insert.Sum(q => q.X) >= 0) > 0; // lado pela pastilha, não pela varredura
-            }
+            removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert!, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool,
+                external: insert!.Sum(q => q.X) >= 0) > 0; // lado pela pastilha, não pela varredura
         }
 
         return removed;

@@ -17,7 +17,7 @@ export function create() {
   host.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:20';
 
   const card = document.createElement('div');
-  card.style.cssText = 'position:absolute;display:none;pointer-events:auto;box-sizing:border-box;min-width:150px;max-width:calc(100% - 12px);'
+  card.style.cssText = 'position:absolute;display:none;pointer-events:auto;box-sizing:border-box;min-width:150px;max-width:calc(100% - 104px);' // WEB-SIM-BARRA-01: não cobre o 2D | 3D do canto direito
     + 'background:rgba(13,17,23,.88);border:1px solid var(--cc-accent,#f0883e);border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.45);color:#e6edf3;'
     + 'font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent';
   // Os eventos do cartão não sobem (o Avalonia que envolve o div os capturaria)

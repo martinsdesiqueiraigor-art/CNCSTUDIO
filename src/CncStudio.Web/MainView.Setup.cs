@@ -152,9 +152,15 @@ public partial class MainView
         if (machine == MachineKind.Lathe && Core.Cam.CamHandoffProgram.Read(Editor.Text) is { } handoff)
         {
             var inserts = new System.Text.Json.Nodes.JsonObject();
-            foreach (Core.Cam.HandoffTool t in handoff.Tools.Where(t => t.IsoCode is not null))
+            // CODE-ROSCA-01: a rosca entra também só com o suporte (SUP SER2525M16), para o desenho do cadastro
+            foreach (Core.Cam.HandoffTool t in handoff.Tools.Where(t => t.IsoCode is not null || (t.Holder is not null && Core.Cam.BankToolTypes.FromCode(t.Type ?? "") is Core.Cam.BankToolType.ThreadExternal or Core.Cam.BankToolType.ThreadInternal)))
             {
-                var item = new System.Text.Json.Nodes.JsonObject { ["iso"] = t.IsoCode };
+                var item = new System.Text.Json.Nodes.JsonObject();
+                if (t.IsoCode is { } iso)
+                {
+                    item["iso"] = iso;
+                }
+
                 if (t.Holder is { } holder)
                 {
                     item["holder"] = holder;

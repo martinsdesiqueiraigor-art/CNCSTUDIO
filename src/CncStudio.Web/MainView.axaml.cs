@@ -42,7 +42,6 @@ public partial class MainView : UserControl
     private int _problemIndex = -1;
     private bool? _compact;
     private readonly DispatcherTimer _analysisTimer;
-    private readonly DispatcherTimer _simTimer;
 
     // Ícones do botão de executar/pausar
     private static readonly Geometry PlayIcon = StreamGeometry.Parse("M0,0 L11,6 L0,12 Z");
@@ -55,6 +54,7 @@ public partial class MainView : UserControl
     private int[] _stepEnds = [];
     private int[] _stepPass = [];      // passe do ciclo neste passo (1, 2, 3…)
     private int[] _stepPassCount = []; // total de passes da linha (1 = linha comum)
+    private int[] _stepLines = []; // LINHA-SIM-01: linha do último movimento de cada passo
     private int _step; // passos já executados (== _stepEnds.Length → trajetória completa)
 
     private string _fileName = "sem título.nc";
@@ -91,6 +91,7 @@ public partial class MainView : UserControl
         {
             _analysisTimer.Stop();
             Analyze(keepView: true);
+            FollowCaret(); // LINHA-SIM-01: digitando, a simulação vai à linha que está sendo escrita
         };
 
         // No celular o teclado virtual não funciona bem dentro do editor desenhado pelo Avalonia:
@@ -112,8 +113,6 @@ public partial class MainView : UserControl
         _ = InitControlPanelAsync();
         InitEditorKeyboard();
 
-        _simTimer = new DispatcherTimer();
-        _simTimer.Tick += (_, _) => SimTick();
         // Sem licença nem teste, a simulação (reproduzir e passo a passo) fica travada
         SimStartButton.Click += async (_, _) => await SimCommandAsync("start", 0);
         SimBackButton.Click += async (_, _) => await SimCommandAsync("back", 0);
@@ -225,8 +224,8 @@ public partial class MainView : UserControl
         BuildDisplayMenu();
 
         // Velocidade em passos de 1 com − e +
-        SpeedDownButton.Click += (_, _) => SpeedSlider.Value = Math.Max(SpeedSlider.Minimum, Math.Round(SpeedSlider.Value) - 1);
-        SpeedUpButton.Click += (_, _) => SpeedSlider.Value = Math.Min(SpeedSlider.Maximum, Math.Round(SpeedSlider.Value) + 1);
+        SpeedDownButton.Click += (_, _) => ChangeSpeed(false);
+        SpeedUpButton.Click += (_, _) => ChangeSpeed(true);
 
         // Vibração curta em qualquer botão (opcional, menu Exibir)
         AddHandler(Button.ClickEvent, (_, _) =>
@@ -279,6 +278,7 @@ public partial class MainView : UserControl
         }
         FitButton.Click += (_, _) => Fit3DOr2D();
         Wire3D();
+        WireSimBar();
         DialectCombo.SelectionChanged += (_, _) =>
         {
             UpdateEditorStatus();
@@ -288,22 +288,9 @@ public partial class MainView : UserControl
             }
         };
         Backplot.LineRequested += (_, line) => GoToLine(line);
-        // Toque fora da trajetória: esconde/mostra as informações por cima do gráfico
-        Backplot.EmptyTapped += (_, _) =>
-        {
-            GraphInfo.IsVisible = !GraphInfo.IsVisible;
-            UpdateTimeChip();
-        };
         TimeChip.Click += (_, _) => OpenStats();
         // Barra de progresso: arrastar vai a qualquer passo; tocar numa marca vai à troca de ferramenta
-        SimSlider.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == Slider.ValueProperty && !_syncingSlider)
-            {
-                StopSimulation();
-                SetStep((int)Math.Round(SimSlider.Value));
-            }
-        };
+        WireTimeSlider(); // SIM-FLUIDO-01: a barra é o tempo de máquina; arrastar mostra, soltar salta
         ToolMarks.MarkClicked += (_, change) =>
         {
             StopSimulation();
@@ -601,7 +588,7 @@ public partial class MainView : UserControl
     {
         bool has = _analysis is { } a && a.ToolPath.Moves.Count > 0;
         // No 3D o chip ficaria embaixo da vista 3D (elemento do navegador, sempre por cima)
-        TimeChip.IsVisible = has && GraphInfo.IsVisible && !_view3D;
+        TimeChip.IsVisible = false; // WEB-SIM-BARRA-01: tempo no status da barra; Estatísticas no status completo
         if (has)
         {
             TimeChip.Content = "Ciclo " + DurationFormat.Format(_analysis!.Statistics.TotalTime) + "  ›";
@@ -1037,7 +1024,7 @@ public partial class MainView : UserControl
         Store("cc.line", Editor.TextArea.Caret.Line.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Store("cc.page", _page switch { MobilePage.Simulate => "graph", MobilePage.File => "file", MobilePage.Settings => "settings", _ => "code" });
         Store("cc.view", Backplot.MillView.ToString());
-        Store("cc.speed", ((int)Math.Round(SpeedSlider.Value)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Store("cc.speedx", _speedFactor.ToString(System.Globalization.CultureInfo.InvariantCulture)); // SIM-FLUIDO-01: o cc.speed antigo (N/s) fica sem uso
         // SIM-INICIO-01: ao reabrir, a simulação volta pausada no mesmo passo
         Store("cc.step", _step >= _stepEnds.Length ? "fim" : _step.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
@@ -1084,9 +1071,9 @@ public partial class MainView : UserControl
                 SetStep(savedStep);
             }
 
-            if (int.TryParse(Stored("cc.speed"), out int speed))
+            if (int.TryParse(Stored("cc.speedx"), out int speed) && Array.IndexOf(SpeedPresets, speed) is int preset and >= 0)
             {
-                SpeedSlider.Value = Math.Clamp(speed, 1, 50);
+                SpeedSlider.Value = preset;
             }
 
             if (int.TryParse(Stored("cc.line"), out int line) && line >= 1 && line <= Editor.Document.LineCount)
@@ -1573,6 +1560,7 @@ public partial class MainView : UserControl
         };
         _analysisTimer.Stop();
         Analyze(keepView: true);
+        FollowCaret(); // LINHA-SIM-01
     }
 
     /// <summary>Aplica uma transformação de texto ao programa inteiro, como uma única ação desfazível.</summary>
@@ -1593,6 +1581,7 @@ public partial class MainView : UserControl
         _statusNote = doneMessage;
         _analysisTimer.Stop();
         Analyze(keepView: true);
+        FollowCaret(); // LINHA-SIM-01
     }
 
     private async Task EditNativeAsync()
@@ -1609,6 +1598,7 @@ public partial class MainView : UserControl
         _analysisTimer.Stop();
         Analyze(keepView: true);
         GoToLine(Math.Min(line, Editor.Document.LineCount));
+        FollowCaret(); // o cursor pode não ter mudado de lugar
     }
 
     private void LoadProgram(string fileName, string text, string? libraryPath = null)
@@ -1742,6 +1732,7 @@ public partial class MainView : UserControl
     {
         StatusText.Text = text;
         GraphStatusText.Text = text;
+        UpdateCompactStatus();
     }
 
     /// <summary>No celular, com o gráfico na tela, o rodapé de baixo some: a informação está por cima do gráfico.</summary>
@@ -1776,6 +1767,41 @@ public partial class MainView : UserControl
 
         int line = Editor.TextArea.Caret.Line;
         Backplot.HighlightLine(line);
+        FollowCaret();
+    }
+
+    /// <summary>
+    /// LINHA-SIM-01: a simulação (2D e 3D) acompanha a linha do cursor, mesmo sem play: vai ao fim da linha
+    /// (ciclo: último passe; linha sem movimento: passo anterior). Com play rodando, continua dali.
+    /// O passo só rola o editor (não mexe no cursor), então não há laço editor ↔ passo.
+    /// </summary>
+    private void FollowCaret()
+    {
+        // Carregando/restaurando: vale o passo guardado. Análise pendente (digitando): segue depois dela.
+        if (_loading || _restoring || _analysis is null || _stepEnds.Length == 0 || _analysisTimer.IsEnabled)
+        {
+            return;
+        }
+
+        int target = LineStep.StepsForLine(_stepLines, Editor.TextArea.Caret.Line);
+        if (target == _step)
+        {
+            return;
+        }
+
+        bool playing = _playing;
+        if (playing && target >= _stepEnds.Length)
+        {
+            StopSimulation(); // foi ao fim: não há o que tocar
+        }
+
+        SetStep(target);
+        if (_playing)
+        {
+            ResetPlayClock();
+        }
+
+        SyncSlider();
     }
 
     private void GoToLine(int line)
@@ -1843,6 +1869,7 @@ public partial class MainView : UserControl
         }
 
         _stepEnds = ends.ToArray();
+        _stepLines = ends.Select(end => moves[end - 1].LineNumber).ToArray(); // LINHA-SIM-01
         _stepPass = passes.ToArray();
         _stepPassCount = counts.ToArray();
         _step = _stepEnds.Length;
@@ -1854,14 +1881,9 @@ public partial class MainView : UserControl
             _cumLength[i + 1] = _cumLength[i] + moves[i].Length;
         }
 
-        int stepCount = Math.Max(1, _stepEnds.Length);
-        ToolMarks.SetMarks(
-            _analysis?.ToolPath.ToolChanges ?? [],
-            change =>
-            {
-                int index = Array.FindIndex(_stepEnds, end => end > change.MoveIndex);
-                return index < 0 ? 0 : index / (double)stepCount;
-            });
+        // SIM-FLUIDO-01: relógio pelo tempo de máquina; as marcas das trocas ficam no instante delas
+        _timing = _analysis is { } timed ? MoveTiming.Build(timed.ToolPath, timed.Statistics.RapidRate) : null;
+        ToolMarks.SetMarks(_analysis?.ToolPath.ToolChanges ?? [], change => ToolChangeFraction(change.MoveIndex));
         SyncSlider();
         UpdateEditorPosition(); // as trocas de ferramenta mudaram com a nova análise
         UpdateScrollMarks();
@@ -2029,8 +2051,8 @@ public partial class MainView : UserControl
     private void SyncSlider()
     {
         _syncingSlider = true;
-        SimSlider.Maximum = Math.Max(1, _stepEnds.Length);
-        SimSlider.Value = Math.Min(_step, SimSlider.Maximum);
+        SimSlider.Maximum = Math.Max(0.001, TotalTime); // SIM-FLUIDO-01: segundos de máquina
+        SimSlider.Value = Math.Min(CurrentTime, SimSlider.Maximum);
         _syncingSlider = false;
         RefreshFloatingBar();
     }
@@ -2046,6 +2068,8 @@ public partial class MainView : UserControl
         if (_stepEnds.Length == 0 || _analysis is not { } analysis)
         {
             SimPositionText.Text = "Sem movimentos";
+            _simCompact = "";
+            UpdateCompactStatus();
             return;
         }
 
@@ -2063,6 +2087,7 @@ public partial class MainView : UserControl
         if (visible == 0)
         {
             SimPositionText.Text = $"{step} · {distance}";
+            _simCompact = "";
         }
         else
         {
@@ -2082,9 +2107,11 @@ public partial class MainView : UserControl
             string tool = m.Tool != 0 ? $" · T{m.Tool}" : "";
             string feed = m.IsRapid ? "" : $" · F{m.Feed.ToString("0.###", culture)}";
             SimPositionText.Text = $"{pos}{tool} · {g} · L{m.LineNumber}{feed} · {step} · {distance}";
+            _simCompact = $"{pos}{tool} · {g}";
         }
 
         SimPositionText.Text += Progress3D();
+        UpdateCompactStatus();
     }
 
     /// <summary>
@@ -2101,15 +2128,31 @@ public partial class MainView : UserControl
 
         switch (command)
         {
+            // WEB-SIM-BARRA-01: a barra do 3D pede os mesmos menus da barra do 2D
+            case "visual":
+                ShowBarFlyout(VisualButton.Flyout);
+                return;
+            case "edge" or "collapse":
+                SyncBarFrom3D(command, value);
+                return;
+            case "speed":
+                ShowBarFlyout(SpeedButton.Flyout);
+                return;
+            case "rapids":
+                ShowBarFlyout(RapidsButton.Flyout);
+                return;
             case "slower" or "faster":
                 ChangeSpeed(command == "faster");
                 return;
             case "cycle": // barra compacta: um toque troca a velocidade; no máximo volta à mais lenta
-                if (SpeedSlider.Value >= SpeedPresets[^1]) { SpeedSlider.Value = SpeedPresets[0]; } else { ChangeSpeed(true); }
+                if (_speedFactor >= SpeedPresets[^1]) { SpeedSlider.Value = 0; } else { ChangeSpeed(true); }
                 return;
-            case "seek":
-                StopSimulation();
-                SetStep((int)Math.Round(value));
+            case "seek": // SIM-FLUIDO-01: arrastando a barra do 3D (valor em ms de máquina)
+                DiagKind("barra");
+                SeekPreview(value / 1000);
+                return;
+            case "seekend":
+                SeekCommit(value / 1000);
                 return;
         }
 
@@ -2120,80 +2163,33 @@ public partial class MainView : UserControl
 
         switch (command)
         {
-            case "start": StopSimulation(); SetStep(0); break;
-            case "back": StopSimulation(); SetStep(Math.Min(_step, _stepEnds.Length) - 1); break;
-            case "step": StopSimulation(); SetStep(_step >= _stepEnds.Length ? 1 : _step + 1); break;
-            case "end": StopSimulation(); SetStep(_stepEnds.Length); break;
-            case "play": TogglePlay(); break;
+            case "start": DiagKind("inicio"); StopSimulation(); SetStep(0); break;
+            case "back": DiagKind("voltar"); StopSimulation(); SetStep(Math.Min(_step, _stepEnds.Length) - 1); break;
+            case "step": DiagKind("avancar"); StopSimulation(); SetStep(_step >= _stepEnds.Length ? 1 : _step + 1); break;
+            case "end": DiagKind("fim"); StopSimulation(); SetStep(_stepEnds.Length); break;
+            case "play": DiagKind("play"); TogglePlay(); break;
         }
-    }
-
-    private static readonly int[] SpeedPresets = [1, 2, 5, 10, 20, 50];
-
-    /// <summary>Barra flutuante: troca para a velocidade pronta seguinte (mais rápida ou mais devagar).</summary>
-    private void ChangeSpeed(bool faster)
-    {
-        int current = (int)Math.Round(SpeedSlider.Value);
-        int next = faster
-            ? SpeedPresets.FirstOrDefault(p => p > current, SpeedPresets[^1])
-            : SpeedPresets.LastOrDefault(p => p < current, SpeedPresets[0]);
-        SpeedSlider.Value = next;
     }
 
     /// <summary>Manda o estado da simulação para a barra flutuante do 3D.</summary>
-    private void RefreshFloatingBar() =>
-        _scene3DView?.UpdateSimBar(_simTimer?.IsEnabled == true, _step, _stepEnds.Length, $"{(int)Math.Round(SpeedSlider.Value)}/s");
-
-    private void TogglePlay()
+    private void RefreshFloatingBar()
     {
-        if (_simTimer.IsEnabled)
+        // SIM-FLUIDO-01: barra pelo tempo de máquina (ms) e "tempo / total"
+        _scene3DView?.UpdateSimBar(_playing, (int)Math.Round(CurrentTime * 1000), (int)Math.Round(TotalTime * 1000), SpeedLabel, TimeCountText);
+        SimCountText.Text = TimeCountText;
+        if (_playing)
         {
-            StopSimulation();
-            return;
-        }
-
-        if (_stepEnds.Length == 0)
-        {
-            return;
-        }
-
-        if (_step >= _stepEnds.Length)
-        {
-            SetStep(0); // estava completo: recomeça do início
-        }
-
-        _simTimer.Start();
-        StartAnimation();
-        SimPlayIcon.Data = PauseIcon;
-        RefreshFloatingBar();
-    }
-
-    private void StopSimulation()
-    {
-        bool wasPlaying = _simTimer.IsEnabled;
-        _simTimer.Stop();
-        SimPlayIcon.Data = PlayIcon;
-        RefreshFloatingBar();
-        if (wasPlaying)
-        {
-            StopAnimation(); // pausou no meio do passo: 2D e 3D voltam ao fim do último passo inteiro
-        }
-    }
-
-    private void SimTick()
-    {
-        MarkStepStart();
-        SetStep(_step + 1);
-        if (_step >= _stepEnds.Length)
-        {
-            StopSimulation();
+            _syncingSlider = true;
+            SimSlider.Value = Math.Min(CurrentTime, SimSlider.Maximum);
+            _syncingSlider = false;
         }
     }
 
     // Velocidade num menu (menos poluição na faixa de baixo); controles criados aqui porque
     // nomes de x:Name dentro de um Flyout não são encontrados pelo código gerado.
-    private Slider SpeedSlider = new() { Minimum = 1, Maximum = 50, Value = 5, Width = 150, VerticalAlignment = VerticalAlignment.Center };
-    private TextBlock SpeedText = new() { Text = "5/s", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, MinWidth = 40, Margin = new Thickness(4, 0, 0, 0) };
+    // SIM-FLUIDO-01: posição na lista de velocidades (1× a 100× o tempo real)
+    private Slider SpeedSlider = new() { Minimum = 0, Maximum = 6, Value = 3, Width = 150, TickFrequency = 1, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+    private TextBlock SpeedText = new() { Text = "10×", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, MinWidth = 40, Margin = new Thickness(4, 0, 0, 0) };
     private Button SpeedDownButton = new() { Content = "−", MinWidth = 44, MinHeight = 44 };
     private Button SpeedUpButton = new() { Content = "+", MinWidth = 44, MinHeight = 44 };
 
@@ -2209,7 +2205,7 @@ public partial class MainView : UserControl
 
     private void BuildSpeedFlyout()
     {
-        ToolTip.SetTip(SpeedSlider, "Velocidade (passos por segundo)");
+        ToolTip.SetTip(SpeedSlider, "Velocidade (vezes o tempo real da máquina)");
         ToolTip.SetTip(SpeedDownButton, "Mais devagar");
         ToolTip.SetTip(SpeedUpButton, "Mais rápido");
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(2) };
@@ -2228,10 +2224,9 @@ public partial class MainView : UserControl
 
     private void UpdateSpeed()
     {
-        int speed = (int)Math.Round(SpeedSlider.Value);
-        SpeedText.Text = $"{speed}/s";
-        SpeedButton.Content = $"{speed}/s";
-        _simTimer.Interval = TimeSpan.FromMilliseconds(1000.0 / Math.Max(1, speed));
+        _speedFactor = SpeedPresets[Math.Clamp((int)Math.Round(SpeedSlider.Value), 0, SpeedPresets.Length - 1)];
+        SpeedText.Text = SpeedLabel;
+        SpeedButton.Content = SpeedLabel;
         RefreshFloatingBar();
     }
 
@@ -2245,7 +2240,7 @@ public partial class MainView : UserControl
         UpdateBackplotView();
         if (view != MillView.Axis)
         {
-            SetSceneView(view switch { MillView.Top => SceneView.Top, MillView.Front => SceneView.Front, _ => SceneView.Isometric });
+            SetSceneView(view switch { MillView.Top => SceneView.Top, MillView.Front => SceneView.Front, MillView.Side => SceneView.Side, _ => SceneView.Isometric });
         }
 
         UpdateGraphTools();
@@ -2275,7 +2270,7 @@ public partial class MainView : UserControl
         Editor.WordWrap = WrapWanted;
         GraphHeader.Classes.Set("tight", narrow);
         SimBar.Classes.Set("tight", narrow);
-        VisualLabel.IsVisible = !narrow || landscape; // em pé só o olho
+        VisualLabel.IsVisible = false; // WEB-SIM-BARRA-01: na barra suspensa só o olho
         HeaderPages.IsVisible = narrow && _compact == true && !_landscape;
         ApplyPageSwitchPlace();
         ApplyHeaderLayout();
@@ -2557,8 +2552,7 @@ public partial class MainView : UserControl
         }
 
         // Rodapé do gráfico numa linha: a posição está no painel por cima do 3D
-        SimPositionText.IsVisible = !landscape;
-        GraphStatusText.IsVisible = !landscape;
+        // WEB-SIM-BARRA-01: as linhas completas ficam no status aberto pelo ⌄ da barra
         UpdateStatusBar();
         UpdateShortcutBar();
         ApplyPlotsLayout();

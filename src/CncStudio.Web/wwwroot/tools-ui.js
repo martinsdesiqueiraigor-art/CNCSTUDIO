@@ -1,11 +1,12 @@
 // Cadastro local de até 20 ferramentas com desenho técnico dinâmico (WEB-FERR-DESENHO-01: desenho em tool-drawing.js).
-import { toolSvg, checkTool, VIEWBOX, parseInsertIso, parseHolderCode, ISO_NAMES } from './tool-drawing.js';
+import { toolSvg, checkTool, VIEWBOX, parseInsertIso, parseHolderCode, ISO_NAMES, THREAD_HOLDERS, THREAD_FIELDS, THREAD_EXT_FIELDS, THREAD_INT_FIELDS, findThreadHolder, threadHolderOf } from './tool-drawing.js';
 // Os códigos de tipo (fresa, fresa-esferica...) são os do modelo do Core (ToolKind); a lista pode ficar vazia.
 const KINDS=[['fresa','Fresa de topo'],['fresa-esferica','Fresa esférica'],['fresa-toroidal','Fresa toroidal'],['broca','Broca'],['macho','Macho'],['fresa-facear','Fresa de facear'],
   ['torno-externa','Torno · Desbaste externo'],['torno-interna','Torno · Barra interna'],['bedame','Torno · Bedame externo'],['bedame-interno','Torno · Bedame interno'],['rosca-externa','Torno · Rosca externa'],['rosca-interna','Torno · Rosca interna'],['bedame-face','Torno · Bedame de face']];
 const LATHE=['torno-externa','torno-interna','bedame','bedame-interno','rosca-externa','rosca-interna','bedame-face'];
 const PARTING=['bedame','bedame-interno','bedame-face'];
 const ISO_KINDS=['torno-externa','torno-interna'];
+const THREAD=['rosca-externa','rosca-interna']; // CODE-ROSCA-01: pastilha e suporte da rosca por listas
 // WEB-FERR-ISO-02: listas do cadastro (formas e tamanhos de torneamento comuns; raio e ângulo do suporte usuais)
 const SHAPES=['C','D','V','T','W','S','R','K'];
 const SIZES={C:['09','12','16','19'],D:['07','11','15'],K:['16'],R:['10','12','16','20'],S:['09','12','15','19'],T:['11','16','22'],V:['11','16'],W:['06','08']};
@@ -111,10 +112,42 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     }
     syncLists=sync;sync();
   }
+  // CODE-ROSCA-01: pastilha (16ER; 11NR/16NR) e suporte/barra da lista; as medidas vêm da lista e podem ser mudadas (vazio = a da lista)
+  function threadLists(p){
+    const t=tools[selected],internal=t.Kind==='rosca-interna',ER=internal?'NR':'ER';
+    const sizes=internal?['11','16']:['16','11'];
+    const insert=selectRow('Pastilha',[],v=>{const t=tools[selected];if(v)t.IsoCode=v;else delete t.IsoCode;sync();draw();updateLabels();});
+    const holder=selectRow(internal?'Barra':'Suporte',[],v=>{const t=tools[selected];if(v==='_outro'){t.HolderCode=t.HolderCode&&!findThreadHolder(t.HolderCode)?t.HolderCode:'OUTRO';}else if(v){t.HolderCode=v;const h=findThreadHolder(v);if(h&&!t.IsoCode)t.IsoCode=h.insert+ER;}else delete t.HolderCode;for(const k of THREAD_FIELDS)delete t[k];sync();draw();updateLabels();});
+    inputs.IsoCode=insert.input;inputs.HolderCode=holder.input;
+    const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px';fields.append(grid);
+    const boxes={};
+    for(const [key,label] of internal?THREAD_INT_FIELDS:THREAD_EXT_FIELDS){
+      const cell=document.createElement('label');cell.style.cssText='display:flex;flex-direction:column;gap:3px;font-size:12px;color:#9baab9';cell.textContent=label+' (mm)';
+      const input=document.createElement('input');input.type='number';input.inputMode='decimal';input.step='any';input.min='0';
+      input.style.cssText='width:100%;min-width:0;box-sizing:border-box;background:#161b22;color:white;border:1px solid #4a5665;border-radius:7px;min-height:44px;padding:8px;font-size:16px';
+      input.oninput=()=>{const t=tools[selected],list=threadHolderOf({...t,[key]:undefined},internal)[key];const v=input.value===''?NaN:Number(input.value);if(!Number.isFinite(v)||v===list)delete t[key];else t[key]=v;draw();};
+      input.onblur=()=>sync();
+      boxes[key]=input;inputs[key]=input;cell.append(input);grid.append(cell);
+    }
+    const note=document.createElement('div');note.style.cssText='font-size:12px;color:#9baab9';fields.append(note);
+    function sync(){
+      const t=tools[selected],h=threadHolderOf(drawn(t),internal);
+      const cur=(t.IsoCode||'').toUpperCase();
+      const opts=[['','não informada'+(p&&p.iso&&!t.IsoCode?' (do programa: '+p.iso+')':' (desenho: '+h.insert+ER+')')],...sizes.map(z=>[z+ER,z+ER+' (aresta '+(z==='16'?'16,5':'11')+')'])];
+      if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur]);
+      insert.fill(opts,cur);
+      const listed=THREAD_HOLDERS.filter(x=>x.internal===internal),code=(t.HolderCode||'').replace(/\s/g,'').toUpperCase(),known=findThreadHolder(code);
+      holder.fill([['','não informado'+(p&&p.holder&&!t.HolderCode?' (do programa: '+p.holder+')':' (desenho padrão)')],...listed.map(x=>[x.code,x.code+(internal?' · Ø'+x.ThreadBarDiameter:' · '+x.ThreadShank+'×'+x.ThreadShank)]),['_outro','Outro: digitar as medidas'+(code&&!known&&code!=='OUTRO'?' ('+code+')':'')]],code?(known&&known.internal===internal?code:'_outro'):'');
+      for(const [key,input] of Object.entries(boxes))if(document.activeElement!==input)input.value=String(h[key]).replace('.',',')===''?'':String(h[key]);
+      note.textContent=h.standard&&!t.HolderCode?'Sem suporte: o desenho e o 3D usam o '+h.code+' como ilustração.':(Object.keys(boxes).some(k=>Number.isFinite(t[k]))?'Medidas mudadas por você valem sobre as da lista.':'Medidas da lista (valores típicos de catálogo): confira com o seu fornecedor.');
+    }
+    syncLists=sync;sync();
+  }
   // O que o desenho usa: o código do cadastro; sem ele, o do cabeçalho do programa (a mesma regra do Core, SetupBinding.ProgramFirst)
   function drawn(t){
+    if(THREAD.includes(t.Kind)){const q=programInserts[String(t.Number)];return q&&!t.HolderCode?{...t,HolderCode:q.holder,IsoCode:t.IsoCode||q.iso}:t;}
     const p=ISO_KINDS.includes(t.Kind)?programInserts[String(t.Number)]:null;
-    if(!p||t.IsoCode)return t;
+    if(!p||!p.iso||t.IsoCode)return t;
     return {...t,IsoCode:p.iso,HolderCode:t.HolderCode||p.holder};
   }
   function toolType(){
@@ -137,6 +170,7 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     const n=v=>Number.isFinite(+v)?(+v).toLocaleString('pt-BR',{maximumFractionDigits:3}):'?';
     const name=(KINDS.find(k=>k[0]===t.Kind)||[0,'escolha o tipo'])[1];
     const mark=t._fromProgram?' · do programa'+(t._comment?' ('+t._comment+')':''):'';
+    if(THREAD.includes(t.Kind))return 'T'+t.Number+' · '+name+(t.IsoCode?' '+t.IsoCode:'')+(t.HolderCode&&t.HolderCode!=='OUTRO'?' · '+t.HolderCode:'')+mark;
     if(LATHE.includes(t.Kind))return 'T'+t.Number+' · '+name+(PARTING.includes(t.Kind)?' L'+n(t.InsertWidth)+(+t.CornerRadius>0?' R'+n(t.CornerRadius):''):(+t.CornerRadius>0?' R'+n(t.CornerRadius):''))+mark;
     return 'T'+t.Number+' · '+name+(Number.isFinite(+t.Diameter)?' Ø'+n(t.Diameter):'')+mark;
   }
@@ -147,7 +181,7 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     let problem=checkTool(t);
     if(!problem&&tools.some((o,i)=>i!==selected&&o.Number===t.Number))problem={message:'O número T'+t.Number+' já está em outra ferramenta.',field:'Number'};
     const shown=drawn(t);
-    if(!problem&&t.IsoCode&&!parseInsertIso(t.IsoCode))problem={message:'Código da pastilha não reconhecido: desenho padrão (80°).',field:'IsoCode',warn:true};
+    if(!problem&&ISO_KINDS.includes(t.Kind)&&t.IsoCode&&!parseInsertIso(t.IsoCode))problem={message:'Código da pastilha não reconhecido: desenho padrão (80°).',field:'IsoCode',warn:true};
     preview.innerHTML=toolSvg(shown,toolLabel(t),problem);
     preview.setAttribute('aria-label',toolLabel(t)+(problem?': '+problem.message:': geometria OK'));
     for(const [k,el] of Object.entries(inputs)){const bad=problem&&problem.field===k;el.style.borderColor=bad?'#ff7b72':'#4a5665';el.style.boxShadow=bad?'0 0 0 1px #ff7b72':'none';el.setAttribute('aria-invalid',bad?'true':'false');}
@@ -162,7 +196,8 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
     if(PARTING.includes(tools[selected].Kind)){numeric('Largura do inserto (mm)','InsertWidth');numeric('Raio do canto (mm)','CornerRadius',false,true,'vazio = canto vivo');}
     if(ISO_KINDS.includes(tools[selected].Kind)){
       const p=programInserts[String(tools[selected].Number)];
-      insertLists(p);}
+      insertLists(p&&p.iso?p:null);}
+    if(THREAD.includes(tools[selected].Kind))threadLists(programInserts[String(tools[selected].Number)]||null);
     if(!tools[selected].Kind){updateLabels();draw();return;}
     if(!LATHE.includes(tools[selected].Kind))numeric('Diâmetro de corte (mm)','Diameter');
     if(tools[selected].Kind==='fresa-toroidal')numeric('Raio de canto (mm)','CornerRadius');
@@ -193,9 +228,11 @@ export function mountToolEditor(parent, data, programInserts = {}, program = {})
         nums.add(t.Number);
         if(!['Diameter','CuttingLength','HolderDiameter','HolderLength'].every(k=>Number.isFinite(t[k])&&t[k]>0&&t[k]<=100000))return 'Confira as dimensões das ferramentas.';
         if(!(Number.isFinite(t.InsertWidth)&&t.InsertWidth>0&&t.InsertWidth<=50))return 'T'+t.Number+': a largura do inserto vai de 0 até 50 mm.';
-        if(!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&t.CornerRadius<=t.Diameter/2))return 'T'+t.Number+': o raio de canto vai de 0 até metade do diâmetro.';
+        if(!(Number.isFinite(t.CornerRadius)&&t.CornerRadius>=0&&(PARTING.includes(t.Kind)||t.CornerRadius<=t.Diameter/2)))return 'T'+t.Number+': o raio de canto vai de 0 até metade do diâmetro.';
         if(!(Number.isFinite(t.TipAngle)&&t.TipAngle>0&&t.TipAngle<180))return 'T'+t.Number+': o ângulo da ponta precisa estar entre 0° e 180°.';
-        if(!ISO_KINDS.includes(t.Kind)){delete t.IsoCode;delete t.HolderCode;}
+        if(!ISO_KINDS.includes(t.Kind)&&!THREAD.includes(t.Kind)){delete t.IsoCode;delete t.HolderCode;}
+        if(THREAD.includes(t.Kind)){if(t.HolderCode==='OUTRO')delete t.HolderCode;const bad=checkTool(t);if(bad)return 'T'+t.Number+': '+bad.message;}
+        else for(const k of THREAD_FIELDS)delete t[k];
         if((t.IsoCode||'').length>40||(t.HolderCode||'').length>40)return 'T'+t.Number+': os códigos da pastilha e do suporte têm no máximo 40 caracteres.';
       }
       return null;

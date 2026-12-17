@@ -434,6 +434,34 @@ public sealed class SetupTool
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? HolderCode { get; set; }
 
+    /// <summary>CODE-ROSCA-01: cabo do suporte de rosca externa (mm); vazio = o da lista pelo <see cref="HolderCode"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadShank { get; set; }
+
+    /// <summary>CODE-ROSCA-01: B do suporte externo (da ponta da pastilha até o lado de trás do cabo), mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadB { get; set; }
+
+    /// <summary>CODE-ROSCA-01: Ød da barra de rosca interna, mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadBarDiameter { get; set; }
+
+    /// <summary>CODE-ROSCA-01: f da barra (do eixo da barra até a ponta do dente), mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadF { get; set; }
+
+    /// <summary>CODE-ROSCA-01: comprimento L do suporte ou da barra, mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadL { get; set; }
+
+    /// <summary>CODE-ROSCA-01: comprimento L1 da cabeça, mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadL1 { get; set; }
+
+    /// <summary>CODE-ROSCA-01: furo mínimo (Dmin) da barra, mm (os avisos são da CODE-ROSCA-02).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ThreadDmin { get; set; }
+
     public double CuttingLength { get; set; } = 25;
     public double HolderDiameter { get; set; } = 35;
     public double HolderLength { get; set; } = 45;
@@ -459,7 +487,8 @@ public sealed class SetupTool
             return $"T{Number}: as medidas da ferramenta precisam ser positivas.";
         }
 
-        if (!double.IsFinite(CornerRadius) || CornerRadius < 0 || CornerRadius > Diameter / 2)
+        bool parting = Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace;
+        if (!double.IsFinite(CornerRadius) || CornerRadius < 0 || (!parting && CornerRadius > Diameter / 2)) // no bedame o limite é a largura (abaixo)
         {
             return $"T{Number}: o raio de canto vai de 0 até metade do diâmetro.";
         }
@@ -475,7 +504,7 @@ public sealed class SetupTool
         }
 
         // CODE-BEDAME-RAIO-01: no bedame o raio é o dos cantos da frente (bedame esférico: metade da largura)
-        if (Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace && CornerRadius > InsertWidth / 2 + 1e-9)
+        if (parting && CornerRadius > InsertWidth / 2 + 1e-9)
         {
             return $"T{Number}: o raio do canto do bedame vai de 0 até metade da largura do inserto.";
         }
@@ -483,6 +512,15 @@ public sealed class SetupTool
         if ((IsoCode?.Length ?? 0) > 40 || (HolderCode?.Length ?? 0) > 40)
         {
             return $"T{Number}: os códigos da pastilha e do suporte têm no máximo 40 caracteres.";
+        }
+
+        // CODE-ROSCA-01: medidas do suporte de rosca, quando digitadas
+        foreach (double? v in new[] { ThreadShank, ThreadB, ThreadBarDiameter, ThreadF, ThreadL, ThreadL1, ThreadDmin })
+        {
+            if (v is { } m && !(double.IsFinite(m) && m > 0 && m <= 1000))
+            {
+                return $"T{Number}: as medidas do suporte de rosca vão de 0 até 1000 mm.";
+            }
         }
 
         return null;

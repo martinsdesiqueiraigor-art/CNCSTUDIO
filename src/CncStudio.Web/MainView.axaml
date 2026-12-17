@@ -84,6 +84,34 @@
     <Style Selector="Grid.tight Button.play">
       <Setter Property="MinWidth" Value="48" />
     </Style>
+    <!-- WEB-SIM-BARRA-01: barra suspensa, botões mais justos -->
+    <Style Selector="Border.simfloat Button.sim">
+      <Setter Property="MinWidth" Value="38" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="Border.simfloat Button.play">
+      <Setter Property="MinWidth" Value="46" />
+      <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="Border.simfloat Button.mini">
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#9BAAB9" />
+    </Style>
+    <Style Selector="Border.simfloat Button.mini PathIcon">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+    </Style>
+    <Style Selector="Border.simfloat Button.problems">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
     <Style Selector="Button.sim PathIcon">
       <Setter Property="Width" Value="15" />
       <Setter Property="Height" Value="15" />
@@ -404,33 +432,28 @@
           <web:BackplotView x:Name="Backplot" Grid.Column="0" />
           <!-- WEB-GRAFICO-02: no celular Setup, Ajustar e as vistas ficam soltos no canto (no 3D o scene3d.js desenha os mesmos) -->
           <StackPanel x:Name="FloatTools" Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" Spacing="6" IsVisible="False" />
-          <GridSplitter x:Name="PlotsSplitter" Grid.Column="1" ResizeDirection="Columns" IsVisible="False"
-                        Background="{DynamicResource SubtleBorder}" />
-          <Panel x:Name="Scene3DSlot" Grid.Column="2" IsVisible="False" />
-        </Grid>
-
-        <!-- Tempo de ciclo: toque abre as estatísticas (só no 2D; no 3D ficaria por baixo do navegador) -->
-        <Button x:Name="TimeChip" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,10,8"
-                Padding="10,3" MinHeight="28" CornerRadius="14" FontSize="12" FontWeight="SemiBold" IsVisible="False"
-                Background="{DynamicResource HudBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1"
-                ToolTip.Tip="Tempo de ciclo: toque para ver as estatísticas" />
-
-        <!-- Faixa de baixo: reprodução, progresso com marcas de troca de ferramenta e velocidade num menu;
-             embaixo, as informações do ponto atual. No celular em pé a barra de progresso sobe para uma linha própria -->
-        <Border x:Name="SimFooter" Grid.Row="3" Background="{DynamicResource BarBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0">
-          <StackPanel Margin="6,4" Spacing="2">
-            <!-- WEB-CEL-02: linha do tempo numa faixa própria em cima; embaixo G00, play no meio, Visual e velocidade -->
-            <Grid x:Name="SimBar" ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto">
-              <StackPanel x:Name="SimProgress" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Margin="8,0,8,2" VerticalAlignment="Center" MinWidth="80">
-                <controls:ToolMarksStrip x:Name="ToolMarks" Height="20" HitRadius="18" />
-                <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-8,0,-4" ToolTip.Tip="Arraste para qualquer ponto do programa" />
-              </StackPanel>
-
-              <!-- Rápidos (G00) que encostaram no material: tocar leva à linha e ao passo -->
-              <Button x:Name="RapidsButton" Grid.Row="1" Grid.Column="0" Classes="sim problems" IsVisible="False" HorizontalAlignment="Left" FontSize="13"
-                      ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
-
-              <StackPanel x:Name="SimButtons" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
+          <!-- WEB-SIM-BARRA-01: barra da simulação suspensa dentro do gráfico (no 2D; no 3D sozinho o scene3d.js
+               desenha a mesma barra em HTML). Arrastar pela alça: gruda na borda mais perto, embaixo ou em cima -->
+          <!-- SIM-FLUIDO-01: balão acima do dedo ao arrastar a barra (linha, ferramenta e tempo) -->
+          <Border x:Name="SeekBalloon" Grid.Column="0" IsVisible="False" IsHitTestVisible="False" ZIndex="20"
+                  HorizontalAlignment="Left" VerticalAlignment="Top" Padding="10,6" CornerRadius="10"
+                  Background="#161B22" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1.5" BoxShadow="0 6 20 0 #99000000">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="SeekBalloonTitle2D" FontFamily="monospace" FontWeight="SemiBold" FontSize="13" />
+              <TextBlock x:Name="SeekBalloonCode2D" FontSize="11" Opacity="0.75" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="SimFooter" Grid.Column="0" Classes="simfloat" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" MaxWidth="760"
+                  Margin="8" Padding="6,4" CornerRadius="14" Background="#E60D1117" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1"
+                  BoxShadow="0 2 12 0 #73000000">
+            <StackPanel Spacing="2">
+              <Grid x:Name="SimBar" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto">
+                <Border x:Name="SimGrip" Grid.Row="0" Grid.Column="0" Width="26" Height="40" Background="Transparent" Cursor="SizeAll"
+                        ToolTip.Tip="Mover a barra: arraste (gruda em cima ou embaixo) ou toque" AutomationProperties.Name="Mover a barra da simulação">
+                  <PathIcon Width="10" Height="16" Foreground="#9BAAB9" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Data="M2,2 A1.6,1.6 0 1 1 2,5.2 A1.6,1.6 0 1 1 2,2 Z M8,2 A1.6,1.6 0 1 1 8,5.2 A1.6,1.6 0 1 1 8,2 Z M2,7.4 A1.6,1.6 0 1 1 2,10.6 A1.6,1.6 0 1 1 2,7.4 Z M8,7.4 A1.6,1.6 0 1 1 8,10.6 A1.6,1.6 0 1 1 8,7.4 Z M2,12.8 A1.6,1.6 0 1 1 2,16 A1.6,1.6 0 1 1 2,12.8 Z M8,12.8 A1.6,1.6 0 1 1 8,16 A1.6,1.6 0 1 1 8,12.8 Z" />
+                </Border>
+              <StackPanel x:Name="SimButtons" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center">
                 <Button x:Name="SimStartButton" Classes="sim" ToolTip.Tip="Voltar ao início">
                   <PathIcon Data="M0,0 H2.5 V12 H0 Z M12,0 L3.5,6 L12,12 Z" />
                 </Button>
@@ -447,31 +470,60 @@
                   <PathIcon Data="M0,0 L8.5,6 L0,12 Z M9.5,0 H12 V12 H9.5 Z" />
                 </Button>
               </StackPanel>
-
-              <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <!-- WEB-CEL-02: Visual junta os atalhos (opções com alfinete em Config.) e a legenda das ferramentas -->
-                <Button x:Name="VisualButton" Classes="sim" Padding="10,2" FontSize="13" ToolTip.Tip="Visual: atalhos marcados com o alfinete em Config. e a legenda das ferramentas"
-                        AutomationProperties.Name="Visual">
-                  <StackPanel Orientation="Horizontal" Spacing="5">
-                    <PathIcon Width="15" Height="15" Data="M12,5 C6.5,5 2.7,9.4 1.5,12 C2.7,14.6 6.5,19 12,19 C17.5,19 21.3,14.6 22.5,12 C21.3,9.4 17.5,5 12,5 Z M12,8 A4,4 0 1 1 12,16 A4,4 0 1 1 12,8 Z M12,10 A2,2 0 1 0 12,14 A2,2 0 1 0 12,10 Z" />
-                    <TextBlock x:Name="VisualLabel" Text="Visual" VerticalAlignment="Center" />
+                <Grid x:Name="SimProgressRow" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto" Margin="4,0,4,0">
+                  <StackPanel x:Name="SimProgress" Grid.Column="0" VerticalAlignment="Center" MinWidth="80">
+                    <controls:ToolMarksStrip x:Name="ToolMarks" Height="20" HitRadius="18" />
+                    <Slider x:Name="SimSlider" Minimum="0" Maximum="1" Margin="0,-8,0,-4" ToolTip.Tip="Arraste para qualquer ponto do programa" />
                   </StackPanel>
-                </Button>
+                  <TextBlock x:Name="SimCountText" Grid.Column="1" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold" FontFamily="monospace" VerticalAlignment="Center" />
+                </Grid>
+                <StackPanel x:Name="SimRight" Grid.Row="0" Grid.Column="3" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <Button x:Name="VisualButton" Classes="sim" Padding="10,2" FontSize="13" ToolTip.Tip="Visual: atalhos marcados com o alfinete em Config. e a legenda das ferramentas"
+                        AutomationProperties.Name="Visual">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <PathIcon Width="15" Height="15" Data="M12,5 C6.5,5 2.7,9.4 1.5,12 C2.7,14.6 6.5,19 12,19 C17.5,19 21.3,14.6 22.5,12 C21.3,9.4 17.5,5 12,5 Z M12,8 A4,4 0 1 1 12,16 A4,4 0 1 1 12,8 Z M12,10 A2,2 0 1 0 12,14 A2,2 0 1 0 12,10 Z" />
+                      <TextBlock x:Name="VisualLabel" Text="Visual" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                 <Button x:Name="SpeedButton" Classes="sim" Padding="10,2" FontSize="13" VerticalAlignment="Center"
                         ToolTip.Tip="Velocidade da execução">
                 </Button>
-              </StackPanel>
-            </Grid>
-
-            <!-- Informações (toque fora da trajetória esconde/mostra) -->
-            <StackPanel x:Name="GraphInfo" Spacing="1" IsHitTestVisible="False">
+                  <Button x:Name="SimCollapseButton" Classes="sim mini" ToolTip.Tip="Recolher ou abrir a barra" AutomationProperties.Name="Recolher a barra">
+                    <PathIcon x:Name="SimCollapseIcon" Width="12" Height="12" Data="M2,4 L10,4 L6,9 Z" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+              <!-- Status compacto numa linha; o ⌄ abre o status completo -->
+              <Grid x:Name="SimStatusRow" ColumnDefinitions="Auto,*,Auto" Margin="2,0,0,0">
+              <Button x:Name="RapidsButton" Grid.Column="0" Classes="sim problems" IsVisible="False" HorizontalAlignment="Left" FontSize="13"
+                      ToolTip.Tip="G00 que encostaram no material: escolha para ir à linha" />
+                <TextBlock x:Name="SimCompactText" Grid.Column="1" Margin="4,0" FontSize="11.5" FontFamily="monospace" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="SimInfoButton" Grid.Column="2" Classes="sim mini" ToolTip.Tip="Status completo" AutomationProperties.Name="Status completo">
+                  <PathIcon x:Name="SimInfoIcon" Width="12" Height="12" Data="M2,4 L10,4 L6,9 Z" Foreground="{DynamicResource BrandOrange}" />
+                </Button>
+              </Grid>
+            <StackPanel x:Name="GraphInfo" Spacing="1" IsVisible="False">
               <!-- WEB-UI-01: legenda das cores por ferramenta (T1 ■ T2 ■ …), com o modo técnico ligado no 3D -->
               <WrapPanel x:Name="ToolLegend" IsVisible="False" Orientation="Horizontal" />
               <TextBlock x:Name="SimPositionText" FontSize="11" Opacity="0.95" TextWrapping="Wrap" />
               <TextBlock x:Name="GraphStatusText" FontSize="11" Opacity="0.8" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-          </StackPanel>
-        </Border>
+            </StackPanel>
+          </Border>
+          <GridSplitter x:Name="PlotsSplitter" Grid.Column="1" ResizeDirection="Columns" IsVisible="False"
+                        Background="{DynamicResource SubtleBorder}" />
+          <Panel x:Name="Scene3DSlot" Grid.Column="2" IsVisible="False" />
+        </Grid>
+
+        <!-- WEB-SIM-BARRA-01: ponto de onde abrem os menus da barra do 3D (Visual, velocidade, avisos) -->
+        <Border x:Name="SimBarAnchor" Grid.Row="2" Width="1" Height="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,70" IsHitTestVisible="False" />
+
+        <!-- Tempo de ciclo: toque abre as estatísticas (só no 2D; no 3D ficaria por baixo do navegador) -->
+        <Button x:Name="TimeChip" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,10,8"
+                Padding="10,3" MinHeight="28" CornerRadius="14" FontSize="12" FontWeight="SemiBold" IsVisible="False"
+                Background="{DynamicResource HudBackground}" BorderBrush="{DynamicResource BrandOrange}" BorderThickness="1"
+                ToolTip.Tip="Tempo de ciclo: toque para ver as estatísticas" />
+
       </Grid>
       <!-- WEB-GRAFICO-01: páginas Arquivo e Configurações do celular (no PC ficam escondidas) -->
       <ScrollViewer x:Name="FilePage" Grid.Column="0" IsVisible="False" HorizontalScrollBarVisibility="Disabled">

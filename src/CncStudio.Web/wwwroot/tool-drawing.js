@@ -25,8 +25,12 @@ export function checkTool(t) {
       if (t.InsertWidth > 50) return { message: 'A largura do inserto vai de 0 até 50 mm.', field: 'InsertWidth' };
       if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= t.InsertWidth / 2 + 1e-9))
         return { message: 'O raio do canto vai de 0 até metade da largura (' + fmt(t.InsertWidth / 2) + ' mm).', field: 'CornerRadius' };
+      return null; // no bedame o limite do raio é só a largura
     }
     if (!(Number.isFinite(t.CornerRadius) && t.CornerRadius >= 0 && t.CornerRadius <= 5)) return { message: 'O raio da ponta vai de 0 até 5 mm.', field: 'CornerRadius' };
+    // CODE-ROSCA-01: medidas do suporte de rosca digitadas (vazio = a da lista)
+    for (const k of THREAD_FIELDS) if (t[k] !== undefined && t[k] !== null && !(Number.isFinite(t[k]) && t[k] > 0 && t[k] <= 1000))
+      return { message: 'As medidas do suporte de rosca vão de 0 até 1000 mm.', field: k };
     return null;
   }
   for (const [k, label] of [['Diameter', 'o Ø de corte'], ['CuttingLength', 'o comprimento de corte'], ['HolderDiameter', 'o Ø do porta-ferramenta'], ['HolderLength', 'o comprimento do porta-ferramenta']])
@@ -312,6 +316,7 @@ export function latheDrawing(kind, width, isoCode, holderCode, cornerRadius = 0)
 }
 
 function latheSvg(t, kind) {
+  if (kind === 'rosca-externa' || kind === 'rosca-interna') return threadSvg(t, kind === 'rosca-interna');
   const d = latheDrawing(kind, t.InsertWidth, t.IsoCode, t.HolderCode, PARTING_KINDS.includes(kind) ? t.CornerRadius : 0);
   const all = d.insert.concat(...d.holders, d.part);
   const minZ = Math.min(...all.map(p => p[1])), maxZ = Math.max(...all.map(p => p[1]));
@@ -369,3 +374,106 @@ export function toolSvg(t, title, problem = undefined) {
 }
 
 export const VIEWBOX = '0 0 ' + W + ' ' + H;
+
+// ---------- rosca (CODE-ROSCA-01) ----------
+// Lista do cadastro: a mesma do Core (ThreadHolder.Catalog). Valores típicos de catálogo; no cadastro todos podem ser mudados.
+export const THREAD_HOLDERS = [
+  { code: 'SER2525M16', internal: false, insert: 16, ThreadShank: 25, ThreadL: 150, ThreadL1: 22, ThreadB: 32 },
+  { code: 'SER2020K16', internal: false, insert: 16, ThreadShank: 20, ThreadL: 125, ThreadL1: 20, ThreadB: 25 },
+  { code: 'SNR0010K11', internal: true, insert: 11, ThreadBarDiameter: 10, ThreadF: 7, ThreadL: 125, ThreadL1: 15, ThreadDmin: 13 },
+  { code: 'SNR0016Q16', internal: true, insert: 16, ThreadBarDiameter: 16, ThreadF: 11, ThreadL: 180, ThreadL1: 25, ThreadDmin: 20 },
+  { code: 'SNR0025S16', internal: true, insert: 16, ThreadBarDiameter: 25, ThreadF: 17, ThreadL: 250, ThreadL1: 32, ThreadDmin: 30 },
+  { code: 'SNR0032T16', internal: true, insert: 16, ThreadBarDiameter: 32, ThreadF: 22, ThreadL: 300, ThreadL1: 40, ThreadDmin: 40 },
+];
+export const THREAD_FIELDS = ['ThreadShank', 'ThreadB', 'ThreadBarDiameter', 'ThreadF', 'ThreadL', 'ThreadL1', 'ThreadDmin'];
+export const THREAD_EXT_FIELDS = [['ThreadShank', 'Cabo'], ['ThreadL', 'L'], ['ThreadL1', 'L1'], ['ThreadB', 'B']];
+export const THREAD_INT_FIELDS = [['ThreadBarDiameter', 'Ød'], ['ThreadF', 'f'], ['ThreadL', 'L'], ['ThreadL1', 'L1'], ['ThreadDmin', 'Dmin']];
+export const findThreadHolder = code => { const k = String(code || '').replace(/\s/g, '').toUpperCase(); return THREAD_HOLDERS.find(h => h.code === k) || null; };
+export const threadInsertSize = code => { const m = /^(\d{2})[EN][RL]/.exec(String(code || '').replace(/\s/g, '').toUpperCase()); return m && [11, 16, 22, 27].includes(+m[1]) ? +m[1] : null; };
+const threadEdge = size => ({ 11: 6.35, 22: 12.7, 27: 15.875 }[size] || 9.525) * Math.sqrt(3);
+
+/** Suporte que o desenho usa: o da lista pelo código (sem código, o desenho padrão), com as medidas digitadas por cima. */
+export function threadHolderOf(t, internal) {
+  const listed = findThreadHolder(t.HolderCode);
+  const base = listed && listed.internal === internal ? listed : findThreadHolder(internal ? 'SNR0016Q16' : 'SER2525M16');
+  const h = { ...base, standard: !(listed && listed.internal === internal) };
+  for (const k of THREAD_FIELDS) if (Number.isFinite(t[k]) && t[k] > 0) h[k] = t[k];
+  const size = threadInsertSize(t.IsoCode); if (size) h.insert = size;
+  return h;
+}
+
+function threadSvg(t, internal) {
+  const h = threadHolderOf(t, internal), edge = threadEdge(h.insert);
+  const ER = internal ? 'NR' : 'ER';
+  let g = '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#1b2a38"/><path d="M0 0V6" stroke="#34506a" stroke-width="1.3"/></pattern>' +
+    '<linearGradient id="tst" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c6d1"/><stop offset=".45" stop-color="#93a3b1"/><stop offset="1" stop-color="#66788a"/></linearGradient>' +
+    '<linearGradient id="tcy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d7e8e"/><stop offset=".3" stop-color="#c8d3dc"/><stop offset=".55" stop-color="#9aabb9"/><stop offset="1" stop-color="#55677a"/></linearGradient>' +
+    '<linearGradient id="tgo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset=".6" stop-color="#e4b33f"/><stop offset="1" stop-color="#b9861e"/></linearGradient>' +
+    '<marker id="tar" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="' + C.dim + '"/></marker></defs>';
+  // vistas como o catálogo: eixo da ferramenta na horizontal, ponta à esquerda; u ao longo da ferramenta, w para o lado (espelhado: flip)
+  const view = (k, ox, oy, flip) => ({ k, S: ([u, w]) => [ox + u * k, oy + (flip ? w : -w) * k] });
+  const P = (v, p, fill, stroke, w = 1) => '<polygon points="' + p.map(q => v.S(q).map(n2).join(',')).join(' ') + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + w + '" stroke-linejoin="round"/>';
+  const Ci = (v, c, r, fill, stroke) => { const [x, y] = v.S(c); return '<circle cx="' + n2(x) + '" cy="' + n2(y) + '" r="' + n2(r * v.k) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width=".8"/>'; };
+  const Li = (v, a, b, c, w, dash) => { const [x1, y1] = v.S(a), [x2, y2] = v.S(b); return '<line x1="' + n2(x1) + '" y1="' + n2(y1) + '" x2="' + n2(x2) + '" y2="' + n2(y2) + '" stroke="' + c + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>'; };
+  const Tx = (v, p, s, a = 'middle', c = '#9fb6cc') => { const [x, y] = v.S(p); return '<text x="' + n2(x) + '" y="' + n2(y) + '" fill="' + c + '" font-size="10" text-anchor="' + a + '">' + esc(s) + '</text>'; };
+  const Dm = (v, a, b, label, off) => {
+    const [x1, y1] = v.S(a), [x2, y2] = v.S(b), L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L * off, ny = (x2 - x1) / L * off;
+    const ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI, rot = ang > 90 || ang < -90 ? ang + 180 : ang, mx = (x1 + x2) / 2 + nx, my = (y1 + y2) / 2 + ny;
+    return '<g stroke="' + C.dim + '" stroke-width=".8" fill="none"><line x1="' + n2(x1) + '" y1="' + n2(y1) + '" x2="' + n2(x1 + nx * 1.15) + '" y2="' + n2(y1 + ny * 1.15) + '" stroke-dasharray="2 2"/><line x1="' + n2(x2) + '" y1="' + n2(y2) + '" x2="' + n2(x2 + nx * 1.15) + '" y2="' + n2(y2 + ny * 1.15) + '" stroke-dasharray="2 2"/>' +
+      '<line x1="' + n2(x1 + nx) + '" y1="' + n2(y1 + ny) + '" x2="' + n2(x2 + nx) + '" y2="' + n2(y2 + ny) + '" marker-start="url(#tar)" marker-end="url(#tar)"/></g>' +
+      '<text x="' + n2(mx) + '" y="' + n2(my - 3) + '" fill="' + C.dim + '" font-size="10" font-weight="600" text-anchor="middle" transform="rotate(' + n2(rot) + ' ' + n2(mx) + ' ' + n2(my) + ')" paint-order="stroke" stroke="' + C.bg + '" stroke-width="3">' + esc(label) + '</text>';
+  };
+  const screw = (v, c, r) => Ci(v, c, r, '#59636e', '#1d2329') + Ci(v, c, r * 0.55, '#2a3138', '#161b20');
+  const R = d => [Math.cos(d * Math.PI / 180), Math.sin(d * Math.PI / 180)];
+  // pastilha laydown com dente 60° na ponta (bissetriz "dir"), lados saindo do canto atrás do dente em ea e eb (mesma regra do Core)
+  const insert = (v, tip, dir, ea, eb) => {
+    const [bx, by] = R(dir + 180), tooth = 1.5, half = tooth * Math.tan(Math.PI / 6), n = [-by, bx];
+    const A = [tip[0] + bx * tooth, tip[1] + by * tooth], B = [A[0] + R(ea)[0] * edge, A[1] + R(ea)[1] * edge], Cc = [A[0] + R(eb)[0] * edge, A[1] + R(eb)[1] * edge];
+    const cen = [(A[0] + B[0] + Cc[0]) / 3, (A[1] + B[1] + Cc[1]) / 3], lerp = (a, b, s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+    const sideB = (B[0] - A[0]) * n[0] + (B[1] - A[1]) * n[1] > 0, fa = [A[0] + n[0] * half, A[1] + n[1] * half], fb = [A[0] - n[0] * half, A[1] - n[1] * half];
+    const pts = [tip, sideB ? fa : fb, lerp(B, A, 1 / edge), lerp(B, Cc, 1 / edge), lerp(Cc, B, 1 / edge), lerp(Cc, A, 1 / edge), sideB ? fb : fa];
+    return { g: P(v, pts, 'url(#tgo)', '#6b4e10', 1.1) + P(v, [A, B, Cc].map(c => lerp(cen, c, 0.6)), 'none', '#a8801f', 0.8) + screw(v, cen, edge * 0.14), A, B, C: Cc, cen };
+  };
+  const crop = (v, a, b) => { const [x1, y1] = v.S(a), [x2, y2] = v.S(b); return '<line x1="' + n2(x1) + '" y1="' + n2(y1) + '" x2="' + n2(x2) + '" y2="' + n2(y2) + '" stroke="' + C.bg + '" stroke-width="4"/>'; };
+  if (!internal) {
+    const S0 = h.ThreadShank, B = h.ThreadB, L1 = h.ThreadL1, step = L1 + 1.5, end = step + 8, top = S0 * 1.15;
+    // vista de cima à esquerda e de lado à direita, lado a lado
+    const k = Math.min(318 / (2 * (end + 4) + 12), 170 / Math.max(B, top + 2)), ox = 22, oy = 62 + (170 - B * k) / 2;
+    const v = view(k, ox, oy, true);
+    g += P(v, [[step, B - S0], [end, B - S0], [end, B], [step, B]], 'url(#tst)', '#2b333c') + crop(v, [end, B - S0], [end, B]);
+    g += P(v, [[2.6, 0.4], [L1, 0.4], [step, B - S0], [step, B], [9.5, B], [2.6, B - 7]], 'url(#tst)', '#2b333c');
+    const ins = insert(v, [0, 0], 180, 0, 60);
+    g += P(v, [ins.A, ins.B, ins.C].map(c => [ins.cen[0] + (c[0] - ins.cen[0]) * 1.08 + 0.3, ins.cen[1] + (c[1] - ins.cen[1]) * 1.08 + 0.4]), '#2c343c', '#1d2329', 0.8) + ins.g;
+    g += Ci(v, [ins.C[0] - 1.6, ins.C[1] + 2.6], 1.6, '#59636e', '#1d2329') + Ci(v, [0, 0], 3.2 / k, C.err, C.bg);
+    g += Dm(v, [0, B], [L1, B], 'L1 ' + fmt(L1), -10) + Dm(v, [0, 0], [0, B], 'B ' + fmt(B), -12) + Dm(v, [end, B - S0], [end, B], fmt(S0), 10) + Tx(v, [end, B + 6], 'L ' + fmt(h.ThreadL) + ' →', 'end', '#c9d5df');
+    // vista de lado: altura do cabo, assento a 10°, face de cima da pastilha na altura do centro
+    const sv = view(k, ox + (end + 14) * k, oy + B * k, false), q = S0 / 25, tan = Math.tan(10 * Math.PI / 180), c0 = S0 - 0.7;
+    g += P(sv, [[step, 0], [end, 0], [end, S0], [step, S0]], 'url(#tst)', '#2b333c') + crop(sv, [end, 0], [end, S0]);
+    g += P(sv, [[6.5, 0], [step, 0], [step, S0], [step - 1.5, S0 + 3.8 * q], [step - 6, S0 + 2.6 * q], [step - 6.3, c0 - 0.6], [3.6, c0 - 3], [1.8, 15 * q]], 'url(#tst)', '#2b333c');
+    g += P(sv, [[1.3, c0 - 3.9], [16.8, c0 - 1.2], [16.6, c0], [1.1, c0 - 2.7]], '#2c343c', '#1d2329', 0.8);
+    g += P(sv, [[0, c0], [16.2, c0 + 16.2 * tan], [15.9, c0 + 16.2 * tan - 3.5], [0.6, c0 - 2.6]], 'url(#tgo)', '#6b4e10', 1.1);
+    g += screw(sv, [13.2, c0 - 8.5 * q], 3 * q);
+    g += Ci(sv, [0, c0], 3.2 / k, C.err, C.bg) + Li(sv, [-3, c0], [end + 2, c0], '#c9d5df', 0.7, '8 3 2 3') + Tx(sv, [end + 1, c0 + 1.5], 'centro', 'end') + Tx(v, [end / 2, -4], 'de cima') + Tx(sv, [end / 2, -5], 'de lado');
+    g += Dm(sv, [0, 0], [0, S0], fmt(S0), 12) + Tx(sv, [step - 4, S0 + 5], '10°', 'start', '#f4cf63');
+  } else {
+    const f = h.ThreadF, r = h.ThreadBarDiameter / 2, dmin = h.ThreadDmin, L1 = h.ThreadL1, lo = -f, up = -f + dmin, end = L1 + 18;
+    const k = Math.min(318 / (end + 16), 196 / (Math.max(dmin, 2 * r) + 16)), ox = 28 + 14 * k, oy = 150 - (lo + up) / 2 * k;
+    const v = view(k, ox, oy, true);
+    const teeth = (w0, s) => { const o = []; for (let u = -12; u <= Math.min(15, L1); u += 2.5) o.push([u, w0], [u + 0.4, w0], [u + 1.25, w0 + s * 1.5], [u + 1.65, w0 + s * 1.5]); return o; };
+    g += P(v, [[-14, lo - 5], [end, lo - 5], [end, lo + 1.5], [Math.min(15, L1) + 2, lo + 1.5], ...teeth(lo, 1).reverse(), [-12, lo + 1.5], [-14, lo + 1.5]], 'url(#hatch)', '#6f8ba5');
+    g += P(v, [[-14, up + 5], [end, up + 5], [end, up - 1.5], [Math.min(15, L1) + 2, up - 1.5], ...teeth(up, -1).reverse(), [-12, up - 1.5], [-14, up - 1.5]], 'url(#hatch)', '#6f8ba5');
+    g += P(v, [[L1, -r], [end, -r], [end, r], [L1, r]], 'url(#tcy)', '#2b333c') + crop(v, [end, -r], [end, r]);
+    g += P(v, [[0.6, -r + 0.6], [1.2, -r], [L1, -r], [L1, r], [0.6, r]], 'url(#tcy)', '#2b333c');
+    const fl = []; for (let i = 0; i <= 18; i++) { const a = -Math.PI / 2 + i * Math.PI / 18; fl.push([L1 - 8 + Math.cos(a) * 7, -0.5 - r * 0.8 + (Math.sin(a) + 1) * r * 0.8]); }
+    g += P(v, [[0.6, -r + 0.6], [0.6, r - 0.2], [L1 - 8, r - 0.2], ...fl.slice().reverse().filter(p => p[1] < r - 0.2 && p[1] > -r + 0.6), [L1 - 8, -r + 0.6]], '#a8b7c4', '#2b333c', 0.8);
+    g += Li(v, [-14, 0], [end + 2, 0], '#c9d5df', 0.7, '8 3 2 3');
+    const ins = insert(v, [2.2, -f], -90, 90, 30); g += ins.g + Ci(v, [ins.C[0] + 2.4, ins.C[1] + 0.4], 1.4, '#59636e', '#1d2329') + Ci(v, [2.2, -f], 3.2 / k, C.err, C.bg);
+    g += Dm(v, [end - 12, 0], [end - 12, -f], 'f ' + fmt(f), 10) + Dm(v, [end - 3, -r], [end - 3, r], 'Ød ' + fmt(2 * r), 10) + Dm(v, [0.6, r + 3], [L1, r + 3], 'L1 ' + fmt(L1), 6) + Dm(v, [-12, lo], [-12, up], 'Dmin ' + fmt(dmin), 10);
+    g += Tx(v, [end - 1, r + 2], 'L ' + fmt(h.ThreadL) + ' →', 'end', '#c9d5df');
+  }
+  // ponta do dente, legenda e legenda de baixo (fora do desenho)
+  const code = h.standard ? 'suporte não informado: desenho ' + h.code : h.code;
+  g += '<circle cx="16" cy="36" r="3.2" fill="' + C.err + '"/><text x="24" y="40" fill="' + C.dim + '" font-size="12">' + esc('ponta do dente 60° · pastilha ' + h.insert + ER + ' · ' + code) + '</text>';
+  g += '<text x="' + (W - 12) + '" y="' + (H - 34) + '" fill="#6f8496" font-size="11" text-anchor="end">' + esc(internal ? 'Barra no furo mínimo (Dmin), furo em corte' : 'Vista de cima e de lado') + ' · ilustração</text>';
+  return g;
+}

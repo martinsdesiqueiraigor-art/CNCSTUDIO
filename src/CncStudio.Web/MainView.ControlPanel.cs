@@ -42,6 +42,8 @@ public partial class MainView
 
         RefreshNativeLayers();
         RefreshControlPanel();
+        ApplySimBarLayout();
+        UpdateCompactStatus();
     }
 
     /// <summary>Liga ou desliga o painel (menu Ver); guardado no aparelho.</summary>
@@ -50,6 +52,8 @@ public partial class MainView
         _panelWanted = wanted;
         Store("cc.panel", wanted ? "1" : "0");
         RefreshNativeLayers();
+        ApplySimBarLayout(); // WEB-SIM-BARRA-01: a barra em cima fica abaixo do painel
+        UpdateCompactStatus();
     }
 
     /// <summary>
