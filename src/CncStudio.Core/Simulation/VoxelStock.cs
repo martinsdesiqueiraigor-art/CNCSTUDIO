@@ -244,6 +244,9 @@ public sealed class VoxelStock
     /// <summary>Cópia do material para voltar depois.</summary>
     public ulong[] TakeSnapshot() => (ulong[])_bits.Clone();
 
+    /// <summary>SIM-FLUIDO-01: tamanho de uma cópia do material (para decidir quantos pontos de retorno cabem).</summary>
+    public long SnapshotBytes => _bits.LongLength * sizeof(ulong);
+
     public void Restore(ulong[] snapshot)
     {
         Array.Copy(snapshot, _bits, _bits.Length);
