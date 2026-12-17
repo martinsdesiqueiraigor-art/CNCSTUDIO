@@ -297,6 +297,7 @@ public partial class MainView : UserControl
         {
             if (e.Property == Slider.ValueProperty && !_syncingSlider)
             {
+                DiagKind("barra");
                 StopSimulation();
                 SetStep((int)Math.Round(SimSlider.Value));
             }
@@ -2162,6 +2163,7 @@ public partial class MainView : UserControl
                 if (SpeedSlider.Value >= SpeedPresets[^1]) { SpeedSlider.Value = SpeedPresets[0]; } else { ChangeSpeed(true); }
                 return;
             case "seek":
+                DiagKind("barra");
                 StopSimulation();
                 SetStep((int)Math.Round(value));
                 return;
@@ -2174,11 +2176,11 @@ public partial class MainView : UserControl
 
         switch (command)
         {
-            case "start": StopSimulation(); SetStep(0); break;
-            case "back": StopSimulation(); SetStep(Math.Min(_step, _stepEnds.Length) - 1); break;
-            case "step": StopSimulation(); SetStep(_step >= _stepEnds.Length ? 1 : _step + 1); break;
-            case "end": StopSimulation(); SetStep(_stepEnds.Length); break;
-            case "play": TogglePlay(); break;
+            case "start": DiagKind("inicio"); StopSimulation(); SetStep(0); break;
+            case "back": DiagKind("voltar"); StopSimulation(); SetStep(Math.Min(_step, _stepEnds.Length) - 1); break;
+            case "step": DiagKind("avancar"); StopSimulation(); SetStep(_step >= _stepEnds.Length ? 1 : _step + 1); break;
+            case "end": DiagKind("fim"); StopSimulation(); SetStep(_stepEnds.Length); break;
+            case "play": DiagKind("play"); TogglePlay(); break;
         }
     }
 

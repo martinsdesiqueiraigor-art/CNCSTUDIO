@@ -344,6 +344,9 @@ internal sealed class Scene3DView : NativeControlHost
     /// Envia o que mudou na cena: malhas trocadas (pela versão), posição da ferramenta e visibilidade.
     /// Chamado a cada quadro pela tela; quando nada mudou, não faz nada.
     /// </summary>
+    /// <summary>SIM-FLUIDO-01 S0: bytes de malha e de linhas enviados ao navegador (para a medida).</summary>
+    public long BytesSent { get; private set; }
+
     public void Sync()
     {
         if (_host is not { } host || _scene is not { } scene)
@@ -356,12 +359,14 @@ internal sealed class Scene3DView : NativeControlHost
             if (!_sent.TryGetValue(o.Id, out var sent) || sent.Version != o.Version || !ReferenceEquals(sent.Object, o))
             {
                 SolidMesh mesh = o.Mesh;
+                ReadOnlySpan<float> edges = mesh.Edges;
+                BytesSent += (long)mesh.Positions.Length * 3 * 4 + mesh.Indices.Length * 4L + edges.Length * 4L;
                 Scene3DInterop.SetMesh(host, o.Id, o.Role.ToString(),
                     MemoryMarshal.AsBytes(mesh.Positions).ToArray(),
                     MemoryMarshal.AsBytes(mesh.Normals).ToArray(),
                     MemoryMarshal.AsBytes(mesh.Colors).ToArray(),
                     MemoryMarshal.AsBytes(mesh.Indices).ToArray());
-                Scene3DInterop.SetEdges(host, o.Id, MemoryMarshal.AsBytes(mesh.Edges).ToArray(), (int)scene.Palette.Edge);
+                Scene3DInterop.SetEdges(host, o.Id, MemoryMarshal.AsBytes(edges).ToArray(), (int)scene.Palette.Edge);
                 _sent[o.Id] = (o.Version, o);
                 _placed.Remove(o.Id);
             }
@@ -422,6 +427,7 @@ internal sealed class Scene3DView : NativeControlHost
             }
 
             _sentLines[lines.Role] = (positions, visible);
+            BytesSent += positions.Length * 4L;
             Scene3DInterop.SetLines(host, lines.Role.ToString(), MemoryMarshal.AsBytes(positions.AsSpan()).ToArray(),
                 (int)scene.Palette.Of(lines.Role), visible, lines.Role is SceneRole.RapidInMaterial or SceneRole.CurrentPath);
         }

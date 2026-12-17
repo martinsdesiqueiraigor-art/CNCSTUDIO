@@ -270,6 +270,11 @@ export function storageSet(key, value) {
     try { localStorage.setItem(key, value); } catch { }
 }
 
+/** SIM-FLUIDO-01 S0: medida da simulação (diagnóstico ligado por localStorage cc.simdiag = 1). */
+export function simDiag(json) {
+    try { const d = JSON.parse(json); (window.ccSimDiag = window.ccSimDiag || []).push(d); console.log('[simdiag]', json); } catch { }
+}
+
 /** Vibração curta no toque (Android; no iPhone o navegador não vibra). */
 /** WEB-GRAFICO-01: pede à plataforma (platform-ui.js) para voltar ao Início. */
 export function goHome() {

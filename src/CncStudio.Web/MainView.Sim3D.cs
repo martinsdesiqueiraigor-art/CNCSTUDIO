@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using System.Diagnostics;
 using Avalonia.Threading;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
@@ -529,7 +530,12 @@ public partial class MainView
     private DispatcherTimer CreateAnimationTimer()
     {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        timer.Tick += (_, _) => UpdateStepAnimation();
+        timer.Tick += (_, _) =>
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            UpdateStepAnimation();
+            DiagAnim(Ms(Stopwatch.GetTimestamp() - t0));
+        };
         return timer;
     }
 
@@ -599,13 +605,24 @@ public partial class MainView
         }
 
         bool sceneReady = false;
-        if (_driver.Run(SimulationDriver.DefaultBudget))
+        if (!_driver.AtTarget)
         {
+            DiagBegin(_material.Simulation.CurrentMoveIndex, _driver.Target); // SIM-FLUIDO-01 S0 (só com cc.simdiag)
+        }
+
+        long t0 = Stopwatch.GetTimestamp();
+        bool ran = _driver.Run(SimulationDriver.DefaultBudget);
+        double runMs = Ms(Stopwatch.GetTimestamp() - t0);
+        double refreshMs = 0;
+        if (ran)
+        {
+            t0 = Stopwatch.GetTimestamp();
             if (_scenePending)
             {
                 if (!_driver.AtTarget)
                 {
                     ShowSimPosition(); // rodapé mostra "3D nn%" enquanto prepara
+                    DiagFrame(runMs, 0, 0);
                     return;
                 }
 
@@ -638,6 +655,8 @@ public partial class MainView
                 int hits = _collisionsReported;
                 SetStatus($"{hits} {(hits == 1 ? "rápido (G00) encostou" : "rápidos (G00) encostaram")} no material: em vermelho no 3D.");
             }
+
+            refreshMs = Ms(Stopwatch.GetTimestamp() - t0);
         }
 
         if (_animTip is { } tip && _driver.AtTarget && _animTimer?.IsEnabled == true)
@@ -645,13 +664,25 @@ public partial class MainView
             _scene.SetTool(_animTool, tip);
         }
 
+        t0 = Stopwatch.GetTimestamp();
         if (sceneReady)
         {
             _scene3DView.SetScene(_scene); // já no passo certo; SetScene envia e enquadra
-            return;
+        }
+        else
+        {
+            _scene3DView.Sync();
         }
 
-        _scene3DView.Sync();
+        if (ran)
+        {
+            DiagFrame(runMs, refreshMs, Ms(Stopwatch.GetTimestamp() - t0));
+        }
+
+        if (_driver.AtTarget && !_simTimer.IsEnabled)
+        {
+            DiagEnd();
+        }
     }
 
     /// <summary>Andamento do 3D para o rodapé do gráfico ("" quando em dia).</summary>
