@@ -119,9 +119,21 @@ public static class SceneMeshes
         Turning(stock, quarterSection, palette, highDetail: false);
 
     /// <summary>Igual ao de cima; com "highDetail" a volta tem o dobro de divisões (WEB-GRAFICO-01).</summary>
-    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette, bool highDetail)
+    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette, bool highDetail) =>
+        Turning(stock, quarterSection, palette, highDetail ? LatheSolidRenderer.HighDetailSegments : LatheSolidRenderer.NormalSegments, 0);
+
+    /// <summary>
+    /// SIM-LEVE-01: com "tolerance" (mm) &gt; 0, perfil simplificado (troncos de cone) e arestas informadas pelo próprio desenho
+    /// (sem a procura de arestas da malha inteira). "fullSegments" = divisões da volta completa. Tolerância 0 = como antes.
+    /// </summary>
+    public static SolidMesh Turning(TurningStock stock, bool quarterSection, ScenePalette palette, int fullSegments, double tolerance)
     {
-        var mesh = SolidMesh.Create(stock.Slices * 4);
+        var mesh = SolidMesh.Create(tolerance > 0 ? 1024 : stock.Slices * 4);
+        if (tolerance > 0)
+        {
+            mesh.UseExplicitEdges();
+        }
+
         // Modo técnico: cada superfície usinada com a cor da ferramenta que a cortou (SIM-COR-01)
         // Peça em coordenadas da cena (eixo deitado, raio para cima)
         LatheSolidRenderer.EmitQuads(stock, quarterSection, (a, b, c, d, n, surface, tool) =>
@@ -130,7 +142,11 @@ public static class SceneMeshes
                 LatheSurface.Stock => palette.Stock,
                 LatheSurface.Section => palette.Section,
                 _ => palette.Machined(0.35, tool),
-            }), highDetail ? LatheSolidRenderer.HighDetailSegments : LatheSolidRenderer.NormalSegments);
+            }), fullSegments, tolerance, tolerance > 0 ? (a, b) =>
+            {
+                Point3 wa = LatheToWorld(a), wb = LatheToWorld(b);
+                mesh.AddEdge(wa.X, wa.Y, wa.Z, wb.X, wb.Y, wb.Z);
+            } : null);
         return mesh;
     }
 
