@@ -10,7 +10,10 @@
     <!-- Cópia direta de pixels para o WriteableBitmap da simulação -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\casillas-code.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <!-- DESK-ERROS-01: versão vem do Directory.Build.props (CasillasVersion); o app mostra a InformationalVersion -->
+    <Version>$(CasillasVersion)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion>$(CasillasVersion)</InformationalVersion>
     <Product>Casillas Code</Product>
     <AssemblyTitle>Casillas Code</AssemblyTitle>
     <Company>Casillas</Company>
@@ -20,6 +23,14 @@
          (Trimming fica desligado: o Avalonia usa reflexão e não dá para testar aqui sem Windows.) -->
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <SatelliteResourceLanguages>en;pt-BR</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Build do CI: 1.3.0+412.<commit> (Prévia: 1.3.0-previa.17+17.<commit>); arquivo do Windows 1.3.0.412 -->
+  <PropertyGroup Condition="'$(CasillasBuild)' != ''">
+    <FileVersion>$(CasillasVersion).$(CasillasBuild)</FileVersion>
+    <InformationalVersion>$(CasillasVersion)+$(CasillasBuild)</InformationalVersion>
+    <InformationalVersion Condition="'$(CasillasChannel)' != ''">$(CasillasVersion)-$(CasillasChannel).$(CasillasBuild)+$(CasillasBuild)</InformationalVersion>
+    <InformationalVersion Condition="'$(CasillasCommit)' != ''">$(InformationalVersion).$(CasillasCommit)</InformationalVersion>
   </PropertyGroup>
 
   <!-- Versões fixas: a build de hoje e a de daqui a um ano usam exatamente os mesmos pacotes -->
