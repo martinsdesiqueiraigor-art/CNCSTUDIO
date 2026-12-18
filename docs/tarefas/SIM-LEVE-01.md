@@ -18,6 +18,16 @@ O que pesa de verdade no torno (medido na S0 da SIM-FLUIDO-01: 233 mil vértices
 1. **Perfil sem simplificar.** O `TurningStock` tem fatias de 0,05 mm (até 1.500). Fatias seguidas iguais já viram um cilindro só, mas cada fatia de um cone, raio ou chanfro difere da vizinha e vira um anel inteiro de 45 quadriláteros (meia seção, 60 divisões). Um raio R2 ou um cone de 30 mm geram centenas de anéis que a vista não distingue.
 2. **Arestas recalculadas a cada malha.** `SolidMesh.Edges` cai no `FeatureEdges(30)` (procura de arestas pelos ângulos entre faces) em 233 mil vértices. O torno sabe onde estão as quinas do perfil; não precisa procurar.
 3. **Fresa (relato do Igor, 18/12): a simulação também trava em alguns programas.** A F1 está leve depois do PR 301, então o peso está no tipo de programa e ainda não foi medido. Suspeitos, por ordem: programa longo com segmentos muito curtos (milhares de movimentos de décimos de mm, comum em CAM 3D) que enchem a simulação e as linhas do percurso; bruto grande com a grade fina (muitos blocos de malha a refazer); pontos de retorno espaçados demais em programa longo (voltar percorre um intervalo grande); 4º eixo/3+2 no voxel; arestas (`FeatureEdges`) nos blocos da fresa. A S0 decide qual.
+   **Primeiro caso medido (18/12, nativo, sem navegador):** `cam3` do Igor (CAM web, bolsão em B90 e B180, só 82 linhas e 56 movimentos; cópia em project files `sim-leve-01/cam3-fresa-4eixo.nc`). Trava só quando o programa vem com o 4º eixo (giro da mesa), porque aí a fresa simula em **voxel** em vez do mapa de alturas:
+
+   | cam3 | mapa de alturas (sem 4º eixo) | voxel celular (160) | voxel PC (320) |
+   |---|---|---|---|
+   | simular tudo | 0 ms | 182 ms | 2.153 ms |
+   | 1 malha inteira | 15-65 ms | 54 ms | 443 ms |
+   | voltar 1 passo + malha | 0,1-0,4 ms | 50 ms | 450 ms |
+   | "ir ao fim" em quadros | 1-2 | 21 | 135 |
+
+   No navegador (interpretado, celular) isso fica várias vezes maior: segundos por passo. Duas causas vistas no código: (a) `VoxelStock.Restore` chama `MarkAllDirty()`, então **toda volta de passo refaz a malha inteira** (o mesmo defeito que a SIM-FLUIDO-01 corrigiu no `HeightMap.Restore`); (b) o corte no voxel é caro por movimento (2 s para 56 movimentos na grade do PC), muito além do mapa de alturas. Medição: `sim-leve-01/medicao-simbench.cs` (com `ROT=1` simula com o giro da mesa).
 4. **Malha inteira reenviada.** Cada malha nova do torno é criada e enviada inteira ao three.js (nova `BufferGeometry` e cópia `slice`). Com 1 e 2 resolvidos ela fica dezenas de vezes menor; trocar o envio por perfil + revolução no JS fica como achado, só se a S4 mostrar que ainda pesa.
 
 ## Fatias
@@ -30,21 +40,21 @@ Fresa que trava: medir também os programas que o Igor mandar (pedir antes de co
 
 **S3 · Malha leve durante o arrasto, completa ao soltar.** Só enquanto o dedo arrasta (e no play): torno com 24 divisões na volta (18 na meia seção, múltiplo de 6 para o sextavado) e tolerância 0,05 mm; ao soltar, o salto da SIM-FLUIDO-01 já refaz o material: ele passa a refazer com a qualidade normal. Com a malha leve, baixar o teto do torno no arrasto de 300 ms para o da fresa (150 ms) se a medida da S4 confirmar. Fresa: sem mudança de malha; só se a S0 mostrar que voltar entre pontos de retorno pesa na F1, subir o teto de memória dos pontos no PC (24 → 48 MB; celular fica 24).
 
-**S3F · Fresa: corrigir o que a S0 achou.** Só o que a medida apontar, dentro das mesmas regras (desenho mais leve, nunca o material simulado diferente; desktop no padrão de hoje). Candidatos já vistos no código: pontos de retorno com teto de memória maior no PC (24 → 48 MB) e intervalo menor em programa longo; arestas explícitas nos blocos da fresa no lugar do `FeatureEdges`; linhas do percurso enviadas por trechos (não o programa inteiro a cada mudança); grade do bruto mais grossa só durante o arrasto. Se a causa pedir mudança maior (por exemplo, juntar segmentos curtos na simulação), parar e propor ficha própria.
+**S3F · Fresa: corrigir o que a S0 achou.** Já certo para o voxel (4º eixo/3+2): `VoxelStock.Restore` marca só os blocos com voxel diferente (como o `HeightMap.Restore`); teste no Core: voltar 1 passo no `cam3` marca só os blocos tocados por ele. Depois medir o custo do corte por movimento no voxel (`VoxelSimulator`) e, se for o gargalo, propor a correção (grade do celular menor só durante o play/arrasto, ou corte por fatias) antes de fazer. Só o que a medida apontar, dentro das mesmas regras (desenho mais leve, nunca o material simulado diferente; desktop no padrão de hoje). Candidatos já vistos no código: pontos de retorno com teto de memória maior no PC (24 → 48 MB) e intervalo menor em programa longo; arestas explícitas nos blocos da fresa no lugar do `FeatureEdges`; linhas do percurso enviadas por trechos (não o programa inteiro a cada mudança); grade do bruto mais grossa só durante o arrasto. Se a causa pedir mudança maior (por exemplo, juntar segmentos curtos na simulação), parar e propor ficha própria.
 
 **S4 · Medir depois e conferir.** S0 de novo e comparação na Volta (vértices, MB, ms por malha, tempo do arrasto de 30 posições, "ir ao fim"). Fotos da T1 parada em normal e em alta, antes e depois, lado a lado (1280×720 e 412×915), para mostrar que a peça parada não perdeu qualidade. F1 e T1 abrindo no Simular. Suíte do Core uma vez mais o teste mestre.
 
 **S5 · (opcional, só com OK do Igor depois da S4) Qualidade e rastro.** Trocar a opção "Definição alta" das Configurações por "Qualidade: Rápida / Normal / Alta" (Rápida = malha leve sempre; Alta = a de hoje com HD) e, talvez, "Rastro recente" (mostrar só os últimos movimentos do percurso no play). **Muda a tela: precisa de imagem de referência aprovada antes do código.** Só entra se a S4 mostrar que o celular ainda pesa; senão vira ficha própria ou sai.
 
 Pronto quando (o Igor no celular e no PC, prévia dev):
-0. Os programas de fresa que o Igor mandou deixam de travar no play e no arrasto.
+0. O `cam3` (bolsão em B90/B180) simula no celular sem travar no play e no arrasto, com a vista do 4º eixo ligada e desligada, no 2D e no 3D.
 1. Na T1, arrastar a barra para frente e para trás: a peça acompanha o dedo sem travar, parecido com a F1.
 2. Ao soltar, a peça aparece com a qualidade de sempre (cantos, raios e chanfros sem facetas novas).
 3. "Ir ao fim" e o play da T1 e da F1 não ficam mais lentos que hoje.
 4. O .exe não muda (nada do desktop foi tocado; o padrão do Core é o de hoje).
 
 Decisões técnicas desta ficha: simplificação só do desenho, nunca do material simulado; tolerâncias 0,01 / 0,005 / 0,05 mm (normal / alta / arrasto); desktop fica como está; pontos de retorno e redesenho único não são refeitos (já existem).
-**A definir (Igor):** mandar 1 ou 2 programas de fresa que travam (antes da S0); S5 entra ou não (só depois da S4, e com imagem de referência).
+**A definir (Igor):** se tiver, outro programa de fresa sem 4º eixo que trave; S5 entra ou não (só depois da S4, e com imagem de referência).
 
 ## Imagens de referência
 S0 a S4 não mudam a tela: não precisam de imagem. S5 muda as Configurações (Qualidade) e talvez o 3D (rastro): imagem aprovada antes do código dela.
