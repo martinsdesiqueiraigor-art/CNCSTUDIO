@@ -35,6 +35,30 @@ public static class LicenseGate
         return false;
     }
 
+    /// <summary>
+    /// LICENCA-FIX-01 S1: igual a <see cref="Check"/>, mas o aviso sai no máximo uma vez a cada 3 s
+    /// (arrastar a barra gera dezenas de pedidos seguidos).
+    /// </summary>
+    public static bool CheckThrottled(string action) => CheckThrottled(action, DateTime.UtcNow);
+
+    internal static bool CheckThrottled(string action, DateTime now)
+    {
+        if (FullAccess)
+        {
+            return true;
+        }
+
+        if (now - _lastBlockedAt >= TimeSpan.FromSeconds(3))
+        {
+            _lastBlockedAt = now;
+            ShowBlocked?.Invoke(action);
+        }
+
+        return false;
+    }
+
+    private static DateTime _lastBlockedAt = DateTime.MinValue;
+
     /// <summary>Salvar: se o teste venceu durante o uso, ainda deixa salvar o trabalho desta abertura (nada se perde).</summary>
     public static bool CheckSave() => _wasFullThisSession || Check("salvar");
 

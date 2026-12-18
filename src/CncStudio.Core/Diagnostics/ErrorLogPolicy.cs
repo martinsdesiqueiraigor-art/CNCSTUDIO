@@ -61,8 +61,13 @@ public sealed class ErrorBurstFilter
     public bool ShouldShow(string summary, DateTime now)
     {
         bool repeat = summary == _last && now - _lastAt < Window;
+        if (repeat)
+        {
+            return false; // LICENCA-FIX-01 S3: o tempo conta do último aviso mostrado, senão um erro contínuo some de vez
+        }
+
         _last = summary;
         _lastAt = now;
-        return !repeat;
+        return true;
     }
 }
