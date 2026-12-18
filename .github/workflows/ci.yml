@@ -84,7 +84,7 @@ jobs:
           dotnet publish src/CncStudio.App/CncStudio.App.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
-          -p:Version=1.0.${{ github.run_number }}
+          -p:CasillasBuild=${{ github.run_number }} -p:CasillasCommit=${{ github.sha }}
           -o publish/CncStudio-win-x64
 
       - name: Anexar executável ao resultado do CI
@@ -113,7 +113,8 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc /DAppVersion=1.0.${{ github.run_number }} installer\CncStudio.iss
+          # DESK-ERROS-01: a versão do instalador vem do próprio executável (CasillasVersion + build)
+          & $iscc installer\CncStudio.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Anexar instalador ao resultado do CI
@@ -144,11 +145,14 @@ jobs:
 
       - name: Publicar versão web
         run: |
-          dotnet publish src/CncStudio.Web/CncStudio.Web.csproj -c Release -o publish/web -p:Version=1.0.${{ github.run_number }}
+          # DESK-ERROS-01: a mesma versão do .exe (CasillasVersion do Directory.Build.props) mais o número do build
+          V=$(sed -n 's:.*<CasillasVersion>\(.*\)</CasillasVersion>.*:\1:p' Directory.Build.props)
+          VERSAO="${V} (build ${{ github.run_number }})"
+          dotnet publish src/CncStudio.Web/CncStudio.Web.csproj -c Release -o publish/web -p:Version=${V}
           # Número da versão na página (tela de carregamento) e no arquivo que o app consulta para saber se há versão nova
-          sed -i "s/__APP_VERSION__/1.0.${{ github.run_number }}/g" publish/web/wwwroot/index.html
+          sed -i "s/__APP_VERSION__/${VERSAO}/g" publish/web/wwwroot/index.html
           rm -f publish/web/wwwroot/index.html.br publish/web/wwwroot/index.html.gz
-          echo "1.0.${{ github.run_number }}" > publish/web/wwwroot/version.txt
+          echo "${VERSAO}" > publish/web/wwwroot/version.txt
 
       - name: Conferir arquivos gerados
         run: |

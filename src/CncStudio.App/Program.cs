@@ -14,7 +14,17 @@ internal static class Program
             System.Diagnostics.Trace.Listeners.Add(new System.Diagnostics.ConsoleTraceListener());
         }
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // DESK-ERROS-01: erro não previsto vira registro e aviso, em vez de fechar calado
+        Diagnostics.ErrorHandling.InstallProcess();
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception error)
+        {
+            Diagnostics.ErrorHandling.Fatal(error);
+            throw;
+        }
     }
 
     // Também usado pelo designer visual do Avalonia
