@@ -285,8 +285,13 @@ public sealed class VoxelSimulator : IMaterialSimulation
             count = Math.Max(count, (int)Math.Ceiling(turn * (length / total)));
         }
 
-        (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         Point3 offset = _path.Modals[move.ModalId].Offset;
+        if (turn <= 1e-9 && to > from && TrySweep(a, b, length, from, to, offset, start))
+        {
+            return; // VOXEL-LEVE-01: a mesa parada no trecho: o volume varrido sai de uma vez
+        }
+
+        (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         for (int k = first; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
@@ -304,5 +309,26 @@ public sealed class VoxelSimulator : IMaterialSimulation
             dir = new Point3(dir.X / len, dir.Y / len, dir.Z / len);
             _stock.Carve(tip, dir, _profile, CutLength, move.Tool);
         }
+    }
+
+    /// <summary>
+    /// VOXEL-LEVE-01: corta o pedaço [from, to] do trecho a → b pelo volume varrido (mesa parada em "angles").
+    /// False quando a conta não é exata para a ponta e a direção (aí quem chamou carimba).
+    /// </summary>
+    private bool TrySweep(Point3 a, Point3 b, double length, double from, double to, Point3 offset, RotaryAngles angles)
+    {
+        Point3 p0 = Point3.Lerp(a, b, from / length), p1 = Point3.Lerp(a, b, to / length);
+        Point3 tip0 = p0, tip1 = p1, up = new(p0.X, p0.Y, p0.Z + 1);
+        if (_frame is not null && angles.IsRotated)
+        {
+            tip0 = _frame.ToPart(p0, offset, angles);
+            tip1 = _frame.ToPart(p1, offset, angles);
+            up = _frame.ToPart(up, offset, angles);
+        }
+
+        Point3 dir = new(up.X - tip0.X, up.Y - tip0.Y, up.Z - tip0.Z);
+        double len = Math.Sqrt((dir.X * dir.X) + (dir.Y * dir.Y) + (dir.Z * dir.Z));
+        dir = new Point3(dir.X / len, dir.Y / len, dir.Z / len);
+        return _stock.TrySweep(tip0, tip1, dir, _profile, CutLength, _moves[_moveIndex].Tool, out _);
     }
 }
