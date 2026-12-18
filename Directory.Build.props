@@ -5,5 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- DESK-ERROS-01: versão do Casillas Code, uma fonte só. O CI passa só o número do build (CasillasBuild), o commit
+         (CasillasCommit) e, na Prévia, o canal (CasillasChannel=previa); o .exe, o instalador e a web leem daqui. -->
+    <CasillasVersion>1.3.0</CasillasVersion>
   </PropertyGroup>
 </Project>

@@ -97,13 +97,19 @@ public partial class GraphicsPanel : UserControl
             }
         };
 
-        PlayButton.Click += (_, _) => Play();
+        PlayButton.Click += (_, _) =>
+        {
+            if (CncStudio.App.Account.LicenseGate.Check("simular"))
+            {
+                Play();
+            }
+        };
         PauseButton.Click += (_, _) => Pause();
         ResetButton.Click += (_, _) => { Pause(); Enqueue(s => s.Reset()); };
-        EndButton.Click += (_, _) => { Pause(); Enqueue(s => s.RunToEnd()); };
-        NextLineButton.Click += (_, _) => { Pause(); Enqueue(s => s.AdvanceLine()); };
+        EndButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { Enqueue(s => s.RunToEnd()); } };
+        NextLineButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { Enqueue(s => s.AdvanceLine()); } };
         PreviousLineButton.Click += (_, _) => { Pause(); PreviousLine(); };
-        NextPassButton.Click += (_, _) => { Pause(); NextPass(); };
+        NextPassButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { NextPass(); } };
         PreviousPassButton.Click += (_, _) => { Pause(); PreviousPass(); };
         PositionSlider.PropertyChanged += (_, e) =>
         {

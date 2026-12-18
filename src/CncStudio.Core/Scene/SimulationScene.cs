@@ -195,6 +195,45 @@ public sealed class SimulationScene
     public bool TransparentMaterial { get; set; }
 
     /// <summary>WEB-GRAFICO-01: definição alta (no torno, a volta da peça com o dobro de divisões).</summary>
+    /// <summary>
+    /// SIM-LEVE-01: tolerância (mm) do perfil simplificado da peça do torno; 0 = desenho de antes (padrão; o desktop usa assim).
+    /// </summary>
+    public double LatheTolerance
+    {
+        get => _latheTolerance;
+        set
+        {
+            if (value != _latheTolerance)
+            {
+                _latheTolerance = value;
+                _turningVersion = -1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// SIM-LEVE-01: malha leve da peça do torno (24 divisões, tolerância 0,05 mm) enquanto arrasta ou no play. Ao desligar, a
+    /// próxima <see cref="Refresh"/> refaz a peça na qualidade normal.
+    /// </summary>
+    public bool LatheLight
+    {
+        get => _latheLight;
+        set
+        {
+            if (value != _latheLight)
+            {
+                _latheLight = value;
+                _turningVersion = -1;
+            }
+        }
+    }
+
+    /// <summary>Tolerância da malha leve (mm).</summary>
+    public const double LatheLightTolerance = 0.05;
+
+    private double _latheTolerance;
+    private bool _latheLight;
+
     public bool HighDetail
     {
         get => _highDetail;
@@ -268,7 +307,9 @@ public sealed class SimulationScene
         {
             _turningVersion = _turning.Version;
             SceneObject part = _objects.First(o => o.Id == "material/0");
-            part.Replace(SceneMeshes.Turning(_turning, _quarterSection, _palette, _highDetail));
+            part.Replace(_latheLight
+                ? SceneMeshes.Turning(_turning, _quarterSection, _palette, LatheSolidRenderer.LightSegments, LatheLightTolerance)
+                : SceneMeshes.Turning(_turning, _quarterSection, _palette, _highDetail ? LatheSolidRenderer.HighDetailSegments : LatheSolidRenderer.NormalSegments, _latheTolerance));
             changed.Add(part);
         }
 

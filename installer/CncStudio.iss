@@ -1,9 +1,11 @@
 ; Instalador do Casillas Code (Inno Setup 6). Gerado no CI a partir do executável publicado:
-;   iscc /DAppVersion=1.0.123 installer\CncStudio.iss
+;   iscc installer\CncStudio.iss
 ; Saída: installer-output\CasillasCode-Setup-<versão>.exe
+; DESK-ERROS-01: a versão vem do próprio executável (CasillasVersion do Directory.Build.props + build do CI, ex.: 1.3.0.412).
+; /DAppVersion=... na linha de comando ainda tem precedência.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion GetVersionNumbersString(AddBackslash(SourcePath) + "..\publish\CncStudio-win-x64\CasillasCode.exe")
 #endif
 
 [Setup]

@@ -472,6 +472,8 @@ public partial class MainView
         _scene3DView.Dimensions = StockDimensions.For(simSetup, analysis.ToolPath.Machine, Editor.Text, analysis.ToolPath.CuttingBounds, _material.Voxels is not null);
         _scene.QuarterSection = _quarterSection;
         _scene.HighDetail = _highDetail;
+        // SIM-LEVE-01: peça do torno com o perfil simplificado (sem diferença visível; centenas de anéis a menos)
+        _scene.LatheTolerance = _highDetail ? LatheToleranceHigh : LatheToleranceNormal;
         _scene.TransparentMaterial = _transparent;
         ApplyToolVisibility();
         _driver = new SimulationDriver(_material.Simulation) { Target = TargetMoves() };
@@ -548,7 +550,10 @@ public partial class MainView
     private const long PlayRefreshMsLathe = 100, PlayRefreshMsMill = 66;
 
     /// <summary>S5: arrastando a barra, o material segue no máximo nesse ritmo; completa ao soltar.</summary>
-    private const long DragRefreshMs = 150, DragRefreshMsLathe = 300;
+    private const long DragRefreshMs = 150, DragRefreshMsLathe = 150;
+
+    /// <summary>SIM-LEVE-01: tolerância (mm) do perfil simplificado do torno, na definição normal e na alta.</summary>
+    private const double LatheToleranceNormal = 0.01, LatheToleranceHigh = 0.005;
 
     private int _jumpPercentShown = -1;
 
@@ -600,6 +605,15 @@ public partial class MainView
 
         // A malha fica "atrasada" quando a simulação andou e ainda não foi redesenhada (teto por segundo)
         _meshStale |= ran;
+
+        // SIM-LEVE-01: torno com a malha leve enquanto arrasta ou no play; ao parar, refaz na qualidade normal
+        bool light = _drag3D || _playing;
+        if (_scene.LatheLight != light)
+        {
+            _scene.LatheLight = light;
+            _meshStale |= !light && _material.Bar is not null;
+        }
+
         long limit = _drag3D ? (_material.Bar is not null ? DragRefreshMsLathe : DragRefreshMs) : _playing ? (_material.Bar is not null ? PlayRefreshMsLathe : PlayRefreshMsMill) : 0;
         bool refreshNow = _meshStale && (arrived || now - _lastRefreshMs >= limit);
         double refreshMs = 0;

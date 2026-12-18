@@ -141,7 +141,7 @@
             <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
           </ComboBox>
           <Button x:Name="ThemeButton" Classes="tool" Content="☀" ToolTip.Tip="Tema claro / escuro" />
-          <Button x:Name="LicensesButton" Classes="tool" ToolTip.Tip="Licenças de terceiros">
+          <Button x:Name="LicensesButton" Classes="tool" ToolTip.Tip="Sobre e licenças: versão do Casillas Code e componentes de terceiros">
             <PathIcon Data="F0 M12,2 A10,10 0 1 1 11.99,2 Z M12,4 A8,8 0 1 0 12.01,4 Z M11,10 H13 V17 H11 Z M11,7 H13 V9 H11 Z" />
           </Button>
         </StackPanel>
@@ -309,10 +309,15 @@
 
     <!-- Barra de status -->
     <Border Grid.Row="2" Padding="8,3" Background="{DynamicResource StatusBackground}">
-      <Grid ColumnDefinitions="*,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
         <TextBlock x:Name="AnalysisStatus" Grid.Column="0" FontSize="12" />
         <TextBlock x:Name="CaretStatus" Grid.Column="1" FontSize="12" Margin="16,0" />
         <TextBlock x:Name="FileStatus" Grid.Column="2" FontSize="12" />
+        <TextBlock x:Name="VersionStatus" Grid.Column="3" FontSize="12" Margin="16,0,0,0" Opacity="0.7" ToolTip.Tip="Versão do Casillas Code (a mesma do ⓘ Sobre e licenças)" />
+        <!-- LICENCA-DESK-01: situação da conta; clique abre Conta -->
+        <Button x:Name="LicenseBadge" Grid.Column="4" Margin="10,0,0,0" Padding="9,1" MinHeight="0" CornerRadius="999" BorderThickness="1" VerticalAlignment="Center">
+          <TextBlock x:Name="LicenseBadgeText" FontSize="11.5" FontWeight="SemiBold" />
+        </Button>
       </Grid>
     </Border>
   </Grid>
