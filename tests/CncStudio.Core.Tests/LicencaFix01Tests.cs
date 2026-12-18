@@ -1,4 +1,5 @@
 using CncStudio.Core.Account;
+using CncStudio.Core.Diagnostics;
 
 namespace CncStudio.Core.Tests;
 
@@ -16,5 +17,22 @@ public class LicencaFix01Tests
 
         Assert.False(gen.IsCurrent(token));
         Assert.True(gen.IsCurrent(gen.Current));
+    }
+
+    [Fact]
+    public void ErroQueRepeteACadaDoisSegundosVoltaAAparecerACadaJanela()
+    {
+        var filter = new ErrorBurstFilter();
+        var t = new DateTime(2026, 12, 18, 6, 0, 0);
+        var shown = new List<int>();
+        for (int s = 0; s <= 12; s += 2)
+        {
+            if (filter.ShouldShow("A", t.AddSeconds(s)))
+            {
+                shown.Add(s);
+            }
+        }
+
+        Assert.Equal([0, 6, 12], shown);
     }
 }
