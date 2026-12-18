@@ -149,6 +149,7 @@ public partial class MainWindow : Window
         ThemeButton.Click += (_, _) => ApplyTheme(_settings.Theme == "Light" ? "Dark" : "Light");
         LicensesButton.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
         InitErrorHandling();
+        InitAccount(); // LICENCA-DESK-01
         ApplyTheme(_settings.Theme);
         InitModules();
         InitRibbon();
@@ -238,6 +239,11 @@ public partial class MainWindow : Window
 
     private async Task SaveFileAsync(bool saveAs)
     {
+        if (!Account.LicenseGate.CheckSave())
+        {
+            return;
+        }
+
         string? path = saveAs ? null : _active.FilePath;
         if (path is null)
         {
