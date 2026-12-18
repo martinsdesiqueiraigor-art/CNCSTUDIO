@@ -1,3 +1,4 @@
+using CncStudio.App.Account;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using CncStudio.App.Settings;
@@ -305,6 +306,11 @@ public partial class CamView : UserControl
     /// <summary>Salva pelo seletor do CAM; true = gravou o arquivo (CAM-NOVO-01: false quando o seletor foi cancelado).</summary>
     private async Task<bool> SaveJobWithPath(string suggested, string text)
     {
+        if (!LicenseGate.CheckSave())
+        {
+            return false;
+        }
+
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanSave: true } storage)
         {
             if (_saveJobFile is null)

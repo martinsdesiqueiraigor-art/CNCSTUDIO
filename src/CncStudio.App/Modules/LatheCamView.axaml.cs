@@ -1,3 +1,4 @@
+using CncStudio.App.Account;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -63,7 +64,13 @@ public partial class LatheCamView : UserControl
                 RefreshOps();
             }
         };
-        GenerateButton.Click += (_, _) => Generate();
+        GenerateButton.Click += (_, _) =>
+        {
+            if (LicenseGate.Check("gerar o G-code"))
+            {
+                Generate();
+            }
+        };
         OpenButton.Click += (_, _) =>
         {
             if (_program.Length > 0)
@@ -73,6 +80,11 @@ public partial class LatheCamView : UserControl
         };
         CopyButton.Click += async (_, _) =>
         {
+            if (!LicenseGate.Check("copiar o G-code"))
+            {
+                return;
+            }
+
             if (_program.Length > 0 && CopyText is not null)
             {
                 await CopyText(_program);

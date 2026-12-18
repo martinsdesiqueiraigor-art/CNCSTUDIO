@@ -1,3 +1,4 @@
+using CncStudio.App.Account;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -109,6 +110,11 @@ public partial class LatheJobView : UserControl
         // Rodapé: as mesmas ações de antes (abrir no Code; o programa já é gerado a cada mudança)
         Bar.SendButton.Click += (_, _) =>
         {
+            if (!LicenseGate.Check("simular"))
+            {
+                return;
+            }
+
             if (_build.Ok && _build.Program.Length > 0)
             {
                 // UX-04h D1: não grava mais na tabela antiga (a ferramenta vem do banco ativo do torno)
@@ -128,6 +134,11 @@ public partial class LatheJobView : UserControl
         Bar.GenerateButton.Content = "Gerar G-code da fixação 1";
         Bar.GenerateButton.Click += (_, _) =>
         {
+            if (!LicenseGate.Check("gerar o G-code"))
+            {
+                return;
+            }
+
             Refresh(keep: true, props: false);
             SetTab(2);
             Output.CaretIndex = 0;
@@ -135,6 +146,11 @@ public partial class LatheJobView : UserControl
         };
         CopyButton.Click += async (_, _) =>
         {
+            if (!LicenseGate.Check("copiar o G-code"))
+            {
+                return;
+            }
+
             if (_build.Ok && _build.Program.Length > 0 && CopyText is not null)
             {
                 await CopyText(_build.Program);
@@ -150,6 +166,11 @@ public partial class LatheJobView : UserControl
         };
         SaveProgramButton.Click += async (_, _) =>
         {
+            if (!LicenseGate.Check("salvar o programa"))
+            {
+                return;
+            }
+
             if (_build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
             {
                 string program = _build.Program;

@@ -151,7 +151,7 @@ public static class ErrorHandling
         string? report = null;
         try
         {
-            report = ErrorReport.Format(new ErrorContext(Version, SystemText(), module, DateTime.Now), error, fatal);
+            report = CncStudio.Core.Account.SecretRedactor.Redact(ErrorReport.Format(new ErrorContext(Version, SystemText(), module, DateTime.Now), error, fatal)); // LICENCA-DESK-01: nunca token no registro
             Directory.CreateDirectory(Folder);
             File.AppendAllText(LogPath(), report + Environment.NewLine + new string('-', 60) + Environment.NewLine);
         }

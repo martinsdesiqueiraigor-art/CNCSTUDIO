@@ -1,3 +1,4 @@
+using CncStudio.App.Account;
 using System.Globalization;
 using CncStudio.Core.Dialects;
 using Avalonia.Controls;
@@ -123,6 +124,11 @@ public partial class JobView : UserControl
         // Barra inferior: as mesmas ações de antes (abrir no Code; o programa já é gerado a cada mudança)
         Bar.SendButton.Click += (_, _) =>
         {
+            if (!LicenseGate.Check("simular"))
+            {
+                return;
+            }
+
             if (!CheckFresh() && _build.Ok && _build.Program.Length > 0)
             {
                 // CAM-13: Siemens vai com .mpf (o Code abre como Siemens) e o pacote fica na memória da aba (nada no G-code)
@@ -148,6 +154,11 @@ public partial class JobView : UserControl
         Bar.GenerateButton.Content = "Gerar G-code da fixação 1";
         Bar.GenerateButton.Click += (_, _) =>
         {
+            if (!LicenseGate.Check("gerar o G-code"))
+            {
+                return;
+            }
+
             Refresh(keep: true, props: false);
             SetTab(2);
             Output.CaretIndex = 0;
@@ -155,6 +166,11 @@ public partial class JobView : UserControl
         };
         CopyButton.Click += async (_, _) =>
         {
+            if (!LicenseGate.Check("copiar o G-code"))
+            {
+                return;
+            }
+
             if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && CopyText is not null)
             {
                 await CopyText(_build.Program);
@@ -170,6 +186,11 @@ public partial class JobView : UserControl
         };
         SaveProgramButton.Click += async (_, _) =>
         {
+            if (!LicenseGate.Check("salvar o programa"))
+            {
+                return;
+            }
+
             if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
             {
                 string program = _build.Program;
