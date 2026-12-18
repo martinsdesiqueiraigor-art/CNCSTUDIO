@@ -29,6 +29,9 @@ export function create() {
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 10000);
   camera.up.set(0, 0, 1);
+  // VISTA-ORTO-01: Topo, Frente e Lado sem perspectiva (como um 2D com material); só a ISO usa a câmera de cima
+  const ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10000);
+  ocam.up.set(0, 0, 1);
 
   // Grupo que gira junto com a mesa (material, fixações e percurso); a ferramenta fica fora dele
   const part = new THREE.Group();
@@ -36,7 +39,7 @@ export function create() {
   scene.add(part);
 
   const v = {
-    id, host, renderer, scene, camera, sun, part,
+    id, host, renderer, scene, camera, ocam, ortho: false, sun, part,
     objects: new Map(), lines: new Map(),
     orbit: { tx: 0, ty: 0, tz: 0, distance: 200, az: 35, el: 30 },
     materialOpacity: 1,
@@ -77,7 +80,7 @@ function draw(v) {
   if (!v.dirty || !views.has(v.id)) return;
   v.dirty = false;
   applyOrbit(v);
-  v.renderer.render(v.scene, v.camera);
+  v.renderer.render(v.scene, activeCamera(v));
   if (v.dims) placeDimLabels(v);
   v.frames++;
   const now = performance.now();
@@ -94,12 +97,29 @@ function applyOrbit(v) {
   v.camera.far = o.distance * 20;
   v.camera.updateProjectionMatrix();
   v.camera.lookAt(o.tx, o.ty, o.tz);
+  if (v.ortho) {
+    // Mesmo enquadramento da perspectiva no plano do alvo: meia altura = distância × tan(abertura/2).
+    // A câmera fica bem atrás, para nada da peça ou da placa ficar fora do near/far ao aproximar.
+    const half = o.distance * Math.tan(v.camera.fov * Math.PI / 360);
+    const aspect = Math.max(1, v.host.clientWidth) / Math.max(1, v.host.clientHeight);
+    // Atrás o bastante para a peça inteira (distância do último enquadramento), mesmo com muito zoom
+    const back = Math.max(o.distance, v.fitDistance || 0) * 4;
+    const c = v.ocam;
+    c.left = -half * aspect; c.right = half * aspect; c.top = half; c.bottom = -half;
+    c.position.set(o.tx + dx * back, o.ty + dy * back, o.tz + dz * back);
+    c.near = o.distance / 100;
+    c.far = back * 2 + o.distance * 20;
+    c.updateProjectionMatrix();
+    c.lookAt(o.tx, o.ty, o.tz);
+  }
   // Luz principal vem de cima, por trás do ombro de quem olha
   v.sun.position.set(o.tx + (dx * 0.6 - dy * 0.5) * o.distance, o.ty + (dy * 0.6 + dx * 0.5) * o.distance, o.tz + o.distance);
   v.sun.target.position.set(o.tx, o.ty, o.tz);
 }
 
-// ── Gestos: um dedo / botão esquerdo gira; dois dedos aproximam e deslocam; roda aproxima;
+const activeCamera = v => (v.ortho ? v.ocam : v.camera);
+
+// ── Gestos: um dedo / botão esquerdo gira (só na ISO; nas vistas planas desloca); dois dedos aproximam e deslocam; roda aproxima;
 //    botão direito ou do meio desloca ──
 function attachGestures(v) {
   const el = v.renderer.domElement;
@@ -134,7 +154,7 @@ function attachGestures(v) {
     const o = v.orbit;
     if (now.count === 1) {
       const dx = now.x - last.x, dy = now.y - last.y;
-      if (now.button === 0 && e.pointerType !== 'mouse' || e.buttons === 1) {
+      if (!v.ortho && (now.button === 0 && e.pointerType !== 'mouse' || e.buttons === 1)) {
         o.az = ((o.az - dx * 0.4) % 360 + 360) % 360;
         o.el = Math.max(-89.9, Math.min(89.9, o.el + dy * 0.4));
       } else {
@@ -320,11 +340,13 @@ export function setLines(host, role, positions, color, visible, onTop) {
 }
 
 /** Câmera em órbita (mesma convenção do Core): alvo, distância, azimute, elevação e abertura. */
-export function setCamera(host, tx, ty, tz, distance, az, el, fov) {
+export function setCamera(host, tx, ty, tz, distance, az, el, fov, ortho) {
   const v = viewOf(host);
   if (!v) return;
   Object.assign(v.orbit, { tx, ty, tz, distance, az, el });
   v.camera.fov = fov;
+  v.ortho = !!ortho; // VISTA-ORTO-01
+  v.fitDistance = distance;
   requestRender(v);
 }
 
@@ -444,7 +466,7 @@ function placeDimLabels(v) {
   const w = v.host.clientWidth, h = v.host.clientHeight;
   v.part.updateMatrixWorld();
   for (const l of v.dims.labels) {
-    const p = l.at.clone().applyMatrix4(v.part.matrixWorld).project(v.camera);
+    const p = l.at.clone().applyMatrix4(v.part.matrixWorld).project(activeCamera(v));
     const hidden = p.z > 1 || p.z < -1;
     l.el.style.visibility = hidden ? 'hidden' : 'visible';
     l.el.style.left = ((p.x + 1) / 2 * w).toFixed(1) + 'px';
