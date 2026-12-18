@@ -228,14 +228,15 @@ public partial class GraphicsPanel : UserControl
         Rebuild();
         // Programa novo (fit): começa no início, peça inteira e ferramenta no ponto de partida (o play corta).
         // Edição do mesmo programa: continua mostrando a peça pronta.
-        Enqueue(fit ? (s => s.Reset()) : (s => s.RunToEnd()));
+        // LICENCA-FIX-01: só leitura não simula nem ao editar (fica no bruto)
+        Enqueue(fit || !CncStudio.App.Account.LicenseGate.FullAccess ? (s => s.Reset()) : (s => s.RunToEnd()));
     }
 
     /// <summary>Recria o bruto e a simulação (ex.: diâmetros mudaram).</summary>
     public void Refresh()
     {
         Rebuild();
-        Enqueue(s => s.RunToEnd());
+        Enqueue(CncStudio.App.Account.LicenseGate.FullAccess ? (s => s.RunToEnd()) : (s => s.Reset()));
     }
 
     private void Rebuild()
@@ -350,6 +351,12 @@ public partial class GraphicsPanel : UserControl
             return; // quadro anterior ainda sendo calculado: não acumula trabalho
         }
 
+        if (!CncStudio.App.Account.LicenseGate.FullAccess)
+        {
+            Pause(); // LICENCA-FIX-01: o teste venceu durante o play
+            return;
+        }
+
         TimeSpan now = _clock.Elapsed;
         double seconds = Math.Min(0.1, (now - _lastTick).TotalSeconds);
         _lastTick = now;
@@ -407,6 +414,16 @@ public partial class GraphicsPanel : UserControl
 
     private void GoToMove(int moveIndex)
     {
+        // LICENCA-FIX-01 S1: barra, Anterior, ir para a linha e marcas também simulam; no só leitura a barra volta e o aviso sai uma vez
+        if (!CncStudio.App.Account.LicenseGate.CheckThrottled("simular"))
+        {
+            _deferredTarget = null;
+            _updatingSlider = true;
+            PositionSlider.Value = _lastFrame?.MoveIndex ?? 0;
+            _updatingSlider = false;
+            return;
+        }
+
         if (_pendingWork > 0)
         {
             _deferredTarget = moveIndex;
@@ -823,7 +840,10 @@ public partial class GraphicsPanel : UserControl
         if (_deferredTarget is { } target)
         {
             _deferredTarget = null;
-            Enqueue(s => s.RunToMove(target));
+            if (CncStudio.App.Account.LicenseGate.FullAccess)
+            {
+                Enqueue(s => s.RunToMove(target));
+            }
         }
 
         if (frame.IsFinished)
