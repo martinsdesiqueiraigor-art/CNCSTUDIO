@@ -124,6 +124,55 @@ jobs:
           path: installer-output/*.exe
           retention-days: 7
 
+  # DIST-01: a cada push na main, publica o instalador numa Release do GitHub (tag code-v<versão>).
+  # Link fixo, sempre a última: https://github.com/<repo>/releases/latest/download/CasillasCode-Setup.exe
+  # Escrita no repositório só neste job; usa o GITHUB_TOKEN do próprio run, nenhum segredo novo.
+  release:
+    needs: installer
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # criar a Release e a tag code-v*
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: CasillasCode-Setup
+          path: instalador
+
+      - name: Publicar o instalador na Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ARQ=$(ls instalador/CasillasCode-Setup-*.exe | head -n 1)
+          VERSAO=$(basename "$ARQ" .exe); VERSAO=${VERSAO#CasillasCode-Setup-}
+          BASE=$(sed -n 's:.*<CasillasVersion>\(.*\)</CasillasVersion>.*:\1:p' Directory.Build.props)
+          # Nome fixo para o link .../releases/latest/download/CasillasCode-Setup.exe
+          cp "$ARQ" instalador/CasillasCode-Setup.exe
+          # Novidades: a seção "## <versão>" de docs/novidades-desktop.md (escrita no PR dev -> main)
+          awk -v v="## $BASE" '$0==v{on=1;next} /^## /{if(on)exit} on' docs/novidades-desktop.md > novidades.md 2>/dev/null || true
+          if ! grep -q '[^[:space:]]' novidades.md; then echo "Casillas Code $VERSAO" > novidades.md; fi
+          printf '\n---\nWindows 10 e 11, 64 bits. Instalador ainda sem assinatura digital: na primeira vez o Windows pode mostrar "editor desconhecido" (Mais informações > Executar assim mesmo).\n' >> novidades.md
+          TAG="code-v$VERSAO"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Run reexecutado: só troca os arquivos
+            gh release upload "$TAG" "$ARQ" instalador/CasillasCode-Setup.exe --clobber
+          else
+            gh release create "$TAG" "$ARQ" instalador/CasillasCode-Setup.exe \
+              --title "Casillas Code $VERSAO" --notes-file novidades.md --target "$GITHUB_SHA" --latest
+          fi
+          SHA=$(sha256sum "$ARQ" | cut -d ' ' -f 1)
+          TAM=$(stat -c %s "$ARQ")
+          {
+            echo "### Instalador publicado"
+            echo "- Versão: $VERSAO ($TAM bytes)"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- Link fixo: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/CasillasCode-Setup.exe"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Versão web (Avalonia em WebAssembly): compila e publica os arquivos no ramo ci-web
   web:
     runs-on: ubuntu-latest
