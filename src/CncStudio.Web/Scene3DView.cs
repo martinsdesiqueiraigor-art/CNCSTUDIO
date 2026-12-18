@@ -45,7 +45,7 @@ internal static partial class Scene3DInterop
         [JSMarshalAs<JSType.MemoryView>] Span<byte> positions, int color, bool visible, bool onTop);
 
     [JSImport("setCamera", Module)]
-    public static partial void SetCamera(JSObject host, double tx, double ty, double tz, double distance, double azimuth, double elevation, double fov);
+    public static partial void SetCamera(JSObject host, double tx, double ty, double tz, double distance, double azimuth, double elevation, double fov, bool ortho);
 
     [JSImport("getCamera", Module)]
     public static partial string GetCamera(JSObject host);
@@ -361,6 +361,8 @@ internal sealed class Scene3DView : NativeControlHost
 
         double aspect = Bounds.Height > 1 ? Math.Max(1, Bounds.Width - 2 * FitReserve) / Bounds.Height : 1;
         _scene.Fit(view, aspect);
+        // VISTA-ORTO-01: só a ISO fica em perspectiva e gira; Topo, Frente e Lado são ortográficas (sem girar)
+        _ortho = view != SceneView.Isometric;
         PushCamera();
     }
 
@@ -475,6 +477,9 @@ internal sealed class Scene3DView : NativeControlHost
         }
 
         SceneCamera c = _scene.Camera;
-        Scene3DInterop.SetCamera(host, c.Target.X, c.Target.Y, c.Target.Z, c.Distance, c.Azimuth, c.Elevation, c.FieldOfView);
+        Scene3DInterop.SetCamera(host, c.Target.X, c.Target.Y, c.Target.Z, c.Distance, c.Azimuth, c.Elevation, c.FieldOfView, _ortho);
     }
+
+    /// <summary>VISTA-ORTO-01: vista plana (Topo, Frente, Lado) desenhada sem perspectiva.</summary>
+    private bool _ortho;
 }

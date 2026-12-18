@@ -187,7 +187,7 @@ public static class CamQuickJson
 
             CamOperation operation = result.Operation!;
             CamDialect dialect = Sel("dialect") == 1 ? CamDialect.Siemens : CamDialect.Fanuc;
-            string program = CamPost.Generate([operation], new PostOptions(dialect, ProgramName: "CASILLAS CAM", Machine: machine));
+            string program = WithAxisNote(CamPost.Generate([operation], new PostOptions(dialect, ProgramName: "CASILLAS CAM", Machine: machine)), machine, dialect);
             var warnings = operation.Warnings.ToList();
             warnings.AddRange(CamPost.Check([operation], machine));
             return Result(true, program, [], warnings);
@@ -262,10 +262,23 @@ public static class CamQuickJson
         }
 
         CamOperation operation = result.Operation!;
-        string program = CamPost.Generate([operation], new PostOptions(dialect, ProgramName: "CASILLAS CAM", Machine: machine));
+        string program = WithAxisNote(CamPost.Generate([operation], new PostOptions(dialect, ProgramName: "CASILLAS CAM", Machine: machine)), machine, dialect);
         var warnings = operation.Warnings.ToList();
         warnings.AddRange(CamPost.Check([operation], machine));
         return Result(true, program, [], warnings);
+    }
+
+    /// <summary>CODE-4EIXO-01: o centro do 4º eixo vai num comentário do cabeçalho, para o Code reabrir o programa salvo com o giro certo.</summary>
+    private static string WithAxisNote(string program, MachineProfile? machine, CamDialect dialect)
+    {
+        if (machine?.Axes.FirstOrDefault(a => a is { Letter: "A" or "B", Carrier: RotaryCarrier.Table }) is not { } axis)
+        {
+            return program;
+        }
+
+        double horizontal = axis.Letter == "B" ? axis.PivotX : axis.PivotY;
+        string note = Scene.RotaryProgramHeader.Note(axis.Letter, horizontal, axis.PivotZ, axis.Reversed);
+        return Scene.RotaryProgramHeader.Insert(program, note, dialect == CamDialect.Fanuc);
     }
 
     /// <summary>Linhas de giro do último formulário (para o 3D desfazer o giro): null se a face girada não estava marcada.</summary>

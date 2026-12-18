@@ -247,10 +247,56 @@ public sealed class VoxelStock
     /// <summary>SIM-FLUIDO-01: tamanho de uma cópia do material (para decidir quantos pontos de retorno cabem).</summary>
     public long SnapshotBytes => _bits.LongLength * sizeof(ulong);
 
+    /// <summary>
+    /// Volta o material à cópia. SIM-LEVE-01: marca só os blocos com voxel diferente (e os vizinhos, cuja face de borda
+    /// depende do voxel do lado); antes marcava todos e cada volta de passo refazia a malha inteira.
+    /// </summary>
     public void Restore(ulong[] snapshot)
     {
-        Array.Copy(snapshot, _bits, _bits.Length);
-        MarkAllDirty();
+        bool any = false;
+        for (int w = 0; w < _bits.Length; w++)
+        {
+            ulong diff = _bits[w] ^ snapshot[w];
+            if (diff == 0)
+            {
+                continue;
+            }
+
+            if (!any)
+            {
+                _version++;
+                any = true;
+            }
+
+            _bits[w] = snapshot[w];
+            while (diff != 0)
+            {
+                int bit = System.Numerics.BitOperations.TrailingZeroCount(diff);
+                diff &= diff - 1;
+                long i = ((long)w << 6) + bit;
+                int x = (int)(i % Nx);
+                long rest = i / Nx;
+                MarkAround(x, (int)(rest % Ny), (int)(rest / Ny));
+            }
+        }
+    }
+
+    /// <summary>Marca o bloco do voxel e os vizinhos que tocam nele (versão atual).</summary>
+    private void MarkAround(int x, int y, int z)
+    {
+        int tx0 = Math.Max(0, (x - 1) / TileSize), tx1 = Math.Min(TilesX - 1, (x + 1) / TileSize);
+        int ty0 = Math.Max(0, (y - 1) / TileSize), ty1 = Math.Min(TilesY - 1, (y + 1) / TileSize);
+        int tz0 = Math.Max(0, (z - 1) / TileSize), tz1 = Math.Min(TilesZ - 1, (z + 1) / TileSize);
+        for (int tz = tz0; tz <= tz1; tz++)
+        {
+            for (int ty = ty0; ty <= ty1; ty++)
+            {
+                for (int tx = tx0; tx <= tx1; tx++)
+                {
+                    _tileVersion[(((tz * TilesY) + ty) * TilesX) + tx] = _version;
+                }
+            }
+        }
     }
 
     /// <summary>Número T de quem tirou o voxel (0 = ninguém, sem número ou fora da grade). Acima de 255 fica 255.</summary>
