@@ -299,6 +299,200 @@ public sealed class VoxelStock
         }
     }
 
+    /// <summary>
+    /// VOXEL-LEVE-01: remove de uma vez o volume varrido pela ferramenta indo de "from" a "to" com o eixo fixo em "dir"
+    /// (a mesa não gira no trecho). Cada voxel da caixa é testado uma vez: existe um ponto do trecho em que ele fica dentro
+    /// da ferramenta? (antes: um carimbo da ferramenta inteira a cada meio voxel). A conta é exata com o fundo plano em qualquer
+    /// direção e, com ponta redonda, toroidal ou cônica, quando o trecho é perpendicular ao eixo (lado) ou ao longo dele
+    /// (mergulho). Nos outros casos retorna false sem mexer em nada, e quem chamou carimba como antes.
+    /// Varrer [a, m] e depois [m, b] dá exatamente o mesmo material que varrer [a, b].
+    /// </summary>
+    public bool TrySweep(Point3 from, Point3 to, Point3 dir, ToolProfile profile, double length, int tool, out bool removed)
+    {
+        removed = false;
+        double dx = to.X - from.X, dy = to.Y - from.Y, dz = to.Z - from.Z;
+        double du = (dx * dir.X) + (dy * dir.Y) + (dz * dir.Z);
+        double dpx = dx - (du * dir.X), dpy = dy - (du * dir.Y), dpz = dz - (du * dir.Z);
+        double dd = (dx * dx) + (dy * dy) + (dz * dz);
+        double a = (dpx * dpx) + (dpy * dpy) + (dpz * dpz);
+        bool flat = profile.IsFlat;
+        bool side = du * du <= 1e-12 * Math.Max(dd, 1e-12);    // perpendicular ao eixo: a altura no eixo não muda
+        bool plunge = a <= 1e-12 * Math.Max(dd, 1e-12);        // ao longo do eixo: a distância ao eixo não muda
+        if (!flat && !side && !plunge)
+        {
+            return false;
+        }
+
+        byte cutter = (byte)Math.Clamp(tool, 0, byte.MaxValue);
+        if (cutter > 0 && _cutBy is null)
+        {
+            _cutBy = new byte[(long)Nx * Ny * Nz];
+        }
+
+        double r = profile.Radius, r2 = r * r;
+        double ex = r * Math.Sqrt(Math.Max(0, 1 - (dir.X * dir.X)));
+        double ey = r * Math.Sqrt(Math.Max(0, 1 - (dir.Y * dir.Y)));
+        double ez = r * Math.Sqrt(Math.Max(0, 1 - (dir.Z * dir.Z)));
+        // Caixa das duas ferramentas (ponta e cabo em "from" e em "to"): envolve o varrido inteiro
+        double minPx = Math.Min(Math.Min(from.X, from.X + (dir.X * length)), Math.Min(to.X, to.X + (dir.X * length))) - ex;
+        double maxPx = Math.Max(Math.Max(from.X, from.X + (dir.X * length)), Math.Max(to.X, to.X + (dir.X * length))) + ex;
+        double minPy = Math.Min(Math.Min(from.Y, from.Y + (dir.Y * length)), Math.Min(to.Y, to.Y + (dir.Y * length))) - ey;
+        double maxPy = Math.Max(Math.Max(from.Y, from.Y + (dir.Y * length)), Math.Max(to.Y, to.Y + (dir.Y * length))) + ey;
+        double minPz = Math.Min(Math.Min(from.Z, from.Z + (dir.Z * length)), Math.Min(to.Z, to.Z + (dir.Z * length))) - ez;
+        double maxPz = Math.Max(Math.Max(from.Z, from.Z + (dir.Z * length)), Math.Max(to.Z, to.Z + (dir.Z * length))) + ez;
+        int x0 = Math.Max(0, (int)Math.Floor((minPx - OriginX) / VoxelSize)), x1 = Math.Min(Nx - 1, (int)Math.Floor((maxPx - OriginX) / VoxelSize));
+        int y0 = Math.Max(0, (int)Math.Floor((minPy - OriginY) / VoxelSize)), y1 = Math.Min(Ny - 1, (int)Math.Floor((maxPy - OriginY) / VoxelSize));
+        int z0 = Math.Max(0, (int)Math.Floor((minPz - OriginZ) / VoxelSize)), z1 = Math.Min(Nz - 1, (int)Math.Floor((maxPz - OriginZ) / VoxelSize));
+        if (x0 > x1 || y0 > y1 || z0 > z1)
+        {
+            return true;
+        }
+
+        int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue, maxX = -1, maxY = -1, maxZ = -1;
+        for (int z = z0; z <= z1; z++)
+        {
+            double qz = OriginZ + ((z + 0.5) * VoxelSize) - from.Z;
+            for (int y = y0; y <= y1; y++)
+            {
+                double qy = OriginY + ((y + 0.5) * VoxelSize) - from.Y;
+                long row = Index(0, y, z);
+                for (int x = x0; x <= x1; x++)
+                {
+                    long i = row + x;
+                    ulong word = _bits[i >> 6];
+                    if (word == 0)
+                    {
+                        x += 63 - (int)(i & 63);
+                        continue;
+                    }
+
+                    ulong mask = 1UL << (int)(i & 63);
+                    if ((word & mask) == 0)
+                    {
+                        continue;
+                    }
+
+                    double qx = OriginX + ((x + 0.5) * VoxelSize) - from.X;
+                    if (!SweptContains(qx, qy, qz, dir, du, dpx, dpy, dpz, a, side, plunge, flat, profile, length, r2))
+                    {
+                        continue;
+                    }
+
+                    _bits[i >> 6] &= ~mask;
+                    if (_cutBy is not null)
+                    {
+                        _cutBy[i] = cutter;
+                    }
+
+                    minX = Math.Min(minX, x);
+                    maxX = Math.Max(maxX, x);
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                    minZ = Math.Min(minZ, z);
+                    maxZ = Math.Max(maxZ, z);
+                }
+            }
+        }
+
+        if (maxX < 0)
+        {
+            return true;
+        }
+
+        _version++;
+        int tx0 = Math.Max(0, (minX - 1) / TileSize), tx1 = Math.Min(TilesX - 1, (maxX + 1) / TileSize);
+        int ty0 = Math.Max(0, (minY - 1) / TileSize), ty1 = Math.Min(TilesY - 1, (maxY + 1) / TileSize);
+        int tz0 = Math.Max(0, (minZ - 1) / TileSize), tz1 = Math.Min(TilesZ - 1, (maxZ + 1) / TileSize);
+        for (int tz = tz0; tz <= tz1; tz++)
+        {
+            for (int ty = ty0; ty <= ty1; ty++)
+            {
+                for (int tx = tx0; tx <= tx1; tx++)
+                {
+                    _tileVersion[(((tz * TilesY) + ty) * TilesX) + tx] = _version;
+                }
+            }
+        }
+
+        removed = true;
+        return true;
+    }
+
+    /// <summary>
+    /// O ponto q (relativo à ponta no início) fica dentro da ferramenta para algum s em [0, 1] (ponta em s·D)? Altura no eixo
+    /// t(s) = q·u − s·D·u; distância ao eixo²(s) = |q⊥ − s·D⊥|². Cada condição dá um intervalo de s; basta eles se cruzarem.
+    /// </summary>
+    private static bool SweptContains(double qx, double qy, double qz, Point3 u, double du, double dpx, double dpy, double dpz, double a,
+        bool side, bool plunge, bool flat, ToolProfile profile, double length, double r2)
+    {
+        double qu = (qx * u.X) + (qy * u.Y) + (qz * u.Z);
+        double qpx = qx - (qu * u.X), qpy = qy - (qu * u.Y), qpz = qz - (qu * u.Z);
+        double qp2 = (qpx * qpx) + (qpy * qpy) + (qpz * qpz);
+        double lo = 0, hi = 1;
+
+        // Altura no eixo dentro de [0, comprimento]
+        if (side)
+        {
+            if (qu < 0 || qu > length)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            double s1 = (qu - length) / du, s2 = qu / du;
+            lo = Math.Max(lo, Math.Min(s1, s2));
+            hi = Math.Min(hi, Math.Max(s1, s2));
+            if (lo > hi)
+            {
+                return false;
+            }
+        }
+
+        // Distância ao eixo até o raio
+        if (plunge)
+        {
+            if (qp2 > r2)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            double b = (qpx * dpx) + (qpy * dpy) + (qpz * dpz); // |q⊥ − s D⊥|² = qp2 − 2 s b + s² a
+            double disc = (b * b) - (a * (qp2 - r2));
+            if (disc < 0)
+            {
+                return false;
+            }
+
+            double root = Math.Sqrt(disc);
+            lo = Math.Max(lo, (b - root) / a);
+            hi = Math.Min(hi, (b + root) / a);
+            if (lo > hi)
+            {
+                return false;
+            }
+        }
+
+        if (flat)
+        {
+            return true;
+        }
+
+        if (side)
+        {
+            // Altura fixa: basta o ponto de menor distância ao eixo dentro do intervalo
+            double s = plunge ? lo : Math.Clamp(((qpx * dpx) + (qpy * dpy) + (qpz * dpz)) / a, lo, hi);
+            double d2 = qp2 - (2 * s * ((qpx * dpx) + (qpy * dpy) + (qpz * dpz))) + (s * s * a);
+            return qu >= profile.HeightAt(Math.Sqrt(Math.Max(0, d2)));
+        }
+
+        // Mergulho: distância fixa; a maior altura no intervalo precisa passar da superfície da ponta
+        double top = Math.Max(qu - (lo * du), qu - (hi * du));
+        return top >= profile.HeightAt(Math.Sqrt(qp2));
+    }
+
     /// <summary>Número T de quem tirou o voxel (0 = ninguém, sem número ou fora da grade). Acima de 255 fica 255.</summary>
     public int CutBy(int x, int y, int z) =>
         _cutBy is null || x < 0 || y < 0 || z < 0 || x >= Nx || y >= Ny || z >= Nz ? 0 : _cutBy[Index(x, y, z)];
@@ -346,8 +540,15 @@ public sealed class VoxelStock
                 for (int x = x0; x <= x1; x++)
                 {
                     long i = row + x;
+                    ulong word = _bits[i >> 6];
+                    if (word == 0)
+                    {
+                        x += 63 - (int)(i & 63); // VOXEL-LEVE-01 S2: 64 voxels vazios de uma vez
+                        continue;
+                    }
+
                     ulong mask = 1UL << (int)(i & 63);
-                    if ((_bits[i >> 6] & mask) == 0)
+                    if ((word & mask) == 0)
                     {
                         continue;
                     }
