@@ -16,7 +16,7 @@ public enum LatheSurface
 /// com um quarto removido (meia seção) para mostrar o perfil e o furo por dentro.
 /// Barra bruta em bege, superfícies usinadas em cinza-azulado, corte em laranja-claro.
 /// </summary>
-public static class LatheSolidRenderer
+public static partial class LatheSolidRenderer
 {
     private const uint StockColor = 0xD9BC8C;
     private const uint MachinedColor = 0xB9C6D3;
@@ -167,7 +167,8 @@ public static class LatheSolidRenderer
     /// TORNO-BEDAME-FACE-01: anéis no limite entre as fatias i − 1 e i quando alguma tem vão. O material de cada lado é uma lista de
     /// faixas de raio; onde só um lado tem material sai um anel, com a normal para o lado vazio. A cor vem de quem esvaziou o outro lado.
     /// </summary>
-    private static void GapRings(TurningStock stock, int i, double start, double step, int segments, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad)
+    private static void GapRings(TurningStock stock, int i, double start, double step, int segments, Action<Point3, Point3, Point3, Point3, Point3, LatheSurface, int> quad,
+        Action<double, double>? circle = null)
     {
         int n = stock.Slices;
         List<(float A, float B)> left = i > 0 ? Bands(stock, i - 1) : [], right = i < n ? Bands(stock, i) : [];
@@ -192,6 +193,8 @@ public static class LatheSolidRenderer
             int emptySlice = inLeft ? i : i - 1;
             int tool = emptySlice < 0 || emptySlice >= n ? 0 : ToolAt(stock, emptySlice, mid);
             Ring(quad, z, r[k], r[k + 1], start, step, segments, inLeft ? 1 : -1, stock, tool);
+            circle?.Invoke(z, r[k]); // SIM-LEVE-01: arestas das bordas do anel (só no desenho simplificado)
+            circle?.Invoke(z, r[k + 1]);
         }
     }
 
