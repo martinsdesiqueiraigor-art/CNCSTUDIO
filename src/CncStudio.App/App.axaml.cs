@@ -22,6 +22,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Diagnostics.ErrorHandling.InstallUi(); // DESK-ERROS-01
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // Arquivo passado na linha de comando (duplo clique num .nc associado ao CncStudio)
