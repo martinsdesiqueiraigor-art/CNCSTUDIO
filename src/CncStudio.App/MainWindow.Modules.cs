@@ -450,6 +450,12 @@ public partial class MainWindow
     /// <summary>Mostra o módulo escolhido: o Início cobre o Code; o Code volta intacto (abas, editor e simulação continuam).</summary>
     private void ShowModule(string id)
     {
+        if (Account.LicenseGate.ModuleLocked(id))
+        {
+            Account.LicenseGate.ShowBlocked?.Invoke(ModuleLabel(id));
+            return;
+        }
+
         _currentModule = id;
         Home.IsVisible = id == "inicio";
         Optimizer.IsVisible = id == "otimizador";
