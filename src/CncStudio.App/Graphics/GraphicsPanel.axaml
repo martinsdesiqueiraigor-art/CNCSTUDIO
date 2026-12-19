@@ -17,7 +17,7 @@
   <UserControl.Styles>
     <Style Selector="TextBlock.coordLabel">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="#9DA5B4" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.coordValue">
@@ -35,7 +35,7 @@
       <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="#3A3F47" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -91,14 +91,14 @@
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="18" />
       <Setter Property="Margin" Value="6,0" />
-      <Setter Property="Background" Value="#3A3F47" />
+      <Setter Property="Background" Value="{DynamicResource SubtleBorder}" />
     </Style>
   </UserControl.Styles>
 
   <DockPanel>
     <!-- Barra do gráfico numa linha: modo, menu Ver, vistas e ferramentas (só ícones) -->
     <WrapPanel DockPanel.Dock="Top" Margin="0,4" VerticalAlignment="Center">
-      <Border BorderBrush="#3A3F47" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
+      <Border BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal">
           <ToggleButton x:Name="Mode2D" Classes="seg" Content="2D" ToolTip.Tip="Só o desenho 2D" />
           <ToggleButton x:Name="Mode2D3D" Classes="seg" Content="2D + 3D" IsChecked="True"
@@ -126,7 +126,7 @@
               <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
                         ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
               <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
-              <Border Height="1" Background="#3A3F47" Margin="0,4" />
+              <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
               <TextBlock x:Name="LegendText" FontSize="12">
                 <Run Text="- - G00" Foreground="{DynamicResource LegendG00}" />
                 <Run Text="  ── G01" Foreground="{DynamicResource LegendG01}" />
@@ -153,7 +153,7 @@
     </WrapPanel>
 
     <!-- Faixa de baixo: linha de informações pequena + uma linha com reprodução, progresso e velocidade -->
-    <Border DockPanel.Dock="Bottom" Background="#1B1D22" BorderBrush="#2C3037" BorderThickness="0,1,0,0" Padding="8,6">
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource RibbonBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0" Padding="8,6">
       <StackPanel Spacing="3">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
@@ -185,9 +185,9 @@
                     <ComboBoxItem Content="Linha a linha" />
                     <ComboBoxItem Content="Contínuo" />
                   </ComboBox>
-                  <TextBlock Text="Velocidade" FontSize="12" Foreground="#9DA5B4" />
+                  <TextBlock Text="Velocidade" FontSize="12" Foreground="{DynamicResource TextMuted}" />
                   <Slider x:Name="SpeedSlider" Minimum="0" Maximum="100" Value="40" />
-                  <TextBlock x:Name="SpeedLabel" FontSize="12" Foreground="#9DA5B4" />
+                  <TextBlock x:Name="SpeedLabel" FontSize="12" Foreground="{DynamicResource TextMuted}" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
@@ -222,7 +222,7 @@
     <Grid>
       <Grid x:Name="ViewsGrid" ColumnDefinitions="*,0,0">
         <g:GraphicsView x:Name="View" Grid.Column="0" />
-        <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="#3A3F47" IsVisible="False" />
+        <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" IsVisible="False" />
         <g:GlSceneView x:Name="Gl" Grid.Column="2" IsVisible="False" />
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
