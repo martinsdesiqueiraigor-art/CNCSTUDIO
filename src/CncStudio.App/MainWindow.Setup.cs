@@ -70,7 +70,7 @@ public partial class MainWindow
             return;
         }
 
-        bool changed = ApplyStockChoice(doc, result.Stock);
+        bool changed = ApplySetupResult(doc, result);
         if (result.Simulate && doc == _active)
         {
             if (changed)
@@ -84,21 +84,31 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Guarda o bruto escolhido no setup do programa (o resto do setup é preservado). false = nada mudou.</summary>
-    private bool ApplyStockChoice(OpenProgram doc, StockChoice choice)
+    /// <summary>Guarda o bruto e a fixação escolhidos no setup do programa (ferramentas e o resto são preservados). false = nada mudou.</summary>
+    private bool ApplySetupResult(OpenProgram doc, SetupPanelResult result)
     {
-        if (choice.Unchanged)
+        StockChoice choice = result.Stock;
+        if (choice.Unchanged && result.Fixtures is null)
         {
             return false;
         }
 
         MachiningSetup setup = doc.Setup.Clone();
-        if (choice.Stock is { } stock)
+        if (!choice.Unchanged)
         {
-            stock.Material = setup.Stock?.Material ?? "Aço";
+            if (choice.Stock is { } stock)
+            {
+                stock.Material = setup.Stock?.Material ?? "Aço";
+            }
+
+            setup.Stock = choice.Stock;
         }
 
-        setup.Stock = choice.Stock;
+        if (result.Fixtures is { } fixtures)
+        {
+            setup.Fixtures = fixtures;
+        }
+
         doc.Setup = setup;
         _settings.SetSetup(doc.SetupKey, setup);
         _settings.Save();

@@ -28,6 +28,9 @@ public sealed class SetupDrawing : Control
     /// <summary>Medidas do bruto vêm do programa (cadeado) ou do cálculo automático: cotas não editáveis.</summary>
     public bool Locked { get; set; }
 
+    /// <summary>S3: fixação em edição (null = sem fixação). A posição sai do bruto, como ao salvar.</summary>
+    public SetupFixture? Fixture { get; set; }
+
     /// <summary>Chaves dos campos sem valor (desenhados com "?").</summary>
     public IReadOnlySet<string> Missing { get; set; } = new HashSet<string>();
 
@@ -103,6 +106,19 @@ public sealed class SetupDrawing : Control
             zMax = 0;
         }
 
+        // placa (mesmas contas da simulação, SceneMeshes.LatheChuck): corpo atrás da barra, castanhas no comprimento preso
+        SetupFixture? chuck = Fixture is { Kind: SetupFixtureKind.ThreeJawChuck } fc ? fc : null;
+        double rBar = outer / 2;
+        double chuckR = chuck is null ? 0 : Math.Max(chuck.Width / 2, rBar * 1.3);
+        double chuckL = chuck is null ? 0 : Math.Max(1, chuck.Height);
+        double grip = chuck?.GripLength is > 0 and { } held ? Math.Min(held, length) : Math.Clamp(Math.Clamp(length * 0.18, 5, 25), 1, length);
+        double jawLen = chuck is null ? 0 : Math.Max(chuck.JawThickness * 1.6, (chuckR - rBar) * 0.6);
+        if (chuck is not null)
+        {
+            zMin -= chuckL;
+            outer = Math.Max(outer, 2 * chuckR);
+        }
+
         Rect area = new(40, 92, Bounds.Width - 40 - 120, Bounds.Height - 92 - 70);
         double span = Math.Max(1, zMax - zMin);
         _scale = Math.Min(area.Width / span, area.Height / outer);
@@ -118,7 +134,15 @@ public sealed class SetupDrawing : Control
         dc.DrawLine(axisPen, new Point(area.X - 30, cy), new Point(area.Right + 110, cy));
         Text(dc, "eixo", new Point(area.Right + 106, cy - 18), pal.Muted, 11, TextAlignment.Right);
 
-        double r = outer / 2;
+        double r = rBar;
+        if (chuck is not null)
+        {
+            var chuckRect = new Rect(new Point(Sx(s.Z - chuckL), Sy(chuckR)), new Point(Sx(s.Z), Sy(-chuckR)));
+            dc.DrawRectangle(pal.FixtureFill, new Pen(pal.FixtureEdge, 1.2), chuckRect, 3, 3);
+            Text(dc, "placa", new Point(chuckRect.Center.X, chuckRect.Bottom - 22), pal.Secondary, 11, TextAlignment.Center);
+            TagAt(dc, pal, new Point(chuckRect.Center.X, chuckRect.Bottom + 18), "Ø" + Label("fix.width", chuck.Width), "fix.width");
+        }
+
         var body = new Rect(new Point(Sx(s.Z), Sy(r)), new Point(Sx(face), Sy(-r)));
         var fill = new LinearGradientBrush
         {
@@ -143,6 +167,29 @@ public sealed class SetupDrawing : Control
             dc.DrawLine(hidden, new Point(body.Left, Sy(-ri)), new Point(body.Right, Sy(-ri)));
         }
 
+        if (chuck is not null)
+        {
+            // castanhas em cima e embaixo, no comprimento preso
+            foreach (double sign in new[] { 1.0, -1.0 })
+            {
+                var jaw = new Rect(new Point(Sx(s.Z), Sy(sign * r)), new Point(Sx(s.Z + grip), Sy(sign * (r + jawLen))));
+                dc.DrawRectangle(pal.JawFill, new Pen(pal.FixtureEdge, 1), jaw);
+            }
+
+            double yGrip = Sy(r + jawLen) - 22;
+            string gripText = chuck.GripLength is null ? "≈" + Num(grip) : Label("fix.grip", grip);
+            Cota(dc, pal, new Point(Sx(s.Z), yGrip), new Point(Sx(s.Z + grip), yGrip), gripText, "fix.grip", horizontal: true);
+            Text(dc, chuck.GripLength is null ? "preso (estimado)" : "preso", new Point(Sx(s.Z), yGrip - 32), pal.Secondary, 11);
+            Text(dc, "balanço " + Num(length - grip), new Point((Sx(s.Z + grip) + Sx(face)) / 2, Sy(-r) + 4), pal.Secondary, 11, TextAlignment.Center);
+            if (chuck.Tailstock == true)
+            {
+                // contraponto: ponta encostada no centro da face
+                double tip = Sx(face), h = Math.Max(8, r * _scale * 0.6);
+                dc.DrawGeometry(pal.FixtureFill, new Pen(pal.FixtureEdge, 1.2), Polygon([new Point(tip, cy), new Point(tip + h * 1.4, cy - h), new Point(tip + h * 1.4, cy + h)]));
+                Text(dc, "contraponto", new Point(tip + 4, cy - h - 18), pal.Secondary, 11);
+            }
+        }
+
         // Z0 e X0
         var zeroPen = new Pen(pal.Action, 1.2, new DashStyle([5, 4], 0));
         dc.DrawLine(zeroPen, new Point(Sx(0), area.Y - 20), new Point(Sx(0), area.Bottom + 10));
@@ -151,9 +198,9 @@ public sealed class SetupDrawing : Control
         Text(dc, "X0", new Point(Sx(0) + 8, cy + 6), pal.Action, 12);
 
         // cotas: comprimento embaixo, diâmetro (ou medida) à direita, sobra na face em cima
-        double below = body.Bottom + 30;
+        double below = Math.Max(body.Bottom, chuck is null ? 0 : Sy(-chuckR) + 30) + 30;
         Cota(dc, pal, new Point(body.Left, below), new Point(body.Right, below), Label("height", s.Height), "height", horizontal: true);
-        double right = Math.Max(body.Right, Sx(0)) + 56;
+        double right = Math.Max(body.Right, Sx(0)) + 56 + (chuck?.Tailstock == true ? Math.Max(8, r * _scale * 0.6) * 1.4 : 0);
         (string key, double value, string prefix) = s.Kind switch
         {
             SetupStockKind.Prism => ("width", s.Width, ""),
@@ -207,6 +254,20 @@ public sealed class SetupDrawing : Control
         double vx0 = showOrigin ? Math.Min(x0, 0) : x0, vx1 = showOrigin ? Math.Max(x1, 0) : x1;
         double vy0 = showOrigin ? Math.Min(y0, 0) : y0, vy1 = showOrigin ? Math.Max(y1, 0) : y1;
         double vz0 = showZ0 ? Math.Min(z0, 0) : z0, vz1 = showZ0 ? Math.Max(z1, 0) : z1;
+        // S3: a fixação entra na vista (centrada no bruto, topo no fundo do bruto; morsa com os mordentes por cima da base)
+        SetupFixture? fix = Fixture;
+        (double fcx, double fcy, double fBottom) = FixtureStep.Anchor(s);
+        double fDepth = fix is { Kind: SetupFixtureKind.ThreeJawChuck } ? fix.Width : fix?.Depth ?? 0;
+        double viseJaw = fix is { Kind: SetupFixtureKind.Vise } ? Math.Min(fix.JawThickness, fDepth / 4) : 0;
+        if (fix is not null)
+        {
+            double a = fix.Rotation * Math.PI / 180;
+            double ex = Math.Abs(Math.Cos(a)) * fix.Width / 2 + Math.Abs(Math.Sin(a)) * fDepth / 2;
+            double ey = Math.Abs(Math.Sin(a)) * fix.Width / 2 + Math.Abs(Math.Cos(a)) * fDepth / 2;
+            (vx0, vx1, vy0, vy1) = (Math.Min(vx0, fcx - ex), Math.Max(vx1, fcx + ex), Math.Min(vy0, fcy - ey), Math.Max(vy1, fcy + ey));
+            (vz0, vz1) = (Math.Min(vz0, fBottom - fix.Height), Math.Max(vz1, fBottom + viseJaw));
+        }
+
         double wx = Math.Max(1, vx1 - vx0);
         double wy = Math.Max(1, vy1 - vy0);
         double wz = Math.Max(1, vz1 - vz0);
@@ -246,6 +307,40 @@ public sealed class SetupDrawing : Control
 
         var edge = new Pen(pal.BarEdge, 1.2);
         IBrush fill = pal.StockFill;
+        var fixPen = new Pen(pal.FixtureEdge, 1.1);
+        Rect fixPlan = default, fixFront = default;
+        Matrix fixTurn = Matrix.Identity;
+        if (fix is not null)
+        {
+            // base da fixação, atrás do bruto (planta girada pela rotação Z; na tela Y cresce para baixo)
+            fixPlan = new Rect(new Point(PX(fcx - fix.Width / 2), PY(fcy + fDepth / 2)), new Point(PX(fcx + fix.Width / 2), PY(fcy - fDepth / 2)));
+            Point c = fixPlan.Center;
+            fixTurn = Matrix.CreateTranslation(-c.X, -c.Y) * Matrix.CreateRotation(-fix.Rotation * Math.PI / 180) * Matrix.CreateTranslation(c.X, c.Y);
+            using (dc.PushTransform(fixTurn))
+            {
+                if (fix.Kind == SetupFixtureKind.ThreeJawChuck)
+                {
+                    dc.DrawEllipse(pal.FixtureFill, fixPen, c, fixPlan.Width / 2, fixPlan.Width / 2);
+                }
+                else
+                {
+                    dc.DrawRectangle(pal.FixtureFill, fixPen, fixPlan, 2, 2);
+                    if (fix.Kind == SetupFixtureKind.Clamp)
+                    {
+                        // tira do grampo (60 % da base), como no 3D
+                        dc.DrawRectangle(pal.JawFill, fixPen, new Rect(fixPlan.X + fixPlan.Width * 0.2, fixPlan.Y + fixPlan.Height * 0.2, fixPlan.Width * 0.6, fixPlan.Height * 0.6));
+                    }
+                }
+            }
+
+            fixFront = new Rect(new Point(FX(fcx - fix.Width / 2), FZ(fBottom)), new Point(FX(fcx + fix.Width / 2), FZ(fBottom - fix.Height)));
+            dc.DrawRectangle(pal.FixtureFill, fixPen, fixFront, 2, 2);
+            if (viseJaw > 0)
+            {
+                dc.DrawRectangle(new SolidColorBrush(((ISolidColorBrush)pal.JawFill).Color, 0.55), fixPen,
+                    new Rect(new Point(fixFront.Left, FZ(fBottom + viseJaw)), new Point(fixFront.Right, FZ(fBottom))));
+            }
+        }
 
         // planta
         var planRect = new Rect(new Point(PX(x0), PY(y1)), new Point(PX(x1), PY(y0)));
@@ -297,6 +392,51 @@ public sealed class SetupDrawing : Control
                     dc.DrawLine(hidden, new Point(FX(s.X + ri), frontRect.Top), new Point(FX(s.X + ri), frontRect.Bottom));
                 }
             }
+        }
+
+        if (fix is not null)
+        {
+            // por cima do bruto na planta: mordentes da morsa e castanhas da placa
+            using (dc.PushTransform(fixTurn))
+            {
+                if (fix.Kind == SetupFixtureKind.Vise)
+                {
+                    double opening = Math.Min(fix.JawOpening, fDepth - 2 * viseJaw);
+                    double margin = Math.Max(0, (fDepth - opening - 2 * viseJaw) / 2);
+                    double yFixed = fcy - fDepth / 2 + margin, yMoving = yFixed + viseJaw + opening;
+                    foreach (double y in new[] { yFixed, yMoving })
+                    {
+                        dc.DrawRectangle(pal.JawFill, fixPen, new Rect(new Point(fixPlan.Left, PY(y + viseJaw)), new Point(fixPlan.Right, PY(y))));
+                    }
+
+                    Text(dc, "mordente fixo", new Point(fixPlan.Center.X, PY(yFixed + viseJaw / 2) - 7), pal.Primary, 10.5, TextAlignment.Center);
+                    Text(dc, "mordente móvel", new Point(fixPlan.Center.X, PY(yMoving + viseJaw / 2) - 7), pal.Primary, 10.5, TextAlignment.Center);
+                    double xo = fixPlan.Right + 30;
+                    Cota(dc, pal, new Point(xo, PY(yFixed + viseJaw)), new Point(xo, PY(yMoving)), Label("fix.opening", fix.JawOpening), "fix.opening", horizontal: false);
+                }
+                else if (fix.Kind == SetupFixtureKind.ThreeJawChuck)
+                {
+                    // castanhas a 120°, mesmas contas do 3D (SceneMeshes.Fixture)
+                    double radius = fix.Width / 2;
+                    double stockRadius = s.Kind == SetupStockKind.Prism ? Math.Max(s.Width, s.Depth) / 2 : s.Diameter / 2;
+                    double jl = Math.Max(fix.JawThickness * 1.65, radius * 0.24), jw = Math.Max(fix.JawThickness * 0.55, radius * 0.085);
+                    double rj = Math.Clamp(Math.Max(stockRadius + jl * 0.30, fix.JawOpening / 2), 0, Math.Max(0, radius - jl / 2));
+                    for (int j = 0; j < 3; j++)
+                    {
+                        double a = j * 120 * Math.PI / 180;
+                        var p = new Point(PX(fcx + Math.Cos(a) * rj), PY(fcy + Math.Sin(a) * rj));
+                        Matrix turn = Matrix.CreateTranslation(-p.X, -p.Y) * Matrix.CreateRotation(-a) * Matrix.CreateTranslation(p.X, p.Y);
+                        using (dc.PushTransform(turn))
+                        {
+                            dc.DrawRectangle(pal.JawFill, fixPen, new Rect(p.X - jl * _scale / 2, p.Y - jw * _scale / 2, jl * _scale, jw * _scale));
+                        }
+                    }
+                }
+            }
+
+            Cota(dc, pal, new Point(fixPlan.Left, fixPlan.Top - 22), new Point(fixPlan.Right, fixPlan.Top - 22),
+                (fix.Kind == SetupFixtureKind.ThreeJawChuck ? "Ø" : "") + Label("fix.width", fix.Width), "fix.width", horizontal: true);
+            Cota(dc, pal, new Point(fixFront.Left - 30, fixFront.Bottom), new Point(fixFront.Left - 30, fixFront.Top), Label("fix.height", fix.Height), "fix.height", horizontal: false);
         }
 
         // zero do programa: cruz na planta (se perto), Z0 na frente
@@ -421,7 +561,7 @@ public sealed class SetupDrawing : Control
     /// <summary>Etiqueta de medida centrada em <paramref name="center"/>.</summary>
     private void TagAt(DrawingContext dc, Palette pal, Point center, string label, string key)
     {
-        bool locked = Locked;
+        bool locked = Locked && !key.StartsWith("fix.", StringComparison.Ordinal);
         bool missing = Missing.Contains(key);
         IBrush fg = locked ? pal.Primary : pal.ActionText;
         FormattedText t = Format(label, fg, 13, FontWeight.Medium);
@@ -490,6 +630,9 @@ public sealed class SetupDrawing : Control
             BarDark = Color.Parse(light ? "#5E8DBB" : "#24507D");
             BarEdge = Brush.Parse(light ? "#3D6E9E" : "#9CC3E6");
             StockFill = new SolidColorBrush(Color.Parse(light ? "#8DB6DE" : "#2F5E8C"), 0.55);
+            FixtureFill = Brush.Parse(light ? "#C3CAD3" : "#3A4553");
+            JawFill = Brush.Parse(light ? "#9AA5B1" : "#6B7886");
+            FixtureEdge = Brush.Parse(light ? "#6B7686" : "#8B96A3");
         }
 
         public IBrush Primary { get; }
@@ -506,5 +649,8 @@ public sealed class SetupDrawing : Control
         public Color BarDark { get; }
         public IBrush BarEdge { get; }
         public IBrush StockFill { get; }
+        public IBrush FixtureFill { get; }
+        public IBrush JawFill { get; }
+        public IBrush FixtureEdge { get; }
     }
 }

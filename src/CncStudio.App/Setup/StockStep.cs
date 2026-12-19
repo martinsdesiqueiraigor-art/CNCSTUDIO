@@ -101,14 +101,18 @@ public sealed class StockStep : StackPanel
         _axisRow = Row("Eixo do cilindro", _axis, 170);
         Children.Add(_axisRow);
         Children.Add(_fields);
-        Children.Add(Heading(Lathe ? "POSIÇÃO NO PROGRAMA" : "POSIÇÃO NO PROGRAMA (ZERO)", top: 8));
-        Children.Add(new TextBlock
+
+        // S3: a posição vira o passo 03 (o painel mostra PositionView na aba Posição)
+        PositionView.Children.Add(Heading("03 · POSIÇÃO NO PROGRAMA"));
+        PositionView.Children.Add(new TextBlock
         {
-            Text = Lathe ? "X0 é o centro da barra. Z da face do bruto: zero na face = 0; com sobra para facear, por exemplo 1." : "Onde o bruto fica em relação ao zero do programa.",
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8,
+            Text = ZeroText(programText) + (Lathe
+                ? " X0 é o centro da barra. Z da face do bruto: zero na face = 0; com sobra para facear, por exemplo 1."
+                : " Onde o bruto fica em relação ao zero do programa."),
+            TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.85,
         });
-        Children.Add(_position);
-        Children.Add(_fit);
+        PositionView.Children.Add(_position);
+        PositionView.Children.Add(_fit);
 
         _origin.SelectionChanged += (_, _) =>
         {
@@ -159,6 +163,54 @@ public sealed class StockStep : StackPanel
 
         Build();
         _edited = false;
+    }
+
+    /// <summary>Passo 03 Posição: zero lido do programa e os campos de posição do bruto (travados como as medidas).</summary>
+    public StackPanel PositionView { get; } = new() { Spacing = 10 };
+
+    /// <summary>Resumo da aba Posição: "X0 no eixo · face do bruto Z1", "canto X−62 Y−47 · topo Z2".</summary>
+    public string PositionSummary
+    {
+        get
+        {
+            SetupStock s = _work;
+            string N(double v) => SetupDrawing.Num(v);
+            if (Locked && _fromProgram is null)
+            {
+                return "pela trajetória · topo em Z0";
+            }
+
+            return Lathe ? $"X0 no eixo · face do bruto Z{N(s.Top)}"
+                : s.Kind == SetupStockKind.Prism ? $"canto X{N(s.X)} Y{N(s.Y)} · topo Z{N(s.Top)}"
+                : s.IsLying ? $"X{N(s.X)} Y{N(s.Y)} · eixo em Z{N(s.Z)}"
+                : $"centro X{N(s.X)} Y{N(s.Y)} · topo Z{N(s.Top)}";
+        }
+    }
+
+    /// <summary>"Zero do programa: G54 (linha 5)." pelos G54–G59 do texto, fora dos comentários; sem nenhum, diz que vale o zero da máquina ativo.</summary>
+    internal static string ZeroText(string programText)
+    {
+        var found = new List<(string Code, int Line)>();
+        string[] lines = programText.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string code = System.Text.RegularExpressions.Regex.Replace(lines[i], @"\([^)]*\)|;.*$", "");
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, @"(?<![A-Z0-9.])G0*(5[4-9])(?![0-9.])", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                string g = "G" + m.Groups[1].Value;
+                if (!found.Any(f => f.Code == g))
+                {
+                    found.Add((g, i + 1));
+                }
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            return "O programa não chama G54–G59: vale o zero ativo na máquina.";
+        }
+
+        return "Zero do programa: " + string.Join(", ", found.Select(f => $"{f.Code} (linha {f.Line})")) + ".";
     }
 
     /// <summary>Algo mudou (o desenho e o resumo do passo se refazem).</summary>
