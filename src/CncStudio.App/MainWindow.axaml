@@ -30,45 +30,146 @@
     <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource TabActiveBackground}" />
     </Style>
-    <!-- UI-C1: abas e grupos da faixa -->
-    <Style Selector="Button.rtab">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0,0,0,2" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="CornerRadius" Value="6,6,0,0" />
-      <Setter Property="Padding" Value="16,5" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#9AA3AE" />
+    <!-- DESK-TEMA-01: abas grandes do topo (ícone em cima, nome embaixo); ativa em azul (seleção) -->
+    <Style Selector="Button.btab">
+      <Setter Property="Width" Value="84" />
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Padding" Value="4,3" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.rtab.on">
-      <Setter Property="Background" Value="{DynamicResource RibbonBackground}" />
-      <Setter Property="BorderBrush" Value="#F08A24" />
-      <Setter Property="Foreground" Value="#F5A55A" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="StackPanel.rgroup">
-      <Setter Property="Margin" Value="0,3,6,0" />
-      <Setter Property="Spacing" Value="1" />
-    </Style>
-    <Style Selector="TextBlock.rgroupTitle">
-      <Setter Property="FontSize" Value="9.5" />
-      <Setter Property="Opacity" Value="0.6" />
+    <Style Selector="Button.btab PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
       <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
     </Style>
-    <Style Selector="ToggleButton.ribbon">
-      <Setter Property="Padding" Value="8,4,8,3" />
-      <Setter Property="MinWidth" Value="58" />
+    <Style Selector="Button.btab TextBlock">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,3,0,0" />
+    </Style>
+    <Style Selector="Button.btab.on /template/ ContentPresenter, Button.btab.on:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
+    </Style>
+    <Style Selector="Button.btab.on TextBlock">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.btab.on PathIcon">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <!-- Botões da barra do editor: ícone pequeno em cima, nome embaixo -->
+    <Style Selector="Button.ebar">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="ToggleButton.ribbon TextBlock, Button.ribbon TextBlock">
+    <Style Selector="Button.ebar PathIcon">
+      <Setter Property="Width" Value="15" />
+      <Setter Property="Height" Value="15" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource ActionText}" />
+    </Style>
+    <Style Selector="Button.ebar TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,2,0,0" />
     </Style>
-    <Style Selector="Button.ribbon TextBlock.big, ToggleButton.ribbon TextBlock.big">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="Height" Value="22" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonIcon}" />
+    <Style Selector="Button.ebar TextBlock.glyph">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Height" Value="15" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource ActionText}" />
+    </Style>
+    <!-- Simular: barra do editor só com os ícones (o nome fica na dica) -->
+    <Style Selector="StackPanel.compact Button.ebar TextBlock:not(.glyph), Button.ebar.compact TextBlock:not(.glyph)">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.compact Button.ebar, Button.ebar.compact">
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="Padding" Value="5,6" />
+    </Style>
+    <!-- Linhas de comando (página Arquivo, Setup ▾ e ⋯) -->
+    <Style Selector="Button.filerow, ToggleButton.filerow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.filerow PathIcon, ToggleButton.filerow PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource ActionText}" />
+    </Style>
+    <Style Selector="ToggleButton.filerow:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TabActiveBackground}" />
+    </Style>
+    <Style Selector="TextBlock.key">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource RibbonBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource ActionText}" />
+      <Setter Property="Margin" Value="8,0,0,6" />
+    </Style>
+    <!-- Chip do controle (Fanuc/Siemens/MCS): contorno azul arredondado -->
+    <Style Selector="ComboBox.chip">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="10,1" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="13" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
+      <Setter Property="Background" Value="#14203A" />
+      <Setter Property="Foreground" Value="#9CC3FF" />
+    </Style>
+    <!-- Erros e avisos no rodapé do editor: pílulas escuras; desligada = apagada -->
+    <Style Selector="ToggleButton.pill">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="ToggleButton.pill:checked">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton.pill:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+    </Style>
+    <Style Selector="ToggleButton.pill:checked:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TabHoverBackground}" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8,4" />
     </Style>
     <Style Selector="Border.sep">
       <Setter Property="Width" Value="1" />
@@ -109,160 +210,197 @@
     <modules:MacroView x:Name="Macro" ZIndex="10" IsVisible="False" Background="{DynamicResource PanelBackground}" />
     <modules:AssistView x:Name="Assist" ZIndex="10" IsVisible="False" Background="{DynamicResource PanelBackground}" />
     <modules:OptimizerView x:Name="Optimizer" ZIndex="10" IsVisible="False" Background="{DynamicResource PanelBackground}" />
-  <Grid x:Name="CodeRoot" RowDefinitions="Auto,*,Auto">
+  <Grid x:Name="CodeRoot" RowDefinitions="Auto,*,Auto" TextElement.FontFamily="fonts:Inter#Inter, $Default">
 
-    <!-- UI-C1: faixa com abas (Arquivo, Editar, Simular, Saída) e botões com nome em grupos; máquina, dialeto e tema à direita -->
-    <StackPanel Grid.Row="0" Background="{DynamicResource RibbonBackground}">
-      <Grid ColumnDefinitions="Auto,*,Auto" Height="32" Background="{DynamicResource StatusBackground}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,16,0">
-          <Image Source="/Assets/simbolo.png" Height="18" Margin="0,0,6,0" ToolTip.Tip="Casillas Code" />
-          <TextBlock VerticalAlignment="Center" FontWeight="Bold" FontSize="13">
-            <Run Text="Casillas" /><Run Text=" Code" Foreground="#F08A24" />
-          </TextBlock>
+    <!-- DESK-TEMA-01: topo de 56 px (telas aprovadas em 19/12): logo e versão, abas grandes no meio, máquina e conta à direita.
+         Os comandos da faixa antiga continuam com os mesmos nomes: Arquivo (página), barra do editor, menu ⋯ e Config. -->
+    <StackPanel Grid.Row="0">
+      <Grid x:Name="TopBar" ColumnDefinitions="*,Auto,*" Height="56" Background="{DynamicResource RibbonBackground}">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="12,0" VerticalAlignment="Center">
+          <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource ActionBrush}" VerticalAlignment="Center">
+            <TextBlock Text="C" FontSize="19" FontWeight="Bold" Foreground="#0D1117" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Casillas Code" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+            <TextBlock x:Name="TopVersionText" FontSize="11" Foreground="{DynamicResource TextMuted}" />
+          </StackPanel>
         </StackPanel>
-        <StackPanel x:Name="RibbonTabs" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
-          <Button x:Name="TabFileButton" Classes="rtab" Content="Arquivo" />
-          <Button x:Name="TabEditButton" Classes="rtab" Content="Editar" />
-          <Button x:Name="TabSimButton" Classes="rtab" Content="Simular" />
-          <Button x:Name="TabOutButton" Classes="rtab" Content="Saída" />
+        <StackPanel x:Name="RibbonTabs" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button x:Name="TabFileButton" Classes="btab" ToolTip.Tip="Arquivo: novo, abrir, recentes, salvar, exemplos, folha de setup e comparar">
+            <StackPanel><PathIcon Data="{StaticResource IconOpen}" /><TextBlock Text="Arquivo" /></StackPanel>
+          </Button>
+          <Button x:Name="TabEditButton" Classes="btab" ToolTip.Tip="Editar: o editor com a tela toda">
+            <StackPanel><PathIcon Data="{StaticResource IconEdit}" /><TextBlock Text="Editar" /></StackPanel>
+          </Button>
+          <Button x:Name="TabSplitButton" Classes="btab" ToolTip.Tip="Dividida: editor à esquerda e gráfico à direita">
+            <StackPanel><PathIcon Data="{StaticResource IconSplit}" /><TextBlock Text="Dividida" /></StackPanel>
+          </Button>
+          <Button x:Name="TabSimButton" Classes="btab" ToolTip.Tip="Simular: gráfico grande, editor estreito ao lado (F4 recolhe o editor)">
+            <StackPanel><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Simular" /></StackPanel>
+          </Button>
+          <Button x:Name="TabConfigButton" Classes="btab" ToolTip.Tip="Configurações: máquina, tema e sobre">
+            <StackPanel><PathIcon Data="{StaticResource IconGear}" /><TextBlock Text="Config." /></StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                <MenuItem x:Name="MachineSettingsMenuItem" Header="Ferramentas e zeros da máquina…" />
+                <Separator />
+                <MenuItem x:Name="ThemeMenuItem" Header="Tema claro" />
+                <MenuItem x:Name="CmykMenuItem" Header="Tema CMYK" ToggleType="CheckBox" />
+                <Separator />
+                <MenuItem x:Name="LicensesMenuItem" Header="Sobre e licenças" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <!-- Máquina (DNC) aparece só quando existir (DESK-DNC-01): nada de botão sem ação -->
+          <Button x:Name="TabMachineButton" Classes="btab" IsVisible="False">
+            <StackPanel><PathIcon Data="{StaticResource IconReplace}" /><TextBlock Text="Máquina" /></StackPanel>
+          </Button>
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="6,0" VerticalAlignment="Center">
-          <TextBlock Text="Máquina" FontSize="11" Opacity="0.65" VerticalAlignment="Center" />
-          <ComboBox x:Name="MachineCombo" Width="112" FontSize="12" MinHeight="24" Padding="8,1" SelectedIndex="0"
-                    ToolTip.Tip="Máquina. Automático: descobre pelo programa (G71, U/W, CYCLE95... = torno)">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="12,0" VerticalAlignment="Center">
+          <Button x:Name="MachineChip" Classes="flat" ToolTip.Tip="Máquina. Automático: descobre pelo programa (G71, U/W, CYCLE95... = torno)">
+            <TextBlock x:Name="MachineChipText" Text="Automático" FontSize="13" Foreground="{DynamicResource TextSecondary}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem x:Name="MachineAutoItem" Header="Automático (pelo programa)" />
+                <MenuItem x:Name="MachineMillItem" Header="Fresa" />
+                <MenuItem x:Name="MachineLatheItem" Header="Torno" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <!-- O combo de antes continua guardando a escolha (mesma lógica); o texto acima mostra o que vale -->
+          <ComboBox x:Name="MachineCombo" IsVisible="False" SelectedIndex="0">
             <ComboBoxItem Content="Automático" />
             <ComboBoxItem Content="Fresa" />
             <ComboBoxItem Content="Torno" />
           </ComboBox>
-          <TextBlock Text="Controle" FontSize="11" Opacity="0.65" VerticalAlignment="Center" Margin="4,0,0,0" />
-          <ComboBox x:Name="DialectCombo" Width="92" FontSize="12" MinHeight="24" Padding="8,1" SelectedIndex="0" ToolTip.Tip="Dialeto">
-            <ComboBoxItem Content="Fanuc" />
-            <ComboBoxItem Content="Siemens" />
-            <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
-          </ComboBox>
-          <Button x:Name="ThemeButton" Classes="tool" Content="☀" ToolTip.Tip="Tema claro / escuro" />
-          <Button x:Name="LicensesButton" Classes="tool" ToolTip.Tip="Sobre e licenças: versão do Casillas Code e componentes de terceiros">
-            <PathIcon Data="F0 M12,2 A10,10 0 1 1 11.99,2 Z M12,4 A8,8 0 1 0 12.01,4 Z M11,10 H13 V17 H11 Z M11,7 H13 V9 H11 Z" />
+          <Button x:Name="AccountChip" Width="32" Height="32" Padding="0" CornerRadius="16" BorderThickness="1"
+                  BorderBrush="{DynamicResource ActionBrush}" Background="#2A2418" ToolTip.Tip="Conta">
+            <TextBlock x:Name="AccountChipText" Text="?" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ActionText}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Button>
         </StackPanel>
       </Grid>
-      <Panel Height="70" Margin="6,0">
-        <StackPanel x:Name="RibbonFile" Orientation="Horizontal">
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="NewButton" Classes="ribbon" ToolTip.Tip="Novo: programa novo em outra aba (Ctrl+N)"><StackPanel><PathIcon Data="{StaticResource IconNew}" /><TextBlock Text="Novo" /></StackPanel></Button>
-            <Button x:Name="OpenButton" Classes="ribbon" ToolTip.Tip="Abrir programa (Ctrl+O)"><StackPanel><PathIcon Data="{StaticResource IconOpen}" /><TextBlock Text="Abrir" /></StackPanel></Button>
-            <Button x:Name="RecentButton" Classes="ribbon" ToolTip.Tip="Arquivos abertos recentemente"><StackPanel><PathIcon Data="{StaticResource IconRecent}" /><TextBlock Text="Recentes" /></StackPanel></Button>
-            <Button x:Name="SaveButton" Classes="ribbon" ToolTip.Tip="Salvar (Ctrl+S)"><StackPanel><PathIcon Data="{StaticResource IconSave}" /><TextBlock Text="Salvar" /></StackPanel></Button>
-            <Button x:Name="SaveAsButton" Classes="ribbon" ToolTip.Tip="Salvar como… (Ctrl+Shift+S)"><StackPanel><PathIcon Data="{StaticResource IconSaveAs}" /><TextBlock Text="Salvar como" /></StackPanel></Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="ARQUIVO" />
-          </StackPanel>
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="ExamplesButton" Classes="ribbon" ToolTip.Tip="Exemplos"><StackPanel><PathIcon Data="{StaticResource IconProgram}" /><TextBlock Text="Exemplos ▾" /></StackPanel>
-              <Button.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                  <MenuItem x:Name="FanucSampleButton" Header="Fresa Fanuc (EXEMPLO.nc)" />
-                  <MenuItem x:Name="SiemensSampleButton" Header="Fresa Siemens (EXEMPLO.mpf)" />
-                  <MenuItem x:Name="LatheFanucSampleButton" Header="Torno Fanuc (G71, G70, G76)" />
-                  <MenuItem x:Name="LatheSiemensSampleButton" Header="Torno Siemens (CYCLE95, CYCLE97)" />
-                  <Separator />
-                  <MenuItem x:Name="MoreSamplesButton" Header="Outros… (pasta de exemplos: furação, macros)" />
-                </MenuFlyout>
-              </Button.Flyout>
-            </Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="EXEMPLOS" />
-          </StackPanel>
-        </StackPanel>
-        <StackPanel x:Name="RibbonEdit" Orientation="Horizontal" IsVisible="False">
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="UndoButton" Classes="ribbon" ToolTip.Tip="Desfazer (Ctrl+Z)"><StackPanel><PathIcon Data="{StaticResource IconUndo}" /><TextBlock Text="Desfazer" /></StackPanel></Button>
-            <Button x:Name="RedoButton" Classes="ribbon" ToolTip.Tip="Refazer (Ctrl+Y)"><StackPanel><PathIcon Data="{StaticResource IconRedo}" /><TextBlock Text="Refazer" /></StackPanel></Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="HISTÓRICO" />
-          </StackPanel>
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="FindButton" Classes="ribbon" ToolTip.Tip="Procurar (Ctrl+F; F3 = próximo)"><StackPanel><PathIcon Data="{StaticResource IconFind}" /><TextBlock Text="Procurar" /></StackPanel></Button>
-            <Button x:Name="ReplaceButton" Classes="ribbon" ToolTip.Tip="Substituir (Ctrl+H)"><StackPanel><PathIcon Data="{StaticResource IconReplace}" /><TextBlock Text="Substituir" /></StackPanel></Button>
-            <Button x:Name="GoToLineButton" Classes="ribbon" ToolTip.Tip="Ir para a linha (Ctrl+G)"><StackPanel><PathIcon Data="{StaticResource IconGoTo}" /><TextBlock Text="Ir para linha" /></StackPanel></Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="PROCURAR" />
-          </StackPanel>
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="NcFunctionsButton" Classes="ribbon" ToolTip.Tip="Funções NC: renumerar, maiúsculas, espaços e comentários"><StackPanel><PathIcon Data="{StaticResource IconRenumber}" /><TextBlock Text="Funções NC ▾" /></StackPanel>
-              <Button.Flyout>
-                <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                  <MenuItem x:Name="RenumberButton" Header="Renumerar blocos…" />
-                  <MenuItem x:Name="UppercaseButton" Header="Maiúsculas (exceto comentários)" />
-                  <MenuItem x:Name="RemoveBlockNumbersButton" Header="Remover números de bloco (N)" />
-                  <Separator />
-                  <MenuItem x:Name="RemoveSpacesButton" Header="Remover espaços (N10G01X10)" />
-                  <MenuItem x:Name="InsertSpacesButton" Header="Inserir espaços (N10 G01 X10)" />
-                  <MenuItem x:Name="RemoveCommentsButton" Header="Remover comentários" />
-                </MenuFlyout>
-              </Button.Flyout>
-            </Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="FUNÇÕES NC" />
-          </StackPanel>
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="FontSmallerButton" Classes="ribbon" ToolTip.Tip="Diminuir a fonte (Ctrl + −)"><StackPanel><TextBlock Classes="big" Text="A−" /><TextBlock Text="Menor" /></StackPanel></Button>
-            <StackPanel VerticalAlignment="Center" MinWidth="40"><TextBlock x:Name="FontSizeText" FontSize="12" HorizontalAlignment="Center" /><TextBlock Text="fonte" FontSize="10" Opacity="0.6" HorizontalAlignment="Center" /></StackPanel>
-            <Button x:Name="FontLargerButton" Classes="ribbon" ToolTip.Tip="Aumentar a fonte (Ctrl + +, ou Ctrl + roda do mouse)"><StackPanel><TextBlock Classes="big" Text="A+" /><TextBlock Text="Maior" /></StackPanel></Button>
-            <ToggleButton x:Name="CodeHelpCheck" Classes="ribbon" ToolTip.Tip="Explicar o código ao parar o mouse: mostra o que é G71, CYCLE83, #3000... e os parâmetros"><StackPanel><TextBlock Classes="big" Text="?" FontWeight="Bold" /><TextBlock Text="Explicar" /></StackPanel></ToggleButton>
-            <ToggleButton x:Name="LineTintCheck" Classes="ribbon" ToolTip.Tip="Fundo colorido nas linhas de movimento (G00 vermelho, G01 verde, G02/G03 azul). Desligado, fica só a faixa na margem"><StackPanel><TextBlock Classes="big" Text="▤" /><TextBlock Text="Fundo" /></StackPanel></ToggleButton>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="TEXTO" />
-          </StackPanel>
-        </StackPanel>
-        <StackPanel x:Name="RibbonSim" Orientation="Horizontal" IsVisible="False">
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <StackPanel x:Name="SimulationTools" Orientation="Horizontal" Spacing="2">
-              <Button x:Name="MachineSettingsButton" Classes="ribbon" ToolTip.Tip="Ferramentas e zeros: diâmetros, G54–G59 e números sem ponto no Fanuc"><StackPanel><PathIcon Data="{StaticResource IconTool}" /><TextBlock Text="Ferramentas" /></StackPanel></Button>
-              <Button x:Name="StockSettingsButton" Classes="ribbon" ToolTip.Tip="Bruto: medidas deste programa (bloco na fresa, barra no torno)"><StackPanel><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Bruto" /></StackPanel></Button>
-            </StackPanel>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="SETUP DO PROGRAMA" />
-          </StackPanel>
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="StatsTabButton" Classes="ribbon" ToolTip.Tip="Estatísticas do programa (tempos, ferramentas, percursos); clique de novo volta ao gráfico"><StackPanel><PathIcon Data="{StaticResource IconSheet}" /><TextBlock Text="Estatísticas" /></StackPanel></Button>
-            <Button x:Name="CollapseEditorRibbonButton" Classes="ribbon" ToolTip.Tip="Recolher o editor e deixar o gráfico com a tela toda (F4)"><StackPanel><PathIcon Data="{StaticResource IconCompare}" /><TextBlock Text="Só o gráfico" /></StackPanel></Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="ANÁLISE" />
-          </StackPanel>
-        </StackPanel>
-        <StackPanel x:Name="RibbonOut" Orientation="Horizontal" IsVisible="False">
-          <StackPanel Classes="rgroup">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-            <Button x:Name="SetupSheetButton" Classes="ribbon" ToolTip.Tip="Folha de setup: informações, ferramentas e tempos; abre no navegador para imprimir ou salvar em PDF"><StackPanel><PathIcon Data="{StaticResource IconSheet}" /><TextBlock Text="Folha de setup" /></StackPanel></Button>
-            <Button x:Name="CompareButton" Classes="ribbon" ToolTip.Tip="Comparar o programa do editor com outro arquivo, lado a lado"><StackPanel><PathIcon Data="{StaticResource IconCompare}" /><TextBlock Text="Comparar" /></StackPanel></Button>
-            </StackPanel>
-            <TextBlock Classes="rgroupTitle" Text="DOCUMENTOS" />
-          </StackPanel>
-        </StackPanel>
-      </Panel>
-      <Border Height="1" Background="{DynamicResource SubtleBorder}" />
+      <Border Height="2" Background="{DynamicResource ActionBrush}" />
     </StackPanel>
+
+    <!-- DESK-TEMA-01: aba Arquivo. Os botões de arquivo, exemplos e documentos da faixa antiga, mais a lista dos recentes.
+         A tela completa do Início do Code (imagem 07) vem na DESK-INICIO-01. -->
+    <Border x:Name="FilePage" Grid.Row="1" ZIndex="5" IsVisible="False" Background="{DynamicResource PanelBackground}">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <Grid RowDefinitions="Auto,*" ColumnDefinitions="360,*" Margin="32,22,32,22">
+          <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,18" Spacing="2">
+            <TextBlock Text="Casillas Code" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+            <TextBlock Text="Editor, simulação e envio de programas CNC · funciona sem internet" FontSize="14" Foreground="{DynamicResource TextMuted}" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="0" Spacing="14" Margin="0,0,22,0">
+            <Border Classes="card">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cardTitle" Text="ARQUIVO" />
+                <Button x:Name="NewButton" Classes="filerow" ToolTip.Tip="Novo: programa novo em outra aba (Ctrl+N)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconNew}" /><TextBlock Text="Novo programa" /><TextBlock Classes="key" Text="Ctrl+N" /></StackPanel></Button>
+                <Button x:Name="OpenButton" Classes="filerow" ToolTip.Tip="Abrir programa (Ctrl+O)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconOpen}" /><TextBlock Text="Abrir programa…" /><TextBlock Classes="key" Text="Ctrl+O" /></StackPanel></Button>
+                <Button x:Name="RecentButton" Classes="filerow" ToolTip.Tip="Arquivos abertos recentemente"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconRecent}" /><TextBlock Text="Recentes ▾" /></StackPanel></Button>
+                <Button x:Name="SaveButton" Classes="filerow" ToolTip.Tip="Salvar (Ctrl+S)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconSave}" /><TextBlock Text="Salvar" /><TextBlock Classes="key" Text="Ctrl+S" /></StackPanel></Button>
+                <Button x:Name="SaveAsButton" Classes="filerow" ToolTip.Tip="Salvar como… (Ctrl+Shift+S)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconSaveAs}" /><TextBlock Text="Salvar como…" /><TextBlock Classes="key" Text="Ctrl+Shift+S" /></StackPanel></Button>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="cardTitle" Text="EXEMPLOS E DOCUMENTOS" />
+                <Button x:Name="ExamplesButton" Classes="filerow" ToolTip.Tip="Exemplos"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconProgram}" /><TextBlock Text="Exemplos ▾" /></StackPanel>
+                  <Button.Flyout>
+                    <MenuFlyout Placement="RightEdgeAlignedTop">
+                      <MenuItem x:Name="FanucSampleButton" Header="Fresa Fanuc (EXEMPLO.nc)" />
+                      <MenuItem x:Name="SiemensSampleButton" Header="Fresa Siemens (EXEMPLO.mpf)" />
+                      <MenuItem x:Name="LatheFanucSampleButton" Header="Torno Fanuc (G71, G70, G76)" />
+                      <MenuItem x:Name="LatheSiemensSampleButton" Header="Torno Siemens (CYCLE95, CYCLE97)" />
+                      <Separator />
+                      <MenuItem x:Name="MoreSamplesButton" Header="Outros… (pasta de exemplos: furação, macros)" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+                <Button x:Name="SetupSheetButton" Classes="filerow" ToolTip.Tip="Folha de setup: informações, ferramentas e tempos; abre no navegador para imprimir ou salvar em PDF"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconSheet}" /><TextBlock Text="Folha de setup" /></StackPanel></Button>
+                <Button x:Name="CompareButton" Classes="filerow" ToolTip.Tip="Comparar o programa do editor com outro arquivo, lado a lado"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconCompare}" /><TextBlock Text="Comparar dois programas" /></StackPanel></Button>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <Border Grid.Row="1" Grid.Column="1" Classes="card" VerticalAlignment="Top">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="cardTitle" Text="RECENTES" />
+              <StackPanel x:Name="RecentList" Spacing="2" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </ScrollViewer>
+    </Border>
 
     <!-- Área principal: editor à esquerda, painéis gráficos à direita -->
     <Grid x:Name="MainArea" Grid.Row="1" ColumnDefinitions="2*,4,3*">
 
       <Grid x:Name="EditorPane" Grid.Column="0" RowDefinitions="Auto,Auto,*,0,Auto">
-        <!-- Abas dos programas abertos (Ctrl+Tab troca, Ctrl+W fecha, botão do meio fecha) -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-          <ScrollViewer x:Name="TabScroll" Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="0,2,0,0" />
+        <!-- DESK-TEMA-01: barra do editor (imagem 01): abas dos programas abertos, controle, Buscar, ◀T/T▶, Desfazer, Setup e ⋯.
+             Ctrl+Tab troca de programa, Ctrl+W fecha, botão do meio fecha. -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto" MinHeight="46" Background="{DynamicResource RibbonBackground}">
+          <ScrollViewer x:Name="TabScroll" Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+            <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="4,0,0,0" />
           </ScrollViewer>
-          <!-- Seta no topo das abas: recolhe o editor e deixa o gráfico com a tela toda -->
-          <Button x:Name="CollapseEditorButton" Grid.Column="1" Classes="tool" Content="◀"
+          <ComboBox x:Name="DialectCombo" Grid.Column="1" Classes="chip" SelectedIndex="0" VerticalAlignment="Center" Margin="6,0"
+                    ToolTip.Tip="Controle (dialeto) do programa">
+            <ComboBoxItem Content="Fanuc" />
+            <ComboBoxItem Content="Siemens" />
+            <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
+          </ComboBox>
+          <StackPanel x:Name="EditorTools" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="FindButton" Classes="ebar" ToolTip.Tip="Procurar (Ctrl+F; F3 = próximo)"><StackPanel><PathIcon Data="{StaticResource IconFind}" /><TextBlock Text="Buscar" /></StackPanel></Button>
+            <Button x:Name="PrevToolButton" Classes="ebar" ToolTip.Tip="Troca de ferramenta anterior"><StackPanel><TextBlock Classes="glyph" Text="◂T" /><TextBlock Text="ant." /></StackPanel></Button>
+            <Button x:Name="NextToolButton" Classes="ebar" ToolTip.Tip="Próxima troca de ferramenta"><StackPanel><TextBlock Classes="glyph" Text="T▸" /><TextBlock Text="próx." /></StackPanel></Button>
+            <Button x:Name="UndoButton" Classes="ebar" ToolTip.Tip="Desfazer (Ctrl+Z)"><StackPanel><PathIcon Data="{StaticResource IconUndo}" /><TextBlock Text="Desfazer" /></StackPanel></Button>
+            <Button x:Name="EditorSetupButton" Classes="ebar" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup ▾" /></StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Spacing="2" MinWidth="240">
+                    <Button x:Name="MachineSettingsButton" Classes="filerow" ToolTip.Tip="Ferramentas e zeros: diâmetros, G54–G59 e números sem ponto no Fanuc"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconTool}" /><TextBlock Text="Ferramentas e zeros…" /></StackPanel></Button>
+                    <Button x:Name="StockSettingsButton" Classes="filerow" ToolTip.Tip="Bruto: medidas deste programa (bloco na fresa, barra no torno)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Bruto…" /></StackPanel></Button>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+          <Button x:Name="EditorMoreButton" Grid.Column="3" Classes="ebar" ToolTip.Tip="Mais: refazer, substituir, ir para linha, funções NC, fonte, explicar e fundo">
+            <StackPanel><TextBlock Classes="glyph" Text="⋯" /><TextBlock Text="Mais" /></StackPanel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Spacing="2" MinWidth="250">
+                  <Button x:Name="RedoButton" Classes="filerow" ToolTip.Tip="Refazer (Ctrl+Y)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconRedo}" /><TextBlock Text="Refazer" /><TextBlock Classes="key" Text="Ctrl+Y" /></StackPanel></Button>
+                  <Button x:Name="ReplaceButton" Classes="filerow" ToolTip.Tip="Substituir (Ctrl+H)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconReplace}" /><TextBlock Text="Substituir" /><TextBlock Classes="key" Text="Ctrl+H" /></StackPanel></Button>
+                  <Button x:Name="GoToLineButton" Classes="filerow" ToolTip.Tip="Ir para a linha (Ctrl+G)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconGoTo}" /><TextBlock Text="Ir para linha" /><TextBlock Classes="key" Text="Ctrl+G" /></StackPanel></Button>
+                  <Button x:Name="NcFunctionsButton" Classes="filerow" ToolTip.Tip="Funções NC: renumerar, maiúsculas, espaços e comentários"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconRenumber}" /><TextBlock Text="Funções NC ▸" /></StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout Placement="RightEdgeAlignedTop">
+                        <MenuItem x:Name="RenumberButton" Header="Renumerar blocos…" />
+                        <MenuItem x:Name="UppercaseButton" Header="Maiúsculas (exceto comentários)" />
+                        <MenuItem x:Name="RemoveBlockNumbersButton" Header="Remover números de bloco (N)" />
+                        <Separator />
+                        <MenuItem x:Name="RemoveSpacesButton" Header="Remover espaços (N10G01X10)" />
+                        <MenuItem x:Name="InsertSpacesButton" Header="Inserir espaços (N10 G01 X10)" />
+                        <MenuItem x:Name="RemoveCommentsButton" Header="Remover comentários" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+                  <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,2">
+                    <TextBlock Text="Fonte" VerticalAlignment="Center" FontSize="13" Width="64" />
+                    <Button x:Name="FontSmallerButton" Content="A−" MinWidth="36" ToolTip.Tip="Diminuir a fonte (Ctrl + −)" />
+                    <TextBlock x:Name="FontSizeText" FontSize="13" VerticalAlignment="Center" MinWidth="28" TextAlignment="Center" />
+                    <Button x:Name="FontLargerButton" Content="A+" MinWidth="36" ToolTip.Tip="Aumentar a fonte (Ctrl + +, ou Ctrl + roda do mouse)" />
+                  </StackPanel>
+                  <ToggleButton x:Name="CodeHelpCheck" Classes="filerow" ToolTip.Tip="Explicar o código ao parar o mouse: mostra o que é G71, CYCLE83, #3000... e os parâmetros"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="?" FontWeight="Bold" Width="18" TextAlignment="Center" /><TextBlock Text="Explicar o código (mouse)" /></StackPanel></ToggleButton>
+                  <ToggleButton x:Name="LineTintCheck" Classes="filerow" ToolTip.Tip="Fundo colorido nas linhas de movimento (G00 vermelho, G01 verde, G02/G03 azul). Desligado, fica só a faixa na margem"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="▤" Width="18" TextAlignment="Center" /><TextBlock Text="Fundo colorido nas linhas" /></StackPanel></ToggleButton>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <!-- Seta: recolhe o editor e deixa o gráfico com a tela toda (F4) -->
+          <Button x:Name="CollapseEditorButton" Grid.Column="4" Classes="tool" Content="◀" Margin="0,0,4,0"
                   ToolTip.Tip="Recolher o editor (F4)" />
         </Grid>
         <controls:SearchBar x:Name="Search" Grid.Row="1" />
@@ -278,9 +416,9 @@
         <!-- Painel de diagnósticos: filtro por tipo e contagem; clique para ir à linha -->
         <DockPanel Grid.Row="4">
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,2">
-            <ToggleButton x:Name="ShowErrorsToggle" IsChecked="True" FontSize="12" Padding="8,2"
+            <ToggleButton x:Name="ShowErrorsToggle" Classes="pill" IsChecked="True"
                           ToolTip.Tip="Mostrar/esconder erros" />
-            <ToggleButton x:Name="ShowWarningsToggle" IsChecked="True" FontSize="12" Padding="8,2"
+            <ToggleButton x:Name="ShowWarningsToggle" Classes="pill" IsChecked="True"
                           ToolTip.Tip="Mostrar/esconder avisos" />
             <TextBlock x:Name="DiagnosticsHint" VerticalAlignment="Center" FontSize="11" Opacity="0.6" Margin="6,0,0,0" />
             <!-- UI-C4: a lista abre ao clicar; fechada, só a linha com as contagens -->
@@ -293,17 +431,20 @@
 
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
 
-      <DockPanel Grid.Column="2">
+      <DockPanel x:Name="ViewPane" Grid.Column="2">
       <!-- CAM-13: avisos do pacote do CAM (sempre visíveis enquanto valerem; nenhum bloqueia a simulação) -->
       <StackPanel x:Name="CamNotes" DockPanel.Dock="Top" Spacing="4" Margin="4,2,0,2" IsVisible="False" />
-      <TabControl x:Name="ViewTabs" Margin="4,0,0,0">
-        <TabItem Header="Gráfico">
-          <graphics:GraphicsPanel x:Name="Graphics" />
-        </TabItem>
-        <TabItem Header="Estatísticas">
+      <!-- DESK-TEMA-01: gráfico e estatísticas no mesmo lugar, sem abas; o botão Estatísticas da barra do gráfico alterna -->
+      <Panel Margin="4,0,0,0">
+        <graphics:GraphicsPanel x:Name="Graphics" />
+        <DockPanel x:Name="StatisticsPane" IsVisible="False" Background="{DynamicResource PanelBackground}">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,6">
+            <TextBlock Text="Estatísticas do programa" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
+            <Button x:Name="StatsBackButton" Grid.Column="1" Content="← Voltar ao gráfico" />
+          </Grid>
           <views:StatisticsPanel x:Name="Statistics" />
-        </TabItem>
-      </TabControl>
+        </DockPanel>
+      </Panel>
       </DockPanel>
     </Grid>
 

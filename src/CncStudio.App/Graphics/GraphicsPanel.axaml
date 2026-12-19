@@ -12,6 +12,7 @@
     <StreamGeometry x:Key="IconFit">F0 M3,3 H9 V5 H5 V9 H3 Z M15,3 H21 V9 H19 V5 H15 Z M3,15 H5 V19 H9 V21 H3 Z M19,15 H21 V21 H15 V19 H19 Z</StreamGeometry>
     <StreamGeometry x:Key="IconMeasure">F0 M2,8 H22 V16 H2 Z M4,10 V14 H20 V10 Z M6,10 H7.5 V13 H6 Z M10,10 H11.5 V12 H10 Z M14,10 H15.5 V13 H14 Z M18,10 H19.5 V12 H18 Z</StreamGeometry>
     <StreamGeometry x:Key="IconBlock">F0 M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,4.3 L5.3,8 L12,11.7 L18.7,8 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconStats">F1 M4,20 V10 H7 V20 Z M10,20 V4 H13 V20 Z M16,20 V13 H19 V20 Z</StreamGeometry>
     <StreamGeometry x:Key="IconCutter">F1 M9,2 H15 V7 H9 Z M10,8 H14 V19 L12,22 L10,19 Z</StreamGeometry>
   </UserControl.Resources>
   <UserControl.Styles>
@@ -148,8 +149,17 @@
       <Button x:Name="FitButton" Classes="gicon" ToolTip.Tip="Ajustar: enquadra a peça inteira"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Classes="glabel" Text="Ajustar" /></StackPanel></Button>
       <ToggleButton x:Name="MeasureToggle" Classes="gicon"
                     ToolTip.Tip="Medir: clique em dois pontos (encaixa nos pontos da trajetória). Esc sai."><PathIcon Data="{StaticResource IconMeasure}" /></ToggleButton>
-      <Button x:Name="StockButton" Classes="gicon" IsVisible="False" ToolTip.Tip="Bruto: medidas do material (também na aba Simular da faixa)"><PathIcon Data="{StaticResource IconBlock}" /></Button>
-      <Button x:Name="ToolsButton" Classes="gicon" IsVisible="False" ToolTip.Tip="Ferramentas e zeros (também na aba Simular da faixa)"><PathIcon Data="{StaticResource IconCutter}" /></Button>
+      <!-- DESK-TEMA-01: Estatísticas e Setup na barra do gráfico (imagem 01); Setup abre ferramentas/zeros ou bruto -->
+      <Border Classes="sepv" />
+      <Button x:Name="StatsButton" Classes="gicon" ToolTip.Tip="Estatísticas do programa (tempos, ferramentas, percursos); clique de novo volta ao gráfico"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconStats}" /><TextBlock Classes="glabel" Text="Estatísticas" /></StackPanel></Button>
+      <Button x:Name="SetupButton" Classes="gicon" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBlock}" /><TextBlock Classes="glabel" Text="Setup ▾" /></StackPanel>
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas e zeros…" />
+            <MenuItem x:Name="StockMenuItem" Header="Bruto…" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
     </WrapPanel>
 
     <!-- Faixa de baixo: linha de informações pequena + uma linha com reprodução, progresso e velocidade -->

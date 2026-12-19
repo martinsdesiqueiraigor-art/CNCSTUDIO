@@ -144,10 +144,10 @@ public partial class MainWindow : Window
         MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         Closing += OnWindowClosing;
         NewButton.Click += (_, _) => NewDocument();
-        ViewTabs.SelectionChanged += (_, _) => SimulationTools.IsVisible = ViewTabs.SelectedIndex == 0;
         CollapseEditorButton.Click += (_, _) => SetEditorCollapsed(!_editorCollapsed);
-        ThemeButton.Click += (_, _) => ApplyTheme(_settings.Theme == "Light" ? "Dark" : "Light");
-        LicensesButton.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
+        ThemeMenuItem.Click += (_, _) => ApplyTheme(_settings.Theme == "Light" ? "Dark" : "Light");
+        LicensesMenuItem.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
+        MachineSettingsMenuItem.Click += async (_, _) => await OpenMachineSettingsAsync();
         InitErrorHandling();
         InitAccount(); // LICENCA-DESK-01
         ApplyTheme(_settings.Theme);
@@ -525,17 +525,18 @@ public partial class MainWindow : Window
     private void SetEditorCollapsed(bool collapsed)
     {
         _editorCollapsed = collapsed;
-        ColumnDefinitions columns = MainArea.ColumnDefinitions;
-        columns[0].Width = collapsed ? new GridLength(34) : new GridLength(2, GridUnitType.Star);
-        columns[1].Width = collapsed ? new GridLength(0) : new GridLength(4);
-        columns[2].Width = new GridLength(3, GridUnitType.Star);
+        ApplyCodeColumns();
         foreach (Control child in EditorPane.Children)
         {
             // Só a linha da seta continua à vista
             child.IsVisible = !collapsed || child is Grid;
         }
 
+        // DESK-TEMA-01: recolhido, a barra do editor mostra só a seta
         TabScroll.IsVisible = !collapsed;
+        DialectCombo.IsVisible = !collapsed;
+        EditorTools.IsVisible = !collapsed;
+        EditorMoreButton.IsVisible = !collapsed;
         CollapseEditorButton.Content = collapsed ? "▶" : "◀";
         ToolTip.SetTip(CollapseEditorButton, collapsed ? "Mostrar o editor (F4)" : "Recolher o editor (F4)");
         if (!collapsed)
@@ -557,8 +558,7 @@ public partial class MainWindow : Window
         _colorizer.LightTheme = light;
         Graphics.LightTheme = light;
         Editor.TextArea.TextView.Redraw();
-        ThemeButton.Content = light ? "☾" : "☀";
-        ToolTip.SetTip(ThemeButton, light ? "Mudar para o tema escuro" : "Mudar para o tema claro");
+        ThemeMenuItem.Header = light ? "Tema escuro (azul)" : "Tema claro";
         ApplyCmyk(_settings.Cmyk); // o CMYK só vale no tema escuro: reaplica ao trocar
     }
 
@@ -758,6 +758,7 @@ public partial class MainWindow : Window
             machineName += " (automático)";
         }
 
+        MachineChipText.Text = machineName;
         AnalysisStatus.Text =
             $"{machineName} · {analysis.BlockCount} blocos · {analysis.ToolPath.Moves.Count} movimentos{tools} · " +
             $"tempo estimado {DurationFormat.Format(analysis.Statistics.TotalTime)} · " +

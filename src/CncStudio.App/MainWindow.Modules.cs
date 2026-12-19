@@ -19,20 +19,8 @@ public partial class MainWindow
 
     private void InitModules()
     {
-        // Marca no alto da barra (a logo com os mascotes, como no cabeçalho da web)
-        var brand = new StackPanel { Spacing = 0, Margin = new Thickness(0, 0, 0, 6) };
-        brand.Children.Add(new Image
-        {
-            Source = PlatformModules.Logo(), Width = 40, Height = 40, HorizontalAlignment = HorizontalAlignment.Center,
-            OpacityMask = new RadialGradientBrush { GradientStops = [new GradientStop(Colors.Black, 0.64), new GradientStop(Colors.Transparent, 0.78)] },
-        });
-        brand.Children.Add(new TextBlock
-        {
-            Text = "Casillas",
-            FontSize = 11, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = PlatformModules.Brush("#F3D9A4"),
-        });
-        ModuleRail.Children.Add(brand);
-
+        // DESK-TEMA-01: a marca saiu da coluna (fica no topo do Code e no título de cada módulo, como nas telas aprovadas)
+        ModuleRail.Margin = new Thickness(4, 10, 4, 6);
         AddRailItem("inicio", "Início", "Tela inicial da plataforma Casillas", true, "#f3d9a4", null);
         foreach (PlatformModule module in PlatformModules.All)
         {
@@ -355,7 +343,13 @@ public partial class MainWindow
             }
         };
         CmykButton.IsChecked = _settings.Cmyk;
-        CmykButton.IsCheckedChanged += (_, _) => ApplyCmyk(CmykButton.IsChecked == true);
+        CmykMenuItem.IsChecked = _settings.Cmyk;
+        CmykButton.IsCheckedChanged += (_, _) =>
+        {
+            CmykMenuItem.IsChecked = CmykButton.IsChecked == true;
+            ApplyCmyk(CmykButton.IsChecked == true);
+        };
+        CmykMenuItem.Click += (_, _) => CmykButton.IsChecked = CmykButton.IsChecked != true; // DESK-TEMA-01: o mesmo do botão da coluna
         ApplyCmyk(_settings.Cmyk);
         ShowModule("code");
     }
