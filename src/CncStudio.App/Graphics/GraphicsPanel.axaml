@@ -156,7 +156,7 @@
         <Button.Flyout>
           <MenuFlyout Placement="BottomEdgeAlignedRight">
             <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas e zeros…" />
-            <MenuItem x:Name="StockMenuItem" Header="Bruto…" />
+            <MenuItem x:Name="StockMenuItem" Header="Setup de Usinagem…" />
           </MenuFlyout>
         </Button.Flyout>
       </Button>

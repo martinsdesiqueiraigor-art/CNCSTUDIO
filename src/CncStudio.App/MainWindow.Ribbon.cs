@@ -90,14 +90,16 @@ public partial class MainWindow
     private void ApplyCodeColumns()
     {
         ColumnDefinitions columns = MainArea.ColumnDefinitions;
-        bool graph = _editorCollapsed || _codeLayout != LayoutEdit;
+        // SETUP-DESK-01: o Setup aberto divide a tela com o editor (editor 1/3, setup 2/3) em qualquer modo
+        bool setup = SetupHost.IsVisible;
+        bool graph = setup || _editorCollapsed || _codeLayout != LayoutEdit;
         if (_editorCollapsed)
         {
             columns[0].Width = new GridLength(34);
         }
         else
         {
-            columns[0].Width = _codeLayout switch
+            columns[0].Width = setup ? new GridLength(1, GridUnitType.Star) : _codeLayout switch
             {
                 LayoutEdit => new GridLength(1, GridUnitType.Star),
                 LayoutSim => new GridLength(1, GridUnitType.Star),
@@ -106,11 +108,11 @@ public partial class MainWindow
         }
 
         columns[1].Width = graph && !_editorCollapsed ? new GridLength(4) : new GridLength(0);
-        columns[2].Width = graph ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
+        columns[2].Width = !graph ? new GridLength(0) : setup ? new GridLength(2, GridUnitType.Star) : new GridLength(3, GridUnitType.Star);
         columns[0].MinWidth = _editorCollapsed ? 0 : 300;
         // Simular: editor estreito, a barra do editor fica só com os ícones
-        EditorTools.Classes.Set("compact", _codeLayout == LayoutSim);
-        EditorMoreButton.Classes.Set("compact", _codeLayout == LayoutSim);
+        EditorTools.Classes.Set("compact", _codeLayout == LayoutSim || setup);
+        EditorMoreButton.Classes.Set("compact", _codeLayout == LayoutSim || setup);
         ViewPane.IsVisible = graph;
         UpdateTopTabs();
     }

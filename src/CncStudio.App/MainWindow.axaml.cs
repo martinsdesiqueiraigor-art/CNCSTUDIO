@@ -80,8 +80,8 @@ public partial class MainWindow : Window
             window.Show(this);
             await window.ChooseRightFileAsync();
         };
-        StockSettingsButton.Click += async (_, _) => await OpenStockDialogAsync();
-        Graphics.StockSettingsRequested += async (_, _) => await OpenStockDialogAsync();
+        StockSettingsButton.Click += (_, _) => OpenSetupPanel();
+        Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
         MoreSamplesButton.Click += async (_, _) => await OpenFileAsync(Path.Combine(AppContext.BaseDirectory, "samples"));
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
@@ -736,6 +736,7 @@ public partial class MainWindow : Window
 
         CurrentAnalysis = analysis;
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis);
+        PlayIfAsked();
         Statistics.Show(analysis);
         RefreshCamNotes();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
@@ -914,35 +915,6 @@ public partial class MainWindow : Window
     /// </summary>
     private MachiningSetup SimSetup(ProgramAnalysis analysis) =>
         SetupBinding.ProgramFirst(_active.Setup, analysis.ToolPath.Machine, _active.Text.Text, analysis.ToolPath.CuttingBounds);
-
-    private async Task OpenStockDialogAsync()
-    {
-        MachineKind machine = CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill;
-        Bounds3 cutting = CurrentAnalysis?.ToolPath.CuttingBounds ?? Bounds3.Empty;
-        SetupStock? current = _active.Setup.Stock;
-
-        // CAM-13: o bruto que veio do CAM aparece com a etiqueta "do CAM"; salvar sem editar não o converte em bloco
-        bool fromCam = CncStudio.Core.Cam.CamHandoffCode.StockFromCam(_active.Setup, _active.CamPackage);
-        var dialog = new StockDialog(current, machine, cutting, Editor.Text, fromCam, CamNoteFor(CncStudio.Core.Cam.HandoffNoticeKind.StockDiffers, CncStudio.Core.Cam.HandoffNoticeKind.StepStock, CncStudio.Core.Cam.HandoffNoticeKind.NoStock));
-        StockChoice? choice = await dialog.ShowDialog<StockChoice?>(this);
-        if (choice is null || choice.Unchanged)
-        {
-            return;
-        }
-
-        // O diálogo só edita o bruto: o resto do setup (ferramentas, fixação) é preservado
-        MachiningSetup setup = _active.Setup.Clone();
-        if (choice.Stock is { } stock)
-        {
-            stock.Material = setup.Stock?.Material ?? "Aço";
-        }
-
-        setup.Stock = choice.Stock;
-        _active.Setup = setup;
-        _settings.SetSetup(SetupKey, setup);
-        _settings.Save();
-        StartAnalysis(); // redesenha backplot e refaz a simulação com o bruto novo
-    }
 
     // ───────────────────────── Explicação do código (mouse) ─────────────────────────
 

@@ -341,6 +341,12 @@ public partial class GraphicsPanel : UserControl
         PauseButton.IsEnabled = true;
     }
 
+    /// <summary>SETUP-DESK-01: pausa ao abrir o Setup (o painel fica no lugar do gráfico).</summary>
+    public void PauseSimulation() => Pause();
+
+    /// <summary>SETUP-DESK-01: "Salvar e simular" começa a simulação depois da análise nova.</summary>
+    public void PlaySimulation() => Play();
+
     private void Pause()
     {
         _timer.Stop();
