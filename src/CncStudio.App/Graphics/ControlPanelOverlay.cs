@@ -35,7 +35,7 @@ public sealed class ControlPanelOverlay : Border
     public ControlPanelOverlay()
     {
         Width = 270;
-        Background = new SolidColorBrush(Color.Parse("#14161A"), 0.94);
+        Background = new SolidColorBrush(Color.Parse("#161B22"), 0.94);
         BorderBrush = Brush.Parse("#2E4A66");
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(10);

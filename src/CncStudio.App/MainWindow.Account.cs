@@ -167,5 +167,18 @@ public partial class MainWindow
         LicenseBadge.Background = new SolidColorBrush(c, 0.12);
         LicenseBadge.BorderBrush = new SolidColorBrush(c, 0.5);
         Avalonia.Controls.ToolTip.SetTip(LicenseBadge, account.SignedIn ? "Conta: " + account.Email + " (clique para ver)" : "Entrar na conta");
+        // DESK-TEMA-01: topo com a versão e a situação, e o círculo da conta com as iniciais do e-mail
+        TopVersionText.Text = "v" + Diagnostics.ErrorHandling.Version.Number + " · " + LicenseBadgeText.Text;
+        AccountChipText.Text = account.SignedIn ? Initials(account.Email) : "?";
+        Avalonia.Controls.ToolTip.SetTip(AccountChip, account.SignedIn ? "Conta: " + account.Email : "Entrar na conta");
+    }
+
+    /// <summary>Duas letras do e-mail para o círculo da conta ("igor.martins@..." = "IM"; "igor@..." = "IG").</summary>
+    internal static string Initials(string? email)
+    {
+        string user = (email ?? "").Split('@')[0];
+        string[] parts = user.Split(['.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
+        string letters = parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : user.Length >= 2 ? user[..2] : user.Length == 1 ? user : "?";
+        return letters.ToUpperInvariant();
     }
 }

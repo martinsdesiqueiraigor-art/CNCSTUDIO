@@ -87,8 +87,9 @@ public partial class GraphicsPanel : UserControl
         };
         FitButton.Click += (_, _) => FitToContent();
         MeasureToggle.IsCheckedChanged += (_, _) => View.MeasureMode = MeasureToggle.IsChecked == true;
-        StockButton.Click += (_, _) => StockSettingsRequested?.Invoke(this, EventArgs.Empty);
-        ToolsButton.Click += (_, _) => ToolSettingsRequested?.Invoke(this, EventArgs.Empty);
+        StockMenuItem.Click += (_, _) => StockSettingsRequested?.Invoke(this, EventArgs.Empty);
+        ToolsMenuItem.Click += (_, _) => ToolSettingsRequested?.Invoke(this, EventArgs.Empty);
+        StatsButton.Click += (_, _) => StatisticsRequested?.Invoke(this, EventArgs.Empty);
         View.MoveClicked += (_, index) =>
         {
             if (_path is not null && index < _path.Moves.Count)
@@ -162,6 +163,9 @@ public partial class GraphicsPanel : UserControl
 
     public event EventHandler? ToolSettingsRequested;
     public event EventHandler? StockSettingsRequested;
+
+    /// <summary>DESK-TEMA-01: botão Estatísticas da barra do gráfico.</summary>
+    public event EventHandler? StatisticsRequested;
 
     /// <summary>Clicou na trajetória: ir para a linha no editor.</summary>
     public event EventHandler<int>? LineRequested;

@@ -119,6 +119,9 @@ public sealed class AppSettings
     /// <summary>UI-C2: painel do comando do Code aberto (true) ou recolhido.</summary>
     public bool CodePanelOpen { get; set; } = true;
 
+    /// <summary>DESK-TEMA-01: modo da tela do Code ("Split" = Dividida, "Edit" = Editar, "Sim" = Simular). Ausente = Dividida.</summary>
+    public string? CodeLayout { get; set; }
+
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>
     [JsonIgnore]
     public IReadOnlyList<ToolBank> Banks { get; set; } = [];
