@@ -84,7 +84,7 @@ public partial class StatisticsPanel : UserControl
         _ = repeated;
         _body.Children.Add(cards);
 
-        string notes = $"Rápido considerado: {stats.RapidRate.ToString("N0", Br)} mm/min (Config. → Ferramentas e zeros da máquina). " +
+        string notes = $"Rápido considerado: {stats.RapidRate.ToString("N0", Br)} mm/min (Config. → Configuração da máquina → Programa). " +
                        "Estimativa pelo avanço programado, sem aceleração: com muitos movimentos curtos o tempo real é maior. Confira na máquina.";
         if (stats.MovesWithoutFeed > 0)
         {
@@ -335,7 +335,7 @@ public partial class StatisticsPanel : UserControl
 
     private void FillDetails(Grid grid, ProgramStatistics stats)
     {
-        string[] headers = ["Ferramenta", "Ø (mm)", "1ª linha", "Tempo", "Corte", "Rápido", "Espera", "Avanço (mm/min)", "Z mín. corte", "Distância corte", "Distância rápido"];
+        string[] headers = ["Ferramenta", _lathe ? "Geometria" : "Ø (mm)", "1ª linha", "Tempo", "Corte", "Rápido", "Espera", "Avanço (mm/min)", "Z mín. corte", "Distância corte", "Distância rápido"];
         PrepareGrid(grid, headers.Length, stats.Tools.Count);
         AddHeader(grid, headers);
 
@@ -348,7 +348,7 @@ public partial class StatisticsPanel : UserControl
             string[] cells =
             [
                 tool.Tool == 0 ? "(sem T)" : $"T{tool.Tool}",
-                tool.Tool == 0 ? "—" : $"{DiameterOf(tool.Tool):0.###}" + (FromCam(tool.Tool) ? " · do CAM" : ""),
+                tool.Tool == 0 ? "—" : SizeText(tool.Tool) + (FromCam(tool.Tool) ? " · do CAM" : ""),
                 tool.FirstLine.ToString(),
                 DurationFormat.Format(tool.TotalTime),
                 DurationFormat.Format(tool.CuttingTime),
@@ -364,6 +364,11 @@ public partial class StatisticsPanel : UserControl
             AddRow(grid, row++, cells, () => LineRequested?.Invoke(this, line));
         }
     }
+
+    /// <summary>Torno: a geometria do cadastro (broca e macho com Ø), "—" sem cadastro, nunca um Ø de fresa; fresa: o Ø.</summary>
+    private string SizeText(int tool) => _lathe
+        ? LatheToolText(tool) is { Length: > 0 } d ? d : "—"
+        : $"{DiameterOf(tool):0.###}";
 
     private void FillBounds(Grid grid, ProgramAnalysis? analysis)
     {
