@@ -1165,7 +1165,7 @@ public partial class MainWindow : Window
 
     private async Task RenumberAsync()
     {
-        RenumberOptions? options = await new RenumberDialog().ShowDialog<RenumberOptions?>(this);
+        RenumberOptions? options = await new RenumberDialog(Editor.Text, CurrentDialect).ShowDialog<RenumberOptions?>(this);
         if (options is not null)
         {
             ApplyTextTool(text => NcTextTools.RenumberBlocks(text, CurrentDialect, options));
