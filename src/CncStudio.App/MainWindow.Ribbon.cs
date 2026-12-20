@@ -145,6 +145,10 @@ public partial class MainWindow
     {
         StatisticsPane.IsVisible = show;
         Graphics.IsVisible = !show;
+        if (show)
+        {
+            ShowStatisticsData(CurrentAnalysis);
+        }
     }
 
     /// <summary>Vai para a troca de ferramenta anterior ou a próxima (mesma regra do Code web).</summary>

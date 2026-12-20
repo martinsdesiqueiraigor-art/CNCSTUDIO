@@ -1,4 +1,7 @@
+using CncStudio.Core.Dialects;
+using CncStudio.Core.Reports;
 using CncStudio.Core.Setup;
+using SetupTool = CncStudio.Core.Setup.SetupTool;
 using CncStudio.Core.Simulation;
 using Xunit;
 
@@ -23,6 +26,20 @@ public class DeskCode01Tests
         Assert.Equal(ToolKind.Drill, setup.ToolOf(5)!.Kind);
         Assert.Equal(6, SetupBinding.ProfileOf(setup, 5, 10).Diameter);
         Assert.Equal(12, SetupBinding.ProfileOf(setup, 6, 10).Diameter);
+    }
+
+    [Fact]
+    public void StatisticsGetOperationAndCodeFromTheProgramComments()
+    {
+        // mesma fonte do web: comentário na linha do T (operação) e sozinho na linha seguinte (código)
+        const string program = "G21 G18\nT0101 (DESBASTE EXTERNO)\n(DCMT 11T308)\nG97 S800 M3\nG00 X40. Z2.\nG01 Z-10. F0.2\n"
+            + "T0505 (BROCA DE CENTRO D6)\nG00 X0. Z2.\nG01 Z-5. F0.1\nM30";
+        SetupSheet sheet = SetupSheetBuilder.Build(program, ProgramAnalyzer.Analyze(program, Dialect.Fanuc), "p.nc", null, _ => null);
+
+        Assert.Equal("DESBASTE EXTERNO", sheet.Tools.Single(t => t.Number == 1).Description);
+        Assert.Equal("DCMT 11T308", sheet.Tools.Single(t => t.Number == 1).Code);
+        Assert.Equal("BROCA DE CENTRO D6", sheet.Tools.Single(t => t.Number == 5).Description);
+        Assert.Null(sheet.Tools.Single(t => t.Number == 5).Code);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core;
+using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Statistics;
 
@@ -27,6 +28,12 @@ public partial class StatisticsPanel : UserControl
 
     /// <summary>Diâmetro de cada ferramenta (T → mm), só para exibir na tabela.</summary>
     public Func<int, double> DiameterOf { get; set; } = _ => 10;
+
+    /// <summary>DESK-CODE-01: operação e código de cada T, lidos dos comentários do programa (a mesma fonte do web).</summary>
+    public Func<int, (string? Operation, string? Code)> NoteOf { get; set; } = _ => (null, null);
+
+    /// <summary>DESK-CODE-01: no torno, a descrição da ferramenta no lugar do Ø (null = sem cadastro).</summary>
+    public Func<int, string?> LatheToolText { get; set; } = _ => null;
 
     /// <summary>CAM-13: o Ø deste T veio do CAM para este programa (a célula ganha a etiqueta "do CAM").</summary>
     public Func<int, bool> FromCam { get; set; } = _ => false;
@@ -56,15 +63,15 @@ public partial class StatisticsPanel : UserControl
 
         NotesText.Text = notes;
 
-        FillTools(stats);
+        FillTools(stats, analysis?.ToolPath.Machine == MachineKind.Lathe);
         FillBounds(analysis);
     }
 
     // ───────────────────────── Tabela por ferramenta ─────────────────────────
 
-    private void FillTools(ProgramStatistics stats)
+    private void FillTools(ProgramStatistics stats, bool lathe)
     {
-        string[] headers = ["Ferramenta", "Ø (mm)", "1ª linha", "Tempo", "Corte", "Rápido", "Espera", "Avanço (mm/min)", "Z mín. corte", "Distância corte", "Distância rápido"];
+        string[] headers = ["Ferramenta", "Operação", "Código", lathe ? "Geometria" : "Ø (mm)", "1ª linha", "Tempo", "Corte", "Rápido", "Espera", "Avanço (mm/min)", "Z mín. corte", "Distância corte", "Distância rápido"];
         PrepareGrid(ToolsGrid, headers.Length, stats.Tools.Count);
         AddHeader(ToolsGrid, headers);
 
@@ -74,10 +81,15 @@ public partial class StatisticsPanel : UserControl
             string feed = tool.MaxFeed <= 0
                 ? "—"
                 : tool.MinFeed == tool.MaxFeed ? $"{tool.MaxFeed:0.##}" : $"{tool.MinFeed:0.##} – {tool.MaxFeed:0.##}";
+            (string? operation, string? code) = tool.Tool == 0 ? (null, null) : NoteOf(tool.Tool);
+            // torno: nunca o número do Ø efetivo (ferramenta de torno não tem Ø)
+            string? size = tool.Tool == 0 ? null : lathe ? LatheToolText(tool.Tool) : $"{DiameterOf(tool.Tool):0.###}";
             string[] cells =
             [
                 tool.Tool == 0 ? "(sem T)" : $"T{tool.Tool}",
-                tool.Tool == 0 ? "—" : $"{DiameterOf(tool.Tool):0.###}" + (FromCam(tool.Tool) ? " · do CAM" : ""),
+                string.IsNullOrEmpty(operation) ? "—" : operation,
+                string.IsNullOrEmpty(code) ? "—" : code,
+                size is null ? "—" : size + (FromCam(tool.Tool) ? " · do CAM" : ""),
                 tool.FirstLine.ToString(),
                 DurationFormat.Format(tool.TotalTime),
                 DurationFormat.Format(tool.CuttingTime),

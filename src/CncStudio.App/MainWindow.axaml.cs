@@ -21,6 +21,7 @@ using CncStudio.Core.Geometry;
 using CncStudio.Core.Statistics;
 using CncStudio.Core.Trajectory;
 using CncStudio.App.Views;
+using SetupTool = CncStudio.Core.Setup.SetupTool;
 
 namespace CncStudio.App;
 
@@ -721,7 +722,7 @@ public partial class MainWindow : Window
         Graphics.ProgramText = _active.Text.Text; // DESK-3D-01 S5: cotas pelo comentário BRUTO
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
         PlayIfAsked();
-        Statistics.Show(analysis);
+        ShowStatisticsData(analysis);
         RefreshCamNotes();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
         _lineMotions.Update(analysis.ToolPath);
@@ -910,6 +911,47 @@ public partial class MainWindow : Window
     /// DESK-01: o setup que a simulação usa: o bruto do comentário (BRUTO ...) manda, na posição do programa, como no Code web; o mesmo
     /// bruto já no setup (o do CAM) fica, e "Outro bruto" escolhido de propósito vale. O setup salvo não muda.
     /// </summary>
+    /// <summary>DESK-CODE-01: liga a tabela das Estatísticas aos comentários do programa e às ferramentas do Setup e do banco.</summary>
+    private void ShowStatisticsData(ProgramAnalysis? analysis)
+    {
+        Statistics.NoteOf = _ => (null, null);
+        Statistics.LatheToolText = _ => null;
+        if (analysis is not null && StatisticsPane.IsVisible)
+        {
+            var notes = SetupSheetBuilder.Build(_active.Text.Text, analysis, "", null, _ => null).Tools
+                .ToDictionary(t => t.Number, t => (Operation: (string?)t.Description, t.Code));
+            Statistics.NoteOf = n => notes.TryGetValue(n, out var note) ? note : (null, null);
+
+            MachiningSetup own = SimSetup(analysis);
+            MachiningSetup all = _settings.WithToolKinds(own);
+            var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
+            Statistics.LatheToolText = n =>
+            {
+                double? bankDiameter = null;
+                SetupTool? tool = all.ToolOf(n);
+                if (bank.TryGetValue(n, out var b))
+                {
+                    bankDiameter = b.Diameter;
+                    // broca e macho do banco não entram no WithToolKinds (não são ferramentas de tornear)
+                    if (tool is null && b.Type is { } type && CncStudio.Core.Cam.BankToolTypes.ToToolKind(type) is { } kind && kind is ToolKind.Drill or ToolKind.Tap)
+                    {
+                        tool = new SetupTool { Number = n, Kind = kind, Diameter = b.Diameter ?? 0 };
+                    }
+                }
+
+                if (tool is null || !(tool.IsLathe || tool.Kind is ToolKind.Drill or ToolKind.Tap))
+                {
+                    return null;
+                }
+
+                // ferramenta que só veio do banco: o Ø só aparece se o banco tem um (sem padrão escondido)
+                return Setup.ToolsStep.Describe(tool, own.ToolOf(n) is not null || bankDiameter is not null);
+            };
+        }
+
+        Statistics.Show(analysis);
+    }
+
     private MachiningSetup SimSetup(ProgramAnalysis analysis) =>
         SetupBinding.ProgramFirst(_active.Setup, analysis.ToolPath.Machine, _active.Text.Text, analysis.ToolPath.CuttingBounds);
 
