@@ -46,7 +46,7 @@ public sealed class ControlPanelOverlay : Border
         _toggle.VerticalAlignment = VerticalAlignment.Center;
         _toggle.Click += (_, _) => SetOpen(!_open, notify: true);
         head.Children.Add(_toggle);
-        var title = new TextBlock { Text = "PAINEL", FontFamily = Mono, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Blue, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var title = new TextBlock { Text = "POSIÇÃO", FontFamily = Mono, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Blue, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         DockPanel.SetDock(title, Dock.Left);
         head.Children.Add(title);
         head.Children.Add(_line);

@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using CncStudio.Core.Editing;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Rendering;
@@ -30,6 +31,7 @@ public partial class GraphicsPanel : UserControl
 
     private ToolPath? _path;
     private int[] _passStarts = [];
+    private int[] _moveLines = []; // DESK-SIM-01: linha de cada movimento (o cursor leva a simulação ao fim da linha)
     private IMaterialSimulation? _simulation;
     private HeightMap? _map;
     private TurningStock? _turning;
@@ -117,29 +119,32 @@ public partial class GraphicsPanel : UserControl
             if (e.Property == Slider.ValueProperty && !_updatingSlider)
             {
                 Pause();
-                GoToMove((int)Math.Round(PositionSlider.Value));
+                GoToMove(MoveAtTime(PositionSlider.Value));
             }
         };
-        // UI-C3: − e + da velocidade, como na web (passo de 10 no controle de velocidade)
-        SpeedDownButton.Click += (_, _) => SpeedSlider.Value = Math.Max(SpeedSlider.Minimum, SpeedSlider.Value - 10);
-        SpeedUpButton.Click += (_, _) => SpeedSlider.Value = Math.Min(SpeedSlider.Maximum, SpeedSlider.Value + 10);
-        SpeedSlider.PropertyChanged += (_, e) =>
+        // DESK-SIM-01 S2: − e + passam pela lista 1×…100× (como no web)
+        SpeedDownButton.Click += (_, _) => SetSpeedIndex(_speedIndex - 1, user: true);
+        SpeedUpButton.Click += (_, _) => SetSpeedIndex(_speedIndex + 1, user: true);
+        foreach (int factor in SpeedPresets)
         {
-            if (e.Property == Slider.ValueProperty)
+            int index = Array.IndexOf(SpeedPresets, factor);
+            var item = new Button { Content = factor + "×", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, Padding = new Avalonia.Thickness(10, 4) };
+            item.Click += (_, _) =>
             {
-                UpdateSpeed();
-            }
-        };
-        ModeCombo.SelectionChanged += (_, _) => UpdateSpeed();
-        ToolMarks.MarkClicked += (_, change) =>
-        {
-            Pause();
-            GoToMove(change.MoveIndex);
-            LineRequested?.Invoke(this, change.LineNumber);
-        };
+                SetSpeedIndex(index, user: true);
+                SpeedButton.Flyout?.Hide();
+            };
+            SpeedList.Children.Add(item);
+        }
+        ToolMarks.MarkClicked += (_, change) => GoToToolChange(change);
+        PreviousToolButton.Click += (_, _) => GoToToolChange(ToolChangeNear(next: false));
+        NextToolButton.Click += (_, _) => GoToToolChange(ToolChangeNear(next: true));
+        // DESK-SIM-01 S3: balão com a linha, a ferramenta e o tempo do ponto da barra sob o mouse (ou arrastado)
+        PositionSlider.PointerMoved += (_, e) => ShowBarBalloon(e.GetPosition(PositionSlider).X);
+        PositionSlider.PointerExited += (_, _) => ToolTip.SetIsOpen(PositionSlider, false);
 
         _timer.Tick += OnTick;
-        UpdateSpeed();
+        SetSpeedIndex(DefaultSpeedIndex, user: false);
         SyncModeChecks();
         ApplyMode();
     }
@@ -179,6 +184,25 @@ public partial class GraphicsPanel : UserControl
 
     public void SetHighlightedLine(int line) => View.SetHighlightedLine(line);
 
+    /// <summary>
+    /// DESK-SIM-01 S1 (LINHA-SIM-01 do web): a simulação vai ao fim da linha do cursor, pausada se estava parada (ciclo = último passe;
+    /// linha sem movimento = fim da linha anterior com movimento). Com play rodando, continua dali.
+    /// </summary>
+    public void FollowLine(int line)
+    {
+        if (_path is null || _moveLines.Length == 0)
+        {
+            return;
+        }
+
+        int target = LineStep.StepsForLine(_moveLines, line);
+        int current = _deferredTarget ?? _lastFrame?.MoveIndex ?? -1;
+        if (target != current)
+        {
+            GoToMove(target);
+        }
+    }
+
     public void FitToContent()
     {
         View.FitToContent();
@@ -203,12 +227,14 @@ public partial class GraphicsPanel : UserControl
     private MachiningSetup? _setup;
 
     /// <summary>Nova trajetória: recria o bruto. Programa novo começa no início; edição mostra a peça pronta.</summary>
-    public void SetToolPath(ToolPath path, IReadOnlyList<PathPolyline> figures, bool fit)
+    public void SetToolPath(ToolPath path, IReadOnlyList<PathPolyline> figures, bool fit, double rapidRate)
     {
+        _timing = rapidRate > 0 ? MoveTiming.Build(path, rapidRate) : null; // DESK-SIM-01: relógio do play pelo tempo de máquina
         Pause();
         bool machineChanged = _path?.Machine != path.Machine;
         _path = path;
         _passStarts = PathPasses.Starts(path.Moves);
+        _moveLines = path.Moves.Select(m => m.LineNumber).ToArray();
         View.SetToolPath(path, figures);
 
         // O que faz sentido para o tipo de máquina
@@ -216,16 +242,16 @@ public partial class GraphicsPanel : UserControl
         SectionCheck.IsVisible = lathe;
         YLabel.IsVisible = !lathe;
         YBox.IsVisible = !lathe;
-        int moveCount = Math.Max(1, path.Moves.Count);
-        ToolMarks.SetMarks(path.ToolChanges, change => change.MoveIndex / (double)moveCount);
+        double total = Math.Max(1e-9, TotalTime);
+        ToolMarks.SetMarks(path.ToolChanges, change => TimeAtMove(change.MoveIndex) / total, TimeAtMove(path.Moves.Count) / total);
         if (machineChanged)
         {
             ApplyMode();
         }
 
         _updatingSlider = true;
-        PositionSlider.Maximum = Math.Max(1, path.Moves.Count);
-        PositionSlider.Value = path.Moves.Count;
+        PositionSlider.Maximum = Math.Max(1e-6, TotalTime);
+        PositionSlider.Value = PositionSlider.Maximum;
         _updatingSlider = false;
 
         _fitOnNextFrame |= fit;
@@ -310,16 +336,146 @@ public partial class GraphicsPanel : UserControl
 
     // ───────────────────────── Execução ─────────────────────────
 
-    private bool LineMode => ModeCombo.SelectedIndex == 0;
+    /// <summary>DESK-SIM-01 S2: velocidades do play em vezes o tempo real da máquina (as mesmas do web).</summary>
+    public static readonly int[] SpeedPresets = [1, 2, 5, 10, 20, 50, 100];
 
-    /// <summary>Linha a linha: 0,5 a ~150 linhas/s. Contínuo: 10 a 100.000 mm/s (escala logarítmica).</summary>
-    private double Speed => LineMode ? 0.5 * Math.Pow(10, SpeedSlider.Value / 40) : 10 * Math.Pow(10, SpeedSlider.Value / 25);
+    private const int DefaultSpeedIndex = 3; // 10×
 
-    private void UpdateSpeed()
+    private int _speedIndex = DefaultSpeedIndex;
+    private MoveTiming? _timing;
+    private double _playTime;
+    private (int Generation, int Move, double Travelled) _moveBase = (-1, -1, 0); // só na fila de fundo
+
+    /// <summary>Velocidade escolhida (vezes o tempo real). A janela guarda nas configurações.</summary>
+    public int SpeedFactor
     {
-        SpeedLabel.Text = LineMode ? $"{Speed:0.#} linhas/s" : $"{Speed:0} mm/s";
-        SpeedButton.Content = $"⏱ {SpeedLabel.Text} ▾";
-        _timer.Interval = TimeSpan.FromMilliseconds(LineMode ? 20 : 30);
+        get => SpeedPresets[_speedIndex];
+        set => SetSpeedIndex(Array.IndexOf(SpeedPresets, value) is >= 0 and var i ? i : DefaultSpeedIndex, user: false);
+    }
+
+    /// <summary>O usuário mudou a velocidade (para guardar).</summary>
+    public event EventHandler? SpeedChanged;
+
+    private void SetSpeedIndex(int index, bool user)
+    {
+        _speedIndex = Math.Clamp(index, 0, SpeedPresets.Length - 1);
+        SpeedButton.Content = $"⏱ {SpeedPresets[_speedIndex]}× ▾";
+        SpeedDownButton.IsEnabled = _speedIndex > 0;
+        SpeedUpButton.IsEnabled = _speedIndex < SpeedPresets.Length - 1;
+        for (int i = 0; i < SpeedList.Children.Count; i++)
+        {
+            SpeedList.Children[i].Classes.Set("selected", i == _speedIndex);
+            if (SpeedList.Children[i] is Button b)
+            {
+                b.FontWeight = i == _speedIndex ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal;
+            }
+        }
+
+        if (user)
+        {
+            SpeedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Tempo de máquina (s) no início do movimento: onde o relógio do play recomeça depois de um salto (sem tempos: o índice).</summary>
+    private double TimeAtMove(int moveIndex) => _timing?.StartOf(moveIndex) ?? moveIndex;
+
+    /// <summary>Tempo total do programa (s); sem tempos, o número de movimentos.</summary>
+    private double TotalTime => _timing?.Total ?? _path?.Moves.Count ?? 0;
+
+    /// <summary>Movimentos feitos no instante "seconds" (o em andamento conta quando já terminou).</summary>
+    private int MoveAtTime(double seconds)
+    {
+        if (_timing is null)
+        {
+            return (int)Math.Round(seconds);
+        }
+
+        if (seconds >= _timing.Total)
+        {
+            return _timing.Count;
+        }
+
+        TimedPose pose = _timing.At(seconds);
+        return pose.MoveIndex + (pose.Fraction >= 1 ? 1 : 0);
+    }
+
+    /// <summary>"m:ss" (ou "h:mm:ss") do tempo de máquina, como no web.</summary>
+    internal static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
+        return t.TotalHours >= 1
+            ? t.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    }
+
+    /// <summary>Troca de ferramenta antes ou depois da posição atual (null = não há).</summary>
+    private ToolChange? ToolChangeNear(bool next)
+    {
+        if (_path is null)
+        {
+            return null;
+        }
+
+        int position = _deferredTarget ?? _lastFrame?.MoveIndex ?? 0;
+        IReadOnlyList<ToolChange> changes = _path.ToolChanges;
+        return next ? changes.FirstOrDefault(c => c.MoveIndex > position) : changes.LastOrDefault(c => c.MoveIndex < position);
+    }
+
+    private void GoToToolChange(ToolChange? change)
+    {
+        if (change is not { } c)
+        {
+            return;
+        }
+
+        Pause();
+        GoToMove(c.MoveIndex);
+        LineRequested?.Invoke(this, c.LineNumber);
+    }
+
+    private void ShowBarBalloon(double x)
+    {
+        if (_path is not { Moves.Count: > 0 } path)
+        {
+            return;
+        }
+
+        const double edge = 10; // o controle deslizante reserva metade do botão de cada lado
+        double fraction = Math.Clamp((x - edge) / Math.Max(1, PositionSlider.Bounds.Width - 2 * edge), 0, 1);
+        double seconds = fraction * TotalTime;
+        int move = Math.Clamp(MoveAtTime(seconds), 0, path.Moves.Count - 1);
+        Move m = path.Moves[move];
+        ToolTip.SetTip(PositionSlider, $"linha {m.LineNumber} · T{m.Tool} · {Clock(seconds)}");
+        ToolTip.SetIsOpen(PositionSlider, true);
+    }
+
+    /// <summary>
+    /// Leva a simulação ao ponto "fraction" do movimento "move" (fila de fundo). O começo do movimento fica guardado em
+    /// <see cref="_moveBase"/>, para medir o que já foi andado dentro dele.
+    /// </summary>
+    private void AdvanceTo(IMaterialSimulation s, int generation, int move, double fraction, double length)
+    {
+        if (s.IsFinished || s.CurrentMoveIndex > move)
+        {
+            return;
+        }
+
+        if (s.CurrentMoveIndex < move)
+        {
+            s.RunToMove(move);
+            _moveBase = (generation, move, s.Travelled);
+        }
+        else if (_moveBase.Generation != generation || _moveBase.Move != move)
+        {
+            _moveBase = (generation, move, s.Travelled); // chegou aqui por um salto: está no começo do movimento
+        }
+
+        double distance = _moveBase.Travelled + fraction * length - s.Travelled;
+        if (distance > 1e-9)
+        {
+            s.Advance(distance);
+        }
     }
 
     private void Play()
@@ -332,6 +488,11 @@ public partial class GraphicsPanel : UserControl
         if (_lastFrame is { IsFinished: true })
         {
             Enqueue(s => s.Reset()); // terminou: recomeça do bruto
+            _playTime = 0;
+        }
+        else
+        {
+            _playTime = TimeAtMove(_deferredTarget ?? _lastFrame?.MoveIndex ?? 0);
         }
 
         _clock.Restart();
@@ -371,17 +532,26 @@ public partial class GraphicsPanel : UserControl
         double seconds = Math.Min(0.1, (now - _lastTick).TotalSeconds);
         _lastTick = now;
 
-        if (LineMode)
+        // DESK-SIM-01 S2: o relógio anda no tempo da máquina × velocidade; cada movimento dura o que a máquina levaria
+        if (_timing is null || _path is null || _path.Moves.Count == 0)
         {
-            // Linha a linha suave: a ferramenta percorre a linha (e os retornos dos ciclos) em 1/velocidade s
-            double lines = Speed * seconds;
-            IReadOnlyList<Move> moves = _path?.Moves ?? [];
-            Enqueue(s => LinePacing.Advance(s, moves, lines));
+            Pause();
             return;
         }
 
-        double distance = Speed * seconds;
-        Enqueue(s => s.Advance(distance));
+        _playTime += seconds * SpeedFactor;
+        if (_playTime >= _timing.Total)
+        {
+            Enqueue(s => s.RunToEnd());
+            Pause();
+            return;
+        }
+
+        TimedPose pose = _timing.At(_playTime);
+        int move = Math.Min(pose.MoveIndex, _path.Moves.Count - 1);
+        double fraction = Math.Clamp(pose.Fraction, 0, 1), length = _path.Moves[move].Length;
+        int generation = _generation;
+        Enqueue(s => AdvanceTo(s, generation, move, fraction, length));
     }
 
     private void NextPass()
@@ -429,11 +599,12 @@ public partial class GraphicsPanel : UserControl
         {
             _deferredTarget = null;
             _updatingSlider = true;
-            PositionSlider.Value = _lastFrame?.MoveIndex ?? 0;
+            PositionSlider.Value = TimeAtMove(_lastFrame?.MoveIndex ?? 0);
             _updatingSlider = false;
             return;
         }
 
+        _playTime = TimeAtMove(moveIndex); // com play rodando, continua dali (DESK-SIM-01)
         if (_pendingWork > 0)
         {
             _deferredTarget = moveIndex;
@@ -915,9 +1086,12 @@ public partial class GraphicsPanel : UserControl
         int pass = _passStarts.Length == 0 ? 0 : PathPasses.PassOf(_passStarts, Math.Min(frame.MoveIndex, Math.Max(0, frame.MoveCount - 1))) + 1;
         PassText.Text = _passStarts.Length == 0 ? "—" : $"{pass} / {_passStarts.Length}";
 
+        // DESK-SIM-01 S3: a barra e o relógio em tempo de máquina (no play, o relógio do play; parado, o começo do movimento)
+        double now = frame.IsFinished ? TotalTime : _timer.IsEnabled ? Math.Min(_playTime, TotalTime) : TimeAtMove(frame.MoveIndex);
         _updatingSlider = true;
-        PositionSlider.Value = frame.MoveIndex;
+        PositionSlider.Value = now;
         _updatingSlider = false;
+        TimeText.Text = Clock(now) + " / " + Clock(TotalTime);
 
         string state = frame.IsFinished ? "Peça pronta (⏮ volta ao bruto)" : $"Movimento {frame.MoveIndex + 1} de {frame.MoveCount}";
         if (frame.CollisionCount > 0)
