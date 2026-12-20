@@ -140,6 +140,7 @@ public partial class MainWindow : Window
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
         Graphics.ToolSettingsRequested += async (_, _) => await OpenMachineSettingsAsync();
         Statistics.DiameterOf = EffectiveDiameter;
+        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.Tools(_settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         Closing += OnWindowClosing;
@@ -712,7 +713,7 @@ public partial class MainWindow : Window
         _editedSinceAnalysis = false;
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
         PlayIfAsked();
-        Statistics.Show(analysis);
+        Statistics.Show(analysis, Editor.Text);
         RefreshCamNotes();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
         _lineMotions.Update(analysis.ToolPath);
