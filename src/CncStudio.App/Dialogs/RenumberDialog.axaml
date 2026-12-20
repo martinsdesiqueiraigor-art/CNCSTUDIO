@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CncStudio.App.Dialogs.RenumberDialog"
         Title="Renumerar blocos"
-        Width="340" SizeToContent="Height"
+        Width="460" SizeToContent="Height"
         CanResize="False" WindowStartupLocation="CenterOwner">
   <StackPanel Margin="16" Spacing="10">
     <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto">
@@ -15,6 +15,14 @@
     <RadioButton x:Name="AllBlocksOption" GroupName="Mode" Content="Numerar todos os blocos" IsChecked="True" />
     <RadioButton x:Name="ExistingOption" GroupName="Mode" Content="Só os blocos que já têm N" />
     <RadioButton x:Name="RemoveOption" GroupName="Mode" Content="Remover todos os números" />
+
+    <Border CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SubtleBorder}" Padding="12,8" Margin="0,4,0,0">
+      <StackPanel Spacing="3">
+        <TextBlock Text="antes → depois" Opacity="0.7" FontFamily="Cascadia Mono,Consolas,monospace" />
+        <TextBlock x:Name="PreviewText" FontFamily="Cascadia Mono,Consolas,monospace" TextWrapping="NoWrap" />
+      </StackPanel>
+    </Border>
+    <TextBlock x:Name="CountText" Opacity="0.7" />
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
       <Button x:Name="OkButton" Content="Renumerar" IsDefault="True" />
