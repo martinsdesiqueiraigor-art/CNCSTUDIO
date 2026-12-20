@@ -76,6 +76,11 @@ public partial class MainWindow
         }
 
         ShowFilePage(false);
+        if (MachineHost.IsVisible)
+        {
+            ShowMachinePage(false);
+        }
+
         if (_editorCollapsed && _codeLayout != LayoutSim)
         {
             SetEditorCollapsed(false);
@@ -91,7 +96,8 @@ public partial class MainWindow
     {
         ColumnDefinitions columns = MainArea.ColumnDefinitions;
         // SETUP-DESK-01: o Setup aberto divide a tela com o editor (editor 1/3, setup 2/3) em qualquer modo
-        bool setup = SetupHost.IsVisible;
+        // DESK-DNC-01: a aba Máquina divide a tela do mesmo jeito
+        bool setup = SetupHost.IsVisible || MachineHost.IsVisible;
         bool graph = setup || _editorCollapsed || _codeLayout != LayoutEdit;
         if (_editorCollapsed)
         {
@@ -120,10 +126,12 @@ public partial class MainWindow
     private void UpdateTopTabs()
     {
         bool file = FilePage.IsVisible;
+        bool machine = !file && MachineHost.IsVisible;
         TabFileButton.Classes.Set("on", file);
-        TabEditButton.Classes.Set("on", !file && _codeLayout == LayoutEdit);
-        TabSplitButton.Classes.Set("on", !file && _codeLayout == LayoutSplit);
-        TabSimButton.Classes.Set("on", !file && _codeLayout == LayoutSim);
+        TabEditButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutEdit);
+        TabSplitButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSplit);
+        TabSimButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSim);
+        TabMachineButton.Classes.Set("on", machine);
     }
 
     /// <summary>Página Arquivo por cima do editor e do gráfico; a lista dos recentes é refeita ao abrir.</summary>

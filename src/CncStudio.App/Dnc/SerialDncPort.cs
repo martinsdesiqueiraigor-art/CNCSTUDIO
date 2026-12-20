@@ -185,4 +185,40 @@ public static class SerialDncPort
             }
         }
     }, CancellationToken.None);
+    /// <summary>
+    /// Testar cabo: com um jumper entre os pinos 2 e 3 do adaptador, o que sai volta (como no web).
+    /// Resultado: "ok", "nada voltou", "voltou diferente: ..." ou "erro: ...".
+    /// </summary>
+    public static Task<string> LoopbackAsync(string portName, DncProfile profile) => Task.Run(async () =>
+    {
+        const string text = "CASILLAS TESTE 0123456789 G01 X-12.5 Z3.\r\n";
+        byte[] output = System.Text.Encoding.ASCII.GetBytes(text);
+        SerialPort port;
+        try { port = Open(portName, profile); }
+        catch (InvalidOperationException e) { return "erro: " + e.Message; }
+        using (port)
+        {
+            try
+            {
+                port.DiscardInBuffer();
+                port.Write(output, 0, output.Length);
+                var back = new List<byte>();
+                double limit = 1.5 + output.Length * DncSendPacer.ByteSeconds(profile);
+                var clock = Stopwatch.StartNew();
+                while (back.Count < output.Length && clock.Elapsed.TotalSeconds < limit)
+                {
+                    back.AddRange(ReadAvailable(port));
+                    await Task.Delay(PollMs);
+                }
+
+                if (back.Count == 0) return "nada voltou";
+                string got = System.Text.Encoding.ASCII.GetString(back.ToArray());
+                return got == text ? "ok" : "voltou diferente: " + (got.Length > 60 ? got[..60] : got).ReplaceLineEndings(" ");
+            }
+            catch (Exception e)
+            {
+                return "erro: " + e.Message;
+            }
+        }
+    });
 }
