@@ -40,6 +40,20 @@ public partial class MachineSettingsDialog : Window
 
         OkButton.Click += (_, _) => Close(BuildResult());
         CancelButton.Click += (_, _) => Close(null);
+        VersionText.Text = "Casillas Code " + CncStudio.App.Diagnostics.ErrorHandling.Version.Display;
+        AboutLicensesButton.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
+        AboutLogsButton.Click += (_, _) =>
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(CncStudio.App.Diagnostics.ErrorHandling.Folder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CncStudio.App.Diagnostics.ErrorHandling.Folder) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                // sem programa para abrir a pasta: nada a fazer
+            }
+        };
         OpenToolsButton.Click += (_, _) => CloseAndOpenSetup(SetupPanel.StepTools);
         OpenZerosButton.Click += (_, _) => CloseAndOpenSetup(SetupPanel.StepPosition);
     }

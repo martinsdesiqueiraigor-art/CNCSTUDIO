@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CncStudio.App.Dialogs.MachineSettingsDialog"
-        Title="Configuração da máquina"
-        Width="620" Height="600"
+        Title="Configurações"
+        Width="900" Height="620"
         MinWidth="520" MinHeight="420"
         WindowStartupLocation="CenterOwner">
   <DockPanel Margin="16">
@@ -24,8 +24,8 @@
       </StackPanel>
     </Border>
 
-    <TabControl>
-      <TabItem Header="Limites de curso">
+    <TabControl TabStripPlacement="Left">
+      <TabItem Header="Máquina · limites de curso" FontSize="14">
         <StackPanel Margin="0,8,0,0" Spacing="8">
           <CheckBox x:Name="LimitsEnabledCheck" Content="Avisar quando o programa passar dos limites" />
           <TextBlock TextWrapping="Wrap" Opacity="0.75"
@@ -46,7 +46,7 @@
         </StackPanel>
       </TabItem>
 
-      <TabItem Header="Programa">
+      <TabItem Header="Programa · tempo e números" FontSize="14">
         <StackPanel Margin="0,8,0,0" Spacing="10">
           <TextBlock Text="Números sem ponto decimal no Fanuc (ex.: X10)" FontWeight="SemiBold" />
           <RadioButton x:Name="IntegerMmOption" GroupName="Integers" Content="X10 = 10 mm (modo calculadora — padrão dos CAMs)" />
@@ -66,6 +66,17 @@
           </StackPanel>
           <TextBlock TextWrapping="Wrap" Opacity="0.75"
                      Text="O tempo estimado não considera aceleração: em programas com muitos movimentos curtos o tempo real é maior." />
+        </StackPanel>
+      </TabItem>
+
+      <TabItem Header="Sobre" FontSize="14">
+        <StackPanel Margin="16,8,0,0" Spacing="10">
+          <TextBlock x:Name="VersionText" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="Guardado neste computador. Funciona sem internet (a conta confere a licença a cada 6 horas, com 7 dias de folga)." TextWrapping="Wrap" Opacity="0.75" />
+          <WrapPanel>
+            <Button x:Name="AboutLicensesButton" Content="Licenças de terceiros" Margin="0,0,8,0" />
+            <Button x:Name="AboutLogsButton" Content="Abrir a pasta de registros" />
+          </WrapPanel>
         </StackPanel>
       </TabItem>
     </TabControl>
