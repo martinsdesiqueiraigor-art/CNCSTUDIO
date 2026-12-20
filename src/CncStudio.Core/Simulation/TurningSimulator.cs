@@ -278,12 +278,16 @@ public sealed class TurningSimulator : IMaterialSimulation
         bool removed = false;
         Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
         bool sweep = insert is not null && Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6; // trecho que toca o eixo não varre a pastilha
-        for (int k = cut.InsertOnly && sweep ? last + 1 : first; k <= last; k++) // CODE-BEDAME-RAIO-01: só a pastilha (no eixo, o retângulo)
+        bool stamps = !(cut.InsertOnly && sweep); // CODE-BEDAME-RAIO-01: só a pastilha (no eixo, o retângulo)
+        // TORNO-RAIO-PONTA-01: no torneamento a faixa é só a ponta teórica (meia fatia para +Z); antes ia ± raio e cortava além do ponto em Z
+        double tip = Math.Min(cut.HalfWidth, spacing) / 2;
+        double halfWidth = cut.TipOnly ? tip : cut.HalfWidth, offset = cut.TipOnly ? tip : cut.Offset;
+        for (int k = stamps ? first : last + 1; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
             removed |= cut.RadialWidth > 0
                 ? _stock.CutRing(p.Z + cut.Offset, p.X, cut.RadialWidth, cut.HalfWidth, _moves[_moveIndex].Tool) // TORNO-BEDAME-FACE-01
-                : _stock.Cut(p.Z + cut.Offset, p.X, cut.HalfWidth, drillRadius, _moves[_moveIndex].Tool);
+                : _stock.Cut(p.Z + offset, p.X, halfWidth, drillRadius, _moves[_moveIndex].Tool);
         }
 
         // CODE-TORNO-01: a pastilha inteira varre o trecho de uma vez (envoltória do começo e do fim: a pastilha é convexa)
