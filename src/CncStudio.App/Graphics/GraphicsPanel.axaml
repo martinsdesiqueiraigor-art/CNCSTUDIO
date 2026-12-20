@@ -187,17 +187,12 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <Button x:Name="SpeedDownButton" Classes="speed" Content="−" ToolTip.Tip="Mais devagar" />
           <Button x:Name="SpeedButton" Padding="8,2" Height="34" CornerRadius="8" FontSize="12" VerticalAlignment="Center"
-                  ToolTip.Tip="Modo e velocidade da execução">
+                  ToolTip.Tip="Velocidade do play: vezes o tempo real da máquina">
             <Button.Flyout>
               <Flyout Placement="TopEdgeAlignedRight">
-                <StackPanel Spacing="6" Width="230">
-                  <ComboBox x:Name="ModeCombo" SelectedIndex="0" HorizontalAlignment="Stretch" ToolTip.Tip="Como a execução avança">
-                    <ComboBoxItem Content="Linha a linha" />
-                    <ComboBoxItem Content="Contínuo" />
-                  </ComboBox>
-                  <TextBlock Text="Velocidade" FontSize="12" Foreground="{DynamicResource TextMuted}" />
-                  <Slider x:Name="SpeedSlider" Minimum="0" Maximum="100" Value="40" />
-                  <TextBlock x:Name="SpeedLabel" FontSize="12" Foreground="{DynamicResource TextMuted}" />
+                <StackPanel Spacing="2" Width="200">
+                  <TextBlock Text="Vezes o tempo da máquina" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="4,0,0,4" />
+                  <StackPanel x:Name="SpeedList" Spacing="2" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>

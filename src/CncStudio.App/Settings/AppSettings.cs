@@ -125,6 +125,9 @@ public sealed class AppSettings
     /// <summary>SETUP-DESK-01 S4: porta-ferramenta da última fresa salva no Setup (Ø e comprimento); a fresa nova começa com ele (como no web).</summary>
     public double? LastHolderDiameter { get; set; }
 
+    /// <summary>DESK-SIM-01: velocidade do play em vezes o tempo da máquina (1, 2, 5, 10, 20, 50, 100). Ausente = 10×.</summary>
+    public int? SimSpeed { get; set; }
+
     public double? LastHolderLength { get; set; }
 
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>

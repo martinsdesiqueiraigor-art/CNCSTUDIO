@@ -170,6 +170,17 @@ public partial class MainWindow : Window
         DiagnosticsList.SelectionChanged += OnDiagnosticSelected;
 
         Graphics.LineReached += (_, line) => ShowExecutingLine(line); // execução: o editor acompanha
+        // DESK-SIM-01: velocidade do play guardada nas configurações
+        if (_settings.SimSpeed is { } speed)
+        {
+            Graphics.SpeedFactor = speed;
+        }
+
+        Graphics.SpeedChanged += (_, _) =>
+        {
+            _settings.SimSpeed = Graphics.SpeedFactor;
+            _settings.Save();
+        };
         Graphics.LineRequested += (_, line) => GoToLine(line);          // clique na trajetória
 
         // Atalhos capturados antes do editor (rota "tunnel")
@@ -739,7 +750,7 @@ public partial class MainWindow : Window
         CurrentAnalysis = analysis;
         bool follow = _editedSinceAnalysis && !_fitOnNextAnalysis; // digitando: a simulação vai à linha que está sendo escrita
         _editedSinceAnalysis = false;
-        Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis);
+        Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
         PlayIfAsked();
         Statistics.Show(analysis);
         RefreshCamNotes();
