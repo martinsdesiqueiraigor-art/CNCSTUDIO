@@ -33,11 +33,6 @@ public partial class MainWindow
             b.Click += (_, _) => ShowFilePage(false);
         }
 
-        foreach (MenuItem item in new[] { FanucSampleButton, SiemensSampleButton, LatheFanucSampleButton, LatheSiemensSampleButton, MoreSamplesButton })
-        {
-            item.Click += (_, _) => ShowFilePage(false);
-        }
-
         // Máquina: o texto no topo abre o mesmo menu do combo de antes (Automático, Fresa, Torno)
         MachineAutoItem.Click += (_, _) => MachineCombo.SelectedIndex = 0;
         MachineMillItem.Click += (_, _) => MachineCombo.SelectedIndex = 1;
@@ -136,50 +131,6 @@ public partial class MainWindow
 
         FilePage.IsVisible = show;
         UpdateTopTabs();
-    }
-
-    private void FillRecentList()
-    {
-        RecentList.Children.Clear();
-        if (_settings.RecentFiles.Count == 0)
-        {
-            RecentList.Children.Add(new TextBlock
-            {
-                Text = "Nenhum programa aberto ainda. Os que você abrir ou salvar aparecem aqui.",
-                Margin = new Thickness(8, 4), TextWrapping = TextWrapping.Wrap, Classes = { "key" },
-            });
-            return;
-        }
-
-        foreach (string path in _settings.RecentFiles)
-        {
-            var name = new TextBlock { Text = Path.GetFileName(path), FontSize = 14, FontWeight = FontWeight.SemiBold };
-            var folder = new TextBlock
-            {
-                Text = Path.GetDirectoryName(path) ?? "", TextTrimming = TextTrimming.CharacterEllipsis, Classes = { "key" },
-            };
-            var row = new Button
-            {
-                Classes = { "filerow" },
-                Content = new StackPanel { Spacing = 1, Children = { name, folder } },
-            };
-            ToolTip.SetTip(row, path);
-            row.Click += (_, _) =>
-            {
-                ShowFilePage(false);
-                if (File.Exists(path))
-                {
-                    OpenPath(path);
-                }
-                else
-                {
-                    _settings.RecentFiles.Remove(path);
-                    _settings.Save();
-                    AnalysisStatus.Text = $"Arquivo não encontrado (removido da lista): {path}";
-                }
-            };
-            RecentList.Children.Add(row);
-        }
     }
 
     private void ShowStatistics(bool show)
