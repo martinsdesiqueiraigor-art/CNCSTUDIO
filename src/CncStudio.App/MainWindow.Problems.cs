@@ -22,8 +22,27 @@ public partial class MainWindow
     private readonly TextBlock _problemLine = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace"), FontSize = 12, Opacity = 0.75 };
     private readonly TextBlock _problemAdvice = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.85 };
 
+    /// <summary>DESK-MARCAS-01: clique no ícone da margem abre o cartão naquele problema.</summary>
+    private void OpenProblemAt(ParseDiagnostic target)
+    {
+        List<ParseDiagnostic> ordered = OrderedProblems();
+        int index = ordered.FindIndex(d => d == target);
+        if (index < 0 || _problemFlyout is null)
+        {
+            return;
+        }
+
+        _problemIndex = index - 1;
+        StepProblem(1);
+        if (!_problemFlyout.IsOpen)
+        {
+            _problemFlyout.ShowAt(Editor);
+        }
+    }
+
     private void WireProblemsCard()
     {
+        _problemMarks.IconClicked = OpenProblemAt;
         var previous = new Button { Content = "‹ Anterior", MinWidth = 96 };
         var next = new Button { Content = "Próximo ›", MinWidth = 96 };
         previous.Click += (_, _) => StepProblem(-1);
