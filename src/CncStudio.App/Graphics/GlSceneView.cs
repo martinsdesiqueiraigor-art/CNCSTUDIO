@@ -52,6 +52,24 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     /// <summary>Câmera atual (vistas prontas, ajustar e o mouse mudam).</summary>
     public SceneCamera Camera { get; set; } = new(Point3.Origin, 200, 35, 30);
 
+    /// <summary>
+    /// DESK-3D-01: vista sem perspectiva (Frente, Topo e Lado), como no web; a Isométrica segue em
+    /// perspectiva. Sem perspectiva, arrastar com o botão esquerdo desloca em vez de girar (igual ao web).
+    /// </summary>
+    public bool Orthographic { get; set; }
+
+    /// <summary>
+    /// DESK-3D-01: liga as vistas do Code (Frente, Topo e Lado sem perspectiva; "ajustar" só na peça).
+    /// O CAM, que também usa esta vista, fica como estava.
+    /// </summary>
+    public bool CodeViews { get; set; }
+
+    /// <summary>Distância do último "ajustar": o recorte da vista sem perspectiva não corta a peça com muito zoom.</summary>
+    private double _fitReach;
+
+    /// <summary>Olho usado na luz e no clique: o da perspectiva ou o da vista sem perspectiva.</summary>
+    private Point3 EyePoint => Orthographic ? Camera.OrthographicEye(_fitReach) : Camera.Eye;
+
     public bool LightTheme { get; set; }
 
     /// <summary>Clique simples (sem arrastar) com o botão esquerdo: raio do olho pelo ponto clicado.</summary>
@@ -93,7 +111,11 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
-        Camera = SceneCamera.Fit(_snapshot.Bounds, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        // DESK-3D-01: o "ajustar" enquadra a peça, não a placa nem a morsa (sem peça, a cena toda)
+        Bounds3 part = CodeViews ? SceneCamera.PartBounds(_snapshot.Objects) : Bounds3.Empty;
+        Camera = SceneCamera.Fit(part.IsEmpty ? _snapshot.Bounds : part, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        Orthographic = CodeViews && view != SceneView.Isometric;
+        _fitReach = Camera.Distance;
         RequestNextFrameRendering();
     }
 
@@ -196,8 +218,10 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         SyncMeshes(gl, snapshot);
-        float[] mvp = Camera.ViewProjection(width / (double)height);
-        Point3 eye = Camera.Eye;
+        float[] mvp = Orthographic
+            ? Camera.OrthographicViewProjection(width / (double)height, _fitReach)
+            : Camera.ViewProjection(width / (double)height);
+        Point3 eye = EyePoint;
 
         gl.UseProgram(_meshProgram);
         fixed (float* m = mvp)
@@ -587,7 +611,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         double dx = to.X - from.X, dy = to.Y - from.Y;
-        if (_panning)
+        if (_panning || Orthographic)
         {
             double mmPerPixel = 2 * Camera.Distance * Math.Tan(Camera.FieldOfView * Math.PI / 360) / Math.Max(1, Bounds.Height);
             Camera = Camera.Pan(-dx * mmPerPixel, dy * mmPerPixel);
@@ -623,6 +647,18 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double nx = ((x / width) * 2) - 1, ny = 1 - ((y / height) * 2);
         (Point3 right, Point3 up, Point3 back) = Camera.Axes();
         double kx = nx * tan * (width / height), ky = ny * tan;
+        if (Orthographic)
+        {
+            // Sem perspectiva: raios paralelos, saindo do ponto da tela no plano do olho
+            double half = Camera.OrthographicHalfHeight;
+            Point3 e = EyePoint;
+            double ox = nx * half * (width / height), oy = ny * half;
+            var origin = new Point3(e.X + right.X * ox + up.X * oy, e.Y + right.Y * ox + up.Y * oy, e.Z + right.Z * ox + up.Z * oy);
+            // tolerância: os mesmos ~6 pixels, vistos do olho recuado (o clique mede ângulo a partir da origem)
+            double reach = Math.Max(1e-6, Math.Sqrt(Math.Pow(e.X - Camera.Target.X, 2) + Math.Pow(e.Y - Camera.Target.Y, 2) + Math.Pow(e.Z - Camera.Target.Z, 2)));
+            return (origin, new Point3(-back.X, -back.Y, -back.Z), 6 * 2 * half / height / reach);
+        }
+
         double dx = (right.X * kx) + (up.X * ky) - back.X;
         double dy = (right.Y * kx) + (up.Y * ky) - back.Y;
         double dz = (right.Z * kx) + (up.Z * ky) - back.Z;

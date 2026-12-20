@@ -68,6 +68,25 @@ public sealed record SceneCamera(Point3 Target, double Distance, double Azimuth,
         return camera with { Distance = distance };
     }
 
+    /// <summary>
+    /// DESK-3D-01: caixa só da peça (material e face de corte), para o "ajustar" do desktop enquadrar
+    /// a peça e não a placa nem a morsa. Vazia quando a cena não tem material.
+    /// </summary>
+    public static Bounds3 PartBounds(IEnumerable<SceneObjectState> objects)
+    {
+        Bounds3 box = Bounds3.Empty;
+        foreach (SceneObjectState o in objects)
+        {
+            if (o.Visible && o.Role is SceneRole.Material or SceneRole.Section && o.Mesh.VertexCount > 0)
+            {
+                Bounds3 b = o.Mesh.Bounds;
+                box = box.Include(b.Min + o.Offset).Include(b.Max + o.Offset);
+            }
+        }
+
+        return box;
+    }
+
     /// <summary>Parte da tela que a caixa ocupa no "ajustar" (o resto é folga nas bordas).</summary>
     public const double FitFill = 0.9;
 
@@ -128,16 +147,6 @@ public sealed record SceneCamera(Point3 Target, double Distance, double Azimuth,
     /// <summary>Matriz projeção × vista (4×4, por colunas, como o OpenGL espera).</summary>
     public float[] ViewProjection(double aspect)
     {
-        (Point3 s, Point3 u, Point3 b) = Axes();
-        Point3 e = Eye;
-        double[] view =
-        [
-            s.X, u.X, b.X, 0,
-            s.Y, u.Y, b.Y, 0,
-            s.Z, u.Z, b.Z, 0,
-            -(s.X * e.X + s.Y * e.Y + s.Z * e.Z), -(u.X * e.X + u.Y * e.Y + u.Z * e.Z), -(b.X * e.X + b.Y * e.Y + b.Z * e.Z), 1,
-        ];
-
         (double near, double far) = ClipPlanes;
         double f = 1 / Math.Tan(FieldOfView * Math.PI / 180 / 2);
         double[] projection =
@@ -148,6 +157,61 @@ public sealed record SceneCamera(Point3 Target, double Distance, double Azimuth,
             0, 0, 2 * far * near / (near - far), 0,
         ];
 
+        return Multiply(projection, ViewMatrix(Eye));
+    }
+
+    /// <summary>
+    /// DESK-3D-01: matriz projeção × vista sem perspectiva (vistas Frente, Topo e Lado), com o mesmo
+    /// enquadramento da perspectiva no plano do alvo: meia altura = distância × tan(abertura/2), como o
+    /// web (VISTA-ORTO-01). O olho fica em <see cref="OrthographicEye"/>, bem atrás, para nada da cena
+    /// sair do recorte ao aproximar.
+    /// </summary>
+    /// <param name="aspect">Largura ÷ altura da vista.</param>
+    /// <param name="reach">Distância do último "ajustar" (0 = só a distância atual).</param>
+    public float[] OrthographicViewProjection(double aspect, double reach = 0)
+    {
+        double half = OrthographicHalfHeight;
+        double halfWidth = half * Math.Max(aspect, 1e-6);
+        double back = OrthographicBack(reach);
+        double near = Distance / 100, far = back * 2 + Distance * 20;
+        double[] projection =
+        [
+            1 / halfWidth, 0, 0, 0,
+            0, 1 / half, 0, 0,
+            0, 0, -2 / (far - near), 0,
+            0, 0, -(far + near) / (far - near), 1,
+        ];
+
+        return Multiply(projection, ViewMatrix(OrthographicEye(reach)));
+    }
+
+    /// <summary>Meia altura da vista sem perspectiva, em mm.</summary>
+    public double OrthographicHalfHeight => Distance * Math.Tan(FieldOfView * Math.PI / 360);
+
+    /// <summary>Olho da vista sem perspectiva: na mesma direção do <see cref="Eye"/>, mais atrás.</summary>
+    public Point3 OrthographicEye(double reach = 0)
+    {
+        Point3 d = ToEye;
+        double back = OrthographicBack(reach);
+        return new Point3(Target.X + d.X * back, Target.Y + d.Y * back, Target.Z + d.Z * back);
+    }
+
+    private double OrthographicBack(double reach) => Math.Max(Distance, reach) * 4;
+
+    private double[] ViewMatrix(Point3 e)
+    {
+        (Point3 s, Point3 u, Point3 b) = Axes();
+        return
+        [
+            s.X, u.X, b.X, 0,
+            s.Y, u.Y, b.Y, 0,
+            s.Z, u.Z, b.Z, 0,
+            -(s.X * e.X + s.Y * e.Y + s.Z * e.Z), -(u.X * e.X + u.Y * e.Y + u.Z * e.Z), -(b.X * e.X + b.Y * e.Y + b.Z * e.Z), 1,
+        ];
+    }
+
+    private static float[] Multiply(double[] projection, double[] view)
+    {
         var result = new float[16];
         for (int column = 0; column < 4; column++)
         {
