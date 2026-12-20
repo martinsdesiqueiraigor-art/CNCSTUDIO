@@ -143,6 +143,7 @@ public partial class MainWindow : Window
         Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.ToolsFor(CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         CloseMenusOnChoice(); // DESK-3D-01 S0
+        WireProblemsCard(); // DESK-AVISOS-01
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
         Graphics.HighDetail = _settings.HighDetail3D;
         Graphics.OptionsChanged += (_, _) =>
