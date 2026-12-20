@@ -86,9 +86,9 @@ public sealed class AccountApi(HttpClient http)
         {
             await CallAsync("/auth/v1/logout", null, s.AccessToken);
         }
-        catch (AccountApiException)
+        catch (Exception ex) when (ex is AccountApiException or AccountOfflineException)
         {
-            // a vaga já foi liberada; a sessão some do PC de qualquer jeito
+            // a vaga já foi liberada; a sessão some do PC de qualquer jeito (LICENCA-FIX-01: também sem internet)
         }
     }
 

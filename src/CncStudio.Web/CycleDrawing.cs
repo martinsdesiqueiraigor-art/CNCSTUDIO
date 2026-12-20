@@ -26,6 +26,12 @@ internal sealed class CycleDrawing : Control
         Height = 185;
     }
 
+    /// <summary>
+    /// DESK-CICLOS-01: falso na gaveta do desktop (só o ciclo): some o que é do cabeçalho e do recuo
+    /// (rotação, ferramenta, M8, recuo). O web continua com tudo.
+    /// </summary>
+    public bool ShowSetup { get; init; } = true;
+
     /// <summary>Campo em foco: a cota dele acende.</summary>
     public void Focus(string key)
     {
@@ -52,12 +58,15 @@ internal sealed class CycleDrawing : Control
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x2A, 0x31, 0x3C)), null, new Rect(L, T, R - L, A - T));
 
         // Rotação (placa) e ferramenta/aproximação
-        Arc(dc, ["speedMode", "speed", "maxRpm", "direction"], 26, (T + A) / 2, 34, "S · M3/M4");
         Point start = new(W - 40, T - 26);
         Mark(dc, ["appX", "appZ"], start, "início");
-        Tool(dc, ["tool", "comment"], new Point(start.X + 8, start.Y - 4));
-        Mark(dc, ["retX", "retZ"], new Point(W - 14, 12), "recuo", small: true);
-        Label(dc, ["coolant"], "M8", new Point(100, 2), 10.5);
+        if (ShowSetup)
+        {
+            Arc(dc, ["speedMode", "speed", "maxRpm", "direction"], 26, (T + A) / 2, 34, "S · M3/M4");
+            Tool(dc, ["tool", "comment"], new Point(start.X + 8, start.Y - 4));
+            Mark(dc, ["retX", "retZ"], new Point(W - 14, 12), "recuo", small: true);
+            Label(dc, ["coolant"], "M8", new Point(100, 2), 10.5);
+        }
 
         switch (_code)
         {

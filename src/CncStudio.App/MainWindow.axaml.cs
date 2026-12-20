@@ -21,6 +21,7 @@ using CncStudio.Core.Geometry;
 using CncStudio.Core.Statistics;
 using CncStudio.Core.Trajectory;
 using CncStudio.App.Views;
+using SetupTool = CncStudio.Core.Setup.SetupTool;
 
 namespace CncStudio.App;
 
@@ -80,13 +81,12 @@ public partial class MainWindow : Window
             window.Show(this);
             await window.ChooseRightFileAsync();
         };
-        StockSettingsButton.Click += async (_, _) => await OpenStockDialogAsync();
-        Graphics.StockSettingsRequested += async (_, _) => await OpenStockDialogAsync();
-        MoreSamplesButton.Click += async (_, _) => await OpenFileAsync(Path.Combine(AppContext.BaseDirectory, "samples"));
+        Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
 
         UndoButton.Click += (_, _) => Editor.Undo();
+        CycleButton.Click += (_, _) => OpenCycleDrawer();
         RedoButton.Click += (_, _) => Editor.Redo();
         FindButton.Click += (_, _) => OpenSearch(replace: false);
         ReplaceButton.Click += (_, _) => OpenSearch(replace: true);
@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         Editor.AddHandler(PointerWheelChangedEvent, OnEditorWheel, RoutingStrategies.Tunnel);
         SetFontSize(_settings.EditorFontSize);
 
-        // Configuração da máquina (ferramentas, zeros de peça)
+        // Setup e Configuração da máquina
         // Diâmetro efetivo com a mesma regra da compensação (setup → tabela → comentário "FRESA D10" → padrão)
         Graphics.DiameterOf = EffectiveDiameter;
         // Perfil de corte: o do setup do programa ativo; senão, o do pacote do CAM (tipo, raio de canto, ângulo da ponta; UX-04h C2);
@@ -138,27 +138,34 @@ public partial class MainWindow : Window
         Graphics.ProfileOf = tool =>
             SimulationFactory.MillProfiles(_active.Setup, EffectiveDiameter, CamPackageProfiles())(tool);
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
-        Graphics.ToolSettingsRequested += async (_, _) => await OpenMachineSettingsAsync();
+        Graphics.ToolSettingsRequested += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
         Statistics.DiameterOf = EffectiveDiameter;
+        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.ToolsFor(CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
-        MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
+        CloseMenusOnChoice(); // DESK-3D-01 S0
+        WireProblemsCard(); // DESK-AVISOS-01
+        Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
+        Graphics.HighDetail = _settings.HighDetail3D;
+        Graphics.OptionsChanged += (_, _) =>
+        {
+            _settings.StrongColors3D = Graphics.StrongColors;
+            _settings.HighDetail3D = Graphics.HighDetail;
+            _settings.Save();
+        };
         Closing += OnWindowClosing;
         NewButton.Click += (_, _) => NewDocument();
-        ViewTabs.SelectionChanged += (_, _) => SimulationTools.IsVisible = ViewTabs.SelectedIndex == 0;
         CollapseEditorButton.Click += (_, _) => SetEditorCollapsed(!_editorCollapsed);
-        ThemeButton.Click += (_, _) => ApplyTheme(_settings.Theme == "Light" ? "Dark" : "Light");
-        LicensesButton.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
+        ThemeMenuItem.Click += (_, _) => ApplyTheme(_settings.Theme == "Light" ? "Dark" : "Light");
+        LicensesMenuItem.Click += async (_, _) => await new ThirdPartyLicensesWindow().ShowDialog(this);
+        MachineSettingsMenuItem.Click += async (_, _) => await OpenMachineSettingsAsync();
         InitErrorHandling();
         InitAccount(); // LICENCA-DESK-01
         ApplyTheme(_settings.Theme);
         InitModules();
         InitRibbon();
+        InitMachineTab();
         InitToolBanks();
-        RecentButton.Click += (_, _) => ShowRecentMenu();
-        FanucSampleButton.Click += (_, _) => LoadSample("EXEMPLO.nc");
-        SiemensSampleButton.Click += (_, _) => LoadSample("EXEMPLO.mpf");
-        LatheFanucSampleButton.Click += (_, _) => LoadSample(Path.Combine("torno", "EXEMPLO_TORNO.nc"));
-        LatheSiemensSampleButton.Click += (_, _) => LoadSample(Path.Combine("torno", "EXEMPLO_TORNO.mpf"));
+        InitStartPage(); // DESK-INICIO-01
 
         MachineCombo.SelectedIndex = _settings.Machine switch { "Mill" => 1, "Lathe" => 2, _ => 0 };
         MachineCombo.SelectionChanged += (_, _) =>
@@ -170,6 +177,17 @@ public partial class MainWindow : Window
         DiagnosticsList.SelectionChanged += OnDiagnosticSelected;
 
         Graphics.LineReached += (_, line) => ShowExecutingLine(line); // execução: o editor acompanha
+        // DESK-SIM-01: velocidade do play guardada nas configurações
+        if (_settings.SimSpeed is { } speed)
+        {
+            Graphics.SpeedFactor = speed;
+        }
+
+        Graphics.SpeedChanged += (_, _) =>
+        {
+            _settings.SimSpeed = Graphics.SpeedFactor;
+            _settings.Save();
+        };
         Graphics.LineRequested += (_, line) => GoToLine(line);          // clique na trajetória
 
         // Atalhos capturados antes do editor (rota "tunnel")
@@ -182,7 +200,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            LoadSample("EXEMPLO.nc");
+            // DESK-INICIO-01: sem arquivo, o .exe abre no Início do Code (antes abria o EXEMPLO.nc)
+            NewDocument();
+            ShowFilePage(true);
         }
     }
 
@@ -366,6 +386,7 @@ public partial class MainWindow : Window
         UpdateCaretStatus();
         RebuildTabs();
         SetDialect(document.Dialect); // reanalisa
+        RefreshMachineSoon(); // DESK-DNC-01: a aba Máquina mostra o programa da aba ativa
     }
 
     /// <summary>Programa novo, vazio (Ctrl+N).</summary>
@@ -525,17 +546,18 @@ public partial class MainWindow : Window
     private void SetEditorCollapsed(bool collapsed)
     {
         _editorCollapsed = collapsed;
-        ColumnDefinitions columns = MainArea.ColumnDefinitions;
-        columns[0].Width = collapsed ? new GridLength(34) : new GridLength(2, GridUnitType.Star);
-        columns[1].Width = collapsed ? new GridLength(0) : new GridLength(4);
-        columns[2].Width = new GridLength(3, GridUnitType.Star);
+        ApplyCodeColumns();
         foreach (Control child in EditorPane.Children)
         {
             // Só a linha da seta continua à vista
             child.IsVisible = !collapsed || child is Grid;
         }
 
+        // DESK-TEMA-01: recolhido, a barra do editor mostra só a seta
         TabScroll.IsVisible = !collapsed;
+        DialectCombo.IsVisible = !collapsed;
+        EditorTools.IsVisible = !collapsed;
+        EditorMoreButton.IsVisible = !collapsed;
         CollapseEditorButton.Content = collapsed ? "▶" : "◀";
         ToolTip.SetTip(CollapseEditorButton, collapsed ? "Mostrar o editor (F4)" : "Recolher o editor (F4)");
         if (!collapsed)
@@ -557,8 +579,7 @@ public partial class MainWindow : Window
         _colorizer.LightTheme = light;
         Graphics.LightTheme = light;
         Editor.TextArea.TextView.Redraw();
-        ThemeButton.Content = light ? "☾" : "☀";
-        ToolTip.SetTip(ThemeButton, light ? "Mudar para o tema escuro" : "Mudar para o tema claro");
+        ThemeMenuItem.Header = light ? "Tema escuro (azul)" : "Tema claro";
         ApplyCmyk(_settings.Cmyk); // o CMYK só vale no tema escuro: reaplica ao trocar
     }
 
@@ -575,47 +596,6 @@ public partial class MainWindow : Window
         }
 
         _settings.Save();
-    }
-
-    private void ShowRecentMenu()
-    {
-        var menu = new MenuFlyout();
-        if (_settings.RecentFiles.Count == 0)
-        {
-            menu.Items.Add(new MenuItem { Header = "(nenhum arquivo recente)", IsEnabled = false });
-        }
-
-        foreach (string path in _settings.RecentFiles)
-        {
-            var item = new MenuItem { Header = $"{Path.GetFileName(path)}   —   {Path.GetDirectoryName(path)}" };
-            item.Click += (_, _) =>
-            {
-                if (File.Exists(path))
-                {
-                    OpenPath(path);
-                }
-                else
-                {
-                    _settings.RecentFiles.Remove(path);
-                    AnalysisStatus.Text = $"Arquivo não encontrado (removido da lista): {path}";
-                }
-            };
-            menu.Items.Add(item);
-        }
-
-        if (_settings.RecentFiles.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            var clear = new MenuItem { Header = "Limpar a lista" };
-            clear.Click += (_, _) =>
-            {
-                _settings.RecentFiles.Clear();
-                _settings.Save();
-            };
-            menu.Items.Add(clear);
-        }
-
-        menu.ShowAt(RecentButton);
     }
 
     // ───────────────────────── Dialeto ─────────────────────────
@@ -647,6 +627,8 @@ public partial class MainWindow : Window
 
     private void OnEditorTextChanged(object? sender, EventArgs e)
     {
+        RefreshSetupMarks();
+        RefreshMachineSoon();
         if (_isLoading)
         {
             return;
@@ -659,6 +641,7 @@ public partial class MainWindow : Window
             RebuildTabs();
         }
 
+        _editedSinceAnalysis = true;
         _analysisTimer.Stop();
         _analysisTimer.Start();
     }
@@ -735,14 +718,22 @@ public partial class MainWindow : Window
         }
 
         CurrentAnalysis = analysis;
-        Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis);
-        Statistics.Show(analysis);
+        bool follow = _editedSinceAnalysis && !_fitOnNextAnalysis; // digitando: a simulação vai à linha que está sendo escrita
+        _editedSinceAnalysis = false;
+        Graphics.ProgramText = _active.Text.Text; // DESK-3D-01 S5: cotas pelo comentário BRUTO
+        Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
+        PlayIfAsked();
+        ShowStatisticsData(analysis);
         RefreshCamNotes();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
         _lineMotions.Update(analysis.ToolPath);
         _lineMotions.ExecutingLine = 0;
         Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         _fitOnNextAnalysis = false;
+        if (follow)
+        {
+            FollowCaret();
+        }
 
         RefreshDiagnostics();
 
@@ -758,6 +749,7 @@ public partial class MainWindow : Window
             machineName += " (automático)";
         }
 
+        MachineChipText.Text = machineName;
         AnalysisStatus.Text =
             $"{machineName} · {analysis.BlockCount} blocos · {analysis.ToolPath.Moves.Count} movimentos{tools} · " +
             $"tempo estimado {DurationFormat.Format(analysis.Statistics.TotalTime)} · " +
@@ -826,7 +818,16 @@ public partial class MainWindow : Window
     private void ShowExecutingLine(int lineNumber)
     {
         _lineMotions.ExecutingLine = lineNumber;
-        ShowLine(lineNumber);
+        _caretFromSimulation = true; // a simulação move o cursor: não volta a levar a simulação (DESK-SIM-01)
+        try
+        {
+            ShowLine(lineNumber);
+        }
+        finally
+        {
+            _caretFromSimulation = false;
+        }
+
         Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
     }
 
@@ -911,37 +912,48 @@ public partial class MainWindow : Window
     /// DESK-01: o setup que a simulação usa: o bruto do comentário (BRUTO ...) manda, na posição do programa, como no Code web; o mesmo
     /// bruto já no setup (o do CAM) fica, e "Outro bruto" escolhido de propósito vale. O setup salvo não muda.
     /// </summary>
+    /// <summary>DESK-CODE-01: liga a tabela das Estatísticas aos comentários do programa e às ferramentas do Setup e do banco.</summary>
+    private void ShowStatisticsData(ProgramAnalysis? analysis)
+    {
+        Statistics.LatheToolText = _ => null;
+        Statistics.NoteOf = _ => (null, null);
+        if (analysis is not null && StatisticsPane.IsVisible)
+        {
+            var notes = SetupSheetBuilder.Build(_active.Text.Text, analysis, "", null, _ => null).Tools
+                .ToDictionary(t => t.Number, t => (Operation: (string?)t.Description, t.Code));
+            Statistics.NoteOf = n => notes.TryGetValue(n, out var note) ? note : (null, null);
+            MachiningSetup own = SimSetup(analysis);
+            MachiningSetup all = _settings.WithToolKinds(own);
+            var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
+            Statistics.LatheToolText = n =>
+            {
+                double? bankDiameter = null;
+                SetupTool? tool = all.ToolOf(n);
+                if (bank.TryGetValue(n, out var b))
+                {
+                    bankDiameter = b.Diameter;
+                    // broca e macho do banco não entram no WithToolKinds (não são ferramentas de tornear)
+                    if (tool is null && b.Type is { } type && CncStudio.Core.Cam.BankToolTypes.ToToolKind(type) is { } kind && kind is ToolKind.Drill or ToolKind.Tap)
+                    {
+                        tool = new SetupTool { Number = n, Kind = kind, Diameter = b.Diameter ?? 0 };
+                    }
+                }
+
+                if (tool is null || !(tool.IsLathe || tool.Kind is ToolKind.Drill or ToolKind.Tap))
+                {
+                    return null;
+                }
+
+                // ferramenta que só veio do banco: o Ø só aparece se o banco tem um (sem padrão escondido)
+                return Setup.ToolsStep.Describe(tool, own.ToolOf(n) is not null || bankDiameter is not null);
+            };
+        }
+
+        Statistics.Show(analysis, Editor.Text);
+    }
+
     private MachiningSetup SimSetup(ProgramAnalysis analysis) =>
         SetupBinding.ProgramFirst(_active.Setup, analysis.ToolPath.Machine, _active.Text.Text, analysis.ToolPath.CuttingBounds);
-
-    private async Task OpenStockDialogAsync()
-    {
-        MachineKind machine = CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill;
-        Bounds3 cutting = CurrentAnalysis?.ToolPath.CuttingBounds ?? Bounds3.Empty;
-        SetupStock? current = _active.Setup.Stock;
-
-        // CAM-13: o bruto que veio do CAM aparece com a etiqueta "do CAM"; salvar sem editar não o converte em bloco
-        bool fromCam = CncStudio.Core.Cam.CamHandoffCode.StockFromCam(_active.Setup, _active.CamPackage);
-        var dialog = new StockDialog(current, machine, cutting, Editor.Text, fromCam, CamNoteFor(CncStudio.Core.Cam.HandoffNoticeKind.StockDiffers, CncStudio.Core.Cam.HandoffNoticeKind.StepStock, CncStudio.Core.Cam.HandoffNoticeKind.NoStock));
-        StockChoice? choice = await dialog.ShowDialog<StockChoice?>(this);
-        if (choice is null || choice.Unchanged)
-        {
-            return;
-        }
-
-        // O diálogo só edita o bruto: o resto do setup (ferramentas, fixação) é preservado
-        MachiningSetup setup = _active.Setup.Clone();
-        if (choice.Stock is { } stock)
-        {
-            stock.Material = setup.Stock?.Material ?? "Aço";
-        }
-
-        setup.Stock = choice.Stock;
-        _active.Setup = setup;
-        _settings.SetSetup(SetupKey, setup);
-        _settings.Save();
-        StartAnalysis(); // redesenha backplot e refaz a simulação com o bruto novo
-    }
 
     // ───────────────────────── Explicação do código (mouse) ─────────────────────────
 
@@ -1022,6 +1034,21 @@ public partial class MainWindow : Window
     {
         if (ErrorTestKey(e))
         {
+            return;
+        }
+
+        // DESK-CICLOS-01: F9 abre a gaveta de ciclos; Esc fecha
+        if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            OpenCycleDrawer();
+            return;
+        }
+
+        if (e.Key == Key.Escape && CycleHost.IsVisible)
+        {
+            e.Handled = true;
+            CloseCycleDrawer();
             return;
         }
 
@@ -1111,65 +1138,24 @@ public partial class MainWindow : Window
         Search.Open(replace);
     }
 
-    /// <summary>Edita ferramentas, zeros de peça e opções; ao salvar, reanalisa e refaz a simulação.</summary>
+    /// <summary>Edita o que é da máquina; ao salvar, reanalisa e refaz a simulação. DESK-CODE-01: o aviso abre o Setup no passo pedido.</summary>
     private async Task OpenMachineSettingsAsync()
     {
-        IReadOnlyList<int> toolsInProgram = CurrentAnalysis?.ToolPath.Tools ?? [];
-        bool lathe = CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe;
-        var dialog = new MachineSettingsDialog(_settings, toolsInProgram, _active.Setup, ToolSource, lathe);
+        var dialog = new MachineSettingsDialog(_settings);
         AppSettings? edited = await dialog.ShowDialog<AppSettings?>(this);
         if (edited is null)
         {
             return;
         }
 
-
         edited.EditorFontSize = _settings.EditorFontSize;
         _settings = edited;
-        // DESK-01: medidas próprias deste programa (setup)
-        if (dialog.EditedSetup is { } setup)
-        {
-            _active.Setup = setup;
-            _settings.SetSetup(SetupKey, setup);
-        }
-
         _settings.Save();
-        StartAnalysis(); // zeros e números sem ponto mudam a trajetória; a simulação é refeita junto
-    }
-
-    /// <summary>DESK-01: de onde vem a medida da ferramenta, na ordem que o simulador usa (deste programa → CAM → banco → comentário).</summary>
-    private string ToolSource(int tool)
-    {
-        static string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
-        if (_active.Setup.ToolOf(tool) is { } own)
+        StartAnalysis(); // números sem ponto e limites mudam a trajetória; a simulação é refeita junto
+        if (dialog.RequestedStep is { } step)
         {
-            return own.IsLathe ? "Medida deste programa" : $"Medida deste programa: Ø{N(own.Diameter)}";
+            OpenSetupAt(step);
         }
-
-        if (CncStudio.Core.Cam.CamHandoffCode.Diameters(_active.CamPackage).TryGetValue(tool, out double cam) && cam > 0)
-        {
-            return $"Do CAM: Ø{N(cam)}";
-        }
-
-        bool latheProgram = CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe;
-        if (CncStudio.Core.Cam.ToolBankLookup.ToolsFor(latheProgram ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId)
-            .TryGetValue(tool, out CncStudio.Core.Cam.BankTool? bank))
-        {
-            // torno: tipo e raio da ponta (ferramenta de torno não tem Ø)
-            return latheProgram
-                ? $"Do banco do torno: {bank.Name ?? "T" + tool}" + (bank.CornerRadius is > 0 and var r ? $", raio da ponta {N(r)}" : "")
-                : $"Do banco: {bank.Name ?? "T" + tool}" + (bank.Diameter is > 0 and var d ? $", Ø{N(d)}" : "");
-        }
-
-        var parse = CncStudio.Core.Parsing.GCodeParser.Parse(Editor.Text, CurrentDialect);
-        if (CncStudio.Core.Reports.ToolCommentDiameters.Read(Editor.Text, parse, CurrentDialect).TryGetValue(tool, out double c) && c > 0)
-        {
-            return $"Do comentário do programa: Ø{N(c)}";
-        }
-
-        return CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe
-            ? "Sem medida: desenhada com o inserto padrão"
-            : $"Sem medida: desenhada com Ø{N(_settings.DefaultToolDiameter)} só para ver (não é a real)";
     }
 
     private async Task AskGoToLineAsync()
@@ -1184,7 +1170,7 @@ public partial class MainWindow : Window
 
     private async Task RenumberAsync()
     {
-        RenumberOptions? options = await new RenumberDialog().ShowDialog<RenumberOptions?>(this);
+        RenumberOptions? options = await new RenumberDialog(Editor.Text, CurrentDialect).ShowDialog<RenumberOptions?>(this);
         if (options is not null)
         {
             ApplyTextTool(text => NcTextTools.RenumberBlocks(text, CurrentDialect, options));
@@ -1234,6 +1220,25 @@ public partial class MainWindow : Window
     {
         UpdateCaretStatus();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
+        SetupFollowCaret();
+        FollowCaret();
+    }
+
+    private bool _caretFromSimulation;
+    private bool _editedSinceAnalysis;
+
+    /// <summary>
+    /// DESK-SIM-01 S1: o cursor leva a simulação à linha. Não segue quando quem moveu o cursor foi a própria simulação, ao abrir,
+    /// com o Setup aberto ou com a análise pendente (digitando: segue quando ela termina).
+    /// </summary>
+    private void FollowCaret()
+    {
+        if (_caretFromSimulation || _isLoading || _setupPanel is not null || _analysisTimer.IsEnabled || CurrentAnalysis is null)
+        {
+            return;
+        }
+
+        Graphics.FollowLine(Editor.TextArea.Caret.Line);
     }
 
     private void UpdateCaretStatus()
@@ -1249,6 +1254,38 @@ public partial class MainWindow : Window
         {
             string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
+        }
+    }
+
+    /// <summary>
+    /// DESK-3D-01 S0: os menus "Setup ▾" e "⋯ Mais" são Flyouts com botões comuns, e nada os fechava
+    /// depois da escolha. Fecha ao clicar num item; ficam abertos só o "Funções NC ▸" (abre o submenu)
+    /// e os botões A−/A+ da fonte (para ajustar várias vezes).
+    /// </summary>
+    private void CloseMenusOnChoice()
+    {
+        foreach (Button menu in new[] { EditorMoreButton })
+        {
+            if (menu.Flyout is not Flyout { Content: Control content } flyout)
+            {
+                continue;
+            }
+
+            content.AddHandler(Button.ClickEvent, (_, e) =>
+            {
+                if (e.Source is Button b && b != NcFunctionsButton && b != FontSmallerButton && b != FontLargerButton)
+                {
+                    flyout.Hide();
+                }
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+
+        if (NcFunctionsButton.Flyout is MenuFlyout nc && EditorMoreButton.Flyout is { } more)
+        {
+            foreach (MenuItem item in nc.Items.OfType<MenuItem>())
+            {
+                item.Click += (_, _) => more.Hide();
+            }
         }
     }
 }

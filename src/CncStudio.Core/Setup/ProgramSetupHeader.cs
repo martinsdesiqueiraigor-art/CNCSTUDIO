@@ -107,20 +107,22 @@ public static partial class ProgramSetupHeader
         program ??= "";
         string newline = program.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         List<string> lines = [.. program.Replace("\r\n", "\n").Split('\n')];
+        (string? oldStock, Dictionary<int, string> oldTools) = KeepableLines(lines, machine);
         lines.RemoveAll(IsHeaderLine);
         string C(string text) => siemens ? "; " + text : "(" + text + ")";
 
+        // SETUP-DESK-01 S5: linha antiga que diz o mesmo que a nova fica como estava (o CAM escreve mais: DIR, REF, SUP...)
         var header = new List<string> { C(Marker) };
         if (StockNote(setup.Stock, machine) is { } stock)
         {
-            header.Add(C(stock));
+            header.Add(oldStock is not null && StockNote(StockOf(oldStock, machine), machine) == stock ? oldStock : C(stock));
         }
 
         foreach (SetupTool t in setup.Tools.OrderBy(t => t.Number))
         {
             if (ToolNote(t, machine) is { } note)
             {
-                header.Add(C(note));
+                header.Add(oldTools.TryGetValue(t.Number, out string? old) && SameTool(old, note, machine) ? old : C(note));
             }
         }
 
@@ -133,6 +135,45 @@ public static partial class ProgramSetupHeader
         lines.InsertRange(at, header);
         return string.Join(newline, lines);
     }
+
+    // Linhas BRUTO e FERRAMENTA que já estão no programa (texto original, sem espaço nas pontas), para guardar as que não mudam
+    private static (string? Stock, Dictionary<int, string> Tools) KeepableLines(List<string> lines, MachineKind machine)
+    {
+        string? stock = null;
+        var tools = new Dictionary<int, string>();
+        foreach (string raw in lines)
+        {
+            string line = raw.Trim();
+            if (!IsHeaderLine(line))
+            {
+                continue;
+            }
+
+            if (ToolLineRegex().IsMatch(line))
+            {
+                if (CamHandoffProgram.Read(Alone(line))?.Tools is [var only])
+                {
+                    tools.TryAdd(only.Number, line);
+                }
+            }
+            else if (!line.Contains(Marker, StringComparison.Ordinal))
+            {
+                stock ??= line;
+            }
+        }
+
+        return (stock, tools);
+    }
+
+    // Bruto que uma linha BRUTO antiga descreve (null se não for desta máquina)
+    private static SetupStock? StockOf(string line, MachineKind machine) => ProgramStock.Read(Alone(line), machine, Geometry.Bounds3.Empty);
+
+    // Uma linha só, com a marca do cabeçalho na frente (o leitor só lê programa do CAM ou do setup)
+    private static string Alone(string line) => "(" + Marker + ")\n" + line;
+
+    // A linha antiga, lida e escrita de novo, dá a mesma linha nova?
+    private static bool SameTool(string oldLine, string note, MachineKind machine) =>
+        CamHandoffProgram.Read(Alone(oldLine))?.Tools is [var h] && FromHeader(h) is { } t && ToolNote(t, machine) == note;
 
     /// <summary>"BRUTO 124 X 94 X 42 EM X-62 Y-47 Z-40"; torno: "BRUTO D50 X 90 EM Z0". Null sem bruto que o cabeçalho descreva.</summary>
     public static string? StockNote(SetupStock? s, MachineKind machine)
@@ -188,8 +229,10 @@ public static partial class ProgramSetupHeader
             Type = type,
             IsoCode = (turning && shortIso is null) || (thread && Scene.ThreadHolder.InsertSizeOf(t.IsoCode) is not null) ? t.IsoCode : null,
             NoseRadius = (turning || t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace) && t.CornerRadius > 0 ? t.CornerRadius : null, // CODE-BEDAME-RAIO-01: R do bedame
+            TipAngle = thread && t.TipAngle > 0 ? t.TipAngle : null, // SETUP-DESK-01 S5: o ângulo da rosca (A60) também volta
             InsertWidth = t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace ? t.InsertWidth : null,
-            HolderCode = turning || thread ? t.HolderCode : null,
+            // SETUP-DESK-01 S5: o suporte do bedame (SUP MGEHR2525-3 do CAM) também volta ao cabeçalho
+            HolderCode = turning || thread || t.Kind is ToolKind.PartExternal or ToolKind.PartInternal or ToolKind.PartFace ? t.HolderCode : null,
         });
         return shortIso is null ? note : InsertAfterType(note!, "PASTILHA-" + shortIso);
     }

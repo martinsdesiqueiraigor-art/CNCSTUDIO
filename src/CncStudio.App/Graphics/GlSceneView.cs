@@ -39,7 +39,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     private readonly Dictionary<SceneRole, GpuLines> _lines = [];
     private SceneSnapshot? _snapshot;
     private int _meshProgram, _lineProgram, _bgProgram, _bgVao;
-    private int _uMvp, _uModel, _uEyeX, _uEyeY, _uEyeZ, _uOpacity;
+    private int _uMvp, _uModel, _uEyeX, _uEyeY, _uEyeZ, _uOpacity, _uSunX, _uSunY, _uSunZ, _uMetal, _uRough, _uLineA;
     private int _uBgTopR, _uBgTopG, _uBgTopB, _uBgBottomR, _uBgBottomG, _uBgBottomB;
     private unsafe delegate* unmanaged<int, int, void> _blendFunc; // o GlInterface do Avalonia não traz glBlendFunc
     private int _uLineModel, _uLineMvp, _uLineR, _uLineG, _uLineB, _uLineLift, _uLineOffX, _uLineOffY, _uLineOffZ;
@@ -50,7 +50,57 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     private bool _panning;
 
     /// <summary>Câmera atual (vistas prontas, ajustar e o mouse mudam).</summary>
-    public SceneCamera Camera { get; set; } = new(Point3.Origin, 200, 35, 30);
+    public SceneCamera Camera
+    {
+        get => _camera;
+        set
+        {
+            _camera = value;
+            CameraChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private SceneCamera _camera = new(Point3.Origin, 200, 35, 30);
+
+    /// <summary>DESK-3D-01 S5: a câmera mudou (as cotas por cima do 3D acompanham).</summary>
+    public event EventHandler? CameraChanged;
+
+    /// <summary>
+    /// DESK-3D-01 S5: ponto da cena na tela (coordenadas desta vista), com a mesma câmera do desenho;
+    /// null quando fica atrás do olho.
+    /// </summary>
+    public Point? ToScreen(Point3 p)
+    {
+        double width = Math.Max(1, Bounds.Width), height = Math.Max(1, Bounds.Height);
+        float[] m = Orthographic ? Camera.OrthographicViewProjection(width / height, _fitReach) : Camera.ViewProjection(width / height);
+        double x = m[0] * p.X + m[4] * p.Y + m[8] * p.Z + m[12];
+        double y = m[1] * p.X + m[5] * p.Y + m[9] * p.Z + m[13];
+        double w = m[3] * p.X + m[7] * p.Y + m[11] * p.Z + m[15];
+        if (w <= 1e-9)
+        {
+            return null;
+        }
+
+        return new Point((x / w + 1) / 2 * width, (1 - y / w) / 2 * height);
+    }
+
+    /// <summary>
+    /// DESK-3D-01: vista sem perspectiva (Frente, Topo e Lado), como no web; a Isométrica segue em
+    /// perspectiva. Sem perspectiva, arrastar com o botão esquerdo desloca em vez de girar (igual ao web).
+    /// </summary>
+    public bool Orthographic { get; set; }
+
+    /// <summary>
+    /// DESK-3D-01: liga as vistas do Code (Frente, Topo e Lado sem perspectiva; "ajustar" só na peça).
+    /// O CAM, que também usa esta vista, fica como estava.
+    /// </summary>
+    public bool CodeViews { get; set; }
+
+    /// <summary>Distância do último "ajustar": o recorte da vista sem perspectiva não corta a peça com muito zoom.</summary>
+    private double _fitReach;
+
+    /// <summary>Olho usado na luz e no clique: o da perspectiva ou o da vista sem perspectiva.</summary>
+    private Point3 EyePoint => Orthographic ? Camera.OrthographicEye(_fitReach) : Camera.Eye;
 
     public bool LightTheme { get; set; }
 
@@ -93,7 +143,11 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
-        Camera = SceneCamera.Fit(_snapshot.Bounds, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        // DESK-3D-01: o "ajustar" enquadra a peça, não a placa nem a morsa (sem peça, a cena toda)
+        Bounds3 part = CodeViews ? SceneCamera.PartBounds(_snapshot.Objects) : Bounds3.Empty;
+        Camera = SceneCamera.Fit(part.IsEmpty ? _snapshot.Bounds : part, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        Orthographic = CodeViews && view != SceneView.Isometric;
+        _fitReach = Camera.Distance;
         RequestNextFrameRendering();
     }
 
@@ -110,6 +164,11 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             _uEyeY = gl.GetUniformLocationString(_meshProgram, "uEyeY");
             _uEyeZ = gl.GetUniformLocationString(_meshProgram, "uEyeZ");
             _uOpacity = gl.GetUniformLocationString(_meshProgram, "uOpacity");
+            _uSunX = gl.GetUniformLocationString(_meshProgram, "uSunX");
+            _uSunY = gl.GetUniformLocationString(_meshProgram, "uSunY");
+            _uSunZ = gl.GetUniformLocationString(_meshProgram, "uSunZ");
+            _uMetal = gl.GetUniformLocationString(_meshProgram, "uMetal");
+            _uRough = gl.GetUniformLocationString(_meshProgram, "uRough");
 
             // Fundo em degradê: um triângulo que cobre a tela, sem malha
             _bgProgram = Link(gl, header, BackgroundVertex, BackgroundFragment);
@@ -135,6 +194,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             _uLineOffX = gl.GetUniformLocationString(_lineProgram, "uOffX");
             _uLineOffY = gl.GetUniformLocationString(_lineProgram, "uOffY");
             _uLineOffZ = gl.GetUniformLocationString(_lineProgram, "uOffZ");
+            _uLineA = gl.GetUniformLocationString(_lineProgram, "uA");
             Renderer = $"{GlVersion.Type} {GlVersion.Major}.{GlVersion.Minor} · {gl.Renderer}";
             _ready = true;
         }
@@ -147,6 +207,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
 
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
+        ReleaseSmooth();
         foreach (GpuMesh m in _meshes.Values)
         {
             Release(gl, m);
@@ -167,8 +228,154 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         _ready = false;
     }
 
+    // ---- DESK-3D-01 S2: antialias (MSAA) ----
+    private const int GlFramebuffer = 0x8D40, GlReadFramebuffer = 0x8CA8, GlDrawFramebuffer = 0x8CA9, GlRenderbuffer = 0x8D41;
+    private const int GlColorAttachment0 = 0x8CE0, GlDepthStencilAttachment = 0x821A, GlRgba8 = 0x8058, GlDepth24Stencil8 = 0x88F0;
+    private const int GlFramebufferComplete = 0x8CD5, GlMaxSamples = 0x8D57, GlNearest = 0x2600, GlNoError = 0;
+
+    /// <summary>Amostras por pixel pedidas (o web usa o antialias do navegador, em geral 4).</summary>
+    private const int SmoothSamples = 4;
+
+    private int _smoothFb, _smoothColor, _smoothDepth, _smoothWidth, _smoothHeight, _smoothSamples;
+    private bool _smoothBroken;
+    private GlInterface? _smoothGl;
+
+    /// <summary>True quando o antialias está em uso (para a Volta e o diagnóstico).</summary>
+    public bool Smooth => _smoothFb != 0 && !_smoothBroken;
+
+    private unsafe bool BeginSmooth(GlInterface gl, int width, int height)
+    {
+        if (_smoothBroken)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (_smoothFb == 0 || width != _smoothWidth || height != _smoothHeight)
+            {
+                if (!CreateSmooth(gl, width, height))
+                {
+                    ReleaseSmooth();
+                    _smoothBroken = true;
+                    return false;
+                }
+            }
+
+            ((delegate* unmanaged<int, int, void>)gl.GetProcAddress("glBindFramebuffer"))(GlFramebuffer, _smoothFb);
+            return true;
+        }
+        catch
+        {
+            _smoothBroken = true;
+            return false;
+        }
+    }
+
+    private unsafe bool CreateSmooth(GlInterface gl, int width, int height)
+    {
+        ReleaseSmooth();
+        IntPtr genFb = gl.GetProcAddress("glGenFramebuffers"), bindFb = gl.GetProcAddress("glBindFramebuffer");
+        IntPtr genRb = gl.GetProcAddress("glGenRenderbuffers"), bindRb = gl.GetProcAddress("glBindRenderbuffer");
+        IntPtr storage = gl.GetProcAddress("glRenderbufferStorageMultisample"), attach = gl.GetProcAddress("glFramebufferRenderbuffer");
+        IntPtr status = gl.GetProcAddress("glCheckFramebufferStatus"), blit = gl.GetProcAddress("glBlitFramebuffer");
+        IntPtr getInt = gl.GetProcAddress("glGetIntegerv"), getError = gl.GetProcAddress("glGetError");
+        if (genFb == 0 || bindFb == 0 || genRb == 0 || bindRb == 0 || storage == 0 || attach == 0 || status == 0 || blit == 0 || getInt == 0 || getError == 0)
+        {
+            return false;
+        }
+
+        int max = 0;
+        ((delegate* unmanaged<int, int*, void>)getInt)(GlMaxSamples, &max);
+        int samples = Math.Min(SmoothSamples, max);
+        if (samples < 2)
+        {
+            return false;
+        }
+
+        _smoothGl = gl;
+        for (int i = 0; i < 16 && ((delegate* unmanaged<int>)getError)() != GlNoError; i++)
+        {
+            // limpa erros antigos, para o teste abaixo medir só a criação
+        }
+
+        int id = 0;
+        ((delegate* unmanaged<int, int*, void>)genFb)(1, &id);
+        _smoothFb = id;
+        ((delegate* unmanaged<int, int*, void>)genRb)(1, &id);
+        _smoothColor = id;
+        ((delegate* unmanaged<int, int*, void>)genRb)(1, &id);
+        _smoothDepth = id;
+
+        var bindRenderbuffer = (delegate* unmanaged<int, int, void>)bindRb;
+        var store = (delegate* unmanaged<int, int, int, int, int, void>)storage;
+        var attachRenderbuffer = (delegate* unmanaged<int, int, int, int, void>)attach;
+        bindRenderbuffer(GlRenderbuffer, _smoothColor);
+        store(GlRenderbuffer, samples, GlRgba8, width, height);
+        bindRenderbuffer(GlRenderbuffer, _smoothDepth);
+        store(GlRenderbuffer, samples, GlDepth24Stencil8, width, height);
+        bindRenderbuffer(GlRenderbuffer, 0);
+
+        ((delegate* unmanaged<int, int, void>)bindFb)(GlFramebuffer, _smoothFb);
+        attachRenderbuffer(GlFramebuffer, GlColorAttachment0, GlRenderbuffer, _smoothColor);
+        attachRenderbuffer(GlFramebuffer, GlDepthStencilAttachment, GlRenderbuffer, _smoothDepth);
+        bool complete = ((delegate* unmanaged<int, int>)status)(GlFramebuffer) == GlFramebufferComplete;
+        bool clean = ((delegate* unmanaged<int>)getError)() == GlNoError;
+        _smoothWidth = width;
+        _smoothHeight = height;
+        _smoothSamples = samples;
+        return complete && clean;
+    }
+
+    private unsafe void EndSmooth(GlInterface gl, int fb, int width, int height)
+    {
+        var bind = (delegate* unmanaged<int, int, void>)gl.GetProcAddress("glBindFramebuffer");
+        var getError = (delegate* unmanaged<int>)gl.GetProcAddress("glGetError");
+        for (int i = 0; i < 16 && getError() != GlNoError; i++)
+        {
+            // erros do desenho não contam como falha da cópia
+        }
+
+        bind(GlReadFramebuffer, _smoothFb);
+        bind(GlDrawFramebuffer, fb);
+        ((delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void>)gl.GetProcAddress("glBlitFramebuffer"))(
+            0, 0, width, height, 0, 0, width, height, ColorBit, GlNearest);
+        bind(GlFramebuffer, fb);
+        if (getError() != GlNoError)
+        {
+            // A cópia falhou (formato do quadro do Avalonia diferente, driver antigo): volta ao desenho
+            // direto já no próximo quadro e redesenha este, para não ficar tela vazia.
+            ReleaseSmooth();
+            _smoothBroken = true;
+            RenderScene(gl, width, height);
+        }
+    }
+
+    private unsafe void ReleaseSmooth()
+    {
+        if (_smoothGl is { } gl && _smoothFb != 0)
+        {
+            int fbo = _smoothFb, color = _smoothColor, depth = _smoothDepth;
+            IntPtr delFb = gl.GetProcAddress("glDeleteFramebuffers"), delRb = gl.GetProcAddress("glDeleteRenderbuffers");
+            if (delFb != 0)
+            {
+                ((delegate* unmanaged<int, int*, void>)delFb)(1, &fbo);
+            }
+
+            if (delRb != 0)
+            {
+                ((delegate* unmanaged<int, int*, void>)delRb)(1, &color);
+                ((delegate* unmanaged<int, int*, void>)delRb)(1, &depth);
+            }
+        }
+
+        _smoothFb = _smoothColor = _smoothDepth = 0;
+    }
+
     protected override void OnOpenGlLost()
     {
+        _smoothFb = _smoothColor = _smoothDepth = 0;
+        _smoothBroken = false;
         _meshes.Clear();
         _lines.Clear();
         _ready = false;
@@ -179,6 +386,19 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double scaling = VisualRoot?.RenderScaling ?? 1;
         int width = Math.Max(1, (int)(Bounds.Width * scaling));
         int height = Math.Max(1, (int)(Bounds.Height * scaling));
+
+        // DESK-3D-01 S2: desenha num quadro com várias amostras por pixel (bordas lisas) e copia para o
+        // quadro do Avalonia. Se a placa recusar, desenha direto, como antes.
+        bool smooth = _ready && BeginSmooth(gl, width, height);
+        RenderScene(gl, width, height);
+        if (smooth)
+        {
+            EndSmooth(gl, fb, width, height);
+        }
+    }
+
+    private unsafe void RenderScene(GlInterface gl, int width, int height)
+    {
         gl.Viewport(0, 0, width, height);
         gl.ClearColor(0.051f, 0.067f, 0.09f, 1);
         gl.ClearDepth(1);
@@ -196,8 +416,10 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         SyncMeshes(gl, snapshot);
-        float[] mvp = Camera.ViewProjection(width / (double)height);
-        Point3 eye = Camera.Eye;
+        float[] mvp = Orthographic
+            ? Camera.OrthographicViewProjection(width / (double)height, _fitReach)
+            : Camera.ViewProjection(width / (double)height);
+        Point3 eye = EyePoint;
 
         gl.UseProgram(_meshProgram);
         fixed (float* m = mvp)
@@ -208,6 +430,11 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uEyeX, (float)eye.X);
         gl.Uniform1f(_uEyeY, (float)eye.Y);
         gl.Uniform1f(_uEyeZ, (float)eye.Z);
+        // Sol por trás do ombro de quem olha, como no web: (dx·0,6 − dy·0,5, dy·0,6 + dx·0,5, 1)
+        Point3 toEye = Camera.ToEye;
+        gl.Uniform1f(_uSunX, (float)(toEye.X * 0.6 - toEye.Y * 0.5));
+        gl.Uniform1f(_uSunY, (float)(toEye.Y * 0.6 + toEye.X * 0.5));
+        gl.Uniform1f(_uSunZ, 1f);
         float* model = stackalloc float[16];
         bool blending = false;
         // Opacos primeiro; o material transparente por último, misturado e sem escrever a profundidade
@@ -229,6 +456,15 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             }
 
             gl.Uniform1f(_uOpacity, blending ? opacity : 1f);
+            // Material do web: peça e corte foscos; ferramenta com brilho metálico; o resto meio fosco
+            (float metal, float rough) = o.Role switch
+            {
+                SceneRole.Material or SceneRole.Section => (0f, 0.88f),
+                SceneRole.Tool => (0.45f, 0.38f),
+                _ => (0.1f, 0.7f),
+            };
+            gl.Uniform1f(_uMetal, metal);
+            gl.Uniform1f(_uRough, rough);
             for (int i = 0; i < 16; i++)
             {
                 model[i] = i % 5 == 0 ? 1 : 0;
@@ -268,6 +504,14 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uLineG, ((edge >> 8) & 0xFF) / 255f);
         gl.Uniform1f(_uLineB, (edge & 0xFF) / 255f);
         gl.Uniform1f(_uLineLift, 0.0004f);
+        // DESK-3D-01 S3: arestas finas e translúcidas (opacidade 0,55), como no web
+        gl.Uniform1f(_uLineA, 0.55f);
+        if (_blendFunc != null)
+        {
+            gl.Enable(Blend);
+            _blendFunc(SrcAlpha, OneMinusSrcAlpha);
+        }
+
         foreach (SceneObjectState o in snapshot.Objects)
         {
             bool hidden = (o.Role == SceneRole.Material && !ShowSolid) || (o.Role is SceneRole.Tool or SceneRole.Holder && !ShowTool);
@@ -288,6 +532,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uLineOffY, 0);
         gl.Uniform1f(_uLineOffZ, 0);
         LineModel(gl, SimulationScene.IdentityMatrix);
+        gl.Disable(Blend);
+        gl.Uniform1f(_uLineA, 1f); // trajetória e eixos seguem opacos
 
         // Trajetória; o rápido que encostou no material vai por último, por cima de tudo
         foreach (SceneLinesState lines in snapshot.Lines.OrderBy(l => l.Role is SceneRole.RapidInMaterial or SceneRole.CurrentPath or SceneRole.Axis or SceneRole.Highlight))
@@ -486,6 +732,9 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
         """;
 
+    // DESK-3D-01 S3: a mesma receita do web (three.js r169, MeshStandardMaterial): luz de céu (hemisfério,
+    // céu branco e chão 0x6a7482, força 1,05, vindo de +Y como o padrão do three) e sol (0,95) por trás do
+    // ombro de quem olha; cor do vértice tratada como linear e saída convertida para sRGB, como o web.
     private const string MeshFragment = """
         in vec3 vNormal;
         in vec3 vColor;
@@ -493,17 +742,39 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         uniform float uEyeX;
         uniform float uEyeY;
         uniform float uEyeZ;
+        uniform float uSunX;
+        uniform float uSunY;
+        uniform float uSunZ;
+        uniform float uMetal;
+        uniform float uRough;
         uniform float uOpacity;
         out vec4 fragColor;
+        const float PI = 3.14159265;
+        vec3 toSrgb(vec3 c) {
+            c = clamp(c, 0.0, 1.0);
+            return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+        }
         void main() {
             vec3 n = normalize(vNormal);
-            vec3 toEye = normalize(vec3(uEyeX, uEyeY, uEyeZ) - vWorld);
-            vec3 key = normalize(toEye * 0.6 + vec3(0.0, 0.0, 1.0));
-            float hemi = 0.5 + 0.5 * n.z;
-            float diffuse = max(dot(n, key), 0.0);
-            float spec = pow(max(dot(n, normalize(key + toEye)), 0.0), 40.0) * 0.07;
-            vec3 color = vColor * (0.30 + 0.25 * hemi + 0.55 * diffuse) + vec3(spec);
-            fragColor = vec4(min(color, vec3(1.0)), uOpacity);
+            vec3 v = normalize(vec3(uEyeX, uEyeY, uEyeZ) - vWorld);
+            if (dot(n, v) < 0.0) n = -n; // face de trás (corte em seção): acende como a da frente
+            vec3 l = normalize(vec3(uSunX, uSunY, uSunZ));
+            vec3 diffuse = vColor * (1.0 - uMetal);
+            vec3 ground = vec3(0.1441, 0.1779, 0.2232); // 0x6a7482 em linear
+            vec3 sky = mix(ground, vec3(1.0), 0.5 * n.y + 0.5) * 1.05;
+            float nl = max(dot(n, l), 0.0);
+            // 1,6: medido no PC do Igor (PROGRAMAT1, Frente, cores fortes): sem ele o .exe saía ~20% mais
+            // escuro que o web na mesma vista (azul 102 contra 125 a 150 em sRGB)
+            vec3 color = diffuse * (0.95 * nl + sky) / PI * 1.6;
+            // brilho do sol (GGX simplificado, Schlick): fraco no fosco, mais nítido na ferramenta
+            vec3 h = normalize(l + v);
+            float a = uRough * uRough;
+            float nh = max(dot(n, h), 0.0);
+            float d = a * a / (PI * pow(nh * nh * (a * a - 1.0) + 1.0, 2.0));
+            vec3 f0 = mix(vec3(0.04), vColor, uMetal);
+            vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(h, v), 0.0), 5.0);
+            color += f * d * 0.25 * 0.95 * nl;
+            fragColor = vec4(toSrgb(color), uOpacity);
         }
         """;
 
@@ -548,8 +819,9 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         uniform float uR;
         uniform float uG;
         uniform float uB;
+        uniform float uA;
         out vec4 fragColor;
-        void main() { fragColor = vec4(uR, uG, uB, 1.0); }
+        void main() { fragColor = vec4(uR, uG, uB, uA); }
         """;
 
     // ── Mouse ──
@@ -587,7 +859,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         }
 
         double dx = to.X - from.X, dy = to.Y - from.Y;
-        if (_panning)
+        if (_panning || Orthographic)
         {
             double mmPerPixel = 2 * Camera.Distance * Math.Tan(Camera.FieldOfView * Math.PI / 360) / Math.Max(1, Bounds.Height);
             Camera = Camera.Pan(-dx * mmPerPixel, dy * mmPerPixel);
@@ -623,6 +895,18 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double nx = ((x / width) * 2) - 1, ny = 1 - ((y / height) * 2);
         (Point3 right, Point3 up, Point3 back) = Camera.Axes();
         double kx = nx * tan * (width / height), ky = ny * tan;
+        if (Orthographic)
+        {
+            // Sem perspectiva: raios paralelos, saindo do ponto da tela no plano do olho
+            double half = Camera.OrthographicHalfHeight;
+            Point3 e = EyePoint;
+            double ox = nx * half * (width / height), oy = ny * half;
+            var origin = new Point3(e.X + right.X * ox + up.X * oy, e.Y + right.Y * ox + up.Y * oy, e.Z + right.Z * ox + up.Z * oy);
+            // tolerância: os mesmos ~6 pixels, vistos do olho recuado (o clique mede ângulo a partir da origem)
+            double reach = Math.Max(1e-6, Math.Sqrt(Math.Pow(e.X - Camera.Target.X, 2) + Math.Pow(e.Y - Camera.Target.Y, 2) + Math.Pow(e.Z - Camera.Target.Z, 2)));
+            return (origin, new Point3(-back.X, -back.Y, -back.Z), 6 * 2 * half / height / reach);
+        }
+
         double dx = (right.X * kx) + (up.X * ky) - back.X;
         double dy = (right.Y * kx) + (up.Y * ky) - back.Y;
         double dz = (right.Z * kx) + (up.Z * ky) - back.Z;

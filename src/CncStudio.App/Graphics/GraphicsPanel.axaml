@@ -12,12 +12,13 @@
     <StreamGeometry x:Key="IconFit">F0 M3,3 H9 V5 H5 V9 H3 Z M15,3 H21 V9 H19 V5 H15 Z M3,15 H5 V19 H9 V21 H3 Z M19,15 H21 V21 H15 V19 H19 Z</StreamGeometry>
     <StreamGeometry x:Key="IconMeasure">F0 M2,8 H22 V16 H2 Z M4,10 V14 H20 V10 Z M6,10 H7.5 V13 H6 Z M10,10 H11.5 V12 H10 Z M14,10 H15.5 V13 H14 Z M18,10 H19.5 V12 H18 Z</StreamGeometry>
     <StreamGeometry x:Key="IconBlock">F0 M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,4.3 L5.3,8 L12,11.7 L18.7,8 Z</StreamGeometry>
+    <StreamGeometry x:Key="IconStats">F1 M4,20 V10 H7 V20 Z M10,20 V4 H13 V20 Z M16,20 V13 H19 V20 Z</StreamGeometry>
     <StreamGeometry x:Key="IconCutter">F1 M9,2 H15 V7 H9 Z M10,8 H14 V19 L12,22 L10,19 Z</StreamGeometry>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TextBlock.coordLabel">
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Foreground" Value="#9DA5B4" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.coordValue">
@@ -35,7 +36,7 @@
       <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="#3A3F47" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -91,14 +92,14 @@
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="18" />
       <Setter Property="Margin" Value="6,0" />
-      <Setter Property="Background" Value="#3A3F47" />
+      <Setter Property="Background" Value="{DynamicResource SubtleBorder}" />
     </Style>
   </UserControl.Styles>
 
   <DockPanel>
     <!-- Barra do gráfico numa linha: modo, menu Ver, vistas e ferramentas (só ícones) -->
     <WrapPanel DockPanel.Dock="Top" Margin="0,4" VerticalAlignment="Center">
-      <Border BorderBrush="#3A3F47" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
+      <Border BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal">
           <ToggleButton x:Name="Mode2D" Classes="seg" Content="2D" ToolTip.Tip="Só o desenho 2D" />
           <ToggleButton x:Name="Mode2D3D" Classes="seg" Content="2D + 3D" IsChecked="True"
@@ -121,12 +122,17 @@
               <CheckBox x:Name="SolidCheck" Content="Sólido" IsChecked="True" ToolTip.Tip="Material da peça" />
               <CheckBox x:Name="TransparentCheck" Content="Material transparente"
                         ToolTip.Tip="3D: peça translúcida para ver a ferramenta por dentro" />
-              <CheckBox x:Name="SectionCheck" Content="Meia seção" IsChecked="True" IsVisible="False"
+              <CheckBox x:Name="SectionCheck" Content="Meia seção" IsChecked="False" IsVisible="False"
                         ToolTip.Tip="Torno: peça com 1/4 removido (vê o perfil e o furo por dentro)" />
               <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
                         ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
+              <CheckBox x:Name="StrongColorsCheck" Content="Cores fortes" Margin="20,0,0,0"
+                        IsEnabled="{Binding #TechnicalCheck.IsChecked}"
+                        ToolTip.Tip="3D, modo técnico: cores mais fortes, o corte de cada ferramenta bem visível no bruto" />
+              <CheckBox x:Name="HighDetailCheck" Content="HD"
+                        ToolTip.Tip="3D em alta definição: peça do torno mais redonda e grade mais fina na fresa (mais lenta)" />
               <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
-              <Border Height="1" Background="#3A3F47" Margin="0,4" />
+              <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
               <TextBlock x:Name="LegendText" FontSize="12">
                 <Run Text="- - G00" Foreground="{DynamicResource LegendG00}" />
                 <Run Text="  ── G01" Foreground="{DynamicResource LegendG01}" />
@@ -146,48 +152,57 @@
       </StackPanel>
       <Border Classes="sepv" />
       <Button x:Name="FitButton" Classes="gicon" ToolTip.Tip="Ajustar: enquadra a peça inteira"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Classes="glabel" Text="Ajustar" /></StackPanel></Button>
+      <ToggleButton x:Name="DimensionsToggle" Classes="gicon" IsChecked="True" IsVisible="False"
+                    ToolTip.Tip="Cotas do bruto no 3D (Ø e comprimento no torno; X, Y e Z na fresa)"><TextBlock Classes="glabel" Text="Cotas" /></ToggleButton>
       <ToggleButton x:Name="MeasureToggle" Classes="gicon"
                     ToolTip.Tip="Medir: clique em dois pontos (encaixa nos pontos da trajetória). Esc sai."><PathIcon Data="{StaticResource IconMeasure}" /></ToggleButton>
-      <Button x:Name="StockButton" Classes="gicon" IsVisible="False" ToolTip.Tip="Bruto: medidas do material (também na aba Simular da faixa)"><PathIcon Data="{StaticResource IconBlock}" /></Button>
-      <Button x:Name="ToolsButton" Classes="gicon" IsVisible="False" ToolTip.Tip="Ferramentas e zeros (também na aba Simular da faixa)"><PathIcon Data="{StaticResource IconCutter}" /></Button>
+      <!-- DESK-TEMA-01: Estatísticas e Setup na barra do gráfico (imagem 01); Setup abre ferramentas/zeros ou bruto -->
+      <Border Classes="sepv" />
+      <Button x:Name="StatsButton" Classes="gicon" ToolTip.Tip="Estatísticas do programa (tempos, ferramentas, percursos); clique de novo volta ao gráfico"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconStats}" /><TextBlock Classes="glabel" Text="Estatísticas" /></StackPanel></Button>
+      <Button x:Name="SetupButton" Classes="gicon" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBlock}" /><TextBlock Classes="glabel" Text="Setup ▾" /></StackPanel>
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas (Setup)…" />
+            <MenuItem x:Name="StockMenuItem" Header="Setup de Usinagem…" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
     </WrapPanel>
 
     <!-- Faixa de baixo: linha de informações pequena + uma linha com reprodução, progresso e velocidade -->
-    <Border DockPanel.Dock="Bottom" Background="#1B1D22" BorderBrush="#2C3037" BorderThickness="0,1,0,0" Padding="8,6">
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource RibbonBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0" Padding="8,6">
       <StackPanel Spacing="3">
+        <!-- DESK-SIM-01 S3: barra por tempo de máquina numa linha inteira, com os trechos de cada ferramenta em cima -->
+        <StackPanel>
+          <controls:ToolMarksStrip x:Name="ToolMarks" />
+          <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Margin="0,-6,0,-4" />
+        </StackPanel>
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="ResetButton" Classes="play" Content="⏮" ToolTip.Tip="Início (bruto inteiro)" />
+            <Button x:Name="PreviousToolButton" Classes="play" Content="⇤T" ToolTip.Tip="Troca de ferramenta anterior" />
             <Button x:Name="PreviousPassButton" Classes="play" Content="⏪" ToolTip.Tip="Passe anterior" />
             <Button x:Name="PreviousLineButton" Classes="play" Content="◀" ToolTip.Tip="Linha anterior" />
             <Button x:Name="PlayButton" Classes="play" Content="▶" ToolTip.Tip="Executar (Espaço)" />
             <Button x:Name="PauseButton" Classes="play" Content="⏸" ToolTip.Tip="Pausar (Espaço)" IsEnabled="False" />
             <Button x:Name="NextLineButton" Classes="play" Content="▶|" ToolTip.Tip="Próxima linha do programa" />
             <Button x:Name="NextPassButton" Classes="play" Content="⏩" ToolTip.Tip="Próximo passe" />
+            <Button x:Name="NextToolButton" Classes="play" Content="T⇥" ToolTip.Tip="Próxima troca de ferramenta" />
             <Button x:Name="EndButton" Classes="play" Content="⏭" ToolTip.Tip="Até o fim" />
           </StackPanel>
 
-          <!-- Barra de progresso com as marcas de troca de ferramenta em cima -->
-          <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center" MinWidth="120">
-            <controls:ToolMarksStrip x:Name="ToolMarks" />
-            <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Margin="0,-4,0,0"
-                    ToolTip.Tip="Arraste para qualquer ponto do programa" />
-          </StackPanel>
-
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <!-- DESK-SIM-01 S3: tempo de máquina feito / total -->
+          <TextBlock x:Name="TimeText" VerticalAlignment="Center" FontSize="13" Margin="0,0,6,0" FontFamily="Cascadia Mono, Consolas, Menlo, monospace"
+                     ToolTip.Tip="Tempo de máquina até aqui / tempo total do programa" />
           <Button x:Name="SpeedDownButton" Classes="speed" Content="−" ToolTip.Tip="Mais devagar" />
           <Button x:Name="SpeedButton" Padding="8,2" Height="34" CornerRadius="8" FontSize="12" VerticalAlignment="Center"
-                  ToolTip.Tip="Modo e velocidade da execução">
+                  ToolTip.Tip="Velocidade do play: vezes o tempo real da máquina">
             <Button.Flyout>
               <Flyout Placement="TopEdgeAlignedRight">
-                <StackPanel Spacing="6" Width="230">
-                  <ComboBox x:Name="ModeCombo" SelectedIndex="0" HorizontalAlignment="Stretch" ToolTip.Tip="Como a execução avança">
-                    <ComboBoxItem Content="Linha a linha" />
-                    <ComboBoxItem Content="Contínuo" />
-                  </ComboBox>
-                  <TextBlock Text="Velocidade" FontSize="12" Foreground="#9DA5B4" />
-                  <Slider x:Name="SpeedSlider" Minimum="0" Maximum="100" Value="40" />
-                  <TextBlock x:Name="SpeedLabel" FontSize="12" Foreground="#9DA5B4" />
+                <StackPanel Spacing="2" Width="200">
+                  <TextBlock Text="Vezes o tempo da máquina" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="4,0,0,4" />
+                  <StackPanel x:Name="SpeedList" Spacing="2" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
@@ -222,8 +237,12 @@
     <Grid>
       <Grid x:Name="ViewsGrid" ColumnDefinitions="*,0,0">
         <g:GraphicsView x:Name="View" Grid.Column="0" />
-        <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="#3A3F47" IsVisible="False" />
-        <g:GlSceneView x:Name="Gl" Grid.Column="2" IsVisible="False" />
+        <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" IsVisible="False" />
+        <Panel Grid.Column="2">
+          <g:GlSceneView x:Name="Gl" IsVisible="False" CodeViews="True" />
+          <!-- DESK-3D-01 S5: cotas do bruto por cima do 3D -->
+          <g:DimensionOverlay x:Name="Dimensions" IsVisible="False" />
+        </Panel>
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
       <g:ControlPanelOverlay x:Name="PanelOverlay" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" ZIndex="5" />

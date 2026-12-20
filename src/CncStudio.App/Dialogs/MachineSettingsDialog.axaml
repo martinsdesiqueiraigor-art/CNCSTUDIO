@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CncStudio.App.Dialogs.MachineSettingsDialog"
-        Title="Configuração da máquina"
-        Width="620" Height="600"
+        Title="Configurações"
+        Width="900" Height="620"
         MinWidth="520" MinHeight="420"
         WindowStartupLocation="CenterOwner">
   <DockPanel Margin="16">
@@ -11,38 +11,21 @@
       <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" />
     </StackPanel>
 
-    <TabControl>
-      <TabItem Header="Ferramentas">
-        <ScrollViewer>
-          <StackPanel Margin="0,8,0,0" Spacing="8">
-            <!-- DESK-01: as ferramentas do programa, de onde vem a medida e a medida própria deste programa -->
-            <TextBlock TextWrapping="Wrap" Opacity="0.75"
-                       Text="Ferramentas deste programa. A medida vem do banco (Casillas CAM › Ferramentas), do CAM ou do comentário. Marque “Medida deste programa” para digitar tipo e medidas só para este programa." />
-            <StackPanel x:Name="ToolRows" Spacing="10" />
-            <Border Height="1" Background="#33888888" Margin="0,6" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="Ø só para desenhar ferramenta sem medida (mm)" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"
-                         ToolTip.Tip="Ferramenta sem medida em nenhum lugar aparece com este Ø e com o aviso “sem medida”: não é a medida real." />
-              <NumericUpDown x:Name="DefaultDiameterInput" Width="130" Minimum="0.1" Maximum="500" Increment="1" FormatString="0.###" />
-            </StackPanel>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
+    <!-- DESK-CODE-01: ferramentas e zeros só no Setup de Usinagem; aqui fica o que é da máquina -->
+    <Border DockPanel.Dock="Top" Padding="10" CornerRadius="4" Background="#22F08A24" Margin="0,0,0,10">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Ferramentas e zeros ficam no Setup de Usinagem." FontWeight="SemiBold" TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button x:Name="OpenToolsButton" Content="Abrir o Setup › Ferramentas" Margin="0,0,8,0"
+                  ToolTip.Tip="Salva esta janela e abre o Setup no passo 04 Ferramentas" />
+          <Button x:Name="OpenZerosButton" Content="Zeros G54–G59 (Posição)"
+                  ToolTip.Tip="Salva esta janela e abre o Setup no passo 03 Posição" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
 
-      <TabItem Header="Zeros de peça">
-        <StackPanel Margin="0,8,0,0" Spacing="6">
-          <TextBlock TextWrapping="Wrap" Opacity="0.75"
-                     Text="Deslocamento de cada zero de peça em relação ao desenho. Com tudo em zero, o desenho fica nas coordenadas do programa." />
-          <Grid ColumnDefinitions="70,*,*,*" Opacity="0.7" Margin="0,6,0,0">
-            <TextBlock Grid.Column="1" Text="X" />
-            <TextBlock Grid.Column="2" Text="Y" />
-            <TextBlock Grid.Column="3" Text="Z" />
-          </Grid>
-          <StackPanel x:Name="OffsetRows" Spacing="4" />
-        </StackPanel>
-      </TabItem>
-
-      <TabItem Header="Limites de curso">
+    <TabControl TabStripPlacement="Left">
+      <TabItem Header="Máquina · limites de curso" FontSize="14">
         <StackPanel Margin="0,8,0,0" Spacing="8">
           <CheckBox x:Name="LimitsEnabledCheck" Content="Avisar quando o programa passar dos limites" />
           <TextBlock TextWrapping="Wrap" Opacity="0.75"
@@ -63,7 +46,7 @@
         </StackPanel>
       </TabItem>
 
-      <TabItem Header="Programa">
+      <TabItem Header="Programa · tempo e números" FontSize="14">
         <StackPanel Margin="0,8,0,0" Spacing="10">
           <TextBlock Text="Números sem ponto decimal no Fanuc (ex.: X10)" FontWeight="SemiBold" />
           <RadioButton x:Name="IntegerMmOption" GroupName="Integers" Content="X10 = 10 mm (modo calculadora — padrão dos CAMs)" />
@@ -83,6 +66,17 @@
           </StackPanel>
           <TextBlock TextWrapping="Wrap" Opacity="0.75"
                      Text="O tempo estimado não considera aceleração: em programas com muitos movimentos curtos o tempo real é maior." />
+        </StackPanel>
+      </TabItem>
+
+      <TabItem Header="Sobre" FontSize="14">
+        <StackPanel Margin="16,8,0,0" Spacing="10">
+          <TextBlock x:Name="VersionText" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="Guardado neste computador. Funciona sem internet (a conta confere a licença a cada 6 horas, com 7 dias de folga)." TextWrapping="Wrap" Opacity="0.75" />
+          <WrapPanel>
+            <Button x:Name="AboutLicensesButton" Content="Licenças de terceiros" Margin="0,0,8,0" />
+            <Button x:Name="AboutLogsButton" Content="Abrir a pasta de registros" />
+          </WrapPanel>
         </StackPanel>
       </TabItem>
     </TabControl>

@@ -71,9 +71,9 @@ public sealed class SessionVault(string folder)
                 string f = Path.Combine(Folder, "email.txt");
                 return File.Exists(f) ? File.ReadAllText(f).Trim() : null;
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return null;
+                return null; // LICENCA-FIX-01 S4: arquivo bloqueado não impede a tela Entrar
             }
         }
         set
@@ -97,7 +97,7 @@ public sealed class SessionVault(string folder)
     /// <summary>Sair da conta: apaga sessão e situação deste PC (o e-mail fica, para a próxima entrada).</summary>
     public void Clear()
     {
-        foreach (string f in new[] { SessionFile, StatusFile })
+        foreach (string f in new[] { SessionFile, StatusFile, SessionFile + ".tmp", StatusFile + ".tmp" }) // LICENCA-FIX-01 S4: sobra de gravação que falhou
         {
             try
             {
@@ -145,10 +145,16 @@ public sealed class SessionVault(string folder)
         byte[] plain = Encoding.UTF8.GetBytes(text);
         byte[] data = OperatingSystem.IsWindows() ? Dpapi.Protect(plain, Entropy) : plain;
         string tmp = path + ".tmp";
-        File.WriteAllBytes(tmp, data);
+        File.Delete(tmp); // sobra antiga pode ter outra permissão
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite; // LICENCA-FIX-01 S4: já nasce só do dono
+        }
+
+        using (var stream = new FileStream(tmp, options))
+        {
+            stream.Write(data);
         }
 
         File.Move(tmp, path, overwrite: true);

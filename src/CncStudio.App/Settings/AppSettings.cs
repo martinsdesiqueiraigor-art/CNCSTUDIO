@@ -82,6 +82,17 @@ public sealed class WorkOffsetEntry
 /// Configurações do programa, salvas em JSON na pasta do usuário
 /// (%APPDATA%\CncStudio\config.json no Windows).
 /// </summary>
+/// <summary>DESK-DNC-01: uma transmissão (enviado, recebido ou parado) para a lista da aba Máquina.</summary>
+public sealed class DncLogEntry
+{
+    public DateTime When { get; set; }
+    /// <summary>"enviado", "recebido" ou "parado".</summary>
+    public string Kind { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Ex.: "202 linhas" ou "linha 90 de 202".</summary>
+    public string Detail { get; set; } = "";
+}
+
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -118,6 +129,31 @@ public sealed class AppSettings
 
     /// <summary>UI-C2: painel do comando do Code aberto (true) ou recolhido.</summary>
     public bool CodePanelOpen { get; set; } = true;
+
+    /// <summary>DESK-TEMA-01: modo da tela do Code ("Split" = Dividida, "Edit" = Editar, "Sim" = Simular). Ausente = Dividida.</summary>
+    public string? CodeLayout { get; set; }
+
+    /// <summary>SETUP-DESK-01 S4: porta-ferramenta da última fresa salva no Setup (Ø e comprimento); a fresa nova começa com ele (como no web).</summary>
+    public double? LastHolderDiameter { get; set; }
+
+    /// <summary>DESK-SIM-01: velocidade do play em vezes o tempo da máquina (1, 2, 5, 10, 20, 50, 100). Ausente = 10×.</summary>
+    public int? SimSpeed { get; set; }
+
+    /// <summary>DESK-CICLOS-01: últimos valores de cada ciclo da gaveta ("G71" → campo → texto). Ausente = nada guardado.</summary>
+    public Dictionary<string, Dictionary<string, string>>? CycleValues { get; set; }
+
+    public double? LastHolderLength { get; set; }
+
+    /// <summary>DESK-DNC-01: perfis das máquinas no mesmo JSON do web (DncProfileJson). Ausente = nenhum perfil.</summary>
+    public string? DncProfiles { get; set; }
+
+    /// <summary>DESK-DNC-01: perfil escolhido (posição na lista) e a última porta usada (ex.: COM3).</summary>
+    public int? DncSelected { get; set; }
+
+    public string? DncPort { get; set; }
+
+    /// <summary>DESK-DNC-01: últimas transmissões (a mais nova primeiro, até 8).</summary>
+    public List<DncLogEntry>? DncLog { get; set; }
 
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>
     [JsonIgnore]
@@ -255,6 +291,12 @@ public sealed class AppSettings
 
     /// <summary>Mostrar a explicação do código ao parar o mouse no editor.</summary>
     public bool ShowCodeHelp { get; set; } = true;
+
+    /// <summary>DESK-3D-01: 3D com as cores fortes do modo técnico (como o web).</summary>
+    public bool StrongColors3D { get; set; }
+
+    /// <summary>DESK-3D-01: 3D em alta definição (torno mais redondo; DESK-CODE-01: grade mais fina na fresa).</summary>
+    public bool HighDetail3D { get; set; }
 
     /// <summary>Fundo colorido nas linhas de movimento do editor (G00 vermelho, G01 verde...). Desligado: só a faixa.</summary>
     public bool LineMotionTint { get; set; }

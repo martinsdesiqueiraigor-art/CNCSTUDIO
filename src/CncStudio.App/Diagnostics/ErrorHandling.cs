@@ -115,7 +115,11 @@ public static class ErrorHandling
             }
             else
             {
+                // LICENCA-FIX-01 S4: sem janela dona o aviso não bloqueia; a trava só solta quando ele fecha
+                var closed = new TaskCompletionSource();
+                dialog.Closed += (_, _) => closed.TrySetResult();
                 dialog.Show();
+                await closed.Task;
             }
         }
         catch (Exception)
@@ -136,11 +140,23 @@ public static class ErrorHandling
         string? module = null;
         string? name = null;
         string? text = null;
-        if (Snapshot is { } snapshot && Dispatcher.UIThread.CheckAccess())
+        if (Snapshot is { } snapshot)
         {
             try
             {
-                (module, name, text) = snapshot();
+                if (Dispatcher.UIThread.CheckAccess())
+                {
+                    (module, name, text) = snapshot();
+                }
+                else
+                {
+                    // LICENCA-FIX-01 S4: erro fora da linha da tela: pede a cópia à linha da tela, sem travar se ela não responder
+                    var pending = Dispatcher.UIThread.InvokeAsync(snapshot);
+                    if (pending.GetTask().Wait(TimeSpan.FromSeconds(2)))
+                    {
+                        (module, name, text) = pending.GetTask().Result;
+                    }
+                }
             }
             catch (Exception)
             {

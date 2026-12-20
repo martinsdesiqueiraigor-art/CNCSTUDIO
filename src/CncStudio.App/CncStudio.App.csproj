@@ -41,6 +41,8 @@
     <!-- UI-01: fonte Inter da interface do CAM (OFL 1.1) -->
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.3.0" />
+    <!-- DESK-DNC-01: porta serial (RS-232) para enviar e receber programas -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,6 +54,14 @@
   <!-- Avisos de terceiros: fonte única, embutida no executável e mostrada em "Licenças de terceiros" -->
   <ItemGroup>
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.md" LogicalName="CncStudio.App.THIRD-PARTY-NOTICES.md" />
+  </ItemGroup>
+
+  <!-- DESK-CICLOS-01: desenho dos ciclos do torno, o mesmo do web (um arquivo só) -->
+  <ItemGroup>
+    <Compile Include="..\CncStudio.Web\CycleDrawing.cs" Link="Cycles\CycleDrawing.cs" />
+    <!-- DESK-3D-01 S5: as mesmas cotas do bruto do web (só dependem do Core) -->
+    <Compile Include="..\CncStudio.Web\StockDimensions.cs" Link="Graphics\StockDimensions.cs" />
+    <Compile Include="..\CncStudio.Web\BrazilianCulture.cs" Link="Graphics\BrazilianCulture.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,6 +13,7 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
     private AccountSession? _session;
     private bool _loaded;
+    private readonly SessionGeneration _generation = new(); // LICENCA-FIX-01 S2
 
     public static AccountService Current { get; set; } = new(AccountApi.CreateDefault(), SessionVault.CreateDefault());
 
@@ -52,6 +53,7 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
     /// <summary>Guarda a sessão depois de Entrar ou Criar conta e confere a situação.</summary>
     public async Task<LicenseStatus> SignedInAsync(AccountSession s)
     {
+        _generation.Advance(); // conferência antiga (de outra sessão) não vale mais
         _session = s;
         _loaded = true;
         vault.SaveSession(s);
@@ -64,6 +66,7 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
     {
         DateTimeOffset now = _now();
         AccountSession? s = Session;
+        int generation = _generation.Current; // LICENCA-FIX-01 S2: se saiu/entrou durante a espera, descarta
         if (s is null)
         {
             return Set(LicenseEvaluator.Evaluate(false, null, true, now));
@@ -74,11 +77,21 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
             if (s.ExpiresAt - TimeSpan.FromMinutes(1) <= now)
             {
                 s = await api.RefreshAsync(s);
+                if (!_generation.IsCurrent(generation))
+                {
+                    return Status;
+                }
+
                 _session = s;
                 vault.SaveSession(s);
             }
 
             string json = await api.AccessAsync(s, DeviceId);
+            if (!_generation.IsCurrent(generation))
+            {
+                return Status; // saiu da conta enquanto esperava: não grava nem libera nada
+            }
+
             AccessSnapshot? previous = vault.LoadSnapshot();
             AccessSnapshot snap = AccessSnapshot.FromServerJson(json, now);
             if (previous is not null && previous.MaxSeen > snap.MaxSeen)
@@ -89,6 +102,14 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
             vault.SaveSnapshot(snap);
             LastConfirmed = now;
             return Set(LicenseEvaluator.Evaluate(true, snap, true, now));
+        }
+        catch (AccountOfflineException) when (!_generation.IsCurrent(generation))
+        {
+            return Status;
+        }
+        catch (AccountApiException) when (!_generation.IsCurrent(generation))
+        {
+            return Status;
         }
         catch (AccountOfflineException)
         {
@@ -169,6 +190,7 @@ public sealed class AccountService(AccountApi api, SessionVault vault, Func<Date
 
     private void ForgetSession()
     {
+        _generation.Advance();
         _session = null;
         _loaded = true;
         vault.Clear();

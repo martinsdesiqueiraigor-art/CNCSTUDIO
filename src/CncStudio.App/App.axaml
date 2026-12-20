@@ -28,17 +28,23 @@
       <StreamGeometry x:Key="IconInsertSpaces">F1 M8,8 L3,12 L8,16 Z M16,8 L21,12 L16,16 Z M11,4 H13 V20 H11 Z</StreamGeometry>
       <StreamGeometry x:Key="IconRemoveComments">F0 M3,4 H21 V16 H9 L5,20 V16 H3 Z M5,6 V14 H19 V6 Z M9,7.5 L10.5,6 L15,10.5 L13.5,12 Z M13.5,6 L15,7.5 L10.5,12 L9,10.5 Z</StreamGeometry>
       <StreamGeometry x:Key="IconTool">F1 M9,2 H15 V7 H9 Z M10,8 H14 V19 L12,22 L10,19 Z</StreamGeometry>
+      <!-- DESK-TEMA-01: ícones das abas grandes -->
+      <StreamGeometry x:Key="IconEdit">F1 M3,17 L14,6 L18,10 L7,21 H3 Z M15,5 L17,3 L21,7 L19,9 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconSplit">F0 M2,4 H22 V20 H2 Z M4,6 V18 H11 V6 Z M13,6 V18 H20 V6 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconPlay">F1 M7,4 L20,12 L7,20 Z</StreamGeometry>
+      <StreamGeometry x:Key="IconGear">F0 M12.00,2.00 L13.95,2.19 L14.91,4.98 L16.22,5.68 L19.07,4.93 L20.31,6.44 L19.02,9.09 L19.45,10.52 L22.00,12.00 L21.81,13.95 L19.02,14.91 L18.32,16.22 L19.07,19.07 L17.56,20.31 L14.91,19.02 L13.48,19.45 L12.00,22.00 L10.05,21.81 L9.09,19.02 L7.78,18.32 L4.93,19.07 L3.69,17.56 L4.98,14.91 L4.55,13.48 L2.00,12.00 L2.19,10.05 L4.98,9.09 L5.68,7.78 L4.93,4.93 L6.44,3.69 L9.09,4.98 L10.52,4.55 Z M12,8.5 A3.5,3.5 0 1 0 12.01,8.5 Z</StreamGeometry>
       <StreamGeometry x:Key="IconStock">F0 M12,2 L21,7 V17 L12,22 L3,17 V7 Z M12,4.3 L5.3,8 L12,11.7 L18.7,8 Z</StreamGeometry>
 
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="RibbonBackground" Color="#202329" />
-          <SolidColorBrush x:Key="PanelBackground" Color="#1B1D22" />
-          <SolidColorBrush x:Key="CardBackground" Color="#23262C" />
-          <SolidColorBrush x:Key="StatusBackground" Color="#1E1E1E" />
-          <SolidColorBrush x:Key="SubtleBorder" Color="#3A3F47" />
-          <SolidColorBrush x:Key="TabHoverBackground" Color="#2A2E35" />
-          <SolidColorBrush x:Key="TabActiveBackground" Color="#33404F" />
+          <!-- DESK-TEMA-01: azul-escuro do Code web (telas aprovadas em 19/12); antes grafite #202329/#1B1D22 -->
+          <SolidColorBrush x:Key="RibbonBackground" Color="#161B22" />
+          <SolidColorBrush x:Key="PanelBackground" Color="#0D1117" />
+          <SolidColorBrush x:Key="CardBackground" Color="#1C2330" />
+          <SolidColorBrush x:Key="StatusBackground" Color="#11161D" />
+          <SolidColorBrush x:Key="SubtleBorder" Color="#30363D" />
+          <SolidColorBrush x:Key="TabHoverBackground" Color="#1C2330" />
+          <SolidColorBrush x:Key="TabActiveBackground" Color="#1A3358" />
           <SolidColorBrush x:Key="HighlightText" Color="#FFE84D" />
           <SolidColorBrush x:Key="CuttingText" Color="#3CC8FF" />
           <SolidColorBrush x:Key="RapidText" Color="#E0A030" />
@@ -49,9 +55,19 @@
           <SolidColorBrush x:Key="DiffChangedText" Color="#E0B040" />
           <SolidColorBrush x:Key="DiffRemovedText" Color="#E05555" />
           <SolidColorBrush x:Key="DiffAddedText" Color="#4CC070" />
-          <SolidColorBrush x:Key="RibbonIcon" Color="#7FB8F0" />
-          <!-- UI-07: fundo do editor de G-code no grafite da identidade (antes preto puro) -->
-          <SolidColorBrush x:Key="EditorBackground" Color="#14161A" />
+          <SolidColorBrush x:Key="RibbonIcon" Color="#9CC3E6" />
+          <SolidColorBrush x:Key="EditorBackground" Color="#0D1117" />
+          <!-- DESK-TEMA-01: papéis de cor (laranja = ação, azul = seleção, amarelo = pendência, verde = pronto) -->
+          <SolidColorBrush x:Key="FieldBackground" Color="#21262D" />
+          <SolidColorBrush x:Key="TextPrimary" Color="#E6EDF3" />
+          <SolidColorBrush x:Key="TextSecondary" Color="#C9D1D9" />
+          <SolidColorBrush x:Key="TextMuted" Color="#8B98A5" />
+          <SolidColorBrush x:Key="ActionBrush" Color="#F08A24" />
+          <SolidColorBrush x:Key="ActionText" Color="#F5B26B" />
+          <SolidColorBrush x:Key="SelectionBrush" Color="#1F6FEB" />
+          <SolidColorBrush x:Key="ReadyBrush" Color="#3DBE6A" />
+          <SolidColorBrush x:Key="PendingBrush" Color="#E3B341" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#FF7B72" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="RibbonBackground" Color="#EEF0F3" />
@@ -73,6 +89,16 @@
           <SolidColorBrush x:Key="DiffAddedText" Color="#1F8A3A" />
           <SolidColorBrush x:Key="RibbonIcon" Color="#1F5FA8" />
           <SolidColorBrush x:Key="EditorBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="FieldBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextPrimary" Color="#1B1F24" />
+          <SolidColorBrush x:Key="TextSecondary" Color="#3A4048" />
+          <SolidColorBrush x:Key="TextMuted" Color="#6A737D" />
+          <SolidColorBrush x:Key="ActionBrush" Color="#F08A24" />
+          <SolidColorBrush x:Key="ActionText" Color="#B85C00" />
+          <SolidColorBrush x:Key="SelectionBrush" Color="#1F6FEB" />
+          <SolidColorBrush x:Key="ReadyBrush" Color="#1F8A3A" />
+          <SolidColorBrush x:Key="PendingBrush" Color="#9A6A00" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#C02020" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -82,7 +108,10 @@
     <!-- UI-07: destaque laranja da identidade (botão ligado, caixa marcada, controle deslizante), no escuro e no claro -->
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#F08A24" />
+        <!-- DESK-TEMA-01: fundo e cromado do Fluent no azul-escuro (botões, campos, menus) -->
+        <ColorPaletteResources x:Key="Dark" Accent="#F08A24" RegionColor="#0D1117" AltHigh="#0D1117"
+                               ChromeLow="#161B22" ChromeMediumLow="#161B22" ChromeMedium="#1C2330" ChromeHigh="#30363D"
+                               ChromeAltLow="#E6EDF3" BaseHigh="#E6EDF3" />
         <ColorPaletteResources x:Key="Light" Accent="#B85C00" />
       </FluentTheme.Palettes>
     </FluentTheme>

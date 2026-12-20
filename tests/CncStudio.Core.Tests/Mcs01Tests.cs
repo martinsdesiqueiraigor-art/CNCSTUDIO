@@ -471,7 +471,8 @@ public class Mcs01Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("G01 F0.2", McsTranslator.Translate(Thread).Text.Split('\n')[9]); // linha 10, a 4ª do ciclo
 
         // F0 em vigor antes do desbaste: o POS sem F depois dele continua rápido
-        string rapidBefore = Roughing(0).Replace(":F0.2\n", ":F0\n", StringComparison.Ordinal).Replace(":POS L XA 150.00 ZA 150.00 F0", ":POS L XA 150.00 ZA 150.00", StringComparison.Ordinal);
+        string rapidBefore = Roughing(0).Replace("\r\n", "\n", StringComparison.Ordinal) // DESK-CODE-01: independe da quebra de linha do checkout
+            .Replace(":F0.2\n", ":F0\n", StringComparison.Ordinal).Replace(":POS L XA 150.00 ZA 150.00 F0", ":POS L XA 150.00 ZA 150.00", StringComparison.Ordinal);
         Assert.True(Analyze(rapidBefore).ToolPath.Moves.First(m => m.LineNumber == 14).IsRapid);
     }
 

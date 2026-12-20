@@ -198,8 +198,10 @@ public static class LatheCycleTemplates
     /// <summary>
     /// Monta o bloco completo: [T (comentário)] [G50 S] [G96/G97 S M3/M4 M8] G00 aproximação, o ciclo,
     /// o perfil (G71/G72/G73) e [G00 recuo M9]. Valores com vírgula ou ponto.
+    /// Com "cycleOnly" (DESK-CICLOS-01, gaveta do desktop): só as linhas do ciclo, sem cabeçalho, aproximação nem
+    /// recuo; appX/appZ, se vierem (lidos do programa), servem só para os avisos.
     /// </summary>
-    public static CycleBuild Build(string code, IReadOnlyDictionary<string, string> values, IReadOnlyList<(double X, double Z)>? profile = null, bool writeProfile = true)
+    public static CycleBuild Build(string code, IReadOnlyDictionary<string, string> values, IReadOnlyList<(double X, double Z)>? profile = null, bool writeProfile = true, bool cycleOnly = false)
     {
         var problems = new List<string>();
         var warnings = new List<string>();
@@ -211,12 +213,37 @@ public static class LatheCycleTemplates
         }
 
         var reader = new Reader(values, problems);
-        foreach (CycleField field in CommonFields.Concat(cycle.Fields))
+        foreach (CycleField field in cycleOnly ? cycle.Fields : CommonFields.Concat(cycle.Fields))
         {
             reader.Check(field);
         }
 
-        // Cabeçalho
+        bool coolant = !cycleOnly && reader.Flag("coolant");
+        if (!cycleOnly)
+        {
+            BuildHeader(cycle, reader, coolant, lines, problems, warnings);
+        }
+
+        // Aproximação
+        double? appX = reader.Number("appX");
+        double? appZ = reader.Number("appZ");
+        if (!cycleOnly && appX is { } ax && appZ is { } az)
+        {
+            lines.Add($"G00 X{Num(ax)} Z{Num(az)}");
+        }
+
+        BuildCycle(cycle, reader, appX, appZ, writeProfile ? profile : null, writeProfile, lines, problems, warnings);
+        if (!cycleOnly)
+        {
+            BuildRetract(reader, coolant, lines, problems);
+        }
+
+        return new CycleBuild(lines, problems.Distinct().ToList(), warnings);
+    }
+
+    /// <summary>T (comentário), G50 e a linha da rotação.</summary>
+    private static void BuildHeader(LatheCycle cycle, Reader reader, bool coolant, List<string> lines, List<string> problems, List<string> warnings)
+    {
         string tool = reader.Text("tool").ToUpperInvariant();
         string comment = reader.Text("comment").ToUpperInvariant().Replace("(", "", StringComparison.Ordinal).Replace(")", "", StringComparison.Ordinal);
         if (tool.Length > 0)
@@ -272,7 +299,6 @@ public static class LatheCycleTemplates
             spindle.Append(spindle.Length > 0 ? " " : "").Append(direction);
         }
 
-        bool coolant = reader.Flag("coolant");
         if (coolant)
         {
             spindle.Append(spindle.Length > 0 ? " " : "").Append("M8");
@@ -282,20 +308,16 @@ public static class LatheCycleTemplates
         {
             lines.Add(spindle.ToString());
         }
+    }
 
-        // Aproximação
-        double? appX = reader.Number("appX");
-        double? appZ = reader.Number("appZ");
-        if (appX is { } ax && appZ is { } az)
-        {
-            lines.Add($"G00 X{Num(ax)} Z{Num(az)}");
-        }
-
-        // Ciclo
+    /// <summary>As linhas do ciclo (e o perfil do G71/G72/G73, quando pedido).</summary>
+    private static void BuildCycle(LatheCycle cycle, Reader reader, double? appX, double? appZ, IReadOnlyList<(double X, double Z)>? profile, bool writeProfile,
+        List<string> lines, List<string> problems, List<string> warnings)
+    {
         switch (cycle.Code)
         {
             case "G71" or "G72" or "G73":
-                BuildProfileCycle(cycle.Code, reader, writeProfile ? profile : null, lines, problems, writeProfile);
+                BuildProfileCycle(cycle.Code, reader, profile, lines, problems, writeProfile);
                 break;
             case "G70":
                 if (reader.Int("ns") is { } ns && reader.Int("nf") is { } nf)
@@ -319,8 +341,11 @@ public static class LatheCycleTemplates
                 BuildGrooving(cycle.Code, reader, lines, problems);
                 break;
         }
+    }
 
-        // Recuo final
+    /// <summary>G00 do recuo final (e M9 se ligou o M8).</summary>
+    private static void BuildRetract(Reader reader, bool coolant, List<string> lines, List<string> problems)
+    {
         double? retX = reader.Number("retX");
         double? retZ = reader.Number("retZ");
         if (retX is { } rx && retZ is { } rz)
@@ -335,8 +360,6 @@ public static class LatheCycleTemplates
         {
             problems.Add("Recuo final: preencha X e Z, ou deixe os dois vazios.");
         }
-
-        return new CycleBuild(lines, problems.Distinct().ToList(), warnings);
     }
 
     private static void BuildProfileCycle(string code, Reader r, IReadOnlyList<(double X, double Z)>? profile, List<string> lines, List<string> problems, bool writeProfile)
