@@ -165,26 +165,29 @@
     <!-- Faixa de baixo: linha de informações pequena + uma linha com reprodução, progresso e velocidade -->
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource RibbonBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0" Padding="8,6">
       <StackPanel Spacing="3">
+        <!-- DESK-SIM-01 S3: barra por tempo de máquina numa linha inteira, com os trechos de cada ferramenta em cima -->
+        <StackPanel>
+          <controls:ToolMarksStrip x:Name="ToolMarks" />
+          <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Margin="0,-6,0,-4" />
+        </StackPanel>
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="ResetButton" Classes="play" Content="⏮" ToolTip.Tip="Início (bruto inteiro)" />
+            <Button x:Name="PreviousToolButton" Classes="play" Content="⇤T" ToolTip.Tip="Troca de ferramenta anterior" />
             <Button x:Name="PreviousPassButton" Classes="play" Content="⏪" ToolTip.Tip="Passe anterior" />
             <Button x:Name="PreviousLineButton" Classes="play" Content="◀" ToolTip.Tip="Linha anterior" />
             <Button x:Name="PlayButton" Classes="play" Content="▶" ToolTip.Tip="Executar (Espaço)" />
             <Button x:Name="PauseButton" Classes="play" Content="⏸" ToolTip.Tip="Pausar (Espaço)" IsEnabled="False" />
             <Button x:Name="NextLineButton" Classes="play" Content="▶|" ToolTip.Tip="Próxima linha do programa" />
             <Button x:Name="NextPassButton" Classes="play" Content="⏩" ToolTip.Tip="Próximo passe" />
+            <Button x:Name="NextToolButton" Classes="play" Content="T⇥" ToolTip.Tip="Próxima troca de ferramenta" />
             <Button x:Name="EndButton" Classes="play" Content="⏭" ToolTip.Tip="Até o fim" />
           </StackPanel>
 
-          <!-- Barra de progresso com as marcas de troca de ferramenta em cima -->
-          <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center" MinWidth="120">
-            <controls:ToolMarksStrip x:Name="ToolMarks" />
-            <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" Margin="0,-4,0,0"
-                    ToolTip.Tip="Arraste para qualquer ponto do programa" />
-          </StackPanel>
-
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <!-- DESK-SIM-01 S3: tempo de máquina feito / total -->
+          <TextBlock x:Name="TimeText" VerticalAlignment="Center" FontSize="13" Margin="0,0,6,0" FontFamily="Cascadia Mono, Consolas, Menlo, monospace"
+                     ToolTip.Tip="Tempo de máquina até aqui / tempo total do programa" />
           <Button x:Name="SpeedDownButton" Classes="speed" Content="−" ToolTip.Tip="Mais devagar" />
           <Button x:Name="SpeedButton" Padding="8,2" Height="34" CornerRadius="8" FontSize="12" VerticalAlignment="Center"
                   ToolTip.Tip="Velocidade do play: vezes o tempo real da máquina">

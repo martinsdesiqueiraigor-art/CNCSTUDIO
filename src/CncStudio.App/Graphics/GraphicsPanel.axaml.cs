@@ -119,7 +119,7 @@ public partial class GraphicsPanel : UserControl
             if (e.Property == Slider.ValueProperty && !_updatingSlider)
             {
                 Pause();
-                GoToMove((int)Math.Round(PositionSlider.Value));
+                GoToMove(MoveAtTime(PositionSlider.Value));
             }
         };
         // DESK-SIM-01 S2: − e + passam pela lista 1×…100× (como no web)
@@ -136,12 +136,12 @@ public partial class GraphicsPanel : UserControl
             };
             SpeedList.Children.Add(item);
         }
-        ToolMarks.MarkClicked += (_, change) =>
-        {
-            Pause();
-            GoToMove(change.MoveIndex);
-            LineRequested?.Invoke(this, change.LineNumber);
-        };
+        ToolMarks.MarkClicked += (_, change) => GoToToolChange(change);
+        PreviousToolButton.Click += (_, _) => GoToToolChange(ToolChangeNear(next: false));
+        NextToolButton.Click += (_, _) => GoToToolChange(ToolChangeNear(next: true));
+        // DESK-SIM-01 S3: balão com a linha, a ferramenta e o tempo do ponto da barra sob o mouse (ou arrastado)
+        PositionSlider.PointerMoved += (_, e) => ShowBarBalloon(e.GetPosition(PositionSlider).X);
+        PositionSlider.PointerExited += (_, _) => ToolTip.SetIsOpen(PositionSlider, false);
 
         _timer.Tick += OnTick;
         SetSpeedIndex(DefaultSpeedIndex, user: false);
@@ -242,16 +242,16 @@ public partial class GraphicsPanel : UserControl
         SectionCheck.IsVisible = lathe;
         YLabel.IsVisible = !lathe;
         YBox.IsVisible = !lathe;
-        int moveCount = Math.Max(1, path.Moves.Count);
-        ToolMarks.SetMarks(path.ToolChanges, change => change.MoveIndex / (double)moveCount);
+        double total = Math.Max(1e-9, TotalTime);
+        ToolMarks.SetMarks(path.ToolChanges, change => TimeAtMove(change.MoveIndex) / total, TimeAtMove(path.Moves.Count) / total);
         if (machineChanged)
         {
             ApplyMode();
         }
 
         _updatingSlider = true;
-        PositionSlider.Maximum = Math.Max(1, path.Moves.Count);
-        PositionSlider.Value = path.Moves.Count;
+        PositionSlider.Maximum = Math.Max(1e-6, TotalTime);
+        PositionSlider.Value = PositionSlider.Maximum;
         _updatingSlider = false;
 
         _fitOnNextFrame |= fit;
@@ -377,8 +377,78 @@ public partial class GraphicsPanel : UserControl
         }
     }
 
-    /// <summary>Tempo de máquina (s) no início do movimento: onde o relógio do play recomeça depois de um salto.</summary>
-    private double TimeAtMove(int moveIndex) => _timing?.StartOf(moveIndex) ?? 0;
+    /// <summary>Tempo de máquina (s) no início do movimento: onde o relógio do play recomeça depois de um salto (sem tempos: o índice).</summary>
+    private double TimeAtMove(int moveIndex) => _timing?.StartOf(moveIndex) ?? moveIndex;
+
+    /// <summary>Tempo total do programa (s); sem tempos, o número de movimentos.</summary>
+    private double TotalTime => _timing?.Total ?? _path?.Moves.Count ?? 0;
+
+    /// <summary>Movimentos feitos no instante "seconds" (o em andamento conta quando já terminou).</summary>
+    private int MoveAtTime(double seconds)
+    {
+        if (_timing is null)
+        {
+            return (int)Math.Round(seconds);
+        }
+
+        if (seconds >= _timing.Total)
+        {
+            return _timing.Count;
+        }
+
+        TimedPose pose = _timing.At(seconds);
+        return pose.MoveIndex + (pose.Fraction >= 1 ? 1 : 0);
+    }
+
+    /// <summary>"m:ss" (ou "h:mm:ss") do tempo de máquina, como no web.</summary>
+    internal static string Clock(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
+        return t.TotalHours >= 1
+            ? t.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    }
+
+    /// <summary>Troca de ferramenta antes ou depois da posição atual (null = não há).</summary>
+    private ToolChange? ToolChangeNear(bool next)
+    {
+        if (_path is null)
+        {
+            return null;
+        }
+
+        int position = _deferredTarget ?? _lastFrame?.MoveIndex ?? 0;
+        IReadOnlyList<ToolChange> changes = _path.ToolChanges;
+        return next ? changes.FirstOrDefault(c => c.MoveIndex > position) : changes.LastOrDefault(c => c.MoveIndex < position);
+    }
+
+    private void GoToToolChange(ToolChange? change)
+    {
+        if (change is not { } c)
+        {
+            return;
+        }
+
+        Pause();
+        GoToMove(c.MoveIndex);
+        LineRequested?.Invoke(this, c.LineNumber);
+    }
+
+    private void ShowBarBalloon(double x)
+    {
+        if (_path is not { Moves.Count: > 0 } path)
+        {
+            return;
+        }
+
+        const double edge = 10; // o controle deslizante reserva metade do botão de cada lado
+        double fraction = Math.Clamp((x - edge) / Math.Max(1, PositionSlider.Bounds.Width - 2 * edge), 0, 1);
+        double seconds = fraction * TotalTime;
+        int move = Math.Clamp(MoveAtTime(seconds), 0, path.Moves.Count - 1);
+        Move m = path.Moves[move];
+        ToolTip.SetTip(PositionSlider, $"linha {m.LineNumber} · T{m.Tool} · {Clock(seconds)}");
+        ToolTip.SetIsOpen(PositionSlider, true);
+    }
 
     /// <summary>
     /// Leva a simulação ao ponto "fraction" do movimento "move" (fila de fundo). O começo do movimento fica guardado em
@@ -529,7 +599,7 @@ public partial class GraphicsPanel : UserControl
         {
             _deferredTarget = null;
             _updatingSlider = true;
-            PositionSlider.Value = _lastFrame?.MoveIndex ?? 0;
+            PositionSlider.Value = TimeAtMove(_lastFrame?.MoveIndex ?? 0);
             _updatingSlider = false;
             return;
         }
@@ -1016,9 +1086,12 @@ public partial class GraphicsPanel : UserControl
         int pass = _passStarts.Length == 0 ? 0 : PathPasses.PassOf(_passStarts, Math.Min(frame.MoveIndex, Math.Max(0, frame.MoveCount - 1))) + 1;
         PassText.Text = _passStarts.Length == 0 ? "—" : $"{pass} / {_passStarts.Length}";
 
+        // DESK-SIM-01 S3: a barra e o relógio em tempo de máquina (no play, o relógio do play; parado, o começo do movimento)
+        double now = frame.IsFinished ? TotalTime : _timer.IsEnabled ? Math.Min(_playTime, TotalTime) : TimeAtMove(frame.MoveIndex);
         _updatingSlider = true;
-        PositionSlider.Value = frame.MoveIndex;
+        PositionSlider.Value = now;
         _updatingSlider = false;
+        TimeText.Text = Clock(now) + " / " + Clock(TotalTime);
 
         string state = frame.IsFinished ? "Peça pronta (⏮ volta ao bruto)" : $"Movimento {frame.MoveIndex + 1} de {frame.MoveCount}";
         if (frame.CollisionCount > 0)
