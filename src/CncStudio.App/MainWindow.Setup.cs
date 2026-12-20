@@ -24,6 +24,13 @@ public partial class MainWindow
     /// <summary>Setup aberto agora (null = gráfico à vista). Para as fotos sem tela.</summary>
     internal SetupPanel? OpenSetup => _setupPanel;
 
+    /// <summary>DESK-CODE-01: abre o Setup direto num passo (se o Setup não abrir, nada acontece).</summary>
+    private void OpenSetupAt(int step)
+    {
+        OpenSetupPanel();
+        _setupPanel?.ShowStep(step);
+    }
+
     internal void OpenSetupPanel()
     {
         CycleHost.IsVisible = false; // DESK-CICLOS-01: um painel por vez
@@ -52,7 +59,7 @@ public partial class MainWindow
         // T que o programa chama (número e linha); porta-ferramenta da fresa nova = o último salvo (1ª vez BT40 com ER32: Ø50 × 60, como no web)
         var used = CurrentAnalysis?.ToolPath.ToolChanges.Select(c => (c.Tool, c.LineNumber)).ToList() ?? [];
         (double, double) holder = (_settings.LastHolderDiameter is > 0 and { } hd ? hd : 50, _settings.LastHolderLength is > 0 and { } hl ? hl : 60);
-        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder, CurrentAnalysis?.ToolPath.Moves ?? []);
+        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder, CurrentAnalysis?.ToolPath.Moves ?? [], _settings.WorkOffsets);
         panel.Finished += result => CloseSetupPanel(doc, result);
         panel.WriteHeaderRequested += setup => WriteSetupHeader(panel, setup, machine);
         _setupPanel = panel;
@@ -110,10 +117,22 @@ public partial class MainWindow
             (_settings.LastHolderDiameter, _settings.LastHolderLength) = (last.D, last.L);
         }
 
+        // DESK-CODE-01: zeros valem para todos os programas (ficam no config.json, não no setup)
+        if (result.WorkOffsets is { } offsets)
+        {
+            _settings.WorkOffsets = offsets;
+        }
+
         if (choice.Unchanged && result.Fixtures is null && result.Tools is null)
         {
             _settings.Save();
-            return false;
+            if (result.WorkOffsets is null)
+            {
+                return false;
+            }
+
+            StartAnalysis();
+            return doc == _active;
         }
 
         MachiningSetup setup = doc.Setup.Clone();

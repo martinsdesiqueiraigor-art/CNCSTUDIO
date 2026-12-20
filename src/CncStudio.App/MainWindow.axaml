@@ -293,7 +293,7 @@
             <StackPanel><PathIcon Data="{StaticResource IconGear}" /><TextBlock Text="Config." /></StackPanel>
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                <MenuItem x:Name="MachineSettingsMenuItem" Header="Ferramentas e zeros da máquina…" />
+                <MenuItem x:Name="MachineSettingsMenuItem" Header="Configuração da máquina…" />
                 <Separator />
                 <MenuItem x:Name="ThemeMenuItem" Header="Tema claro" />
                 <MenuItem x:Name="CmykMenuItem" Header="Tema CMYK" ToggleType="CheckBox" />

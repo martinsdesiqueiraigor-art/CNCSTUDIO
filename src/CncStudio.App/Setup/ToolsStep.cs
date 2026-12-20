@@ -297,6 +297,25 @@ public sealed class ToolsStep
         return tool;
     }
 
+    /// <summary>DESK-CODE-01: descrição de uma ferramenta de torno para as Estatísticas (o mesmo nome do passo Ferramentas).</summary>
+    internal static string Describe(SetupTool t, bool showDiameter)
+    {
+        string N(double d) => d.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"));
+        string name = LatheKinds.FirstOrDefault(x => x.Kind == t.Kind).Name ?? "Ferramenta";
+        if (t.Kind is ToolKind.Drill or ToolKind.Tap)
+        {
+            return showDiameter && t.Diameter > 0 ? $"{name} Ø{N(t.Diameter)}" : name;
+        }
+
+        if (IsThread(t.Kind))
+        {
+            return t.IsoCode is { } iso ? $"{name} {iso}" : name;
+        }
+
+        string size = IsParting(t.Kind) ? $" L{N(t.InsertWidth)}" : t.IsoCode is { } code ? " " + code : "";
+        return name + size + (t.CornerRadius > 0 ? $" R{N(t.CornerRadius)}" : "");
+    }
+
     private string Label(ToolEntry t)
     {
         string N(double? v) => v is { } d && double.IsFinite(d) ? d.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR")) : "?";

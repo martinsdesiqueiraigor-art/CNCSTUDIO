@@ -64,7 +64,7 @@ public partial class GraphicsPanel : UserControl
         TechnicalCheck.IsCheckedChanged += (_, _) => Enqueue(null);
         TransparentCheck.IsCheckedChanged += (_, _) => Enqueue(null);
         StrongColorsCheck.IsCheckedChanged += (_, _) => { Enqueue(null); OptionsChanged?.Invoke(this, EventArgs.Empty); };
-        HighDetailCheck.IsCheckedChanged += (_, _) => { Enqueue(null); OptionsChanged?.Invoke(this, EventArgs.Empty); };
+        HighDetailCheck.IsCheckedChanged += (_, _) => { ApplyHighDetail(); OptionsChanged?.Invoke(this, EventArgs.Empty); };
 
         SolidCheck.IsCheckedChanged += (_, _) => { View.ShowSolid = Gl.ShowSolid = SolidCheck.IsChecked == true; Enqueue(null); };
         // Uma só opção de trajetória para o 2D e o 3D
@@ -336,6 +336,23 @@ public partial class GraphicsPanel : UserControl
         Enqueue(CncStudio.App.Account.LicenseGate.FullAccess ? (s => s.RunToEnd()) : (s => s.Reset()));
     }
 
+    /// <summary>DESK-CODE-01: grade da fresa com HD ligado; só no gráfico do Code (o CAM fica com a grade do PC).</summary>
+    private const int HighDetailCells = 800;
+
+    /// <summary>DESK-CODE-01: na fresa em mapa de alturas o HD muda a grade: refaz o bruto e volta ao mesmo movimento.</summary>
+    private void ApplyHighDetail()
+    {
+        if (_map is null || _simulation is null)
+        {
+            Enqueue(null); // torno (perfil mais redondo) e voxels: só redesenha
+            return;
+        }
+
+        int at = _simulation.CurrentMoveIndex;
+        Rebuild();
+        Enqueue(s => s.RunToMove(at));
+    }
+
     private void Rebuild()
     {
         Pause();
@@ -376,7 +393,8 @@ public partial class GraphicsPanel : UserControl
             }
             else
             {
-                _map = SimulationFactory.MillStock(Stock, _path, profileOf, SimulationFactory.DesktopCells);
+                _map = SimulationFactory.MillStock(Stock, _path, profileOf,
+                    HighDetailCheck.IsChecked == true ? HighDetailCells : SimulationFactory.DesktopCells);
                 // CAM-CIL-01: bruto redondo, tubo ou sextavado em pé (do setup ou do comentário BRUTO D…, que o setup da simulação já traz)
                 // com a forma, como na web; antes o desktop desenhava só o bloco que o envolve
                 if (Stock is not null && SimulationFactory.MillShapeOf(Setup) is { } shape)

@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CncStudio.App.Dialogs;
+using CncStudio.App.Settings;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Setup;
@@ -17,7 +18,7 @@ namespace CncStudio.App.Setup;
 /// O que o painel devolve ao salvar: o bruto escolhido, as fixações e as ferramentas (null = não mexer nas do setup), o porta-ferramenta
 /// da última fresa (padrão das próximas) e se é para simular em seguida.
 /// </summary>
-public sealed record SetupPanelResult(StockChoice Stock, List<SetupFixture>? Fixtures, List<SetupTool>? Tools, (double D, double L)? LastHolder, bool Simulate);
+public sealed record SetupPanelResult(StockChoice Stock, List<SetupFixture>? Fixtures, List<SetupTool>? Tools, (double D, double L)? LastHolder, bool Simulate, List<WorkOffsetEntry>? WorkOffsets = null);
 
 /// <summary>
 /// SETUP-DESK-01: Setup de Usinagem ao lado do programa (imagens 14–16 aprovadas em 19/12). Fica no lugar do gráfico; o editor
@@ -32,6 +33,7 @@ public sealed class SetupPanel : UserControl
     private readonly StockStep _stock;
     private readonly FixtureStep _fixture;
     private readonly ToolsStep _tools;
+    private readonly OffsetsBlock _offsets;
     private readonly ToolDrawing _toolDrawing = new();
     private readonly Panel _centerHost = new();
     private readonly Control _setupCenter;
@@ -53,8 +55,10 @@ public sealed class SetupPanel : UserControl
     private int _step = -1;
 
     public SetupPanel(MachiningSetup setup, MachineKind machine, Bounds3 cutting, string programText, string dialectName, bool fromCam, string? camNote,
-        IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder, IReadOnlyList<Move> moves)
+        IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder, IReadOnlyList<Move> moves,
+        IReadOnlyList<WorkOffsetEntry> workOffsets)
     {
+        _offsets = new OffsetsBlock(workOffsets);
         _lathe = machine == MachineKind.Lathe;
         _moves = moves;
         _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder);
@@ -281,6 +285,7 @@ public sealed class SetupPanel : UserControl
                 break;
             case StepPosition:
                 _right.Children.Add(_stock.PositionView);
+                _right.Children.Add(_offsets.View);
                 _recapTitle.Text = "02 · FIXAÇÃO (RESUMO)";
                 _hint.Text = _stock.Hint;
                 break;
@@ -433,7 +438,7 @@ public sealed class SetupPanel : UserControl
         }
 
         bool touchFixtures = _fixture.Edited || (!choice.Unchanged && fixtures.Count > 0);
-        Finish(new SetupPanelResult(choice, touchFixtures ? fixtures : null, _tools.Edited ? tools : null, _tools.LastHolder(), simulate));
+        Finish(new SetupPanelResult(choice, touchFixtures ? fixtures : null, _tools.Edited ? tools : null, _tools.LastHolder(), simulate, _offsets.Result()));
     }
 
     private void Finish(SetupPanelResult? result) => Finished?.Invoke(result);

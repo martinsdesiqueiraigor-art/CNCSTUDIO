@@ -295,7 +295,7 @@ public sealed class AppSettings
     /// <summary>DESK-3D-01: 3D com as cores fortes do modo técnico (como o web).</summary>
     public bool StrongColors3D { get; set; }
 
-    /// <summary>DESK-3D-01: 3D em alta definição (torno mais redondo), como o HD do web.</summary>
+    /// <summary>DESK-3D-01: 3D em alta definição (torno mais redondo; DESK-CODE-01: grade mais fina na fresa).</summary>
     public bool HighDetail3D { get; set; }
 
     /// <summary>Fundo colorido nas linhas de movimento do editor (G00 vermelho, G01 verde...). Desligado: só a faixa.</summary>

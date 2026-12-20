@@ -39,6 +39,9 @@ public partial class StatisticsPanel : UserControl
     /// <summary>Diâmetro de cada ferramenta (T → mm), só para exibir na tabela.</summary>
     public Func<int, double> DiameterOf { get; set; } = _ => 10;
 
+    /// <summary>DESK-CODE-01: no torno, a descrição da ferramenta no lugar do Ø (null = sem cadastro).</summary>
+    public Func<int, string?> LatheToolText { get; set; } = _ => null;
+
     /// <summary>Nome da ferramenta no banco (T → nome); null = sem nome cadastrado (nada suposto).</summary>
     public Func<int, string?> NameOf { get; set; } = _ => null;
 
@@ -170,7 +173,7 @@ public partial class StatisticsPanel : UserControl
             row++;
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             IBrush color = tool.Tool == 0 ? Res("TextMuted", "#8B98A5") : new SolidColorBrush(Color.FromUInt32(0xFF000000 | ScenePalette.ToolColor(tool.Tool, strong: false)));
-            string name = tool.Tool == 0 ? "(antes do 1º T)" : NameOf(tool.Tool) is { Length: > 0 } n ? n : $"Ø{N(DiameterOf(tool.Tool))}";
+            string name = tool.Tool == 0 ? "(antes do 1º T)" : NameOf(tool.Tool) is { Length: > 0 } n ? n : LatheToolText(tool.Tool) is { Length: > 0 } lt ? lt : $"Ø{N(DiameterOf(tool.Tool))}";
             if (tool.Tool != 0 && FromCam(tool.Tool)) name += " · do CAM";
             Place(grid, row, 0, new TextBlock { Text = tool.Tool == 0 ? "—" : $"T{tool.Tool}", FontWeight = FontWeight.SemiBold, Foreground = color, Margin = new Thickness(8, 6) });
             Place(grid, row, 1, new TextBlock { Text = name, Margin = new Thickness(8, 6), TextTrimming = TextTrimming.CharacterEllipsis });
