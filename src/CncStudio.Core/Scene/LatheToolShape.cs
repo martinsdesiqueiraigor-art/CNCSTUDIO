@@ -79,6 +79,13 @@ public sealed record LatheToolShape(
         /// <summary>CODE-BEDAME-RAIO-01: corta só pela varredura da pastilha (<see cref="CuttingInsert"/>), sem a faixa reta.</summary>
         public bool InsertOnly { get; init; }
 
+        /// <summary>
+        /// TORNO-RAIO-PONTA-01: torneamento. O ponto programado é a ponta teórica da pastilha: o corte não passa dele em Z.
+        /// A faixa reta vira só a ponta (meia fatia para +Z); com pastilha cadastrada, a varredura dela corta o resto.
+        /// É o corte que não é bedame (Offset), bedame de face (RadialWidth) nem rosca (ThreadTooth).
+        /// </summary>
+        public bool TipOnly => Offset == 0 && RadialWidth == 0 && ThreadTooth == 0 && !InsertOnly;
+
         /// <summary>CODE-ROSCA-02: altura do dente de 60° da pastilha de rosca (mm); 0 = não corta rosca em V.</summary>
         public double ThreadTooth { get; init; }
 
