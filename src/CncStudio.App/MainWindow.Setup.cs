@@ -38,7 +38,10 @@ public partial class MainWindow
         bool fromCam = CamHandoffCode.StockFromCam(doc.Setup, doc.CamPackage);
         string? camNote = CamNoteFor(HandoffNoticeKind.StockDiffers, HandoffNoticeKind.StepStock, HandoffNoticeKind.NoStock);
         string dialect = CurrentDialect switch { Dialect.Siemens => "Siemens", Dialect.Mcs => "MCS", _ => "Fanuc" };
-        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote);
+        // T que o programa chama (número e linha); porta-ferramenta da fresa nova = o último salvo (1ª vez BT40 com ER32: Ø50 × 60, como no web)
+        var used = CurrentAnalysis?.ToolPath.ToolChanges.Select(c => (c.Tool, c.LineNumber)).ToList() ?? [];
+        (double, double) holder = (_settings.LastHolderDiameter is > 0 and { } hd ? hd : 50, _settings.LastHolderLength is > 0 and { } hl ? hl : 60);
+        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder);
         panel.Finished += result => CloseSetupPanel(doc, result);
         _setupPanel = panel;
 
@@ -88,8 +91,14 @@ public partial class MainWindow
     private bool ApplySetupResult(OpenProgram doc, SetupPanelResult result)
     {
         StockChoice choice = result.Stock;
-        if (choice.Unchanged && result.Fixtures is null)
+        if (result.LastHolder is { } last)
         {
+            (_settings.LastHolderDiameter, _settings.LastHolderLength) = (last.D, last.L);
+        }
+
+        if (choice.Unchanged && result.Fixtures is null && result.Tools is null)
+        {
+            _settings.Save();
             return false;
         }
 
@@ -107,6 +116,11 @@ public partial class MainWindow
         if (result.Fixtures is { } fixtures)
         {
             setup.Fixtures = fixtures;
+        }
+
+        if (result.Tools is { } tools)
+        {
+            setup.Tools = tools;
         }
 
         doc.Setup = setup;

@@ -13,14 +13,15 @@ using CncStudio.Core.Setup;
 namespace CncStudio.App.Setup;
 
 /// <summary>
-/// O que o painel devolve ao salvar: o bruto escolhido, as fixações (null = não mexer nas do setup) e se é para simular em seguida.
+/// O que o painel devolve ao salvar: o bruto escolhido, as fixações e as ferramentas (null = não mexer nas do setup), o porta-ferramenta
+/// da última fresa (padrão das próximas) e se é para simular em seguida.
 /// </summary>
-public sealed record SetupPanelResult(StockChoice Stock, List<SetupFixture>? Fixtures, bool Simulate);
+public sealed record SetupPanelResult(StockChoice Stock, List<SetupFixture>? Fixtures, List<SetupTool>? Tools, (double D, double L)? LastHolder, bool Simulate);
 
 /// <summary>
 /// SETUP-DESK-01: Setup de Usinagem ao lado do programa (imagens 14–16 aprovadas em 19/12). Fica no lugar do gráfico; o editor
 /// continua à esquerda. Abas dos passos no topo (01 Bruto, 02 Fixação, 03 Posição, 04 Ferramentas), desenho com cotas no meio, campos
-/// do passo à direita e rodapé Cancelar / Salvar / Salvar e simular. S2: Bruto. S3: Fixação e Posição. Ferramentas chega na S4.
+/// do passo à direita e rodapé Cancelar / Salvar / Salvar e simular. S2: Bruto. S3: Fixação e Posição. S4: Ferramentas.
 /// </summary>
 public sealed class SetupPanel : UserControl
 {
@@ -29,6 +30,11 @@ public sealed class SetupPanel : UserControl
     private readonly bool _lathe;
     private readonly StockStep _stock;
     private readonly FixtureStep _fixture;
+    private readonly ToolsStep _tools;
+    private readonly ToolDrawing _toolDrawing = new();
+    private readonly Panel _centerHost = new();
+    private readonly Control _setupCenter;
+    private readonly Control _toolsCenter;
     private readonly SetupDrawing _drawing = new();
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
     private readonly TextBlock[] _summaries = new TextBlock[4];
@@ -40,13 +46,14 @@ public sealed class SetupPanel : UserControl
     private readonly Button _saveButton = new() { Content = "Salvar", MinWidth = 96 };
     private readonly Button _simulateButton = new() { Content = "Salvar e simular", MinWidth = 140 };
     private readonly Button _cancelButton = new() { Content = "Cancelar", MinWidth = 96 };
-    private readonly int _toolCount;
     private int _step = -1;
 
-    public SetupPanel(MachiningSetup setup, MachineKind machine, Bounds3 cutting, string programText, string dialectName, bool fromCam, string? camNote)
+    public SetupPanel(MachiningSetup setup, MachineKind machine, Bounds3 cutting, string programText, string dialectName, bool fromCam, string? camNote,
+        IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder)
     {
         _lathe = machine == MachineKind.Lathe;
-        _toolCount = setup.Tools.Count;
+        _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder);
+        _tools.Changed += Redraw;
         _stock = new StockStep(setup.Stock, machine, cutting, programText, fromCam, camNote);
         _fixture = new FixtureStep(setup.Fixtures.FirstOrDefault(), _lathe);
         _drawing.Machine = machine;
@@ -87,7 +94,7 @@ public sealed class SetupPanel : UserControl
         string[] names = ["Bruto", "Fixação", "Posição", "Ferramentas"];
         for (int i = 0; i < 4; i++)
         {
-            steps.Children.Add(StepTab(i, names[i], i == StepTools ? "Ferramentas: fatia S4 (por enquanto em Setup ▾ › Ferramentas e zeros)" : null));
+            steps.Children.Add(StepTab(i, names[i], null));
         }
 
         Grid.SetRow(steps, 1);
@@ -127,7 +134,26 @@ public sealed class SetupPanel : UserControl
         DockPanel.SetDock(legend, Dock.Bottom);
         center.Children.Add(legend);
         center.Children.Add(_drawing);
-        body.Children.Add(center);
+        _setupCenter = center;
+
+        // S4: lista das ferramentas e o desenho da escolhida no lugar do desenho do bruto
+        var toolsCenter = new Grid { ColumnDefinitions = new ColumnDefinitions("180,1,*") };
+        toolsCenter.Children.Add(_tools.ListView);
+        var listLine = new Border();
+        listLine.Bind(Border.BackgroundProperty, listLine.GetResourceObservable("SubtleBorder"));
+        Grid.SetColumn(listLine, 1);
+        toolsCenter.Children.Add(listLine);
+        var toolView = new DockPanel();
+        var toolNote = new TextBlock { Text = "Muda ao vivo com os campos.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.85, Margin = new Thickness(16, 10, 12, 0) };
+        DockPanel.SetDock(toolNote, Dock.Top);
+        toolView.Children.Add(toolNote);
+        toolView.Children.Add(_toolDrawing);
+        Grid.SetColumn(toolView, 2);
+        toolsCenter.Children.Add(toolView);
+        _toolsCenter = toolsCenter;
+        _centerHost.Children.Add(_setupCenter);
+        _centerHost.Children.Add(_toolsCenter);
+        body.Children.Add(_centerHost);
 
         var divider = new Border();
         divider.Bind(Border.BackgroundProperty, divider.GetResourceObservable("SubtleBorder"));
@@ -183,6 +209,10 @@ public sealed class SetupPanel : UserControl
 
     public FixtureStep FixtureStep => _fixture;
 
+    public ToolsStep ToolsStep => _tools;
+
+    public ToolDrawing ToolDrawing => _toolDrawing;
+
     public SetupDrawing Drawing => _drawing;
 
     public int Step => _step;
@@ -190,15 +220,22 @@ public sealed class SetupPanel : UserControl
     /// <summary>Abre um passo: campos dele à direita e o resumo de outro passo embaixo.</summary>
     public void ShowStep(int step)
     {
-        if (step == StepTools || step == _step)
+        if (step == _step)
         {
             return;
         }
 
         _step = step;
         _right.Children.Clear();
+        _setupCenter.IsVisible = step != StepTools;
+        _toolsCenter.IsVisible = step == StepTools;
         switch (step)
         {
+            case StepTools:
+                _right.Children.Add(_tools.Fields);
+                _recapTitle.Text = "BRUTO E FIXAÇÃO (RESUMO)";
+                _hint.Text = "Campo vazio fica vazio: o desenho mostra \"?\" e o Salvar pede a medida.";
+                break;
             case StepFixture:
                 _right.Children.Add(_fixture);
                 _recapTitle.Text = "01 · BRUTO (RESUMO)";
@@ -250,8 +287,17 @@ public sealed class SetupPanel : UserControl
         _summaries[StepStock].Text = _stock.Summary;
         _summaries[StepFixture].Text = _fixture.Summary;
         _summaries[StepPosition].Text = _stock.PositionSummary;
-        _summaries[StepTools].Text = $"{_toolCount} no setup · fatia S4";
-        _recap.Text = _step == StepFixture ? _stock.Summary + "." : _fixture.Summary + ".";
+        _summaries[StepTools].Text = _tools.Summary;
+        _recap.Text = _step switch
+        {
+            StepFixture => _stock.Summary + ".",
+            StepTools => _stock.Summary + ". " + _fixture.Summary + ".",
+            _ => _fixture.Summary + ".",
+        };
+        _toolDrawing.Tool = _tools.Shown;
+        _toolDrawing.Title = _tools.ShownLabel;
+        _toolDrawing.Problem = _tools.ShownProblem;
+        _toolDrawing.Refresh();
     }
 
     private void Save(bool simulate)
@@ -273,8 +319,16 @@ public sealed class SetupPanel : UserControl
             return;
         }
 
+        List<SetupTool>? tools = _tools.Result(out error);
+        if (tools is null)
+        {
+            ShowStep(StepTools);
+            _hint.Text = error ?? "";
+            return;
+        }
+
         bool touchFixtures = _fixture.Edited || (!choice.Unchanged && fixtures.Count > 0);
-        Finish(new SetupPanelResult(choice, touchFixtures ? fixtures : null, simulate));
+        Finish(new SetupPanelResult(choice, touchFixtures ? fixtures : null, _tools.Edited ? tools : null, _tools.LastHolder(), simulate));
     }
 
     private void Finish(SetupPanelResult? result) => Finished?.Invoke(result);
@@ -351,7 +405,6 @@ public sealed class SetupPanel : UserControl
             bool active = i == _step;
             tab.Background = active ? Res("TabActive") : Brushes.Transparent;
             tab.BorderBrush = active ? Res("ActionBrush") : Brushes.Transparent;
-            tab.Child!.Opacity = i == StepTools ? 0.5 : 1;
         }
     }
 }
