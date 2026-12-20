@@ -142,6 +142,15 @@ public partial class MainWindow : Window
         Statistics.DiameterOf = EffectiveDiameter;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
+        CloseMenusOnChoice(); // DESK-3D-01 S0
+        Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
+        Graphics.HighDetail = _settings.HighDetail3D;
+        Graphics.OptionsChanged += (_, _) =>
+        {
+            _settings.StrongColors3D = Graphics.StrongColors;
+            _settings.HighDetail3D = Graphics.HighDetail;
+            _settings.Save();
+        };
         Closing += OnWindowClosing;
         NewButton.Click += (_, _) => NewDocument();
         CollapseEditorButton.Click += (_, _) => SetEditorCollapsed(!_editorCollapsed);
@@ -710,6 +719,7 @@ public partial class MainWindow : Window
         CurrentAnalysis = analysis;
         bool follow = _editedSinceAnalysis && !_fitOnNextAnalysis; // digitando: a simulação vai à linha que está sendo escrita
         _editedSinceAnalysis = false;
+        Graphics.ProgramText = _active.Text.Text; // DESK-3D-01 S5: cotas pelo comentário BRUTO
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
         PlayIfAsked();
         Statistics.Show(analysis);
@@ -1244,6 +1254,38 @@ public partial class MainWindow : Window
         {
             string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
+        }
+    }
+
+    /// <summary>
+    /// DESK-3D-01 S0: os menus "Setup ▾" e "⋯ Mais" são Flyouts com botões comuns, e nada os fechava
+    /// depois da escolha. Fecha ao clicar num item; ficam abertos só o "Funções NC ▸" (abre o submenu)
+    /// e os botões A−/A+ da fonte (para ajustar várias vezes).
+    /// </summary>
+    private void CloseMenusOnChoice()
+    {
+        foreach (Button menu in new[] { EditorSetupButton, EditorMoreButton })
+        {
+            if (menu.Flyout is not Flyout { Content: Control content } flyout)
+            {
+                continue;
+            }
+
+            content.AddHandler(Button.ClickEvent, (_, e) =>
+            {
+                if (e.Source is Button b && b != NcFunctionsButton && b != FontSmallerButton && b != FontLargerButton)
+                {
+                    flyout.Hide();
+                }
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+
+        if (NcFunctionsButton.Flyout is MenuFlyout nc && EditorMoreButton.Flyout is { } more)
+        {
+            foreach (MenuItem item in nc.Items.OfType<MenuItem>())
+            {
+                item.Click += (_, _) => more.Hide();
+            }
         }
     }
 }

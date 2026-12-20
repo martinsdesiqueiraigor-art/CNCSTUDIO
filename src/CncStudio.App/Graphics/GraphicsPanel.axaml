@@ -126,6 +126,11 @@
                         ToolTip.Tip="Torno: peça com 1/4 removido (vê o perfil e o furo por dentro)" />
               <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
                         ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
+              <CheckBox x:Name="StrongColorsCheck" Content="Cores fortes" Margin="20,0,0,0"
+                        IsEnabled="{Binding #TechnicalCheck.IsChecked}"
+                        ToolTip.Tip="3D, modo técnico: cores mais fortes, o corte de cada ferramenta bem visível no bruto" />
+              <CheckBox x:Name="HighDetailCheck" Content="HD"
+                        ToolTip.Tip="3D em alta definição: peça do torno mais redonda (mais lenta em programa grande)" />
               <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
               <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
               <TextBlock x:Name="LegendText" FontSize="12">
@@ -147,6 +152,8 @@
       </StackPanel>
       <Border Classes="sepv" />
       <Button x:Name="FitButton" Classes="gicon" ToolTip.Tip="Ajustar: enquadra a peça inteira"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Classes="glabel" Text="Ajustar" /></StackPanel></Button>
+      <ToggleButton x:Name="DimensionsToggle" Classes="gicon" IsChecked="True" IsVisible="False"
+                    ToolTip.Tip="Cotas do bruto no 3D (Ø e comprimento no torno; X, Y e Z na fresa)"><TextBlock Classes="glabel" Text="Cotas" /></ToggleButton>
       <ToggleButton x:Name="MeasureToggle" Classes="gicon"
                     ToolTip.Tip="Medir: clique em dois pontos (encaixa nos pontos da trajetória). Esc sai."><PathIcon Data="{StaticResource IconMeasure}" /></ToggleButton>
       <!-- DESK-TEMA-01: Estatísticas e Setup na barra do gráfico (imagem 01); Setup abre ferramentas/zeros ou bruto -->
@@ -231,7 +238,11 @@
       <Grid x:Name="ViewsGrid" ColumnDefinitions="*,0,0">
         <g:GraphicsView x:Name="View" Grid.Column="0" />
         <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" IsVisible="False" />
-        <g:GlSceneView x:Name="Gl" Grid.Column="2" IsVisible="False" />
+        <Panel Grid.Column="2">
+          <g:GlSceneView x:Name="Gl" IsVisible="False" CodeViews="True" />
+          <!-- DESK-3D-01 S5: cotas do bruto por cima do 3D -->
+          <g:DimensionOverlay x:Name="Dimensions" IsVisible="False" />
+        </Panel>
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
       <g:ControlPanelOverlay x:Name="PanelOverlay" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" ZIndex="5" />
