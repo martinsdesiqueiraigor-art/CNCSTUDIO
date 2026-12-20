@@ -63,6 +63,8 @@ public partial class GraphicsPanel : UserControl
         SideView.Click += (_, _) => ChooseView(SceneView.Side);
         TechnicalCheck.IsCheckedChanged += (_, _) => Enqueue(null);
         TransparentCheck.IsCheckedChanged += (_, _) => Enqueue(null);
+        StrongColorsCheck.IsCheckedChanged += (_, _) => { Enqueue(null); OptionsChanged?.Invoke(this, EventArgs.Empty); };
+        HighDetailCheck.IsCheckedChanged += (_, _) => { Enqueue(null); OptionsChanged?.Invoke(this, EventArgs.Empty); };
 
         SolidCheck.IsCheckedChanged += (_, _) => { View.ShowSolid = Gl.ShowSolid = SolidCheck.IsChecked == true; Enqueue(null); };
         // Uma só opção de trajetória para o 2D e o 3D
@@ -175,6 +177,26 @@ public partial class GraphicsPanel : UserControl
     public Stock? Stock { get; set; }
 
     public event EventHandler? ToolSettingsRequested;
+
+    /// <summary>DESK-3D-01: "Cores fortes" ou "HD" mudou (a janela guarda no config.json).</summary>
+    public event EventHandler? OptionsChanged;
+
+    /// <summary>DESK-3D-01: cores fortes no modo técnico.</summary>
+    public bool StrongColors
+    {
+        get => StrongColorsCheck.IsChecked == true;
+        set => StrongColorsCheck.IsChecked = value;
+    }
+
+    /// <summary>DESK-3D-01: alta definição (torno com o dobro de divisões e tolerância de 0,005 mm, como o HD do web).</summary>
+    public bool HighDetail
+    {
+        get => HighDetailCheck.IsChecked == true;
+        set => HighDetailCheck.IsChecked = value;
+    }
+
+    /// <summary>Tolerância do perfil do torno com o HD ligado (a mesma do web).</summary>
+    private const double LatheToleranceHigh = 0.005;
     public event EventHandler? StockSettingsRequested;
 
     /// <summary>DESK-TEMA-01: botão Estatísticas da barra do gráfico.</summary>
@@ -644,8 +666,10 @@ public partial class GraphicsPanel : UserControl
         HeightMap? map = _map;
         TurningStock? turning = _turning;
         SimulationScene? scene = _show3D ? _scene : null;
-        ScenePalette palette = TechnicalCheck.IsChecked == true ? ScenePalette.Technical : ScenePalette.Realistic;
+        ScenePalette palette = TechnicalCheck.IsChecked != true ? ScenePalette.Realistic
+            : StrongColorsCheck.IsChecked == true ? ScenePalette.TechnicalStrong : ScenePalette.Technical;
         bool transparent = TransparentCheck.IsChecked == true;
+        bool highDetail = HighDetailCheck.IsChecked == true;
         Bounds3 stockBounds = _stockBounds;
         Interlocked.Increment(ref _pendingWork);
 
@@ -657,7 +681,7 @@ public partial class GraphicsPanel : UserControl
                 GraphicsFrame frame = Capture(simulation, path, view, generation, solid, section, map, turning, stockBounds);
                 if (scene is not null)
                 {
-                    frame = frame with { Scene = SceneOf(scene, simulation, section, palette, transparent) };
+                    frame = frame with { Scene = SceneOf(scene, simulation, section, palette, transparent, highDetail) };
                 }
 
                 Dispatcher.UIThread.Post(() => ShowFrame(frame));
@@ -924,9 +948,12 @@ public partial class GraphicsPanel : UserControl
 
 
     /// <summary>Atualiza a cena 3D com a simulação (na fila de segundo plano, dona da cena) e tira a foto.</summary>
-    private SceneSnapshot SceneOf(SimulationScene scene, IMaterialSimulation simulation, bool section, ScenePalette palette, bool transparent)
+    private SceneSnapshot SceneOf(SimulationScene scene, IMaterialSimulation simulation, bool section, ScenePalette palette, bool transparent, bool highDetail = false)
     {
         scene.QuarterSection = section;
+        // DESK-3D-01 S4: HD como no web; sem HD, o desenho de sempre do desktop (tolerância 0 = perfil inteiro)
+        scene.HighDetail = highDetail;
+        scene.LatheTolerance = highDetail ? LatheToleranceHigh : 0;
         scene.TransparentMaterial = transparent;
         scene.Palette = palette;
         scene.Refresh();

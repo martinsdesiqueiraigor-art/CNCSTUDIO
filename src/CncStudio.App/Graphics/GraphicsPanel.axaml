@@ -126,6 +126,11 @@
                         ToolTip.Tip="Torno: peça com 1/4 removido (vê o perfil e o furo por dentro)" />
               <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
                         ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
+              <CheckBox x:Name="StrongColorsCheck" Content="Cores fortes" Margin="20,0,0,0"
+                        IsEnabled="{Binding #TechnicalCheck.IsChecked}"
+                        ToolTip.Tip="3D, modo técnico: cores mais fortes, o corte de cada ferramenta bem visível no bruto" />
+              <CheckBox x:Name="HighDetailCheck" Content="HD"
+                        ToolTip.Tip="3D em alta definição: peça do torno mais redonda (mais lenta em programa grande)" />
               <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
               <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
               <TextBlock x:Name="LegendText" FontSize="12">

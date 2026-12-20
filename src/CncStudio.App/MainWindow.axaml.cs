@@ -143,6 +143,14 @@ public partial class MainWindow : Window
         Statistics.LineRequested += (_, line) => GoToLine(line);
         MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         CloseMenusOnChoice(); // DESK-3D-01 S0
+        Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
+        Graphics.HighDetail = _settings.HighDetail3D;
+        Graphics.OptionsChanged += (_, _) =>
+        {
+            _settings.StrongColors3D = Graphics.StrongColors;
+            _settings.HighDetail3D = Graphics.HighDetail;
+            _settings.Save();
+        };
         Closing += OnWindowClosing;
         NewButton.Click += (_, _) => NewDocument();
         CollapseEditorButton.Click += (_, _) => SetEditorCollapsed(!_editorCollapsed);
