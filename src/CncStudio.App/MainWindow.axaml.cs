@@ -87,6 +87,7 @@ public partial class MainWindow : Window
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
 
         UndoButton.Click += (_, _) => Editor.Undo();
+        CycleButton.Click += (_, _) => OpenCycleDrawer();
         RedoButton.Click += (_, _) => Editor.Redo();
         FindButton.Click += (_, _) => OpenSearch(replace: false);
         ReplaceButton.Click += (_, _) => OpenSearch(replace: true);
@@ -1023,6 +1024,21 @@ public partial class MainWindow : Window
     {
         if (ErrorTestKey(e))
         {
+            return;
+        }
+
+        // DESK-CICLOS-01: F9 abre a gaveta de ciclos; Esc fecha
+        if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            OpenCycleDrawer();
+            return;
+        }
+
+        if (e.Key == Key.Escape && CycleHost.IsVisible)
+        {
+            e.Handled = true;
+            CloseCycleDrawer();
             return;
         }
 

@@ -54,6 +54,11 @@
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.md" LogicalName="CncStudio.App.THIRD-PARTY-NOTICES.md" />
   </ItemGroup>
 
+  <!-- DESK-CICLOS-01: desenho dos ciclos do torno, o mesmo do web (um arquivo só) -->
+  <ItemGroup>
+    <Compile Include="..\CncStudio.Web\CycleDrawing.cs" Link="Cycles\CycleDrawing.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\CncStudio.Core\CncStudio.Core.csproj" />
     <!-- Leitura de STEP (OpenCASCADE): só no desktop -->

@@ -367,6 +367,7 @@
             <Button x:Name="PrevToolButton" Classes="ebar" ToolTip.Tip="Troca de ferramenta anterior"><StackPanel><TextBlock Classes="glyph" Text="◂T" /><TextBlock Text="ant." /></StackPanel></Button>
             <Button x:Name="NextToolButton" Classes="ebar" ToolTip.Tip="Próxima troca de ferramenta"><StackPanel><TextBlock Classes="glyph" Text="T▸" /><TextBlock Text="próx." /></StackPanel></Button>
             <Button x:Name="UndoButton" Classes="ebar" ToolTip.Tip="Desfazer (Ctrl+Z)"><StackPanel><PathIcon Data="{StaticResource IconUndo}" /><TextBlock Text="Desfazer" /></StackPanel></Button>
+            <Button x:Name="CycleButton" Classes="ebar" ToolTip.Tip="Ciclos do torno Fanuc (F9)"><StackPanel><TextBlock Classes="glyph" Text="⟲" /><TextBlock Text="Ciclo" /></StackPanel></Button>
             <Button x:Name="EditorSetupButton" Classes="ebar" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup ▾" /></StackPanel>
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedRight">
@@ -459,6 +460,8 @@
         </DockPanel>
         <!-- SETUP-DESK-01: Setup de Usinagem no lugar do gráfico, ao lado do programa -->
         <ContentControl x:Name="SetupHost" IsVisible="False" />
+        <!-- DESK-CICLOS-01: gaveta de ciclos à direita, por cima do gráfico (o editor fica visível) -->
+        <ContentControl x:Name="CycleHost" IsVisible="False" HorizontalAlignment="Right" />
       </Panel>
       </DockPanel>
     </Grid>
