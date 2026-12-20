@@ -719,6 +719,7 @@ public partial class MainWindow : Window
         CurrentAnalysis = analysis;
         bool follow = _editedSinceAnalysis && !_fitOnNextAnalysis; // digitando: a simulação vai à linha que está sendo escrita
         _editedSinceAnalysis = false;
+        Graphics.ProgramText = _active.Text.Text; // DESK-3D-01 S5: cotas pelo comentário BRUTO
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis, analysis.Statistics.RapidRate);
         PlayIfAsked();
         Statistics.Show(analysis);

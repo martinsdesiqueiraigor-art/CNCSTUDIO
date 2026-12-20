@@ -59,6 +59,9 @@
   <!-- DESK-CICLOS-01: desenho dos ciclos do torno, o mesmo do web (um arquivo só) -->
   <ItemGroup>
     <Compile Include="..\CncStudio.Web\CycleDrawing.cs" Link="Cycles\CycleDrawing.cs" />
+    <!-- DESK-3D-01 S5: as mesmas cotas do bruto do web (só dependem do Core) -->
+    <Compile Include="..\CncStudio.Web\StockDimensions.cs" Link="Graphics\StockDimensions.cs" />
+    <Compile Include="..\CncStudio.Web\BrazilianCulture.cs" Link="Graphics\BrazilianCulture.cs" />
   </ItemGroup>
 
   <ItemGroup>

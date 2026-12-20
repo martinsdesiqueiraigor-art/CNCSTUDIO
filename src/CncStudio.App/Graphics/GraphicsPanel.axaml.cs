@@ -90,6 +90,8 @@ public partial class GraphicsPanel : UserControl
             Enqueue(null);
         };
         FitButton.Click += (_, _) => FitToContent();
+        Dimensions.Scene = Gl; // DESK-3D-01 S5
+        DimensionsToggle.IsCheckedChanged += (_, _) => UpdateDimensions();
         MeasureToggle.IsCheckedChanged += (_, _) => View.MeasureMode = MeasureToggle.IsChecked == true;
         StockMenuItem.Click += (_, _) => StockSettingsRequested?.Invoke(this, EventArgs.Empty);
         ToolsMenuItem.Click += (_, _) => ToolSettingsRequested?.Invoke(this, EventArgs.Empty);
@@ -247,6 +249,35 @@ public partial class GraphicsPanel : UserControl
         }
     }
 
+    /// <summary>DESK-3D-01 S5: texto do programa (o comentário BRUTO dá as cotas quando o setup não tem bruto).</summary>
+    public string ProgramText { get; set; } = "";
+
+    /// <summary>Cotas do bruto pela mesma regra do web: só com bruto conhecido (setup ou BRUTO), nunca o automático.</summary>
+    private void SetDimensions(ToolPath path)
+    {
+        string json = "";
+        if (_setup is { } setup)
+        {
+            try
+            {
+                json = CncStudio.Web.StockDimensions.For(setup, path.Machine, ProgramText, path.CuttingBounds, SimulationFactory.UsesVoxels(path, setup));
+            }
+            catch (Exception)
+            {
+                json = ""; // cota é só ajuda visual: se algo falhar, o 3D segue sem ela
+            }
+        }
+
+        Dimensions.SetJson(json);
+        UpdateDimensions();
+    }
+
+    private void UpdateDimensions()
+    {
+        DimensionsToggle.IsVisible = _show3D && Dimensions.HasDimensions;
+        Dimensions.IsVisible = _show3D && Dimensions.HasDimensions && DimensionsToggle.IsChecked == true;
+    }
+
     /// <summary>Setup do programa (fixações e ferramentas desenhadas no 3D). Vale na próxima trajetória.</summary>
     public MachiningSetup? Setup
     {
@@ -271,6 +302,7 @@ public partial class GraphicsPanel : UserControl
         _passStarts = PathPasses.Starts(path.Moves);
         _moveLines = path.Moves.Select(m => m.LineNumber).ToArray();
         View.SetToolPath(path, figures);
+        SetDimensions(path);
 
         // O que faz sentido para o tipo de máquina
         bool lathe = path.Machine == MachineKind.Lathe;
@@ -831,6 +863,7 @@ public partial class GraphicsPanel : UserControl
         ViewsGrid.ColumnDefinitions = new ColumnDefinitions(!on ? "*,0,0" : glOnly ? "0,0,*" : "*,6,*");
         Gl.IsVisible = on;
         ViewsSplitter.IsVisible = on && !glOnly;
+        UpdateDimensions();
         if (on && !Gl.GlReady)
         {
             // O Avalonia não avisa quando não há OpenGL (computador sem placa de vídeo): se o 3D não

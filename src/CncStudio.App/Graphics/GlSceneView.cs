@@ -50,7 +50,39 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     private bool _panning;
 
     /// <summary>Câmera atual (vistas prontas, ajustar e o mouse mudam).</summary>
-    public SceneCamera Camera { get; set; } = new(Point3.Origin, 200, 35, 30);
+    public SceneCamera Camera
+    {
+        get => _camera;
+        set
+        {
+            _camera = value;
+            CameraChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private SceneCamera _camera = new(Point3.Origin, 200, 35, 30);
+
+    /// <summary>DESK-3D-01 S5: a câmera mudou (as cotas por cima do 3D acompanham).</summary>
+    public event EventHandler? CameraChanged;
+
+    /// <summary>
+    /// DESK-3D-01 S5: ponto da cena na tela (coordenadas desta vista), com a mesma câmera do desenho;
+    /// null quando fica atrás do olho.
+    /// </summary>
+    public Point? ToScreen(Point3 p)
+    {
+        double width = Math.Max(1, Bounds.Width), height = Math.Max(1, Bounds.Height);
+        float[] m = Orthographic ? Camera.OrthographicViewProjection(width / height, _fitReach) : Camera.ViewProjection(width / height);
+        double x = m[0] * p.X + m[4] * p.Y + m[8] * p.Z + m[12];
+        double y = m[1] * p.X + m[5] * p.Y + m[9] * p.Z + m[13];
+        double w = m[3] * p.X + m[7] * p.Y + m[11] * p.Z + m[15];
+        if (w <= 1e-9)
+        {
+            return null;
+        }
+
+        return new Point((x / w + 1) / 2 * width, (1 - y / w) / 2 * height);
+    }
 
     /// <summary>
     /// DESK-3D-01: vista sem perspectiva (Frente, Topo e Lado), como no web; a Isométrica segue em
