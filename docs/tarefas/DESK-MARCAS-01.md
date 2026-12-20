@@ -17,20 +17,24 @@ Por linha com problema, na ordem de gravidade (erro > aviso > informação) quan
 5. **Clique no ícone** abre o cartão do PR 328 naquele problema (Anterior/Próximo).
 6. Não pintar a linha toda (a linha do simulador e a seleção do cartão já usam fundo).
 
+7. **Recuo do texto (pedido do Igor):** espaço entre a margem (número da linha e ícones) e o início do texto, hoje muito colado. Proposta: 12 px de recuo fixo (`TextView` com margem à esquerda, ou coluna vazia depois do número), igual para toda linha e sem mexer na coluna do texto (a seleção e o clique por coluna continuam certos).
+
 ## Por que assim
 Cor sozinha não basta (daltonismo e tema claro): ícone com forma diferente e sublinhado. É o padrão dos editores de código, e o Igor já conhece o cartão. Reaproveita o desenho por linha do editor (um desenhista de fundo, como o do movimento da linha) e uma margem pequena à esquerda.
 
 ## Fatias
 - **S1** margem com ícones + número colorido (cores do tema, claro e escuro).
 - **S2** sublinhado ponteado no trecho.
+- **S0** recuo do texto (7), antes das marcas, para a margem já nascer com o espaço.
 - **S3** tooltip e clique no ícone abrindo o cartão.
-Cada uma é um commit; foto headless só da F1 com um aviso provocado (ou o MCS do print do Igor).
+S0 (recuo) vem primeiro. Cada uma é um commit; foto headless só da F1 com um aviso provocado (ou o MCS do print do Igor).
 
 ## Pronto quando (o Igor no .exe)
 1. Programa com aviso mostra triângulo amarelo e número amarelo na linha, e sublinhado no trecho.
 2. Erro mostra círculo vermelho; informação (G28) mostra "i" azul.
 3. Passar o mouse mostra a mensagem; clicar no ícone abre o cartão naquele problema.
-4. Corrigir a linha faz a marca sumir sozinha; programa de 6 mil linhas não trava ao rolar.
+4. O texto tem um respiro visível depois do número e do ícone; clicar e selecionar continuam na coluna certa.
+5. Corrigir a linha faz a marca sumir sozinha; programa de 6 mil linhas não trava ao rolar.
 
 ## Decisões abertas para o Igor
 - Informações (G28/G30) com ícone "i" ou sem marca? Recomendo com "i", discreto.
