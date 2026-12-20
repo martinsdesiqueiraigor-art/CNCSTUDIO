@@ -26,6 +26,7 @@ public partial class MainWindow
 
     internal void OpenSetupPanel()
     {
+        CycleHost.IsVisible = false; // DESK-CICLOS-01: um painel por vez
         if (_setupPanel is not null)
         {
             _setupPanel.Focus();

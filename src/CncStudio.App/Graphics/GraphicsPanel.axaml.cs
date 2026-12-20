@@ -143,6 +143,14 @@ public partial class GraphicsPanel : UserControl
         PositionSlider.PointerMoved += (_, e) => ShowBarBalloon(e.GetPosition(PositionSlider).X);
         PositionSlider.PointerExited += (_, _) => ToolTip.SetIsOpen(PositionSlider, false);
 
+        // DESK-CICLOS-01: botões e barra são da pessoa: a linha alcançada volta a levar o cursor do editor
+        foreach (Button b in new[] { PlayButton, ResetButton, EndButton, NextLineButton, PreviousLineButton, NextPassButton, PreviousPassButton, PreviousToolButton, NextToolButton })
+        {
+            b.AddHandler(Button.ClickEvent, (_, _) => _quietLine = false, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+
+        PositionSlider.AddHandler(PointerPressedEvent, (_, _) => _quietLine = false, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        ToolMarks.MarkClicked += (_, _) => _quietLine = false;
         _timer.Tick += OnTick;
         SetSpeedIndex(DefaultSpeedIndex, user: false);
         SyncModeChecks();
@@ -201,7 +209,12 @@ public partial class GraphicsPanel : UserControl
         {
             GoToMove(target);
         }
+
+        _quietLine = true; // DESK-CICLOS-01: quem escolheu a linha foi o cursor; a simulação não puxa o cursor para outra
     }
+
+    /// <summary>Salto pedido pelo cursor do editor: não avisa a linha alcançada (até o próximo play, botão ou barra).</summary>
+    private bool _quietLine;
 
     public void FitToContent()
     {
@@ -1108,7 +1121,7 @@ public partial class GraphicsPanel : UserControl
         string stock = Stock is not null && (Stock.Machine == MachineKind.Lathe) == lathe ? "bruto informado" : "bruto automático";
         StatusText.Text = $"{state} · {stock}";
 
-        if (frame.LineNumber > 0 && frame.LineNumber != _lastReportedLine && !frame.IsFinished)
+        if (frame.LineNumber > 0 && frame.LineNumber != _lastReportedLine && !frame.IsFinished && !_quietLine)
         {
             _lastReportedLine = frame.LineNumber;
             LineReached?.Invoke(this, frame.LineNumber);
@@ -1117,6 +1130,7 @@ public partial class GraphicsPanel : UserControl
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        _quietLine = false; // atalhos do play são da pessoa (DESK-CICLOS-01)
         if (e.Key == Key.Escape && MeasureToggle.IsChecked == true)
         {
             MeasureToggle.IsChecked = false;

@@ -43,6 +43,8 @@ public sealed class CycleDrawer : Border
     private readonly Dictionary<string, string> _values = [];
     private readonly Dictionary<string, TextBox> _boxes = [];
     private CycleDrawing? _drawing;
+    private Border? _codeBox;
+    private readonly Border _tabsBox;
     private string _tab = "Desbaste";
     private CycleRead? _read;
     private Func<LatheCycle, IReadOnlyDictionary<string, string>>? _defaults;
@@ -65,9 +67,9 @@ public sealed class CycleDrawer : Border
         _title.Text = "Assistente de Ciclos · Fanuc";
         head.Children.Add(_title);
 
-        var tabsBox = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Background = Brush("CardBackground", "#1C2330"), Child = _tabs };
+        _tabsBox = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(4), Background = Brush("CardBackground", "#1C2330"), Child = _tabs };
         var top = new StackPanel { Spacing = 8, Margin = new Thickness(16, 0, 16, 8) };
-        top.Children.Add(tabsBox);
+        top.Children.Add(_tabsBox);
         top.Children.Add(_chips);
 
         _action.Background = Brush("ActionBrush", "#F0883E");
@@ -79,7 +81,18 @@ public sealed class CycleDrawer : Border
                 InsertRequested?.Invoke(b.Lines);
             }
         };
-        var foot = new Border { Padding = new Thickness(16, 8, 16, 14), Child = _action };
+        // Código gerado fixo embaixo, sempre à vista em 1280×720 (os campos rolam em cima)
+        _codeBox = new Border
+        {
+            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 6), MinHeight = 40,
+            BorderBrush = Brush("SubtleBorder", "#30363D"), Background = Brush("EditorBackground", "#0D1117"), Child = _code,
+        };
+        var footStack = new StackPanel { Spacing = 6 };
+        footStack.Children.Add(new TextBlock { Text = "Código gerado", FontSize = 12, Foreground = Brush("TextSecondary", "#9DA7B3") });
+        footStack.Children.Add(_codeBox);
+        footStack.Children.Add(_notes);
+        footStack.Children.Add(_action);
+        var foot = new Border { Padding = new Thickness(16, 8, 16, 12), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush("SubtleBorder", "#30363D"), Child = footStack };
 
         var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = new Border { Padding = new Thickness(16, 0, 16, 8), Child = _body } };
         var layout = new DockPanel();
@@ -131,12 +144,14 @@ public sealed class CycleDrawer : Border
         _tabs.Children.Clear();
         _chips.Children.Clear();
         _body.Children.Clear();
+        _tabsBox.IsVisible = false;
         _body.Children.Add(new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) });
-        _action.IsVisible = false;
+        ((Control)_codeBox!.Parent!).IsVisible = false;
     }
 
     private void BuildTabs()
     {
+        _tabsBox.IsVisible = true;
         _tabs.Children.Clear();
         foreach ((string tab, string[] codes) in Tabs)
         {
@@ -208,7 +223,7 @@ public sealed class CycleDrawer : Border
             _body.Children.Add(tag);
         }
 
-        _drawing = new CycleDrawing(code) { ShowSetup = false };
+        _drawing = new CycleDrawing(code) { ShowSetup = false, Height = 150 };
         _body.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(6),
@@ -245,13 +260,7 @@ public sealed class CycleDrawer : Border
         }
 
         _body.Children.Add(grid);
-        _body.Children.Add(new TextBlock { Text = "Código gerado", FontSize = 12.5, Foreground = Brush("TextSecondary", "#9DA7B3"), Margin = new Thickness(0, 4, 0, 0) });
-        _body.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 8), MinHeight = 48,
-            BorderBrush = Brush("SubtleBorder", "#30363D"), Background = Brush("EditorBackground", "#0D1117"), Child = _code,
-        });
-        _body.Children.Add(_notes);
+        ((Control)_codeBox!.Parent!).IsVisible = true;
         _action.IsVisible = true;
         _action.Content = _read is null ? "+  Inserir ciclo no código" : "✓  Atualizar no programa";
         UpdatePreview();
