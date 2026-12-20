@@ -169,6 +169,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
 
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
+        ReleaseSmooth();
         foreach (GpuMesh m in _meshes.Values)
         {
             Release(gl, m);
@@ -189,8 +190,154 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         _ready = false;
     }
 
+    // ---- DESK-3D-01 S2: antialias (MSAA) ----
+    private const int GlFramebuffer = 0x8D40, GlReadFramebuffer = 0x8CA8, GlDrawFramebuffer = 0x8CA9, GlRenderbuffer = 0x8D41;
+    private const int GlColorAttachment0 = 0x8CE0, GlDepthStencilAttachment = 0x821A, GlRgba8 = 0x8058, GlDepth24Stencil8 = 0x88F0;
+    private const int GlFramebufferComplete = 0x8CD5, GlMaxSamples = 0x8D57, GlNearest = 0x2600, GlNoError = 0;
+
+    /// <summary>Amostras por pixel pedidas (o web usa o antialias do navegador, em geral 4).</summary>
+    private const int SmoothSamples = 4;
+
+    private int _smoothFb, _smoothColor, _smoothDepth, _smoothWidth, _smoothHeight, _smoothSamples;
+    private bool _smoothBroken;
+    private GlInterface? _smoothGl;
+
+    /// <summary>True quando o antialias está em uso (para a Volta e o diagnóstico).</summary>
+    public bool Smooth => _smoothFb != 0 && !_smoothBroken;
+
+    private unsafe bool BeginSmooth(GlInterface gl, int width, int height)
+    {
+        if (_smoothBroken)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (_smoothFb == 0 || width != _smoothWidth || height != _smoothHeight)
+            {
+                if (!CreateSmooth(gl, width, height))
+                {
+                    ReleaseSmooth();
+                    _smoothBroken = true;
+                    return false;
+                }
+            }
+
+            ((delegate* unmanaged<int, int, void>)gl.GetProcAddress("glBindFramebuffer"))(GlFramebuffer, _smoothFb);
+            return true;
+        }
+        catch
+        {
+            _smoothBroken = true;
+            return false;
+        }
+    }
+
+    private unsafe bool CreateSmooth(GlInterface gl, int width, int height)
+    {
+        ReleaseSmooth();
+        IntPtr genFb = gl.GetProcAddress("glGenFramebuffers"), bindFb = gl.GetProcAddress("glBindFramebuffer");
+        IntPtr genRb = gl.GetProcAddress("glGenRenderbuffers"), bindRb = gl.GetProcAddress("glBindRenderbuffer");
+        IntPtr storage = gl.GetProcAddress("glRenderbufferStorageMultisample"), attach = gl.GetProcAddress("glFramebufferRenderbuffer");
+        IntPtr status = gl.GetProcAddress("glCheckFramebufferStatus"), blit = gl.GetProcAddress("glBlitFramebuffer");
+        IntPtr getInt = gl.GetProcAddress("glGetIntegerv"), getError = gl.GetProcAddress("glGetError");
+        if (genFb == 0 || bindFb == 0 || genRb == 0 || bindRb == 0 || storage == 0 || attach == 0 || status == 0 || blit == 0 || getInt == 0 || getError == 0)
+        {
+            return false;
+        }
+
+        int max = 0;
+        ((delegate* unmanaged<int, int*, void>)getInt)(GlMaxSamples, &max);
+        int samples = Math.Min(SmoothSamples, max);
+        if (samples < 2)
+        {
+            return false;
+        }
+
+        _smoothGl = gl;
+        for (int i = 0; i < 16 && ((delegate* unmanaged<int>)getError)() != GlNoError; i++)
+        {
+            // limpa erros antigos, para o teste abaixo medir só a criação
+        }
+
+        int id = 0;
+        ((delegate* unmanaged<int, int*, void>)genFb)(1, &id);
+        _smoothFb = id;
+        ((delegate* unmanaged<int, int*, void>)genRb)(1, &id);
+        _smoothColor = id;
+        ((delegate* unmanaged<int, int*, void>)genRb)(1, &id);
+        _smoothDepth = id;
+
+        var bindRenderbuffer = (delegate* unmanaged<int, int, void>)bindRb;
+        var store = (delegate* unmanaged<int, int, int, int, int, void>)storage;
+        var attachRenderbuffer = (delegate* unmanaged<int, int, int, int, void>)attach;
+        bindRenderbuffer(GlRenderbuffer, _smoothColor);
+        store(GlRenderbuffer, samples, GlRgba8, width, height);
+        bindRenderbuffer(GlRenderbuffer, _smoothDepth);
+        store(GlRenderbuffer, samples, GlDepth24Stencil8, width, height);
+        bindRenderbuffer(GlRenderbuffer, 0);
+
+        ((delegate* unmanaged<int, int, void>)bindFb)(GlFramebuffer, _smoothFb);
+        attachRenderbuffer(GlFramebuffer, GlColorAttachment0, GlRenderbuffer, _smoothColor);
+        attachRenderbuffer(GlFramebuffer, GlDepthStencilAttachment, GlRenderbuffer, _smoothDepth);
+        bool complete = ((delegate* unmanaged<int, int>)status)(GlFramebuffer) == GlFramebufferComplete;
+        bool clean = ((delegate* unmanaged<int>)getError)() == GlNoError;
+        _smoothWidth = width;
+        _smoothHeight = height;
+        _smoothSamples = samples;
+        return complete && clean;
+    }
+
+    private unsafe void EndSmooth(GlInterface gl, int fb, int width, int height)
+    {
+        var bind = (delegate* unmanaged<int, int, void>)gl.GetProcAddress("glBindFramebuffer");
+        var getError = (delegate* unmanaged<int>)gl.GetProcAddress("glGetError");
+        for (int i = 0; i < 16 && getError() != GlNoError; i++)
+        {
+            // erros do desenho não contam como falha da cópia
+        }
+
+        bind(GlReadFramebuffer, _smoothFb);
+        bind(GlDrawFramebuffer, fb);
+        ((delegate* unmanaged<int, int, int, int, int, int, int, int, int, int, void>)gl.GetProcAddress("glBlitFramebuffer"))(
+            0, 0, width, height, 0, 0, width, height, ColorBit, GlNearest);
+        bind(GlFramebuffer, fb);
+        if (getError() != GlNoError)
+        {
+            // A cópia falhou (formato do quadro do Avalonia diferente, driver antigo): volta ao desenho
+            // direto já no próximo quadro e redesenha este, para não ficar tela vazia.
+            ReleaseSmooth();
+            _smoothBroken = true;
+            RenderScene(gl, width, height);
+        }
+    }
+
+    private unsafe void ReleaseSmooth()
+    {
+        if (_smoothGl is { } gl && _smoothFb != 0)
+        {
+            int fbo = _smoothFb, color = _smoothColor, depth = _smoothDepth;
+            IntPtr delFb = gl.GetProcAddress("glDeleteFramebuffers"), delRb = gl.GetProcAddress("glDeleteRenderbuffers");
+            if (delFb != 0)
+            {
+                ((delegate* unmanaged<int, int*, void>)delFb)(1, &fbo);
+            }
+
+            if (delRb != 0)
+            {
+                ((delegate* unmanaged<int, int*, void>)delRb)(1, &color);
+                ((delegate* unmanaged<int, int*, void>)delRb)(1, &depth);
+            }
+        }
+
+        _smoothFb = _smoothColor = _smoothDepth = 0;
+    }
+
     protected override void OnOpenGlLost()
     {
+        _smoothFb = _smoothColor = _smoothDepth = 0;
+        _smoothBroken = false;
         _meshes.Clear();
         _lines.Clear();
         _ready = false;
@@ -201,6 +348,19 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double scaling = VisualRoot?.RenderScaling ?? 1;
         int width = Math.Max(1, (int)(Bounds.Width * scaling));
         int height = Math.Max(1, (int)(Bounds.Height * scaling));
+
+        // DESK-3D-01 S2: desenha num quadro com várias amostras por pixel (bordas lisas) e copia para o
+        // quadro do Avalonia. Se a placa recusar, desenha direto, como antes.
+        bool smooth = _ready && BeginSmooth(gl, width, height);
+        RenderScene(gl, width, height);
+        if (smooth)
+        {
+            EndSmooth(gl, fb, width, height);
+        }
+    }
+
+    private unsafe void RenderScene(GlInterface gl, int width, int height)
+    {
         gl.Viewport(0, 0, width, height);
         gl.ClearColor(0.051f, 0.067f, 0.09f, 1);
         gl.ClearDepth(1);
