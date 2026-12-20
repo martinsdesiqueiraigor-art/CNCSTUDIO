@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using CncStudio.Core.Editing;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Rendering;
@@ -30,6 +31,7 @@ public partial class GraphicsPanel : UserControl
 
     private ToolPath? _path;
     private int[] _passStarts = [];
+    private int[] _moveLines = []; // DESK-SIM-01: linha de cada movimento (o cursor leva a simulação ao fim da linha)
     private IMaterialSimulation? _simulation;
     private HeightMap? _map;
     private TurningStock? _turning;
@@ -179,6 +181,25 @@ public partial class GraphicsPanel : UserControl
 
     public void SetHighlightedLine(int line) => View.SetHighlightedLine(line);
 
+    /// <summary>
+    /// DESK-SIM-01 S1 (LINHA-SIM-01 do web): a simulação vai ao fim da linha do cursor, pausada se estava parada (ciclo = último passe;
+    /// linha sem movimento = fim da linha anterior com movimento). Com play rodando, continua dali.
+    /// </summary>
+    public void FollowLine(int line)
+    {
+        if (_path is null || _moveLines.Length == 0)
+        {
+            return;
+        }
+
+        int target = LineStep.StepsForLine(_moveLines, line);
+        int current = _deferredTarget ?? _lastFrame?.MoveIndex ?? -1;
+        if (target != current)
+        {
+            GoToMove(target);
+        }
+    }
+
     public void FitToContent()
     {
         View.FitToContent();
@@ -209,6 +230,7 @@ public partial class GraphicsPanel : UserControl
         bool machineChanged = _path?.Machine != path.Machine;
         _path = path;
         _passStarts = PathPasses.Starts(path.Moves);
+        _moveLines = path.Moves.Select(m => m.LineNumber).ToArray();
         View.SetToolPath(path, figures);
 
         // O que faz sentido para o tipo de máquina

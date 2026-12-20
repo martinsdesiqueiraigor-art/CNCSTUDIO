@@ -660,6 +660,7 @@ public partial class MainWindow : Window
             RebuildTabs();
         }
 
+        _editedSinceAnalysis = true;
         _analysisTimer.Stop();
         _analysisTimer.Start();
     }
@@ -736,6 +737,8 @@ public partial class MainWindow : Window
         }
 
         CurrentAnalysis = analysis;
+        bool follow = _editedSinceAnalysis && !_fitOnNextAnalysis; // digitando: a simulação vai à linha que está sendo escrita
+        _editedSinceAnalysis = false;
         Graphics.SetToolPath(analysis.ToolPath, figures, _fitOnNextAnalysis);
         PlayIfAsked();
         Statistics.Show(analysis);
@@ -745,6 +748,10 @@ public partial class MainWindow : Window
         _lineMotions.ExecutingLine = 0;
         Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         _fitOnNextAnalysis = false;
+        if (follow)
+        {
+            FollowCaret();
+        }
 
         RefreshDiagnostics();
 
@@ -829,7 +836,16 @@ public partial class MainWindow : Window
     private void ShowExecutingLine(int lineNumber)
     {
         _lineMotions.ExecutingLine = lineNumber;
-        ShowLine(lineNumber);
+        _caretFromSimulation = true; // a simulação move o cursor: não volta a levar a simulação (DESK-SIM-01)
+        try
+        {
+            ShowLine(lineNumber);
+        }
+        finally
+        {
+            _caretFromSimulation = false;
+        }
+
         Editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
     }
 
@@ -1209,6 +1225,24 @@ public partial class MainWindow : Window
         UpdateCaretStatus();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
         SetupFollowCaret();
+        FollowCaret();
+    }
+
+    private bool _caretFromSimulation;
+    private bool _editedSinceAnalysis;
+
+    /// <summary>
+    /// DESK-SIM-01 S1: o cursor leva a simulação à linha. Não segue quando quem moveu o cursor foi a própria simulação, ao abrir,
+    /// com o Setup aberto ou com a análise pendente (digitando: segue quando ela termina).
+    /// </summary>
+    private void FollowCaret()
+    {
+        if (_caretFromSimulation || _isLoading || _setupPanel is not null || _analysisTimer.IsEnabled || CurrentAnalysis is null)
+        {
+            return;
+        }
+
+        Graphics.FollowLine(Editor.TextArea.Caret.Line);
     }
 
     private void UpdateCaretStatus()
