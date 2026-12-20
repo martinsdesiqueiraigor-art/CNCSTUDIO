@@ -763,7 +763,9 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             vec3 ground = vec3(0.1441, 0.1779, 0.2232); // 0x6a7482 em linear
             vec3 sky = mix(ground, vec3(1.0), 0.5 * n.y + 0.5) * 1.05;
             float nl = max(dot(n, l), 0.0);
-            vec3 color = diffuse * (0.95 * nl + sky) / PI;
+            // 1,6: medido no PC do Igor (PROGRAMAT1, Frente, cores fortes): sem ele o .exe saía ~20% mais
+            // escuro que o web na mesma vista (azul 102 contra 125 a 150 em sRGB)
+            vec3 color = diffuse * (0.95 * nl + sky) / PI * 1.6;
             // brilho do sol (GGX simplificado, Schlick): fraco no fosco, mais nítido na ferramenta
             vec3 h = normalize(l + v);
             float a = uRough * uRough;
