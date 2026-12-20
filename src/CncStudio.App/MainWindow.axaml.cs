@@ -82,7 +82,6 @@ public partial class MainWindow : Window
         };
         StockSettingsButton.Click += (_, _) => OpenSetupPanel();
         Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
-        MoreSamplesButton.Click += async (_, _) => await OpenFileAsync(Path.Combine(AppContext.BaseDirectory, "samples"));
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
 
@@ -156,11 +155,7 @@ public partial class MainWindow : Window
         InitRibbon();
         InitMachineTab();
         InitToolBanks();
-        RecentButton.Click += (_, _) => ShowRecentMenu();
-        FanucSampleButton.Click += (_, _) => LoadSample("EXEMPLO.nc");
-        SiemensSampleButton.Click += (_, _) => LoadSample("EXEMPLO.mpf");
-        LatheFanucSampleButton.Click += (_, _) => LoadSample(Path.Combine("torno", "EXEMPLO_TORNO.nc"));
-        LatheSiemensSampleButton.Click += (_, _) => LoadSample(Path.Combine("torno", "EXEMPLO_TORNO.mpf"));
+        InitStartPage(); // DESK-INICIO-01
 
         MachineCombo.SelectedIndex = _settings.Machine switch { "Mill" => 1, "Lathe" => 2, _ => 0 };
         MachineCombo.SelectionChanged += (_, _) =>
@@ -195,7 +190,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            LoadSample("EXEMPLO.nc");
+            // DESK-INICIO-01: sem arquivo, o .exe abre no Início do Code (antes abria o EXEMPLO.nc)
+            NewDocument();
+            ShowFilePage(true);
         }
     }
 
@@ -589,47 +586,6 @@ public partial class MainWindow : Window
         }
 
         _settings.Save();
-    }
-
-    private void ShowRecentMenu()
-    {
-        var menu = new MenuFlyout();
-        if (_settings.RecentFiles.Count == 0)
-        {
-            menu.Items.Add(new MenuItem { Header = "(nenhum arquivo recente)", IsEnabled = false });
-        }
-
-        foreach (string path in _settings.RecentFiles)
-        {
-            var item = new MenuItem { Header = $"{Path.GetFileName(path)}   —   {Path.GetDirectoryName(path)}" };
-            item.Click += (_, _) =>
-            {
-                if (File.Exists(path))
-                {
-                    OpenPath(path);
-                }
-                else
-                {
-                    _settings.RecentFiles.Remove(path);
-                    AnalysisStatus.Text = $"Arquivo não encontrado (removido da lista): {path}";
-                }
-            };
-            menu.Items.Add(item);
-        }
-
-        if (_settings.RecentFiles.Count > 0)
-        {
-            menu.Items.Add(new Separator());
-            var clear = new MenuItem { Header = "Limpar a lista" };
-            clear.Click += (_, _) =>
-            {
-                _settings.RecentFiles.Clear();
-                _settings.Save();
-            };
-            menu.Items.Add(clear);
-        }
-
-        menu.ShowAt(RecentButton);
     }
 
     // ───────────────────────── Dialeto ─────────────────────────
