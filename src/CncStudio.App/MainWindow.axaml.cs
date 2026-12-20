@@ -81,7 +81,6 @@ public partial class MainWindow : Window
             window.Show(this);
             await window.ChooseRightFileAsync();
         };
-        StockSettingsButton.Click += (_, _) => OpenSetupPanel();
         Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
@@ -141,6 +140,7 @@ public partial class MainWindow : Window
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
         Graphics.ToolSettingsRequested += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
         Statistics.DiameterOf = EffectiveDiameter;
+        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.Tools(_settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         CloseMenusOnChoice(); // DESK-3D-01 S0
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
@@ -914,14 +914,9 @@ public partial class MainWindow : Window
     /// <summary>DESK-CODE-01: liga a tabela das Estatísticas aos comentários do programa e às ferramentas do Setup e do banco.</summary>
     private void ShowStatisticsData(ProgramAnalysis? analysis)
     {
-        Statistics.NoteOf = _ => (null, null);
         Statistics.LatheToolText = _ => null;
         if (analysis is not null && StatisticsPane.IsVisible)
         {
-            var notes = SetupSheetBuilder.Build(_active.Text.Text, analysis, "", null, _ => null).Tools
-                .ToDictionary(t => t.Number, t => (Operation: (string?)t.Description, t.Code));
-            Statistics.NoteOf = n => notes.TryGetValue(n, out var note) ? note : (null, null);
-
             MachiningSetup own = SimSetup(analysis);
             MachiningSetup all = _settings.WithToolKinds(own);
             var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
@@ -949,7 +944,7 @@ public partial class MainWindow : Window
             };
         }
 
-        Statistics.Show(analysis);
+        Statistics.Show(analysis, Editor.Text);
     }
 
     private MachiningSetup SimSetup(ProgramAnalysis analysis) =>
@@ -1264,7 +1259,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void CloseMenusOnChoice()
     {
-        foreach (Button menu in new[] { EditorSetupButton, EditorMoreButton })
+        foreach (Button menu in new[] { EditorMoreButton })
         {
             if (menu.Flyout is not Flyout { Content: Control content } flyout)
             {
