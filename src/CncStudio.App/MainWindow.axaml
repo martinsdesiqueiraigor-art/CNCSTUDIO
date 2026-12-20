@@ -171,6 +171,19 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="8,4" />
     </Style>
+    <!-- SETUP-DESK-01: botões segmentados do Setup (tipo de bruto, Cotas | 3D); o marcado fica com borda laranja -->
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="Background" Value="{DynamicResource FieldBackground}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    </Style>
+    <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TabActive}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ActionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
     <Style Selector="Border.sep">
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="20" />
@@ -359,7 +372,7 @@
                 <Flyout Placement="BottomEdgeAlignedRight">
                   <StackPanel Spacing="2" MinWidth="240">
                     <Button x:Name="MachineSettingsButton" Classes="filerow" ToolTip.Tip="Ferramentas e zeros: diâmetros, G54–G59 e números sem ponto no Fanuc"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconTool}" /><TextBlock Text="Ferramentas e zeros…" /></StackPanel></Button>
-                    <Button x:Name="StockSettingsButton" Classes="filerow" ToolTip.Tip="Bruto: medidas deste programa (bloco na fresa, barra no torno)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Bruto…" /></StackPanel></Button>
+                    <Button x:Name="StockSettingsButton" Classes="filerow" ToolTip.Tip="Setup de Usinagem ao lado do programa: bruto (fixação, posição e ferramentas nas próximas versões)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup de Usinagem…" /></StackPanel></Button>
                   </StackPanel>
                 </Flyout>
               </Button.Flyout>
@@ -444,6 +457,8 @@
           </Grid>
           <views:StatisticsPanel x:Name="Statistics" />
         </DockPanel>
+        <!-- SETUP-DESK-01: Setup de Usinagem no lugar do gráfico, ao lado do programa -->
+        <ContentControl x:Name="SetupHost" IsVisible="False" />
       </Panel>
       </DockPanel>
     </Grid>

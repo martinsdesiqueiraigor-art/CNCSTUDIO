@@ -99,10 +99,11 @@ public partial class MachineSettingsDialog : Window
         panel.Children.Add(fields);
 
         (ToolKind Kind, string Name)[] kinds = _lathe ? LatheKinds : MillKinds;
+        // SETUP-DESK-01: ferramenta sem medida própria começa com o Ø vazio (antes aparecia Ø10 do modelo; nada suposto)
         SetupTool tool = own ?? new SetupTool { Number = number, Kind = kinds[0].Kind, Diameter = _lathe ? 0 : 10 };
         var kind = new ComboBox { ItemsSource = kinds.Select(k => k.Name).ToArray(), SelectedIndex = Math.Max(0, Array.FindIndex(kinds, k => k.Kind == tool.Kind)), MinWidth = 170 };
-        NumericUpDown Num(double v) => new() { Value = (decimal)v, Minimum = 0, Maximum = 1000, Increment = 0.1m, FormatString = "0.###", Width = 110 };
-        var diameter = Num(tool.Diameter);
+        NumericUpDown Num(double? v) => new() { Value = (decimal?)v, Minimum = 0, Maximum = 1000, Increment = 0.1m, FormatString = "0.###", Width = 110 };
+        var diameter = Num(own is null && !_lathe ? null : tool.Diameter);
         var radius = Num(tool.CornerRadius);
         var width = Num(tool.InsertWidth);
         var diameterLabel = new TextBlock { Text = "Ø", VerticalAlignment = VerticalAlignment.Center };
@@ -136,6 +137,11 @@ public partial class MachineSettingsDialog : Window
             if (check.IsChecked != true)
             {
                 return;
+            }
+
+            if (!_lathe && diameter.Value is not > 0)
+            {
+                return; // fresa sem Ø: não grava (a simulação segue a tabela)
             }
 
             tool.Kind = kinds[Math.Max(0, kind.SelectedIndex)].Kind;

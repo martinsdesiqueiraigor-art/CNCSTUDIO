@@ -122,6 +122,11 @@ public sealed class AppSettings
     /// <summary>DESK-TEMA-01: modo da tela do Code ("Split" = Dividida, "Edit" = Editar, "Sim" = Simular). Ausente = Dividida.</summary>
     public string? CodeLayout { get; set; }
 
+    /// <summary>SETUP-DESK-01 S4: porta-ferramenta da última fresa salva no Setup (Ø e comprimento); a fresa nova começa com ele (como no web).</summary>
+    public double? LastHolderDiameter { get; set; }
+
+    public double? LastHolderLength { get; set; }
+
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>
     [JsonIgnore]
     public IReadOnlyList<ToolBank> Banks { get; set; } = [];
