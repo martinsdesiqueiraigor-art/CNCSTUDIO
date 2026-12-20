@@ -47,7 +47,7 @@ public partial class StatisticsPanel : UserControl
         RapidDistanceText.Text = $"{Distance(stats.RapidDistance)} percorridos";
         CountsText.Text = $"{stats.MoveCount:N0} / {stats.ToolChanges}";
 
-        string notes = $"Rápido considerado: {stats.RapidRate:N0} mm/min (Máquina → Ferramentas e zeros de peça → Programa). " +
+        string notes = $"Rápido considerado: {stats.RapidRate:N0} mm/min (Config. › Configuração da máquina › Programa). " +
                        "Estimativa sem aceleração: em programas com muitos movimentos curtos o tempo real é maior.";
         if (stats.MovesWithoutFeed > 0)
         {

@@ -280,7 +280,7 @@
             <StackPanel><PathIcon Data="{StaticResource IconGear}" /><TextBlock Text="Config." /></StackPanel>
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                <MenuItem x:Name="MachineSettingsMenuItem" Header="Ferramentas e zeros da máquina…" />
+                <MenuItem x:Name="MachineSettingsMenuItem" Header="Configuração da máquina…" />
                 <Separator />
                 <MenuItem x:Name="ThemeMenuItem" Header="Tema claro" />
                 <MenuItem x:Name="CmykMenuItem" Header="Tema CMYK" ToggleType="CheckBox" />
@@ -400,7 +400,6 @@
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedRight">
                   <StackPanel Spacing="2" MinWidth="240">
-                    <Button x:Name="MachineSettingsButton" Classes="filerow" ToolTip.Tip="Ferramentas e zeros: diâmetros, G54–G59 e números sem ponto no Fanuc"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconTool}" /><TextBlock Text="Ferramentas e zeros…" /></StackPanel></Button>
                     <Button x:Name="StockSettingsButton" Classes="filerow" ToolTip.Tip="Setup de Usinagem ao lado do programa: bruto (fixação, posição e ferramentas nas próximas versões)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup de Usinagem…" /></StackPanel></Button>
                   </StackPanel>
                 </Flyout>

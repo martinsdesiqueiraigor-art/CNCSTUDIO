@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         Editor.AddHandler(PointerWheelChangedEvent, OnEditorWheel, RoutingStrategies.Tunnel);
         SetFontSize(_settings.EditorFontSize);
 
-        // Configuração da máquina (ferramentas, zeros de peça)
+        // Setup e Configuração da máquina
         // Diâmetro efetivo com a mesma regra da compensação (setup → tabela → comentário "FRESA D10" → padrão)
         Graphics.DiameterOf = EffectiveDiameter;
         // Perfil de corte: o do setup do programa ativo; senão, o do pacote do CAM (tipo, raio de canto, ângulo da ponta; UX-04h C2);
@@ -138,10 +138,9 @@ public partial class MainWindow : Window
         Graphics.ProfileOf = tool =>
             SimulationFactory.MillProfiles(_active.Setup, EffectiveDiameter, CamPackageProfiles())(tool);
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
-        Graphics.ToolSettingsRequested += async (_, _) => await OpenMachineSettingsAsync();
+        Graphics.ToolSettingsRequested += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
         Statistics.DiameterOf = EffectiveDiameter;
         Statistics.LineRequested += (_, line) => GoToLine(line);
-        MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         CloseMenusOnChoice(); // DESK-3D-01 S0
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
         Graphics.HighDetail = _settings.HighDetail3D;
@@ -1097,65 +1096,24 @@ public partial class MainWindow : Window
         Search.Open(replace);
     }
 
-    /// <summary>Edita ferramentas, zeros de peça e opções; ao salvar, reanalisa e refaz a simulação.</summary>
+    /// <summary>Edita o que é da máquina; ao salvar, reanalisa e refaz a simulação. DESK-CODE-01: o aviso abre o Setup no passo pedido.</summary>
     private async Task OpenMachineSettingsAsync()
     {
-        IReadOnlyList<int> toolsInProgram = CurrentAnalysis?.ToolPath.Tools ?? [];
-        bool lathe = CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe;
-        var dialog = new MachineSettingsDialog(_settings, toolsInProgram, _active.Setup, ToolSource, lathe);
+        var dialog = new MachineSettingsDialog(_settings);
         AppSettings? edited = await dialog.ShowDialog<AppSettings?>(this);
         if (edited is null)
         {
             return;
         }
 
-
         edited.EditorFontSize = _settings.EditorFontSize;
         _settings = edited;
-        // DESK-01: medidas próprias deste programa (setup)
-        if (dialog.EditedSetup is { } setup)
-        {
-            _active.Setup = setup;
-            _settings.SetSetup(SetupKey, setup);
-        }
-
         _settings.Save();
-        StartAnalysis(); // zeros e números sem ponto mudam a trajetória; a simulação é refeita junto
-    }
-
-    /// <summary>DESK-01: de onde vem a medida da ferramenta, na ordem que o simulador usa (deste programa → CAM → banco → comentário).</summary>
-    private string ToolSource(int tool)
-    {
-        static string N(double v) => v.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
-        if (_active.Setup.ToolOf(tool) is { } own)
+        StartAnalysis(); // números sem ponto e limites mudam a trajetória; a simulação é refeita junto
+        if (dialog.RequestedStep is { } step)
         {
-            return own.IsLathe ? "Medida deste programa" : $"Medida deste programa: Ø{N(own.Diameter)}";
+            OpenSetupAt(step);
         }
-
-        if (CncStudio.Core.Cam.CamHandoffCode.Diameters(_active.CamPackage).TryGetValue(tool, out double cam) && cam > 0)
-        {
-            return $"Do CAM: Ø{N(cam)}";
-        }
-
-        bool latheProgram = CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe;
-        if (CncStudio.Core.Cam.ToolBankLookup.ToolsFor(latheProgram ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId)
-            .TryGetValue(tool, out CncStudio.Core.Cam.BankTool? bank))
-        {
-            // torno: tipo e raio da ponta (ferramenta de torno não tem Ø)
-            return latheProgram
-                ? $"Do banco do torno: {bank.Name ?? "T" + tool}" + (bank.CornerRadius is > 0 and var r ? $", raio da ponta {N(r)}" : "")
-                : $"Do banco: {bank.Name ?? "T" + tool}" + (bank.Diameter is > 0 and var d ? $", Ø{N(d)}" : "");
-        }
-
-        var parse = CncStudio.Core.Parsing.GCodeParser.Parse(Editor.Text, CurrentDialect);
-        if (CncStudio.Core.Reports.ToolCommentDiameters.Read(Editor.Text, parse, CurrentDialect).TryGetValue(tool, out double c) && c > 0)
-        {
-            return $"Do comentário do programa: Ø{N(c)}";
-        }
-
-        return CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe
-            ? "Sem medida: desenhada com o inserto padrão"
-            : $"Sem medida: desenhada com Ø{N(_settings.DefaultToolDiameter)} só para ver (não é a real)";
     }
 
     private async Task AskGoToLineAsync()

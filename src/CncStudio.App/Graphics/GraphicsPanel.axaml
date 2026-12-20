@@ -162,7 +162,7 @@
       <Button x:Name="SetupButton" Classes="gicon" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBlock}" /><TextBlock Classes="glabel" Text="Setup ▾" /></StackPanel>
         <Button.Flyout>
           <MenuFlyout Placement="BottomEdgeAlignedRight">
-            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas e zeros…" />
+            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas (Setup)…" />
             <MenuItem x:Name="StockMenuItem" Header="Setup de Usinagem…" />
           </MenuFlyout>
         </Button.Flyout>
