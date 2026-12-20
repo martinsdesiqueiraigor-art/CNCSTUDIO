@@ -80,7 +80,6 @@ public partial class MainWindow : Window
             window.Show(this);
             await window.ChooseRightFileAsync();
         };
-        StockSettingsButton.Click += (_, _) => OpenSetupPanel();
         Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
@@ -142,7 +141,6 @@ public partial class MainWindow : Window
         Statistics.DiameterOf = EffectiveDiameter;
         Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.Tools(_settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
-        MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         CloseMenusOnChoice(); // DESK-3D-01 S0
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
         Graphics.HighDetail = _settings.HighDetail3D;
@@ -1265,7 +1263,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void CloseMenusOnChoice()
     {
-        foreach (Button menu in new[] { EditorSetupButton, EditorMoreButton })
+        foreach (Button menu in new[] { EditorMoreButton })
         {
             if (menu.Flyout is not Flyout { Content: Control content } flyout)
             {
