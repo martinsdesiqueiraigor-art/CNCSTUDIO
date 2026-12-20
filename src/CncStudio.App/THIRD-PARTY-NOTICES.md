@@ -33,6 +33,7 @@ O Casillas Code usa os componentes de terceiros listados abaixo. Cada um é dist
 | Tmds.DBus.Protocol | 0.21.3 | MIT |
 | ANGLE | 2.1.25547.20250602 | BSD de 3 cláusulas |
 | .NET (runtime) | 10.0.x | MIT |
+| System.IO.Ports (porta serial do DNC) | 10.0.16 | MIT |
 
 ## Componentes
 
@@ -327,7 +328,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### .NET (runtime)
 
-- **Pacotes:** Microsoft.NETCore.App (incluído no executável, publicação self-contained)
+- **Pacotes:** Microsoft.NETCore.App (incluído no executável, publicação self-contained) e System.IO.Ports 10.0.16 (porta serial do DNC, mesmo projeto dotnet/runtime)
 - **Versão:** 10.0.x (versão exata do patch: a confirmar, depende do SDK usado na compilação)
 - **Licença:** MIT
 - **Copyright:** Copyright (c) .NET Foundation and Contributors

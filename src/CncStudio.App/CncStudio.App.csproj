@@ -41,6 +41,8 @@
     <!-- UI-01: fonte Inter da interface do CAM (OFL 1.1) -->
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.22" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.3.0" />
+    <!-- DESK-DNC-01: porta serial (RS-232) para enviar e receber programas -->
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
