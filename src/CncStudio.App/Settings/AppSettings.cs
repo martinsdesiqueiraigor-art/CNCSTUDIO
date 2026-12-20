@@ -128,6 +128,9 @@ public sealed class AppSettings
     /// <summary>DESK-SIM-01: velocidade do play em vezes o tempo da máquina (1, 2, 5, 10, 20, 50, 100). Ausente = 10×.</summary>
     public int? SimSpeed { get; set; }
 
+    /// <summary>DESK-CICLOS-01: últimos valores de cada ciclo da gaveta ("G71" → campo → texto). Ausente = nada guardado.</summary>
+    public Dictionary<string, Dictionary<string, string>>? CycleValues { get; set; }
+
     public double? LastHolderLength { get; set; }
 
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>
