@@ -42,6 +42,11 @@ public partial class StatisticsPanel : UserControl
     /// <summary>DESK-CODE-01: no torno, a descrição da ferramenta no lugar do Ø (null = sem cadastro).</summary>
     public Func<int, string?> LatheToolText { get; set; } = _ => null;
 
+    /// <summary>DESK-CODE-01: operação e código de cada T, lidos dos comentários do programa (a mesma fonte do web).</summary>
+    public Func<int, (string? Operation, string? Code)> NoteOf { get; set; } = _ => (null, null);
+
+    private bool _lathe;
+
     /// <summary>Nome da ferramenta no banco (T → nome); null = sem nome cadastrado (nada suposto).</summary>
     public Func<int, string?> NameOf { get; set; } = _ => null;
 
@@ -60,6 +65,7 @@ public partial class StatisticsPanel : UserControl
         ProgramStatistics stats = analysis?.Statistics ?? ProgramStatistics.Empty;
         IReadOnlyList<OperationStatistics> ops = analysis is null ? [] : OperationTimes.Compute(programText, analysis.ToolPath, stats.RapidRate);
         _body.Children.Clear();
+        _lathe = analysis?.ToolPath.Machine == CncStudio.Core.Execution.MachineKind.Lathe;
 
         // ── Cartões ──
         var cards = new UniformGrid { Rows = 1, Columns = 4 };
@@ -173,10 +179,18 @@ public partial class StatisticsPanel : UserControl
             row++;
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             IBrush color = tool.Tool == 0 ? Res("TextMuted", "#8B98A5") : new SolidColorBrush(Color.FromUInt32(0xFF000000 | ScenePalette.ToolColor(tool.Tool, strong: false)));
-            string name = tool.Tool == 0 ? "(antes do 1º T)" : NameOf(tool.Tool) is { Length: > 0 } n ? n : LatheToolText(tool.Tool) is { Length: > 0 } lt ? lt : $"Ø{N(DiameterOf(tool.Tool))}";
+            string name = tool.Tool == 0 ? "(antes do 1º T)" : ToolName(tool.Tool);
             if (tool.Tool != 0 && FromCam(tool.Tool)) name += " · do CAM";
             Place(grid, row, 0, new TextBlock { Text = tool.Tool == 0 ? "—" : $"T{tool.Tool}", FontWeight = FontWeight.SemiBold, Foreground = color, Margin = new Thickness(8, 6) });
-            Place(grid, row, 1, new TextBlock { Text = name, Margin = new Thickness(8, 6), TextTrimming = TextTrimming.CharacterEllipsis });
+            (string? op, string? code) = tool.Tool == 0 ? (null, null) : NoteOf(tool.Tool);
+            string sub = string.Join(" · ", new[] { op, code }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            var nameCell = new StackPanel { Margin = new Thickness(8, 4), Children = { new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis } } };
+            if (sub.Length > 0)
+            {
+                nameCell.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = Res("TextMuted", "#8B98A5"), TextTrimming = TextTrimming.CharacterEllipsis });
+            }
+
+            Place(grid, row, 1, nameCell);
             Place(grid, row, 2, new TextBlock { Text = Clock(tool.TotalTime), FontFamily = new FontFamily(Mono), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(8, 6) });
             var bar = new Border { Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, Background = HeaderBrush };
             bar.Child = new Border { CornerRadius = new CornerRadius(4), Background = color, HorizontalAlignment = HorizontalAlignment.Left };
@@ -196,6 +210,17 @@ public partial class StatisticsPanel : UserControl
         }
 
         return grid;
+    }
+
+    /// <summary>Torno: descrição do cadastro (Setup/banco do torno) ou "sem cadastro", nunca um Ø de fresa; fresa: nome do banco ou Ø.</summary>
+    private string ToolName(int tool)
+    {
+        if (_lathe)
+        {
+            return LatheToolText(tool) is { Length: > 0 } d ? d : NameOf(tool) is { Length: > 0 } n ? n : "sem cadastro";
+        }
+
+        return NameOf(tool) is { Length: > 0 } m ? m : $"Ø{N(DiameterOf(tool))}";
     }
 
     private Control OperationsTable(IReadOnlyList<OperationStatistics> ops)
@@ -269,7 +294,7 @@ public partial class StatisticsPanel : UserControl
         sb.AppendLine("Por ferramenta (T · nome · tempo · corte em mm)");
         foreach (ToolStatistics t in stats.Tools)
         {
-            sb.AppendLine($"{(t.Tool == 0 ? "—" : "T" + t.Tool)} · {(t.Tool == 0 ? "" : NameOf(t.Tool) ?? "Ø" + N(DiameterOf(t.Tool)))} · {Clock(t.TotalTime)} · {t.CuttingDistance.ToString("N0", Br)}");
+            sb.AppendLine($"{(t.Tool == 0 ? "—" : "T" + t.Tool)} · {(t.Tool == 0 ? "" : ToolName(t.Tool))} · {Clock(t.TotalTime)} · {t.CuttingDistance.ToString("N0", Br)}");
         }
 
         if (ops.Count > 0)

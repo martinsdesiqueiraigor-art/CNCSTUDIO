@@ -140,7 +140,7 @@ public partial class MainWindow : Window
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
         Graphics.ToolSettingsRequested += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
         Statistics.DiameterOf = EffectiveDiameter;
-        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.Tools(_settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
+        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.ToolsFor(CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         CloseMenusOnChoice(); // DESK-3D-01 S0
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
@@ -915,8 +915,12 @@ public partial class MainWindow : Window
     private void ShowStatisticsData(ProgramAnalysis? analysis)
     {
         Statistics.LatheToolText = _ => null;
+        Statistics.NoteOf = _ => (null, null);
         if (analysis is not null && StatisticsPane.IsVisible)
         {
+            var notes = SetupSheetBuilder.Build(_active.Text.Text, analysis, "", null, _ => null).Tools
+                .ToDictionary(t => t.Number, t => (Operation: (string?)t.Description, t.Code));
+            Statistics.NoteOf = n => notes.TryGetValue(n, out var note) ? note : (null, null);
             MachiningSetup own = SimSetup(analysis);
             MachiningSetup all = _settings.WithToolKinds(own);
             var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
