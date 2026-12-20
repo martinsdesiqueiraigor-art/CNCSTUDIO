@@ -36,6 +36,7 @@ public partial class MainWindow : Window
 
     private readonly GCodeColorizer _colorizer = new();
     private readonly LineMotionRenderer _lineMotions = new();
+    private ProblemMarks _problemMarks = null!; // DESK-MARCAS-01
     private AppSettings _settings = AppSettings.Load();
     private readonly DispatcherTimer _analysisTimer;
     private CancellationTokenSource? _analysisCancellation;
@@ -62,6 +63,8 @@ public partial class MainWindow : Window
 
         Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
         Editor.TextArea.TextView.BackgroundRenderers.Add(_lineMotions);
+        _problemMarks = new ProblemMarks(Editor);
+        _problemMarks.Attach(); // DESK-MARCAS-01
         Editor.TextChanged += OnEditorTextChanged;
         Editor.TextArea.Caret.PositionChanged += (_, _) => OnCaretMoved();
 
@@ -767,6 +770,7 @@ public partial class MainWindow : Window
     private void RefreshDiagnostics()
     {
         IReadOnlyList<ParseDiagnostic> all = CurrentAnalysis?.Diagnostics ?? [];
+        _problemMarks?.Update(all); // DESK-MARCAS-01
         int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
         int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning); // AVISOS-01: informação não conta
         ShowErrorsToggle.Content = $"⛔ Erros ({errors})";
