@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Editing;
@@ -45,7 +46,18 @@ public partial class MainWindow
 
         // Estatísticas: alterna com o gráfico (botão na barra do gráfico)
         Graphics.StatisticsRequested += (_, _) => ShowStatistics(!StatisticsPane.IsVisible);
-        StatsBackButton.Click += (_, _) => ShowStatistics(false);
+        StatsGraphTab.Click += (_, _) => ShowStatistics(false);
+        StatsStatsTab.Click += (_, _) => ShowStatistics(true);
+        StatsCompareTab.Click += (_, _) => CompareButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StatsSheetButton.Click += (_, _) => SetupSheetButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StatsCopyButton.Click += async (_, _) =>
+        {
+            if (Clipboard is { } clipboard && Statistics.SummaryText.Length > 0)
+            {
+                await clipboard.SetTextAsync(Statistics.SummaryText);
+                AnalysisStatus.Text = "Resumo das estatísticas copiado.";
+            }
+        };
 
         // UI-C4: erros e avisos numa linha; a lista abre ao clicar (140 px, com a divisória de antes)
         DiagnosticsExpand.IsCheckedChanged += (_, _) => SetDiagnosticsOpen(DiagnosticsExpand.IsChecked == true);
