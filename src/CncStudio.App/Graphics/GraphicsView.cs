@@ -91,7 +91,7 @@ public sealed class GraphicsView : ZoomPanControl
     public bool ShowRapids { get; set; } = true;
 
     /// <summary>Torno 3D por CPU com 1/4 removido: a legenda da vista segue a opção "Meia seção".</summary>
-    public bool HalfSection { get; set; } = true;
+    public bool HalfSection { get; set; }
     public bool ShowTool { get; set; } = true;
 
     public GraphicsViewKind View
