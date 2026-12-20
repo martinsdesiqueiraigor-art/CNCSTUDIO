@@ -80,13 +80,12 @@ public partial class MainWindow : Window
             window.Show(this);
             await window.ChooseRightFileAsync();
         };
-        StockSettingsButton.Click += (_, _) => OpenSetupPanel();
         Graphics.StockSettingsRequested += (_, _) => OpenSetupPanel();
         SaveButton.Click += async (_, _) => await SaveFileAsync(saveAs: false);
         SaveAsButton.Click += async (_, _) => await SaveFileAsync(saveAs: true);
 
         UndoButton.Click += (_, _) => Editor.Undo();
-        CycleButton.Click += (_, _) => OpenCycleDrawer();
+        Graphics.CycleRequested += (_, _) => OpenCycleDrawer();
         RedoButton.Click += (_, _) => Editor.Redo();
         FindButton.Click += (_, _) => OpenSearch(replace: false);
         ReplaceButton.Click += (_, _) => OpenSearch(replace: true);
@@ -141,7 +140,6 @@ public partial class MainWindow : Window
         Graphics.ToolSettingsRequested += async (_, _) => await OpenMachineSettingsAsync();
         Statistics.DiameterOf = EffectiveDiameter;
         Statistics.LineRequested += (_, line) => GoToLine(line);
-        MachineSettingsButton.Click += async (_, _) => await OpenMachineSettingsAsync();
         CloseMenusOnChoice(); // DESK-3D-01 S0
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
         Graphics.HighDetail = _settings.HighDetail3D;
@@ -1264,7 +1262,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void CloseMenusOnChoice()
     {
-        foreach (Button menu in new[] { EditorSetupButton, EditorMoreButton })
+        foreach (Button menu in new[] { EditorMoreButton })
         {
             if (menu.Flyout is not Flyout { Content: Control content } flyout)
             {

@@ -380,8 +380,10 @@
       <Grid x:Name="EditorPane" Grid.Column="0" RowDefinitions="Auto,Auto,*,0,Auto">
         <!-- DESK-TEMA-01: barra do editor (imagem 01): abas dos programas abertos, controle, Buscar, ◀T/T▶, Desfazer, Setup e ⋯.
              Ctrl+Tab troca de programa, Ctrl+W fecha, botão do meio fecha. -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto,Auto" MinHeight="46" Background="{DynamicResource RibbonBackground}">
-          <ScrollViewer x:Name="TabScroll" Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+        <!-- DESK-BARRA-01: duas linhas. Em cima as abas dos programas e o controle; embaixo só as ferramentas de edição e o ⋯.
+             Ciclo e Setup foram para a barra do gráfico. -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Background="{DynamicResource RibbonBackground}">
+          <ScrollViewer x:Name="TabScroll" Grid.Column="0" MinHeight="40" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
             <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="4,0,0,0" />
           </ScrollViewer>
           <ComboBox x:Name="DialectCombo" Grid.Column="1" Classes="chip" SelectedIndex="0" VerticalAlignment="Center" Margin="6,0"
@@ -390,24 +392,13 @@
             <ComboBoxItem Content="Siemens" />
             <ComboBoxItem Content="MCS" ToolTip.Tip="MCS série 500 (torno)" />
           </ComboBox>
-          <StackPanel x:Name="EditorTools" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <StackPanel x:Name="EditorTools" Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="FindButton" Classes="ebar" ToolTip.Tip="Procurar (Ctrl+F; F3 = próximo)"><StackPanel><PathIcon Data="{StaticResource IconFind}" /><TextBlock Text="Buscar" /></StackPanel></Button>
             <Button x:Name="PrevToolButton" Classes="ebar" ToolTip.Tip="Troca de ferramenta anterior"><StackPanel><TextBlock Classes="glyph" Text="◂T" /><TextBlock Text="ant." /></StackPanel></Button>
             <Button x:Name="NextToolButton" Classes="ebar" ToolTip.Tip="Próxima troca de ferramenta"><StackPanel><TextBlock Classes="glyph" Text="T▸" /><TextBlock Text="próx." /></StackPanel></Button>
             <Button x:Name="UndoButton" Classes="ebar" ToolTip.Tip="Desfazer (Ctrl+Z)"><StackPanel><PathIcon Data="{StaticResource IconUndo}" /><TextBlock Text="Desfazer" /></StackPanel></Button>
-            <Button x:Name="CycleButton" Classes="ebar" ToolTip.Tip="Ciclos do torno Fanuc (F9)"><StackPanel><TextBlock Classes="glyph" Text="⟲" /><TextBlock Text="Ciclo" /></StackPanel></Button>
-            <Button x:Name="EditorSetupButton" Classes="ebar" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup ▾" /></StackPanel>
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedRight">
-                  <StackPanel Spacing="2" MinWidth="240">
-                    <Button x:Name="MachineSettingsButton" Classes="filerow" ToolTip.Tip="Ferramentas e zeros: diâmetros, G54–G59 e números sem ponto no Fanuc"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconTool}" /><TextBlock Text="Ferramentas e zeros…" /></StackPanel></Button>
-                    <Button x:Name="StockSettingsButton" Classes="filerow" ToolTip.Tip="Setup de Usinagem ao lado do programa: bruto (fixação, posição e ferramentas nas próximas versões)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconStock}" /><TextBlock Text="Setup de Usinagem…" /></StackPanel></Button>
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
-            </Button>
           </StackPanel>
-          <Button x:Name="EditorMoreButton" Grid.Column="3" Classes="ebar" ToolTip.Tip="Mais: refazer, substituir, ir para linha, funções NC, fonte, explicar e fundo">
+          <Button x:Name="EditorMoreButton" Grid.Row="1" Grid.Column="1" Classes="ebar" ToolTip.Tip="Mais: refazer, substituir, ir para linha, funções NC, fonte, explicar e fundo">
             <StackPanel><TextBlock Classes="glyph" Text="⋯" /><TextBlock Text="Mais" /></StackPanel>
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">
