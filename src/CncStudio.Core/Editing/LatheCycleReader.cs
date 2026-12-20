@@ -18,6 +18,12 @@ public sealed record CycleRead(
 {
     /// <summary>Ao atualizar, reescrever o perfil (ele está logo depois do ciclo e só tem retas).</summary>
     public bool WriteProfile => ProfileInRange;
+
+    /// <summary>DESK-CICLOS-01: 1ª linha (base 0) só do ciclo, sem cabeçalho nem aproximação.</summary>
+    public int CycleFirstLine { get; init; } = FirstLine;
+
+    /// <summary>DESK-CICLOS-01: última linha (base 0) só do ciclo, sem perfil nem recuo.</summary>
+    public int CycleLastLine { get; init; } = LastLine;
 }
 
 /// <summary>
@@ -248,6 +254,8 @@ public static class LatheCycleReader
                 break;
         }
 
+        int cycleLast = last;
+
         // Aproximação e cabeçalho, de baixo para cima
         int top = first;
         double? appX = null;
@@ -371,7 +379,7 @@ public static class LatheCycleReader
             values.Remove(key);
         }
 
-        return new CycleRead(code, values, profile, top, last, inRange, note);
+        return new CycleRead(code, values, profile, top, last, inRange, note) { CycleFirstLine = first, CycleLastLine = cycleLast };
     }
 
     private static bool IsSecond(string code, Block b) => code switch
