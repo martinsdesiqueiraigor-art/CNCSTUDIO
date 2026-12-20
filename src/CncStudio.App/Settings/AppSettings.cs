@@ -82,6 +82,17 @@ public sealed class WorkOffsetEntry
 /// Configurações do programa, salvas em JSON na pasta do usuário
 /// (%APPDATA%\CncStudio\config.json no Windows).
 /// </summary>
+/// <summary>DESK-DNC-01: uma transmissão (enviado, recebido ou parado) para a lista da aba Máquina.</summary>
+public sealed class DncLogEntry
+{
+    public DateTime When { get; set; }
+    /// <summary>"enviado", "recebido" ou "parado".</summary>
+    public string Kind { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Ex.: "202 linhas" ou "linha 90 de 202".</summary>
+    public string Detail { get; set; } = "";
+}
+
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -132,6 +143,17 @@ public sealed class AppSettings
     public Dictionary<string, Dictionary<string, string>>? CycleValues { get; set; }
 
     public double? LastHolderLength { get; set; }
+
+    /// <summary>DESK-DNC-01: perfis das máquinas no mesmo JSON do web (DncProfileJson). Ausente = nenhum perfil.</summary>
+    public string? DncProfiles { get; set; }
+
+    /// <summary>DESK-DNC-01: perfil escolhido (posição na lista) e a última porta usada (ex.: COM3).</summary>
+    public int? DncSelected { get; set; }
+
+    public string? DncPort { get; set; }
+
+    /// <summary>DESK-DNC-01: últimas transmissões (a mais nova primeiro, até 8).</summary>
+    public List<DncLogEntry>? DncLog { get; set; }
 
     /// <summary>Bancos carregados da pasta (fora do config.json). O simulador lê daqui.</summary>
     [JsonIgnore]

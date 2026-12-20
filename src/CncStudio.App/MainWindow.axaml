@@ -289,8 +289,8 @@
               </MenuFlyout>
             </Button.Flyout>
           </Button>
-          <!-- Máquina (DNC) aparece só quando existir (DESK-DNC-01): nada de botão sem ação -->
-          <Button x:Name="TabMachineButton" Classes="btab" IsVisible="False">
+          <!-- DESK-DNC-01: Máquina (DNC), enviar e receber programas pela RS-232 -->
+          <Button x:Name="TabMachineButton" Classes="btab" ToolTip.Tip="Máquina: enviar e receber programas pela RS-232 (DNC), sem internet">
             <StackPanel><PathIcon Data="{StaticResource IconReplace}" /><TextBlock Text="Máquina" /></StackPanel>
           </Button>
         </StackPanel>
@@ -490,6 +490,8 @@
         <ContentControl x:Name="SetupHost" IsVisible="False" />
         <!-- DESK-CICLOS-01: gaveta de ciclos à direita, por cima do gráfico (o editor fica visível) -->
         <ContentControl x:Name="CycleHost" IsVisible="False" HorizontalAlignment="Right" />
+        <!-- DESK-DNC-01: aba Máquina (DNC) no lugar do gráfico, ao lado do programa -->
+        <ContentControl x:Name="MachineHost" IsVisible="False" />
       </Panel>
       </DockPanel>
     </Grid>

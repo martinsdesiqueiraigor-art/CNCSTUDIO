@@ -27,6 +27,14 @@ public partial class MainWindow
     internal void OpenSetupPanel()
     {
         CycleHost.IsVisible = false; // DESK-CICLOS-01: um painel por vez
+        if (MachineHost.IsVisible)
+        {
+            ShowMachinePage(false); // DESK-DNC-01: o Setup ocupa o lugar da aba Máquina
+            if (MachineHost.IsVisible)
+            {
+                return; // transmissão em andamento
+            }
+        }
         if (_setupPanel is not null)
         {
             _setupPanel.Focus();

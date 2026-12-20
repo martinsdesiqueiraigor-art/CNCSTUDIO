@@ -153,6 +153,7 @@ public partial class MainWindow : Window
         ApplyTheme(_settings.Theme);
         InitModules();
         InitRibbon();
+        InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01
 
@@ -375,6 +376,7 @@ public partial class MainWindow : Window
         UpdateCaretStatus();
         RebuildTabs();
         SetDialect(document.Dialect); // reanalisa
+        RefreshMachineSoon(); // DESK-DNC-01: a aba Máquina mostra o programa da aba ativa
     }
 
     /// <summary>Programa novo, vazio (Ctrl+N).</summary>
@@ -616,6 +618,7 @@ public partial class MainWindow : Window
     private void OnEditorTextChanged(object? sender, EventArgs e)
     {
         RefreshSetupMarks();
+        RefreshMachineSoon();
         if (_isLoading)
         {
             return;
