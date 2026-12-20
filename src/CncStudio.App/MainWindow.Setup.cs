@@ -18,6 +18,8 @@ public partial class MainWindow
 {
     private SetupPanel? _setupPanel;
     private bool _playAfterAnalysis;
+    private readonly SetupLineMarker _setupMarker = new();
+    private int _setupCaretLine;
 
     /// <summary>Setup aberto agora (null = gráfico à vista). Para as fotos sem tela.</summary>
     internal SetupPanel? OpenSetup => _setupPanel;
@@ -41,9 +43,11 @@ public partial class MainWindow
         // T que o programa chama (número e linha); porta-ferramenta da fresa nova = o último salvo (1ª vez BT40 com ER32: Ø50 × 60, como no web)
         var used = CurrentAnalysis?.ToolPath.ToolChanges.Select(c => (c.Tool, c.LineNumber)).ToList() ?? [];
         (double, double) holder = (_settings.LastHolderDiameter is > 0 and { } hd ? hd : 50, _settings.LastHolderLength is > 0 and { } hl ? hl : 60);
-        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder);
+        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder, CurrentAnalysis?.ToolPath.Moves ?? []);
         panel.Finished += result => CloseSetupPanel(doc, result);
+        panel.WriteHeaderRequested += setup => WriteSetupHeader(panel, setup, machine);
         _setupPanel = panel;
+        ShowSetupMarks(true);
 
         Graphics.PauseSimulation();
         ShowFilePage(false);
@@ -64,6 +68,7 @@ public partial class MainWindow
     {
         SetupHost.Content = null;
         SetupHost.IsVisible = false;
+        ShowSetupMarks(false);
         Graphics.IsVisible = true;
         _setupPanel = null;
         ApplyCodeColumns();
@@ -133,6 +138,68 @@ public partial class MainWindow
         }
 
         return false;
+    }
+
+    /// <summary>S5: liga ou desliga as marcas "→ bruto/zero/Tn" nas linhas que o Setup lê.</summary>
+    private void ShowSetupMarks(bool on)
+    {
+        if (!Editor.TextArea.TextView.BackgroundRenderers.Contains(_setupMarker))
+        {
+            Editor.TextArea.TextView.BackgroundRenderers.Add(_setupMarker);
+        }
+
+        _setupMarker.Enabled = on;
+        if (on)
+        {
+            _setupMarker.Update(Editor.Text);
+        }
+
+        _setupCaretLine = Editor.TextArea.Caret.Line;
+        Editor.TextArea.TextView.InvalidateLayer(_setupMarker.Layer);
+    }
+
+    /// <summary>Texto mudou com o Setup aberto: as marcas seguem o programa.</summary>
+    private void RefreshSetupMarks()
+    {
+        if (_setupPanel is not null)
+        {
+            _setupMarker.Update(Editor.Text);
+            Editor.TextArea.TextView.InvalidateLayer(_setupMarker.Layer);
+        }
+    }
+
+    /// <summary>S5: com o Setup aberto, ir para uma linha marcada abre o passo dela (e escolhe a ferramenta Tn).</summary>
+    private void SetupFollowCaret()
+    {
+        int line = Editor.TextArea.Caret.Line;
+        if (_setupPanel is not { } panel || line == _setupCaretLine)
+        {
+            return;
+        }
+
+        _setupCaretLine = line;
+        if (!_setupMarker.Tags.TryGetValue(line, out string? tag))
+        {
+            return;
+        }
+
+        (int step, int? tool) = SetupLineMarker.StepOf(tag);
+        panel.ShowStep(step);
+        if (tool is { } n)
+        {
+            panel.ToolsStep.Select(n);
+        }
+    }
+
+    /// <summary>S5: grava o cabeçalho do Setup no programa, numa operação só do Desfazer (o mesmo texto que o web escreve).</summary>
+    private void WriteSetupHeader(SetupPanel panel, MachiningSetup setup, MachineKind machine)
+    {
+        string before = Editor.Text;
+        ApplyTextTool(text => ProgramSetupHeader.Write(text, setup, machine, siemens: CurrentDialect == Dialect.Siemens));
+        RefreshSetupMarks();
+        panel.ShowHint(Editor.Text == before
+            ? "O programa já tem este cabeçalho: nada mudou."
+            : "Bruto e ferramentas gravados no começo do programa. Ctrl+Z desfaz; salve o arquivo para guardar.");
     }
 
     /// <summary>Chamado ao fim de cada análise: dá play quando o Setup pediu "Salvar e simular".</summary>

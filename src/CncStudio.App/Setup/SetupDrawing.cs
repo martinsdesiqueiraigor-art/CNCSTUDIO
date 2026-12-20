@@ -272,7 +272,10 @@ public sealed class SetupDrawing : Control
         double wy = Math.Max(1, vy1 - vy0);
         double wz = Math.Max(1, vz1 - vz0);
 
-        const double left = 64, right = 70, gap = 120, top = 80, bottom = 60, gapV = 124;
+        const double left = 64, right = 70, gap = 120;
+        // S5: com a faixa Conferência a área fica mais baixa em 1280×720; as folgas das cotas encolhem para o desenho não sumir
+        double k = Bounds.Height < 420 ? 0.7 : 1;
+        double top = 80 * k, bottom = 60 * k, gapV = 124 * k;
         // painel estreito (ao lado do editor): planta em cima e frente embaixo; largo: lado a lado
         bool stacked = Bounds.Width < 760;
         double planLeft, planTop, frontLeft, frontTop;

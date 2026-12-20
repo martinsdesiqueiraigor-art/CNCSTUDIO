@@ -204,11 +204,43 @@ public sealed class ToolsStep
             return []; // nada mexido: o painel não troca as ferramentas do setup (e as do programa não travam o Salvar do bruto)
         }
 
+        return Collect(forHeader: false, out error);
+    }
+
+    /// <summary>
+    /// S5: todas as ferramentas da lista para gravar o cabeçalho no programa (mexidas ou não). A do programa sem tipo trava: a linha
+    /// FERRAMENTA dela seria trocada por nada.
+    /// </summary>
+    public List<SetupTool>? ForHeader(out string? error) => Collect(forHeader: true, out error);
+
+    /// <summary>S5, faixa Conferência: quantas estão com a geometria OK e o problema da primeira que não está ("T5: …").</summary>
+    public (int Ok, int Total, string? FirstProblem) Review()
+    {
+        int ok = 0;
+        string? first = null;
+        foreach (ToolEntry t in _tools)
+        {
+            if (Problem(t, _tools) is { } problem)
+            {
+                first ??= problem;
+            }
+            else
+            {
+                ok++;
+            }
+        }
+
+        return (ok, _tools.Count, first);
+    }
+
+    private List<SetupTool>? Collect(bool forHeader, out string? error)
+    {
+        error = null;
         var result = new List<SetupTool>();
         for (int i = 0; i < _tools.Count; i++)
         {
             ToolEntry t = _tools[i];
-            if (t.FromProgram && t.Kind is null)
+            if (t.FromProgram && t.Kind is null && !forHeader)
             {
                 continue; // do programa sem tipo: não é salva (como no web)
             }
@@ -762,14 +794,17 @@ public sealed class ToolsStep
                 HolderDiameter = lathe ? 35 : Shown(HolderDiameter, 35),
                 HolderLength = lathe ? 45 : Shown(HolderLength, 45),
                 InsertWidth = IsParting(kind) ? Shown(InsertWidth, SetupTool.DefaultInsertWidth) : SetupTool.DefaultInsertWidth,
-                TipAngle = kind == ToolKind.Drill ? Shown(TipAngle, SetupTool.DefaultDrillTipAngle) : SetupTool.DefaultDrillTipAngle,
+                // S5: o ângulo da rosca do cabeçalho (A60) segue junto, para gravar no programa sem perder
+                TipAngle = kind == ToolKind.Drill ? Shown(TipAngle, SetupTool.DefaultDrillTipAngle)
+                    : IsThread(kind) && TipAngle is > 0 and { } thread ? thread : SetupTool.DefaultDrillTipAngle,
                 CornerRadius = lathe || kind == ToolKind.BullNoseEndMill ? CornerRadius ?? 0 : kind == ToolKind.BallEndMill && Diameter is { } d ? d / 2 : 0,
                 ThreadShank = ThreadShank, ThreadB = ThreadB, ThreadBarDiameter = ThreadBarDiameter, ThreadF = ThreadF,
                 ThreadL = ThreadL, ThreadL1 = ThreadL1, ThreadDmin = ThreadDmin,
             };
             if (!IsIso(kind) && !IsThread(kind))
             {
-                (t.IsoCode, t.HolderCode) = (null, null);
+                // S5: o suporte do bedame vindo do cabeçalho (SUP MGEHR2525-3) fica; a tela não tem campo para ele
+                (t.IsoCode, t.HolderCode) = (null, IsParting(kind) ? t.HolderCode : null);
             }
 
             if (!IsThread(kind))

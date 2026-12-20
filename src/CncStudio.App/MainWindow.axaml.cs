@@ -647,6 +647,7 @@ public partial class MainWindow : Window
 
     private void OnEditorTextChanged(object? sender, EventArgs e)
     {
+        RefreshSetupMarks();
         if (_isLoading)
         {
             return;
@@ -1207,6 +1208,7 @@ public partial class MainWindow : Window
     {
         UpdateCaretStatus();
         Graphics.SetHighlightedLine(Editor.TextArea.Caret.Line);
+        SetupFollowCaret();
     }
 
     private void UpdateCaretStatus()

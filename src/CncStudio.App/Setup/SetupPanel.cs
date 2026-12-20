@@ -9,6 +9,7 @@ using CncStudio.App.Dialogs;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Setup;
+using CncStudio.Core.Trajectory;
 
 namespace CncStudio.App.Setup;
 
@@ -46,12 +47,16 @@ public sealed class SetupPanel : UserControl
     private readonly Button _saveButton = new() { Content = "Salvar", MinWidth = 96 };
     private readonly Button _simulateButton = new() { Content = "Salvar e simular", MinWidth = 140 };
     private readonly Button _cancelButton = new() { Content = "Cancelar", MinWidth = 96 };
+    private readonly Button _writeButton = new() { Content = "Gravar no programa" };
+    private readonly WrapPanel _checks = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly IReadOnlyList<Move> _moves;
     private int _step = -1;
 
     public SetupPanel(MachiningSetup setup, MachineKind machine, Bounds3 cutting, string programText, string dialectName, bool fromCam, string? camNote,
-        IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder)
+        IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder, IReadOnlyList<Move> moves)
     {
         _lathe = machine == MachineKind.Lathe;
+        _moves = moves;
         _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder);
         _tools.Changed += Redraw;
         _stock = new StockStep(setup.Stock, machine, cutting, programText, fromCam, camNote);
@@ -69,7 +74,7 @@ public sealed class SetupPanel : UserControl
         _fixture.Changed += Redraw;
         _recapTitle = StockStep.Heading("", top: 6);
 
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
         root.Bind(BackgroundProperty, root.GetResourceObservable("PanelBackground"));
 
         // Cabeçalho
@@ -164,6 +169,23 @@ public sealed class SetupPanel : UserControl
         Grid.SetColumn(_rightScroll, 2);
         body.Children.Add(_rightScroll);
 
+        // S5: faixa Conferência (bruto na fixação, corte longe dela, ferramentas), refeita a cada mudança
+        var checkBar = new DockPanel { Margin = new Thickness(16, 5, 16, 5) };
+        var checkTitle = new TextBlock { Text = "Conferência", FontSize = 13, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        DockPanel.SetDock(checkTitle, Dock.Left);
+        checkBar.Children.Add(checkTitle);
+        // no máximo duas linhas à vista (o resto rola), para não roubar o desenho em 1280×720
+        checkBar.Children.Add(new ScrollViewer { Content = _checks, MaxHeight = 40, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var checkLine = new Border { Height = 1 };
+        checkLine.Bind(Border.BackgroundProperty, checkLine.GetResourceObservable("SubtleBorder"));
+        var checkHost = new DockPanel();
+        checkHost.Bind(BackgroundProperty, checkHost.GetResourceObservable("RibbonBackground"));
+        DockPanel.SetDock(checkLine, Dock.Top);
+        checkHost.Children.Add(checkLine);
+        checkHost.Children.Add(checkBar);
+        Grid.SetRow(checkHost, 3);
+        root.Children.Add(checkHost);
+
         // Rodapé
         var footer = new DockPanel { Margin = new Thickness(16, 10) };
         var line = new Border { Height = 1 };
@@ -172,6 +194,9 @@ public sealed class SetupPanel : UserControl
         _simulateButton.Bind(BackgroundProperty, _simulateButton.GetResourceObservable("ActionBrush"));
         _simulateButton.Foreground = Brushes.Black;
         _simulateButton.FontWeight = FontWeight.SemiBold;
+        _writeButton.Classes.Add("flat");
+        ToolTip.SetTip(_writeButton, "Escreve o BRUTO e as linhas FERRAMENTA no começo do programa, como no web. O Desfazer do editor volta.");
+        buttons.Children.Add(_writeButton);
         buttons.Children.Add(_cancelButton);
         buttons.Children.Add(_saveButton);
         buttons.Children.Add(_simulateButton);
@@ -182,10 +207,11 @@ public sealed class SetupPanel : UserControl
         DockPanel.SetDock(line, Dock.Top);
         footerHost.Children.Add(line);
         footerHost.Children.Add(footer);
-        Grid.SetRow(footerHost, 3);
+        Grid.SetRow(footerHost, 4);
         root.Children.Add(footerHost);
 
         _cancelButton.Click += (_, _) => Finish(null);
+        _writeButton.Click += (_, _) => WriteHeader();
         _saveButton.Click += (_, _) => Save(simulate: false);
         _simulateButton.Click += (_, _) => Save(simulate: true);
         KeyDown += (_, e) =>
@@ -204,6 +230,18 @@ public sealed class SetupPanel : UserControl
 
     /// <summary>Fechou: resultado para salvar, ou null (cancelado).</summary>
     public event Action<SetupPanelResult?>? Finished;
+
+    /// <summary>S5: gravar o cabeçalho (bruto e ferramentas do Setup) no texto do programa. A janela escreve com um passo de Desfazer.</summary>
+    public event Action<MachiningSetup>? WriteHeaderRequested;
+
+    /// <summary>Itens da faixa Conferência agora (para as fotos e os testes sem tela).</summary>
+    public IReadOnlyList<SetupCheck> Checks { get; private set; } = [];
+
+    /// <summary>Texto do rodapé (dica ou erro).</summary>
+    public string HintText => _hint.Text ?? "";
+
+    /// <summary>Mostra uma mensagem no rodapé (ex.: o cabeçalho foi gravado).</summary>
+    public void ShowHint(string text) => _hint.Text = text;
 
     public StockStep StockStep => _stock;
 
@@ -298,6 +336,73 @@ public sealed class SetupPanel : UserControl
         _toolDrawing.Title = _tools.ShownLabel;
         _toolDrawing.Problem = _tools.ShownProblem;
         _toolDrawing.Refresh();
+        Review();
+    }
+
+    /// <summary>Refaz a faixa Conferência: regras do Core (bruto e fixação) mais a geometria das ferramentas.</summary>
+    private void Review()
+    {
+        var checks = new List<SetupCheck>();
+        if (_stock.Missing.Count > 0)
+        {
+            checks.Add(new SetupCheck(SetupCheckLevel.Warning, "Preencha o bruto para conferir a fixação"));
+        }
+        else if (_fixture.Result(_stock.Work, out _) is { } fixtures)
+        {
+            checks.AddRange(SetupReview.Check(_stock.Work, fixtures.FirstOrDefault(), _moves, _lathe ? MachineKind.Lathe : MachineKind.Mill));
+        }
+        else
+        {
+            checks.Add(new SetupCheck(SetupCheckLevel.Warning, "Preencha a fixação para conferir"));
+        }
+
+        (int ok, int total, string? problem) = _tools.Review();
+        if (total > 0)
+        {
+            checks.Add(problem is null
+                ? new SetupCheck(SetupCheckLevel.Ok, total == 1 ? "1 ferramenta com geometria OK" : $"{total} ferramentas com geometria OK")
+                : new SetupCheck(SetupCheckLevel.Warning, $"{ok} de {total} ferramentas OK · {problem.TrimEnd('.')}"));
+        }
+
+        checks = [.. checks.OrderByDescending(c => c.Level)]; // problema primeiro (a faixa mostra duas linhas)
+        Checks = checks;
+        _checks.Children.Clear();
+        foreach (SetupCheck c in checks)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 1, 22, 1) };
+            (string mark, string color) = c.Level switch
+            {
+                SetupCheckLevel.Ok => ("✓", "#3FB950"),
+                SetupCheckLevel.Warning => ("!", "#F08A24"),
+                _ => ("✕", "#F85149"),
+            };
+            row.Children.Add(new TextBlock { Text = mark, FontWeight = FontWeight.Bold, Foreground = Brush.Parse(color), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = c.Text, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+            _checks.Children.Add(row);
+        }
+    }
+
+    /// <summary>S5: monta o setup como está na tela (bruto, fixação e todas as ferramentas da lista) e pede à janela para gravar.</summary>
+    private void WriteHeader()
+    {
+        StockChoice? choice = _stock.Result(out string? error);
+        if (choice is null)
+        {
+            ShowStep(_stock.Missing.Any(k => k is "top" or "x" or "y") ? StepPosition : StepStock);
+            _hint.Text = error ?? "";
+            return;
+        }
+
+        List<SetupTool>? tools = _tools.ForHeader(out error);
+        if (tools is null)
+        {
+            ShowStep(StepTools);
+            _hint.Text = "Para gravar no programa: " + (error ?? "");
+            return;
+        }
+
+        var setup = new MachiningSetup { Stock = choice.Stock ?? _stock.Work, Tools = tools };
+        WriteHeaderRequested?.Invoke(setup);
     }
 
     private void Save(bool simulate)
