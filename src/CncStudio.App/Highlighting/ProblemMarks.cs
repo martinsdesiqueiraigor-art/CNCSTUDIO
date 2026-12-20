@@ -38,6 +38,12 @@ public sealed class ProblemMarks
 
     public TextEditor Editor { get; }
 
+    /// <summary>Desenha o sublinhado ponteado (o web já tem o seu, ondulado, e desliga este).</summary>
+    public bool DrawUnderline { get; set; } = true;
+
+    /// <summary>Largura da coluna do ícone (px); no celular, maior para o toque.</summary>
+    public double IconWidth { get; set; } = 20;
+
     internal UnderlineRenderer Underline { get; }
 
     internal IconMargin Icons { get; }
@@ -57,7 +63,10 @@ public sealed class ProblemMarks
         area.LeftMargins.Add(Icons);
         area.LeftMargins.Add(Numbers);
         area.LeftMargins.Add(Gap);
-        area.TextView.BackgroundRenderers.Add(Underline);
+        if (DrawUnderline)
+        {
+            area.TextView.BackgroundRenderers.Add(Underline);
+        }
     }
 
     public void Update(IReadOnlyList<ParseDiagnostic>? diagnostics)
@@ -194,7 +203,7 @@ public sealed class ProblemMarks
 
         private static string Kind(DiagnosticSeverity s) => s switch { DiagnosticSeverity.Error => "Erro", DiagnosticSeverity.Warning => "Aviso", _ => "Informação" };
 
-        protected override Size MeasureOverride(Size availableSize) => new(20, 0);
+        protected override Size MeasureOverride(Size availableSize) => new(Owner.IconWidth, 0);
 
         public override void Render(DrawingContext context)
         {
@@ -213,7 +222,7 @@ public sealed class ProblemMarks
 
                 double top = visual.VisualTop - view.VerticalOffset;
                 double h = visual.Height;
-                var center = new Point(10, top + h / 2);
+                var center = new Point(Owner.IconWidth / 2, top + h / 2);
                 double r = Math.Min(6, h / 2 - 2);
                 IBrush brush = BrushOf(d.Severity);
                 switch (d.Severity)
