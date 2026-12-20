@@ -93,7 +93,6 @@ public partial class GraphicsPanel : UserControl
         Dimensions.Scene = Gl; // DESK-3D-01 S5
         DimensionsToggle.IsCheckedChanged += (_, _) => UpdateDimensions();
         MeasureToggle.IsCheckedChanged += (_, _) => View.MeasureMode = MeasureToggle.IsChecked == true;
-        CycleGraphButton.Click += (_, _) => CycleRequested?.Invoke(this, EventArgs.Empty);
         StockMenuItem.Click += (_, _) => StockSettingsRequested?.Invoke(this, EventArgs.Empty);
         ToolsMenuItem.Click += (_, _) => ToolSettingsRequested?.Invoke(this, EventArgs.Empty);
         StatsButton.Click += (_, _) => StatisticsRequested?.Invoke(this, EventArgs.Empty);
@@ -180,9 +179,6 @@ public partial class GraphicsPanel : UserControl
     public Stock? Stock { get; set; }
 
     public event EventHandler? ToolSettingsRequested;
-
-    /// <summary>DESK-BARRA-01: o botão Ciclo da barra do gráfico (abre a gaveta de ciclos).</summary>
-    public event EventHandler? CycleRequested;
 
     /// <summary>DESK-3D-01: "Cores fortes" ou "HD" mudou (a janela guarda no config.json).</summary>
     public event EventHandler? OptionsChanged;
