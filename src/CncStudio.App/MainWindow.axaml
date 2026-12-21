@@ -405,7 +405,7 @@
           <Button x:Name="TabSimButton" Classes="btab" ToolTip.Tip="Simular: gráfico grande, editor estreito ao lado (F4 recolhe o editor)">
             <StackPanel><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Simular" /></StackPanel>
           </Button>
-          <Button x:Name="TabConfigButton" Classes="btab" ToolTip.Tip="Configurações: máquina, tema e sobre">
+          <Button x:Name="TabConfigButton" Classes="btab" ToolTip.Tip="Configurações: máquina, programa, aparência, editor e simulação">
             <StackPanel><PathIcon Data="{StaticResource IconGear}" /><TextBlock Text="Config." /></StackPanel>
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -466,6 +466,8 @@
 
     <!-- DESK-FAIXA-01 S4: página Ajuda (botão "?" e F1), por cima do editor e do gráfico como a página Arquivo -->
     <ContentControl x:Name="HelpHost" Grid.Row="1" ZIndex="6" IsVisible="False" />
+    <!-- DESK-FAIXA-01 S8: página Config. (imagem 6) -->
+    <ContentControl x:Name="ConfigHost" Grid.Row="1" ZIndex="6" IsVisible="False" />
 
     <!-- DESK-INICIO-01: Início do Code (imagem 07) na aba Arquivo: novo programa por máquina, recentes em cartões,
          botões rápidos e a área de arrastar arquivo. Aparece também ao abrir o .exe sem arquivo. -->

@@ -53,7 +53,12 @@ public partial class MainWindow
 
         if (show && IsHelpPageOpen)
         {
-            ShowHelpPage(false); // DESK-FAIXA-01: a aba Máquina fecha a Ajuda
+            ShowHelpPage(false); // DESK-FAIXA-01: a aba Máquina fecha a Ajuda e a Config.
+        }
+
+        if (show && IsConfigPageOpen)
+        {
+            ShowConfigPage(false);
         }
 
         if (show)

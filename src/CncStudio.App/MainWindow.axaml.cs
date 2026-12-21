@@ -169,6 +169,7 @@ public partial class MainWindow : Window
         InitStrip();
         InitFooter();
         InitHelp();
+        InitConfigPage();
         InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01

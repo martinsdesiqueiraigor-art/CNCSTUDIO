@@ -30,6 +30,7 @@ public partial class MainWindow
             _helpPage.VersionText = "Casillas Code " + ErrorHandling.Version.Display;
             _helpPage.Show(section, search, note);
             FilePage.IsVisible = false;
+            ConfigHost.IsVisible = false;
         }
 
         HelpHost.IsVisible = show;
