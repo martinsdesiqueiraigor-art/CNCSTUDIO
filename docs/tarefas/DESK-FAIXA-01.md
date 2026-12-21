@@ -4,7 +4,7 @@ Base: origin/dev em 7b84dea · Ramo: `ajuste-DESK-FAIXA-01` (na nuvem: `claude/<
 Objetivo: levar ao Code desktop as boas ideias dos protótipos do Igor (21/12): uma faixa de ferramentas que muda com a aba, em grupos com rótulo e sem botão repetido, mais uma Ajuda enxuta só com o que existe de verdade.
 Ler: @src/CncStudio.App/MainWindow.axaml · @src/CncStudio.App/Graphics/GraphicsPanel.axaml · @docs/tarefas/DESK-TEMA-01-volta.md
 Pode mexer: `src/CncStudio.App/` (MainWindow*, Graphics/GraphicsPanel*, Settings/AppSettings.cs só na S3, Help/ novo), `src/CncStudio.Core/Editing/GCodeHelp*.cs` só na S4 (leitura da lista), `tests/CncStudio.Core.Tests/` (teste novo da S4).
-Não pode mexer: `PlatformModules.cs` (protegido; a S6 mexe só em `MainWindow.Modules.cs`), CAM, simulação do Core, web.
+Não pode mexer: `PlatformModules.cs` (protegido), a coluna de módulos, CAM, simulação do Core, web.
 Testes autorizados a mudar: nenhum.
 
 ## O que já existe no desktop (não refazer)
@@ -71,9 +71,8 @@ Botão "?" ao lado do círculo da conta (não é mais uma aba grande). Abre uma 
 F1 no editor: se o cursor está num G, M ou endereço, a Ajuda abre em Códigos já filtrada nele; numa linha de ciclo de torno Fanuc (G70 a G76), abre a gaveta de ciclos nele; sem código sob o cursor, abre em Atalhos.
 **Conferir no .exe:** F1 em `G02`, em `M08`, na linha do G71 do T1 e numa linha vazia.
 
-### S6 Coluna de módulos só com o que funciona sem internet
-Recomendação: a coluna fica com Início, Code, CAM, Otimizador, Macro e Assist. Academy, Loja e Calc. (abrem o navegador) e Biblioteca ("em breve") saem da coluna e vão para a tela Início, num bloco "Na web (precisa de internet)", com Biblioteca marcada "em breve". Mexe só em `MainWindow.Modules.cs` e na tela Início.
-**Conferir no .exe:** a coluna não mostra nada que não abra; na Início os links da web abrem o navegador.
+### S6 (retirada)
+O Igor decidiu em 21/12: nenhum módulo sai da coluna da esquerda. A coluna fica como está.
 
 ### S7 Atalhos da simulação
 F5 play/pausa · F6 passo à frente · Shift+F6 passo atrás · F8 próxima ferramenta · Shift+F8 ferramenta anterior. Funcionam com o foco no editor (teclas F não escrevem no código). Entram na tabela da Ajuda.
@@ -87,11 +86,11 @@ F5 play/pausa · F6 passo à frente · Shift+F6 passo atrás · F8 próxima ferr
 ## Decisões já tomadas
 - Telas aprovadas em `desk-telas-02/` valem: azul-escuro, abas grandes no topo, aba ativa azul, módulos na coluna da esquerda, editor sempre visível.
 - Nada inventado na Ajuda: só texto que já existe no Core ou no app.
+- Nenhum módulo sai da coluna da esquerda (Igor, 21/12).
 
 ## Decisões para o Igor (com a recomendação)
-- S6: tirar Academy, Loja, Calc. e Biblioteca da coluna (recomendado) ou deixar como está.
 - S7: atalhos F5/F6/F8 (recomendado) ou outros que ele já usa em outro programa.
-- Ordem: S0 → S1 → S2 → S4 → S5 → S7 → S6, e a S3 em PR próprio.
+- Ordem: S0 → S1 → S2 → S4 → S5 → S7, e a S3 em PR próprio.
 
 ## Como trabalhar (copiar em toda ficha; ficha sem esta seção não sai)
 - Testes na execução: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). Fatia só de tela: só os testes da área; a suíte do Core fica para a Prévia do `dev`. A S4 mexe no Core: a suíte do Core uma vez antes do PR, com o teste mestre (8 G-codes).
