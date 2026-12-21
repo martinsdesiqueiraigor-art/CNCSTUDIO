@@ -83,6 +83,16 @@ public partial class MainWindow
         }
 
         ShowFilePage(false);
+        if (IsHelpPageOpen)
+        {
+            ShowHelpPage(false);
+        }
+
+        if (IsConfigPageOpen)
+        {
+            ShowConfigPage(false);
+        }
+
         if (MachineHost.IsVisible)
         {
             ShowMachinePage(false);
@@ -132,13 +142,18 @@ public partial class MainWindow
 
     private void UpdateTopTabs()
     {
-        bool file = FilePage.IsVisible;
-        bool machine = !file && MachineHost.IsVisible;
+        bool help = IsHelpPageOpen;
+        bool config = !help && IsConfigPageOpen;
+        bool file = !help && !config && FilePage.IsVisible;
+        bool machine = !help && !config && !file && MachineHost.IsVisible;
+        bool code = !help && !config && !file && !machine;
+        TabConfigButton.Classes.Set("on", config);
         TabFileButton.Classes.Set("on", file);
-        TabEditButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutEdit);
-        TabSplitButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSplit);
-        TabSimButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSim);
+        TabEditButton.Classes.Set("on", code && _codeLayout == LayoutEdit);
+        TabSplitButton.Classes.Set("on", code && _codeLayout == LayoutSplit);
+        TabSimButton.Classes.Set("on", code && _codeLayout == LayoutSim);
         TabMachineButton.Classes.Set("on", machine);
+        LayoutStrip();
     }
 
     /// <summary>Página Arquivo por cima do editor e do gráfico; a lista dos recentes é refeita ao abrir.</summary>
@@ -147,6 +162,9 @@ public partial class MainWindow
         if (show)
         {
             FillRecentList();
+            HelpHost.IsVisible = false;
+            HelpChip.Classes.Set("on", false);
+            ConfigHost.IsVisible = false;
         }
 
         FilePage.IsVisible = show;
@@ -157,6 +175,7 @@ public partial class MainWindow
     {
         StatisticsPane.IsVisible = show;
         Graphics.IsVisible = !show;
+        LayoutStrip();
         if (show)
         {
             ShowStatisticsData(CurrentAnalysis);
