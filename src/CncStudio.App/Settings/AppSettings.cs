@@ -133,6 +133,30 @@ public sealed class AppSettings
     /// <summary>DESK-TEMA-01: modo da tela do Code ("Split" = Dividida, "Edit" = Editar, "Sim" = Simular). Ausente = Dividida.</summary>
     public string? CodeLayout { get; set; }
 
+    /// <summary>DESK-FAIXA-01 S3: janela ao fechar (tamanho, posição e maximizada). Ausente = 1280×800 no centro, como antes.</summary>
+    public double? WindowWidth { get; set; }
+
+    public double? WindowHeight { get; set; }
+
+    public int? WindowX { get; set; }
+
+    public int? WindowY { get; set; }
+
+    public bool? WindowMaximized { get; set; }
+
+    /// <summary>DESK-FAIXA-01 S3: parte da largura que o editor ocupa (0,15 a 0,85) na Dividida e na Simular. Ausente = 2/5 e 1/4.</summary>
+    public double? EditorShareSplit { get; set; }
+
+    public double? EditorShareSim { get; set; }
+
+    /// <summary>DESK-FAIXA-01 S3: gráfico ao fechar: "2D", "2D3D" ou "3D", e a vista "Iso", "Top", "Front" ou "Side". Ausente = como antes.</summary>
+    public string? GraphMode { get; set; }
+
+    public string? GraphView { get; set; }
+
+    /// <summary>DESK-FAIXA-01 S3: lista de erros e avisos aberta. Ausente = fechada.</summary>
+    public bool? DiagnosticsOpen { get; set; }
+
     /// <summary>SETUP-DESK-01 S4: porta-ferramenta da última fresa salva no Setup (Ø e comprimento); a fresa nova começa com ele (como no web).</summary>
     public double? LastHolderDiameter { get; set; }
 
