@@ -114,6 +114,8 @@ public partial class MainWindow
             ShowMachinePage(true);
         };
         page.AccountRequested += async () => await OpenAccountAsync();
+        page.ExportRequested += async () => await ExportSettingsAsync();
+        page.ImportRequested += async () => await ImportSettingsAsync();
         ConfigHost.Content = page;
         return page;
     }

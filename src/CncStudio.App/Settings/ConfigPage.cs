@@ -56,6 +56,8 @@ public sealed class ConfigPage : UserControl
     public event Action? ToolsRequested;
     public event Action? DncRequested;
     public event Action? AccountRequested;
+    public event Action? ExportRequested;
+    public event Action? ImportRequested;
 
     public ConfigPage()
     {
@@ -322,6 +324,12 @@ public sealed class ConfigPage : UserControl
         }
 
         _side.Children.Add(Card("MÁQUINA DESTE COMPUTADOR", kv, Muted("Só leitura: muda pelos campos de Máquina e Programa, e pelo topo (máquina) e o chip do editor (controle).")));
+        var export = new Button { Content = "⇩ Exportar configurações (.json)", HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 7) };
+        export.Click += (_, _) => ExportRequested?.Invoke();
+        var import = new Button { Content = "⇧ Importar configurações (.json)", HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 7) };
+        import.Click += (_, _) => ImportRequested?.Invoke();
+        _side.Children.Add(Card("LEVAR PARA OUTRO PC", export, import,
+            Muted("Arquivo no seu computador, sem internet. Leva máquina, programa, aparência, editor e simulação; não leva conta, licença, recentes nem ferramentas. Exporta o que está salvo.")));
     }
 
     private static string Fmt(double? v) => v is { } d ? d.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) : "—";
