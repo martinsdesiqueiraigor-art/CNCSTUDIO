@@ -1044,6 +1044,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        // DESK-FAIXA-01 S5: F1 abre a ajuda do código no cursor
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            HelpForCaret();
+            return;
+        }
+
         // DESK-CICLOS-01: F9 abre a gaveta de ciclos; Esc fecha
         if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
         {

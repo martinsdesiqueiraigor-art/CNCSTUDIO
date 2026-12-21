@@ -92,3 +92,51 @@ public partial class MainWindow
     }
 }
 
+/// <summary>DESK-FAIXA-01 S5 (F1 sobre um código) e S7 (F5, F6 e F8 na simulação).</summary>
+public partial class MainWindow
+{
+    /// <summary>
+    /// F1: G ou M no cursor abre a Ajuda › Códigos já filtrada nele; ciclo de torno Fanuc (G70 a G76) abre a gaveta de
+    /// ciclos; sem código no cursor, abre em Atalhos.
+    /// </summary>
+    private void HelpForCaret()
+    {
+        var caret = Editor.TextArea.Caret;
+        var line = Editor.Document.GetLineByNumber(caret.Line);
+        string text = Editor.Document.GetText(line.Offset, line.Length);
+        string? code = CodeAt(text, caret.Column - 1);
+        if (code is null)
+        {
+            ShowHelpPage(true);
+            return;
+        }
+
+        bool fanucLathe = CurrentDialect == Dialect.Fanuc && CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe;
+        if (fanucLathe && code is "G70" or "G71" or "G72" or "G73" or "G74" or "G75" or "G76")
+        {
+            OpenCycleDrawer();
+            return;
+        }
+
+        ShowHelpPage(true, HelpPage.SectionCodes, code, $"Aberto pelo F1 na linha {caret.Line} ({code}).");
+    }
+
+    /// <summary>Código G ou M (G01, M08) que contém a coluna (base 0) ou termina logo antes dela; null se não houver.</summary>
+    internal static string? CodeAt(string line, int column)
+    {
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(line, @"\(.*?\)|;.*$|\b([GgMm])\s*(\d{1,3})(?![\d.])"))
+        {
+            if (!m.Groups[1].Success)
+            {
+                continue; // comentário
+            }
+
+            if (column >= m.Index && column <= m.Index + m.Length)
+            {
+                return char.ToUpperInvariant(m.Groups[1].Value[0]) + int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        return null;
+    }
+}
