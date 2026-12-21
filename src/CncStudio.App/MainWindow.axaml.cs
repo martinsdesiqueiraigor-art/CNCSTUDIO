@@ -166,6 +166,11 @@ public partial class MainWindow : Window
         ApplyTheme(_settings.Theme);
         InitModules();
         InitRibbon();
+        InitStrip();
+        InitFooter();
+        InitHelp();
+        InitConfigPage();
+        RestoreWindowPlacement(); // DESK-FAIXA-01 S3
         InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01
@@ -522,6 +527,7 @@ public partial class MainWindow : Window
     /// <summary>Ao fechar a janela, avisa dos programas não salvos.</summary>
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        SaveLayout(); // DESK-FAIXA-01 S3
         _settings.Save();
         // CAM-NOVO-01: os trabalhos do CAM mexidos entram na mesma pergunta dos programas
         List<string> unsaved = _documents.Where(d => d.IsDirty).Select(d => d.DisplayName).Concat(Cam.UnsavedJobNames()).ToList();
@@ -1041,6 +1047,21 @@ public partial class MainWindow : Window
             return;
         }
 
+        // DESK-FAIXA-01 S5: F1 abre a ajuda do código no cursor
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            HelpForCaret();
+            return;
+        }
+
+        // DESK-FAIXA-01 S7: simulação pelo teclado (as teclas F não escrevem no código)
+        if (SimulationKey(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // DESK-CICLOS-01: F9 abre a gaveta de ciclos; Esc fecha
         if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
         {
@@ -1053,6 +1074,21 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             CloseCycleDrawer();
+            return;
+        }
+
+        // DESK-FAIXA-01 S2: F11 liga ou desliga o Foco; Esc sai dele (depois de fechar a gaveta de ciclos)
+        if (e.Key == Key.F11 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            SetFocusMode(!_focusMode);
+            return;
+        }
+
+        if (e.Key == Key.Escape && _focusMode)
+        {
+            e.Handled = true;
+            SetFocusMode(false);
             return;
         }
 

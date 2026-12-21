@@ -77,6 +77,122 @@
     <Style Selector="Button.btab.on PathIcon">
       <Setter Property="Foreground" Value="White" />
     </Style>
+    <!-- DESK-FAIXA-01 S2: botões discretos do rodapé (parecem texto; borda fina ao passar o mouse) -->
+    <Style Selector="Button#HelpChip.on /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
+    </Style>
+    <Style Selector="Button.sb">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.sb:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- DESK-FAIXA-01 S1: faixa da aba. Rótulo do grupo pequeno à esquerda; botões com ícone e nome numa linha. -->
+    <Style Selector="TextBlock.stripLabel">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.6" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="4,0,6,0" />
+    </Style>
+    <Style Selector="Border.stripGroup">
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorder}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
+      <Setter Property="Padding" Value="0,0,4,0" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="Height" Value="28" />
+    </Style>
+    <Style Selector="Border.strip Button.ebar">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.strip Button.ebar > StackPanel">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="5" />
+    </Style>
+    <Style Selector="Border.strip Button.ebar TextBlock">
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stripGroup Button.filerow, Border.stripGroup ToggleButton.filerow">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stripGroup Button.filerow > StackPanel, Border.stripGroup ToggleButton.filerow > StackPanel">
+      <Setter Property="Spacing" Value="5" />
+    </Style>
+    <Style Selector="TextBlock.short">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.stripGroup TextBlock.short">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Border.stripGroup TextBlock.long">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.stripGroup Button.filerow TextBlock, Border.stripGroup ToggleButton.filerow TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stripGroup Button.filerow.compact TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.strip StackPanel.textOnly PathIcon">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.stripGroup TextBlock.key">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.stripGroup StackPanel#FontRow">
+      <Setter Property="Margin" Value="2,0" />
+    </Style>
+    <Style Selector="Border.stripGroup StackPanel#FontRow > TextBlock:nth-child(1)">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- Barra do gráfico (botões que vieram do GraphicsPanel para a faixa): os mesmos estilos de lá -->
+    <Style Selector="Button.gicon, ToggleButton.gicon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.gicon PathIcon, ToggleButton.gicon PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonIcon}" />
+    </Style>
+    <Style Selector="ToggleButton.gicon:checked /template/ ContentPresenter, ToggleButton.seg:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TabActiveBackground}" />
+    </Style>
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.glabel">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <!-- Botões da barra do editor: ícone pequeno em cima, nome embaixo -->
     <Style Selector="Button.ebar">
       <Setter Property="Background" Value="Transparent" />
@@ -242,7 +358,7 @@
 
   <!-- Barra lateral de módulos + conteúdo. O Code continua sendo a grade logo abaixo; o Início fica por cima dela. -->
   <Grid ColumnDefinitions="Auto,*">
-    <Border Grid.Column="0" Background="{DynamicResource RibbonBackground}" Width="64"
+    <Border x:Name="RailPane" Grid.Column="0" Background="{DynamicResource RibbonBackground}" Width="64"
             BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,0,1,0">
       <DockPanel LastChildFill="False">
         <StackPanel x:Name="ModuleRail" DockPanel.Dock="Top" Spacing="2" Margin="4,6" />
@@ -265,7 +381,7 @@
 
     <!-- DESK-TEMA-01: topo de 56 px (telas aprovadas em 19/12): logo e versão, abas grandes no meio, máquina e conta à direita.
          Os comandos da faixa antiga continuam com os mesmos nomes: Arquivo (página), barra do editor, menu ⋯ e Config. -->
-    <StackPanel Grid.Row="0">
+    <StackPanel x:Name="TopPane" Grid.Row="0">
       <Grid x:Name="TopBar" ColumnDefinitions="*,Auto,*" Height="56" Background="{DynamicResource RibbonBackground}">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="12,0" VerticalAlignment="Center">
           <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource ActionBrush}" VerticalAlignment="Center">
@@ -289,7 +405,7 @@
           <Button x:Name="TabSimButton" Classes="btab" ToolTip.Tip="Simular: gráfico grande, editor estreito ao lado (F4 recolhe o editor)">
             <StackPanel><PathIcon Data="{StaticResource IconPlay}" /><TextBlock Text="Simular" /></StackPanel>
           </Button>
-          <Button x:Name="TabConfigButton" Classes="btab" ToolTip.Tip="Configurações: máquina, tema e sobre">
+          <Button x:Name="TabConfigButton" Classes="btab" ToolTip.Tip="Configurações: máquina, programa, aparência, editor e simulação">
             <StackPanel><PathIcon Data="{StaticResource IconGear}" /><TextBlock Text="Config." /></StackPanel>
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -324,6 +440,11 @@
             <ComboBoxItem Content="Fresa" />
             <ComboBoxItem Content="Torno" />
           </ComboBox>
+          <!-- DESK-FAIXA-01 S4: Ajuda (F1) -->
+          <Button x:Name="HelpChip" Width="32" Height="32" Padding="0" CornerRadius="16" BorderThickness="1"
+                  BorderBrush="{DynamicResource SubtleBorder}" ToolTip.Tip="Ajuda: atalhos, códigos G/M, ciclos, sobre e suporte (F1)">
+            <TextBlock Text="?" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
           <Button x:Name="AccountChip" Width="32" Height="32" Padding="0" CornerRadius="16" BorderThickness="1"
                   BorderBrush="{DynamicResource ActionBrush}" Background="#2A2418" ToolTip.Tip="Conta">
             <TextBlock x:Name="AccountChipText" Text="?" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ActionText}"
@@ -332,7 +453,21 @@
         </StackPanel>
       </Grid>
       <Border Height="2" Background="{DynamicResource ActionBrush}" />
+      <!-- DESK-FAIXA-01 S1: faixa de ferramentas da aba (imagens 1 a 3 aprovadas em 21/12). Grupos com rótulo; os botões
+           são os mesmos de antes (mesmos nomes e ações) e mudam de lugar conforme a aba: cada um aparece uma vez por tela. -->
+      <Border x:Name="ToolStrip" Classes="strip" Height="40" Background="{DynamicResource RibbonBackground}"
+              BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="*,Auto" Margin="6,0">
+          <StackPanel x:Name="StripGroups" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True" />
+          <StackPanel x:Name="StripRight" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
     </StackPanel>
+
+    <!-- DESK-FAIXA-01 S4: página Ajuda (botão "?" e F1), por cima do editor e do gráfico como a página Arquivo -->
+    <ContentControl x:Name="HelpHost" Grid.Row="1" ZIndex="6" IsVisible="False" />
+    <!-- DESK-FAIXA-01 S8: página Config. (imagem 6) -->
+    <ContentControl x:Name="ConfigHost" Grid.Row="1" ZIndex="6" IsVisible="False" />
 
     <!-- DESK-INICIO-01: Início do Code (imagem 07) na aba Arquivo: novo programa por máquina, recentes em cartões,
          botões rápidos e a área de arrastar arquivo. Aparece também ao abrir o .exe sem arquivo. -->
@@ -395,7 +530,7 @@
              Ctrl+Tab troca de programa, Ctrl+W fecha, botão do meio fecha. -->
         <!-- DESK-BARRA-01: duas linhas. Em cima as abas dos programas e o controle; embaixo só as ferramentas de edição e o ⋯.
              O Setup ficou só na barra do gráfico. -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Background="{DynamicResource RibbonBackground}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Background="{DynamicResource RibbonBackground}">
           <ScrollViewer x:Name="TabScroll" Grid.Column="0" MinHeight="40" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
             <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="4,0,0,0" />
           </ScrollViewer>
@@ -416,7 +551,7 @@
             <StackPanel><TextBlock Classes="glyph" Text="⋯" /><TextBlock Text="Mais" /></StackPanel>
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">
-                <StackPanel Spacing="2" MinWidth="250">
+                <StackPanel x:Name="MorePanel" Spacing="2" MinWidth="250">
                   <Button x:Name="RedoButton" Classes="filerow" ToolTip.Tip="Refazer (Ctrl+Y)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconRedo}" /><TextBlock Text="Refazer" /><TextBlock Classes="key" Text="Ctrl+Y" /></StackPanel></Button>
                   <Button x:Name="ReplaceButton" Classes="filerow" ToolTip.Tip="Substituir (Ctrl+H)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconReplace}" /><TextBlock Text="Substituir" /><TextBlock Classes="key" Text="Ctrl+H" /></StackPanel></Button>
                   <Button x:Name="GoToLineButton" Classes="filerow" ToolTip.Tip="Ir para a linha (Ctrl+G)"><StackPanel Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource IconGoTo}" /><TextBlock Text="Ir para linha" /><TextBlock Classes="key" Text="Ctrl+G" /></StackPanel></Button>
@@ -434,20 +569,20 @@
                     </Button.Flyout>
                   </Button>
                   <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
-                  <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,2">
+                  <StackPanel x:Name="FontRow" Orientation="Horizontal" Spacing="6" Margin="8,2">
                     <TextBlock Text="Fonte" VerticalAlignment="Center" FontSize="13" Width="64" />
                     <Button x:Name="FontSmallerButton" Content="A−" MinWidth="36" ToolTip.Tip="Diminuir a fonte (Ctrl + −)" />
                     <TextBlock x:Name="FontSizeText" FontSize="13" VerticalAlignment="Center" MinWidth="28" TextAlignment="Center" />
                     <Button x:Name="FontLargerButton" Content="A+" MinWidth="36" ToolTip.Tip="Aumentar a fonte (Ctrl + +, ou Ctrl + roda do mouse)" />
                   </StackPanel>
-                  <ToggleButton x:Name="CodeHelpCheck" Classes="filerow" ToolTip.Tip="Explicar o código ao parar o mouse: mostra o que é G71, CYCLE83, #3000... e os parâmetros"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="?" FontWeight="Bold" Width="18" TextAlignment="Center" /><TextBlock Text="Explicar o código (mouse)" /></StackPanel></ToggleButton>
-                  <ToggleButton x:Name="LineTintCheck" Classes="filerow" ToolTip.Tip="Fundo colorido nas linhas de movimento (G00 vermelho, G01 verde, G02/G03 azul). Desligado, fica só a faixa na margem"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="▤" Width="18" TextAlignment="Center" /><TextBlock Text="Fundo colorido nas linhas" /></StackPanel></ToggleButton>
+                  <ToggleButton x:Name="CodeHelpCheck" Classes="filerow" ToolTip.Tip="Explicar o código ao parar o mouse: mostra o que é G71, CYCLE83, #3000... e os parâmetros"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="?" FontWeight="Bold" Width="18" TextAlignment="Center" /><TextBlock Classes="long" Text="Explicar o código (mouse)" /><TextBlock Classes="short" Text="Explicar" /></StackPanel></ToggleButton>
+                  <ToggleButton x:Name="LineTintCheck" Classes="filerow" ToolTip.Tip="Fundo colorido nas linhas de movimento (G00 vermelho, G01 verde, G02/G03 azul). Desligado, fica só a faixa na margem"><StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="▤" Width="18" TextAlignment="Center" /><TextBlock Classes="long" Text="Fundo colorido nas linhas" /><TextBlock Classes="short" Text="Fundo" /></StackPanel></ToggleButton>
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
           </Button>
           <!-- Seta: recolhe o editor e deixa o gráfico com a tela toda (F4) -->
-          <Button x:Name="CollapseEditorButton" Grid.Column="4" Classes="tool" Content="◀" Margin="0,0,4,0"
+          <Button x:Name="CollapseEditorButton" Grid.Column="2" Classes="tool" Content="◀" Margin="0,0,4,0"
                   ToolTip.Tip="Recolher o editor (F4)" />
         </Grid>
         <controls:SearchBar x:Name="Search" Grid.Row="1" />
@@ -509,12 +644,16 @@
       </DockPanel>
     </Grid>
 
-    <!-- Barra de status -->
-    <Border Grid.Row="2" Padding="8,3" Background="{DynamicResource StatusBackground}">
+    <!-- Barra de status. DESK-FAIXA-01 S2: Ln/Col e o arquivo são botões discretos (Ir para linha; abrir a pasta) -->
+    <Border x:Name="StatusBar" Grid.Row="2" Padding="8,3" Background="{DynamicResource StatusBackground}">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
         <TextBlock x:Name="AnalysisStatus" Grid.Column="0" FontSize="12" />
-        <TextBlock x:Name="CaretStatus" Grid.Column="1" FontSize="12" Margin="16,0" />
-        <TextBlock x:Name="FileStatus" Grid.Column="2" FontSize="12" />
+        <Button x:Name="CaretButton" Grid.Column="1" Classes="sb" Margin="12,0,6,0" ToolTip.Tip="Ir para a linha (Ctrl+G)">
+          <TextBlock x:Name="CaretStatus" FontSize="12" />
+        </Button>
+        <Button x:Name="FileButton" Grid.Column="2" Classes="sb" ToolTip.Tip="Abrir a pasta do arquivo">
+          <TextBlock x:Name="FileStatus" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+        </Button>
         <TextBlock x:Name="VersionStatus" Grid.Column="3" FontSize="12" Margin="16,0,0,0" Opacity="0.7" ToolTip.Tip="Versão do Casillas Code (a mesma do ⓘ Sobre e licenças)" />
         <!-- LICENCA-DESK-01: situação da conta; clique abre Conta -->
         <Button x:Name="LicenseBadge" Grid.Column="4" Margin="10,0,0,0" Padding="9,1" MinHeight="0" CornerRadius="999" BorderThickness="1" VerticalAlignment="Center">

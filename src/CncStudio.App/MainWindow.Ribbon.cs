@@ -75,6 +75,11 @@ public partial class MainWindow
     /// <summary>Muda o modo da tela do Code. Valor desconhecido ou ausente = Dividida.</summary>
     private void SetCodeLayout(string layout, bool save = true)
     {
+        if (save)
+        {
+            RememberEditorShare(); // DESK-FAIXA-01 S3: a largura arrastada fica guardada para o modo que sai
+        }
+
         _codeLayout = layout is LayoutEdit or LayoutSim ? layout : LayoutSplit;
         if (save && _settings.CodeLayout != _codeLayout)
         {
@@ -83,6 +88,16 @@ public partial class MainWindow
         }
 
         ShowFilePage(false);
+        if (IsHelpPageOpen)
+        {
+            ShowHelpPage(false);
+        }
+
+        if (IsConfigPageOpen)
+        {
+            ShowConfigPage(false);
+        }
+
         if (MachineHost.IsVisible)
         {
             ShowMachinePage(false);
@@ -118,10 +133,17 @@ public partial class MainWindow
                 LayoutSim => new GridLength(1, GridUnitType.Star),
                 _ => new GridLength(2, GridUnitType.Star),
             };
+            if (!setup && EditorShare(_codeLayout) is { } share)
+            {
+                // DESK-FAIXA-01 S3: largura guardada do modo (parte do editor na largura toda)
+                columns[0].Width = new GridLength(share, GridUnitType.Star);
+            }
         }
 
         columns[1].Width = graph && !_editorCollapsed ? new GridLength(4) : new GridLength(0);
-        columns[2].Width = !graph ? new GridLength(0) : setup ? new GridLength(2, GridUnitType.Star) : new GridLength(3, GridUnitType.Star);
+        double? kept = !setup && !_editorCollapsed ? EditorShare(_codeLayout) : null;
+        columns[2].Width = !graph ? new GridLength(0) : setup ? new GridLength(2, GridUnitType.Star)
+            : kept is { } k ? new GridLength(1 - k, GridUnitType.Star) : new GridLength(3, GridUnitType.Star);
         columns[0].MinWidth = _editorCollapsed ? 0 : 300;
         // Simular: editor estreito, a barra do editor fica só com os ícones
         EditorTools.Classes.Set("compact", _codeLayout == LayoutSim || setup);
@@ -132,13 +154,18 @@ public partial class MainWindow
 
     private void UpdateTopTabs()
     {
-        bool file = FilePage.IsVisible;
-        bool machine = !file && MachineHost.IsVisible;
+        bool help = IsHelpPageOpen;
+        bool config = !help && IsConfigPageOpen;
+        bool file = !help && !config && FilePage.IsVisible;
+        bool machine = !help && !config && !file && MachineHost.IsVisible;
+        bool code = !help && !config && !file && !machine;
+        TabConfigButton.Classes.Set("on", config);
         TabFileButton.Classes.Set("on", file);
-        TabEditButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutEdit);
-        TabSplitButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSplit);
-        TabSimButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSim);
+        TabEditButton.Classes.Set("on", code && _codeLayout == LayoutEdit);
+        TabSplitButton.Classes.Set("on", code && _codeLayout == LayoutSplit);
+        TabSimButton.Classes.Set("on", code && _codeLayout == LayoutSim);
         TabMachineButton.Classes.Set("on", machine);
+        LayoutStrip();
     }
 
     /// <summary>Página Arquivo por cima do editor e do gráfico; a lista dos recentes é refeita ao abrir.</summary>
@@ -147,6 +174,9 @@ public partial class MainWindow
         if (show)
         {
             FillRecentList();
+            HelpHost.IsVisible = false;
+            HelpChip.Classes.Set("on", false);
+            ConfigHost.IsVisible = false;
         }
 
         FilePage.IsVisible = show;
@@ -157,6 +187,7 @@ public partial class MainWindow
     {
         StatisticsPane.IsVisible = show;
         Graphics.IsVisible = !show;
+        LayoutStrip();
         if (show)
         {
             ShowStatisticsData(CurrentAnalysis);

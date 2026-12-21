@@ -9,12 +9,12 @@ namespace CncStudio.Core.Editing;
 /// <summary>
 /// Explicação curta (em português) do código sob o cursor: G/M, endereços, ciclos com os
 /// parâmetros, palavras-chave e variáveis. Usada na dica que aparece ao parar o mouse no editor.
-/// Indica também o que o CncStudio não desenha, para ninguém achar que o desenho está completo.
+/// Indica também o que o Casillas Code não desenha, para ninguém achar que o desenho está completo.
 /// </summary>
 public static partial class GCodeHelp
 {
     private const string NotDrawn = "\n(Aceito, mas não aparece no desenho.)";
-    private const string NotSupported = "\n(Não suportado pelo CncStudio: é ignorado, com aviso.)";
+    private const string NotSupported = "\n(Não suportado pelo Casillas Code: é ignorado, com aviso.)";
 
     // ───────────────────────── Códigos G ─────────────────────────
 
@@ -335,6 +335,43 @@ public static partial class GCodeHelp
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// DESK-FAIXA-01: lista dos códigos G e M que têm explicação, para a página Ajuda, com os mesmos textos e a
+    /// mesma regra de prioridade do <see cref="DescribeWord"/> (torno Fanuc, depois Fanuc ou Siemens/MCS, depois comum).
+    /// Código com 2 dígitos no mínimo (G01, M08), em ordem de número; G antes de M.
+    /// </summary>
+    public static IReadOnlyList<(string Code, string Text)> Entries(Dialect dialect, MachineKind machine = MachineKind.Mill)
+    {
+        bool fanuc = dialect == Dialect.Fanuc;
+        var g = new SortedDictionary<int, string>(CommonG);
+        foreach (var (code, text) in fanuc ? FanucG : SiemensG)
+        {
+            g[code] = text;
+        }
+
+        if (fanuc && machine == MachineKind.Lathe)
+        {
+            foreach (var (code, text) in FanucLatheG)
+            {
+                g[code] = text;
+            }
+        }
+
+        var m = new SortedDictionary<int, string>(CommonM);
+        if (fanuc)
+        {
+            foreach (var (code, text) in FanucM)
+            {
+                m[code] = text;
+            }
+        }
+
+        var list = new List<(string, string)>(g.Count + m.Count);
+        list.AddRange(g.Select(e => ("G" + e.Key.ToString("00", CultureInfo.InvariantCulture), e.Value)));
+        list.AddRange(m.Select(e => ("M" + e.Key.ToString("00", CultureInfo.InvariantCulture), e.Value)));
+        return list;
     }
 
     /// <summary>Explicação de uma palavra de endereço (G01, M30, X10...).</summary>

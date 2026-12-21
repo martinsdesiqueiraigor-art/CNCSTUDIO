@@ -39,6 +39,7 @@ public partial class MainView : UserControl
     private readonly GCodeColorizer _colorizer = new();
     private readonly LineMotionRenderer _lineMotion = new();
     private readonly DiagnosticRenderer _diagnosticMarks = new();
+    private CncStudio.App.Highlighting.ProblemMarks _problemMarks = null!; // WEB-MARCAS-01
     private int _problemIndex = -1;
     private bool? _compact;
     private readonly DispatcherTimer _analysisTimer;
@@ -69,6 +70,9 @@ public partial class MainView : UserControl
         Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
         Editor.TextArea.TextView.BackgroundRenderers.Add(_lineMotion);
         Editor.TextArea.TextView.BackgroundRenderers.Add(_diagnosticMarks);
+        // WEB-MARCAS-01: ícone na margem, número colorido e recuo do texto, como no desktop (o sublinhado ondulado já é do web)
+        _problemMarks = new CncStudio.App.Highlighting.ProblemMarks(Editor) { DrawUnderline = false, IconWidth = 26, IconClicked = OpenProblemAt };
+        _problemMarks.Attach();
         BuildProblemsCard();
         ProblemsButton.Click += (_, _) => OpenProblemsCard();
         Editor.Options.HighlightCurrentLine = true;
@@ -1672,6 +1676,7 @@ public partial class MainView : UserControl
             SetStatus("Erro ao analisar: " + ex.Message);
             Backplot.SetPath(null, keepView);
             _diagnosticMarks.Update([]);
+            _problemMarks.Update([]);
             UpdateProblemsButton();
             _stepEnds = [];
             _step = 0;
@@ -1695,6 +1700,7 @@ public partial class MainView : UserControl
 
         ScheduleSave();
         _diagnosticMarks.Update(_analysis.Diagnostics);
+        _problemMarks.Update(_analysis.Diagnostics);
         _problemIndex = -1;
         UpdateProblemsButton();
         bool lathe = _analysis.ToolPath.Machine == MachineKind.Lathe;
@@ -2009,6 +2015,20 @@ public partial class MainView : UserControl
 
     /// <summary>Toque no botão: vai ao primeiro problema (ou ao seguinte se já estava em um) e mostra o cartão.</summary>
     private void OpenProblemsCard() => StepProblem(1);
+
+    /// <summary>WEB-MARCAS-01: toque no ícone da margem abre o cartão naquele problema.</summary>
+    private void OpenProblemAt(ParseDiagnostic target)
+    {
+        int index = OrderedProblems().FindIndex(d => d == target);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _problemIndex = index - 1;
+        StepProblem(1);
+        ProblemsButton.Flyout?.ShowAt(ProblemsButton);
+    }
 
     private void StepProblem(int direction)
     {
