@@ -1,0 +1,103 @@
+# Ficha DESK-FAIXA-01: faixa de ferramentas por aba e Ajuda no Code desktop
+Tamanho: M (fatias S1, S2, S4 a S7 só de tela) + S3 e S4-Core em separado por mexerem em config e Core · Modelo: Opus no plano + Sonnet na execução
+Base: origin/dev em 7b84dea · Ramo: `ajuste-DESK-FAIXA-01` (na nuvem: `claude/<tópico>`) · Pasta: `C:\Projetos\_worktrees\DESK-FAIXA-01`
+Objetivo: levar ao Code desktop as boas ideias dos protótipos do Igor (21/12): uma faixa de ferramentas que muda com a aba, em grupos com rótulo e sem botão repetido, mais uma Ajuda enxuta só com o que existe de verdade.
+Ler: @src/CncStudio.App/MainWindow.axaml · @src/CncStudio.App/Graphics/GraphicsPanel.axaml · @docs/tarefas/DESK-TEMA-01-volta.md
+Pode mexer: `src/CncStudio.App/` (MainWindow*, Graphics/GraphicsPanel*, Settings/AppSettings.cs só na S3, Help/ novo), `src/CncStudio.Core/Editing/GCodeHelp*.cs` só na S4 (leitura da lista), `tests/CncStudio.Core.Tests/` (teste novo da S4).
+Não pode mexer: `PlatformModules.cs` (protegido; a S6 mexe só em `MainWindow.Modules.cs`), CAM, simulação do Core, web.
+Testes autorizados a mudar: nenhum.
+
+## O que já existe no desktop (não refazer)
+Conferido no `dev` (7b84dea):
+- Linha do tempo da simulação com o trecho de cada ferramenta na cor dela, T1/T2… clicáveis, ⇤T e T⇥, balão "linha · T · m:ss" (DESK-SIM-01).
+- Cartão flutuante "POSIÇÃO · linha N" sobre o gráfico, que recolhe e é lembrado (`CodePanelOpen`).
+- Ctrl+G ir para linha, Ctrl+F, Ctrl+H, F3, F4 recolhe o editor, F9 ciclos, Esc fecha a gaveta.
+- Cabeçalho fixo de 56 px (marca, abas, máquina, conta), igual em todas as abas.
+- Modo de tela (Editar, Dividida, Simular) e velocidade do play lembrados no `config.json`.
+- Erros/Avisos abrem o cartão com "Como corrigir" (DESK-AVISOS-01).
+
+## O que fica de fora de propósito
+- "Validar Sintaxe": a análise já é ao vivo; o chip "sem problemas / N avisos" faz esse papel. Um botão de validar daria a ideia de que sem clicar não confere.
+- Iniciar/Pausar/Passo na faixa de cima: ficam só na linha do tempo embaixo (seriam botões repetidos).
+- Aba ativa em laranja: nas telas aprovadas a aba ativa é azul (azul = seleção, laranja = ação).
+- Manual em PDF, vídeos da Academy, Consultor IA offline, "Banco de Dados 2026", alarmes Fanuc de exemplo, "Licença Vitalícia", "Conectado" fixo no rodapé, "Notas", "Formatar", 3D fotorrealista: não existem ou foram inventados pela IA do protótipo. Alarme com texto errado é pior que nenhum.
+
+## Fatias
+
+### S0 Imagens de referência (sem código)
+Três imagens 1280×720 com o F1, feitas a partir de `desk-telas-02/fonte`: Editar, Dividida e Simular com a faixa nova; mais a página Ajuda. O Igor aprova antes da S1.
+**Conferir:** o Igor diz "aprovo" (ou o que mudar) nas imagens.
+
+### S1 Faixa de ferramentas por aba
+Uma faixa de 44 px logo abaixo do topo, com grupos e rótulo pequeno em cima (10 px). Ela **substitui** a segunda linha da barra do editor e a barra de cima do gráfico, então o código e o gráfico não perdem altura (ganham uns 30 px).
+
+| Aba | Grupos (da esquerda para a direita) | À direita |
+|---|---|---|
+| Editar | **Edição**: Buscar, Substituir, Ir para linha, Desfazer, Refazer · **Programa**: ◂T, T▸, Ciclo, Funções NC (renumerar e outros) · **Ver**: A−, A+, Explicar | Ln, Col |
+| Dividida | **Edição**: Buscar, Desfazer, Refazer · **Programa**: ◂T, T▸, Ciclo · **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores · Setup ▾ | Estatísticas |
+| Simular | **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores · Setup ▾ | Estatísticas |
+| Arquivo, Config., Máquina | sem faixa (já são páginas) | |
+
+- Cada comando aparece **uma vez** por tela. O "⋯ Mais" do editor fica só com o que não coube.
+- Em 1280 px, o que não couber vai para "⋯ Mais" no fim da faixa; nada é cortado.
+- Dica de cada botão com o atalho, como hoje.
+- A linha de cima do editor fica com as abas dos programas e o chip do controle (Fanuc). O transporte (play etc.) fica na linha do tempo.
+
+**Conferir no .exe:** (1) Em Editar, Dividida e Simular, nenhum botão aparece duas vezes. (2) Em 1280×720 tudo cabe ou está no "⋯ Mais". (3) Cada botão faz o mesmo que fazia antes (tabela de/para na Volta).
+
+### S2 Rodapé que responde ao clique e modo Foco
+- Rodapé: "Fresa (automático)" abre o menu Automático/Fresa/Torno; "Fanuc" abre Fanuc/Siemens/MCS; "N erros · N avisos" abre o cartão; o caminho do arquivo abre a pasta; "Ln, Col" abre Ir para linha; o selo da licença abre Conta (já abre).
+- **F11 Foco**: esconde topo, coluna de módulos e rodapé; F11 ou Esc volta. Para quem quer o máximo de código em 1280×720.
+- A lista de problemas embaixo do editor continua recolhível ("▸ abrir") e passa a ser lembrada (S3).
+
+**Conferir no .exe:** cada item do rodapé abre o que diz; F11 entra e sai do Foco; com a gaveta de ciclos aberta, Esc fecha a gaveta primeiro.
+
+### S3 Layout lembrado ao reabrir (PR próprio: mexe no `config.json`)
+Campos novos e opcionais (ausente = como hoje): tamanho, posição e maximizado da janela; largura do editor em Dividida e em Simular; 2D/3D e vista do gráfico; lista de problemas aberta ou fechada.
+**Conferir no .exe:** mudar tudo isso, fechar, abrir: volta igual. Apagar o `config.json`: abre como hoje. Segundo monitor desligado: a janela não abre fora da tela.
+
+### S4 Ajuda: botão "?" no topo
+Botão "?" ao lado do círculo da conta (não é mais uma aba grande). Abre uma página no lugar do conteúdo, como o Arquivo, com busca no alto e a lista à esquerda:
+- **Atalhos**: tabela única no código (a mesma que a S7 usa), em grupos Editor, Simulação, Janela.
+- **Códigos G/M**: os textos que já existem em `GCodeHelp` (os mesmos do "Explicar"), do controle e da máquina atuais, com filtro ("G71"). Core ganha só um método que lista o que já está nos dicionários, com teste novo.
+- **Ciclos**: abre a gaveta de ciclos (F9). Fora de torno Fanuc mostra a mesma frase da gaveta.
+- **Sobre e licença**: versão, licenças de terceiros, conta (o que hoje fica em Config. › Sobre; Config. mantém um atalho para cá).
+- **Suporte**: casillas.usinagem.br@gmail.com com "Copiar e-mail" e "Escrever e-mail", e "Abrir pasta de registros de erro".
+- Busca no alto acha em Atalhos e Códigos ao mesmo tempo.
+
+**Conferir no .exe:** "?" abre a Ajuda; buscar "G71" no torno Fanuc mostra o texto do G71; trocar para Siemens muda a lista; "Abrir pasta de registros" abre a pasta; "Escrever e-mail" abre o programa de e-mail.
+
+### S5 F1 sobre um código
+F1 no editor: se o cursor está num G, M ou endereço, a Ajuda abre em Códigos já filtrada nele; numa linha de ciclo de torno Fanuc (G70 a G76), abre a gaveta de ciclos nele; sem código sob o cursor, abre em Atalhos.
+**Conferir no .exe:** F1 em `G02`, em `M08`, na linha do G71 do T1 e numa linha vazia.
+
+### S6 Coluna de módulos só com o que funciona sem internet
+Recomendação: a coluna fica com Início, Code, CAM, Otimizador, Macro e Assist. Academy, Loja e Calc. (abrem o navegador) e Biblioteca ("em breve") saem da coluna e vão para a tela Início, num bloco "Na web (precisa de internet)", com Biblioteca marcada "em breve". Mexe só em `MainWindow.Modules.cs` e na tela Início.
+**Conferir no .exe:** a coluna não mostra nada que não abra; na Início os links da web abrem o navegador.
+
+### S7 Atalhos da simulação
+F5 play/pausa · F6 passo à frente · Shift+F6 passo atrás · F8 próxima ferramenta · Shift+F8 ferramenta anterior. Funcionam com o foco no editor (teclas F não escrevem no código). Entram na tabela da Ajuda.
+**Conferir no .exe:** cada atalho com o cursor no editor e com o clique no gráfico.
+
+## Pronto quando (o Igor no .exe)
+1. Em 1280×720, Editar, Dividida e Simular mostram uma faixa só, sem botão repetido, e o código tem mais linhas visíveis que hoje.
+2. "?" abre a Ajuda com Atalhos, Códigos G/M do controle atual, Ciclos, Sobre e Suporte; F1 num código abre a ajuda dele.
+3. Rodapé clicável e F11 Foco funcionam; fechar e abrir volta no mesmo layout.
+
+## Decisões já tomadas
+- Telas aprovadas em `desk-telas-02/` valem: azul-escuro, abas grandes no topo, aba ativa azul, módulos na coluna da esquerda, editor sempre visível.
+- Nada inventado na Ajuda: só texto que já existe no Core ou no app.
+
+## Decisões para o Igor (com a recomendação)
+- S6: tirar Academy, Loja, Calc. e Biblioteca da coluna (recomendado) ou deixar como está.
+- S7: atalhos F5/F6/F8 (recomendado) ou outros que ele já usa em outro programa.
+- Ordem: S0 → S1 → S2 → S4 → S5 → S7 → S6, e a S3 em PR próprio.
+
+## Como trabalhar (copiar em toda ficha; ficha sem esta seção não sai)
+- Testes na execução: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). Fatia só de tela: só os testes da área; a suíte do Core fica para a Prévia do `dev`. A S4 mexe no Core: a suíte do Core uma vez antes do PR, com o teste mestre (8 G-codes).
+- Teste existente só muda se a ficha listar qual e por quê. Sem autorização escrita, parar e perguntar. A Volta lista cada teste alterado.
+- Um commit por fatia, com o nome dela no título; uma fatia de cada vez.
+- Parar em commit limpo se bater o limite de uso ou algo não fechar; abrir o PR rascunho e dizer na Volta onde parou.
+- `dev` não muda sem ordem do Igor: PR rascunho, sem merge, sem tag, sem rodar workflow à mão.
+- Tela mínima 1280×720. Fotos só do F1, 1280×720, uma rodada no fim.
+- Volta em `docs/tarefas/DESK-FAIXA-01-volta.md`: por fatia, o que foi conferido, o que não deu para conferir (.exe, mouse e teclado reais, 3D), testes alterados, decisões pendentes.
