@@ -1052,6 +1052,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        // DESK-FAIXA-01 S7: simulação pelo teclado (as teclas F não escrevem no código)
+        if (SimulationKey(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // DESK-CICLOS-01: F9 abre a gaveta de ciclos; Esc fecha
         if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
         {

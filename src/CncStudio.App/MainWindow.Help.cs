@@ -139,4 +139,29 @@ public partial class MainWindow
 
         return null;
     }
+
+    /// <summary>F5 play/pausa, F6 passo à frente (Shift: atrás), F8 próxima ferramenta (Shift: anterior).</summary>
+    private bool SimulationKey(Avalonia.Input.Key key, Avalonia.Input.KeyModifiers mods)
+    {
+        if (!ViewPane.IsVisible || Graphics.IsVisible == false || (mods != Avalonia.Input.KeyModifiers.None && mods != Avalonia.Input.KeyModifiers.Shift))
+        {
+            return false;
+        }
+
+        bool shift = mods == Avalonia.Input.KeyModifiers.Shift;
+        Button? target = key switch
+        {
+            Avalonia.Input.Key.F5 when !shift => Graphics.PauseButton.IsEnabled ? Graphics.PauseButton : Graphics.PlayButton,
+            Avalonia.Input.Key.F6 => shift ? Graphics.PreviousLineButton : Graphics.NextLineButton,
+            Avalonia.Input.Key.F8 => shift ? Graphics.PreviousToolButton : Graphics.NextToolButton,
+            _ => null,
+        };
+        if (target is null || !target.IsEnabled)
+        {
+            return target is not null;
+        }
+
+        target.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        return true;
+    }
 }
