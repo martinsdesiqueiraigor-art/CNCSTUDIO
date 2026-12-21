@@ -166,6 +166,7 @@ public partial class MainWindow : Window
         ApplyTheme(_settings.Theme);
         InitModules();
         InitRibbon();
+        InitStrip();
         InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01

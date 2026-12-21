@@ -98,8 +98,8 @@
 
   <DockPanel>
     <!-- Barra do gráfico numa linha: modo, menu Ver, vistas e ferramentas (só ícones) -->
-    <WrapPanel DockPanel.Dock="Top" Margin="0,4" VerticalAlignment="Center">
-      <Border BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
+    <WrapPanel x:Name="GraphicsToolbar" DockPanel.Dock="Top" Margin="0,4" VerticalAlignment="Center">
+      <Border x:Name="ModeSeg" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal">
           <ToggleButton x:Name="Mode2D" Classes="seg" Content="2D" ToolTip.Tip="Só o desenho 2D" />
           <ToggleButton x:Name="Mode2D3D" Classes="seg" Content="2D + 3D" IsChecked="True"
@@ -109,7 +109,7 @@
         </StackPanel>
       </Border>
 
-      <Button x:Name="ViewMenuButton" Content="Ver ▾" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
+      <Button x:Name="ViewMenuButton" Content="Mostrar ▾" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
               ToolTip.Tip="O que aparece no gráfico">
         <Button.Flyout>
           <Flyout Placement="BottomEdgeAlignedLeft">

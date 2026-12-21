@@ -139,6 +139,7 @@ public partial class MainWindow
         TabSplitButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSplit);
         TabSimButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSim);
         TabMachineButton.Classes.Set("on", machine);
+        LayoutStrip();
     }
 
     /// <summary>Página Arquivo por cima do editor e do gráfico; a lista dos recentes é refeita ao abrir.</summary>
@@ -157,6 +158,7 @@ public partial class MainWindow
     {
         StatisticsPane.IsVisible = show;
         Graphics.IsVisible = !show;
+        LayoutStrip();
         if (show)
         {
             ShowStatisticsData(CurrentAnalysis);
