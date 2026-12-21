@@ -167,6 +167,7 @@ public partial class MainWindow : Window
         InitModules();
         InitRibbon();
         InitStrip();
+        InitFooter();
         InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01
@@ -1054,6 +1055,21 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             CloseCycleDrawer();
+            return;
+        }
+
+        // DESK-FAIXA-01 S2: F11 liga ou desliga o Foco; Esc sai dele (depois de fechar a gaveta de ciclos)
+        if (e.Key == Key.F11 && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            SetFocusMode(!_focusMode);
+            return;
+        }
+
+        if (e.Key == Key.Escape && _focusMode)
+        {
+            e.Handled = true;
+            SetFocusMode(false);
             return;
         }
 
