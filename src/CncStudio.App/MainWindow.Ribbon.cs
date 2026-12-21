@@ -75,6 +75,11 @@ public partial class MainWindow
     /// <summary>Muda o modo da tela do Code. Valor desconhecido ou ausente = Dividida.</summary>
     private void SetCodeLayout(string layout, bool save = true)
     {
+        if (save)
+        {
+            RememberEditorShare(); // DESK-FAIXA-01 S3: a largura arrastada fica guardada para o modo que sai
+        }
+
         _codeLayout = layout is LayoutEdit or LayoutSim ? layout : LayoutSplit;
         if (save && _settings.CodeLayout != _codeLayout)
         {
@@ -128,10 +133,17 @@ public partial class MainWindow
                 LayoutSim => new GridLength(1, GridUnitType.Star),
                 _ => new GridLength(2, GridUnitType.Star),
             };
+            if (!setup && EditorShare(_codeLayout) is { } share)
+            {
+                // DESK-FAIXA-01 S3: largura guardada do modo (parte do editor na largura toda)
+                columns[0].Width = new GridLength(share, GridUnitType.Star);
+            }
         }
 
         columns[1].Width = graph && !_editorCollapsed ? new GridLength(4) : new GridLength(0);
-        columns[2].Width = !graph ? new GridLength(0) : setup ? new GridLength(2, GridUnitType.Star) : new GridLength(3, GridUnitType.Star);
+        double? kept = !setup && !_editorCollapsed ? EditorShare(_codeLayout) : null;
+        columns[2].Width = !graph ? new GridLength(0) : setup ? new GridLength(2, GridUnitType.Star)
+            : kept is { } k ? new GridLength(1 - k, GridUnitType.Star) : new GridLength(3, GridUnitType.Star);
         columns[0].MinWidth = _editorCollapsed ? 0 : 300;
         // Simular: editor estreito, a barra do editor fica só com os ícones
         EditorTools.Classes.Set("compact", _codeLayout == LayoutSim || setup);

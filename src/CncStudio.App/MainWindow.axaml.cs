@@ -170,6 +170,7 @@ public partial class MainWindow : Window
         InitFooter();
         InitHelp();
         InitConfigPage();
+        RestoreWindowPlacement(); // DESK-FAIXA-01 S3
         InitMachineTab();
         InitToolBanks();
         InitStartPage(); // DESK-INICIO-01
@@ -526,6 +527,7 @@ public partial class MainWindow : Window
     /// <summary>Ao fechar a janela, avisa dos programas não salvos.</summary>
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        SaveLayout(); // DESK-FAIXA-01 S3
         _settings.Save();
         // CAM-NOVO-01: os trabalhos do CAM mexidos entram na mesma pergunta dos programas
         List<string> unsaved = _documents.Where(d => d.IsDirty).Select(d => d.DisplayName).Concat(Cam.UnsavedJobNames()).ToList();
