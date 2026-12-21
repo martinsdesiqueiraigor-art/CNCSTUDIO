@@ -29,13 +29,13 @@ Três imagens 1280×720 com o F1, feitas a partir de `desk-telas-02/fonte`: Edit
 **Conferir:** o Igor diz "aprovo" (ou o que mudar) nas imagens.
 
 ### S1 Faixa de ferramentas por aba
-Uma faixa de 44 px logo abaixo do topo, com grupos e rótulo pequeno em cima (10 px). Ela **substitui** a segunda linha da barra do editor e a barra de cima do gráfico, então o código e o gráfico não perdem altura (ganham uns 30 px).
+Uma faixa de 40 px logo abaixo do topo, com grupos e o rótulo pequeno à esquerda de cada grupo (EDIÇÃO, PROGRAMA, VISTA, INSPEÇÃO). Ela **substitui** a segunda linha da barra do editor e a barra de cima do gráfico, então o código e o gráfico ficam com a mesma altura de hoje (quem quiser mais altura usa o F11 Foco da S2). Imagens aprovadas: `desk-faixa-01/referencia/` (1 a 3).
 
 | Aba | Grupos (da esquerda para a direita) | À direita |
 |---|---|---|
-| Editar | **Edição**: Buscar, Substituir, Ir para linha, Desfazer, Refazer · **Programa**: ◂T, T▸, Ciclo, Funções NC (renumerar e outros) · **Ver**: A−, A+, Explicar | Ln, Col |
-| Dividida | **Edição**: Buscar, Desfazer, Refazer · **Programa**: ◂T, T▸, Ciclo · **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores · Setup ▾ | Estatísticas |
-| Simular | **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores · Setup ▾ | Estatísticas |
+| Editar | **Edição**: Buscar, Substituir, Ir para linha, Desfazer, Refazer · **Programa**: ◂T, T▸, Ciclo, Funções NC (renumerar e outros) · **Ver**: A−, A+, Explicar | |
+| Dividida | **Edição**: Buscar, Desfazer, Refazer (só ícone) · **Programa**: ◂T, T▸ (só ícone), Ciclo · **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores | Setup ▾, Estatísticas, ⋯ (Substituir, Ir para linha, Funções NC, fonte, Explicar) |
+| Simular | **Vista**: 2D/3D, Topo/Frente/Lado/Iso, Ajustar · **Inspeção**: Medir, Cotas, Cores, HD | Setup ▾, Estatísticas |
 | Arquivo, Config., Máquina | sem faixa (já são páginas) | |
 
 - Cada comando aparece **uma vez** por tela. O "⋯ Mais" do editor fica só com o que não coube.
@@ -46,7 +46,7 @@ Uma faixa de 44 px logo abaixo do topo, com grupos e rótulo pequeno em cima (10
 **Conferir no .exe:** (1) Em Editar, Dividida e Simular, nenhum botão aparece duas vezes. (2) Em 1280×720 tudo cabe ou está no "⋯ Mais". (3) Cada botão faz o mesmo que fazia antes (tabela de/para na Volta).
 
 ### S2 Rodapé que responde ao clique e modo Foco
-- Rodapé: "Fresa (automático)" abre o menu Automático/Fresa/Torno; "Fanuc" abre Fanuc/Siemens/MCS; "N erros · N avisos" abre o cartão; o caminho do arquivo abre a pasta; "Ln, Col" abre Ir para linha; o selo da licença abre Conta (já abre).
+- Rodapé (imagens 1 a 3): à esquerda, máquina, controle, blocos, ferramentas e tempo, só como texto, porque a máquina já se troca no topo e o controle no chip do editor (sem botão repetido). À direita, botões discretos: "↧ Ln, Col" abre Ir para linha; "📁 F1.nc" abre a pasta do arquivo; o selo da licença abre Conta (já abre). Erros e avisos continuam nas pílulas do pé do editor.
 - **F11 Foco**: esconde topo, coluna de módulos e rodapé; F11 ou Esc volta. Para quem quer o máximo de código em 1280×720.
 - A lista de problemas embaixo do editor continua recolhível ("▸ abrir") e passa a ser lembrada (S3).
 
@@ -64,6 +64,8 @@ Botão "?" ao lado do círculo da conta (não é mais uma aba grande). Abre uma 
 - **Sobre e licença**: versão, licenças de terceiros, conta (o que hoje fica em Config. › Sobre; Config. mantém um atalho para cá).
 - **Suporte**: casillas.usinagem.br@gmail.com com "Copiar e-mail" e "Escrever e-mail", e "Abrir pasta de registros de erro".
 - Busca no alto acha em Atalhos e Códigos ao mesmo tempo.
+- Imagens aprovadas: `desk-faixa-01/referencia/` (4 e 5).
+- Os textos do `GCodeHelp` dizem "CncStudio" (nome interno) em "Não suportado pelo CncStudio" e no aviso de não desenhado; na tela passam a dizer "Casillas Code". Se algum teste conferir esse texto, parar e perguntar.
 
 **Conferir no .exe:** "?" abre a Ajuda; buscar "G71" no torno Fanuc mostra o texto do G71; trocar para Siemens muda a lista; "Abrir pasta de registros" abre a pasta; "Escrever e-mail" abre o programa de e-mail.
 
