@@ -51,6 +51,11 @@ public partial class MainWindow
             return;
         }
 
+        if (show && IsHelpPageOpen)
+        {
+            ShowHelpPage(false); // DESK-FAIXA-01: a aba Máquina fecha a Ajuda
+        }
+
         if (show)
         {
             CycleHost.IsVisible = false;

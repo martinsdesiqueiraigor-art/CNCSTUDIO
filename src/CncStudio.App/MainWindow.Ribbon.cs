@@ -83,6 +83,11 @@ public partial class MainWindow
         }
 
         ShowFilePage(false);
+        if (IsHelpPageOpen)
+        {
+            ShowHelpPage(false);
+        }
+
         if (MachineHost.IsVisible)
         {
             ShowMachinePage(false);
@@ -132,12 +137,14 @@ public partial class MainWindow
 
     private void UpdateTopTabs()
     {
-        bool file = FilePage.IsVisible;
-        bool machine = !file && MachineHost.IsVisible;
+        bool help = IsHelpPageOpen;
+        bool file = !help && FilePage.IsVisible;
+        bool machine = !help && !file && MachineHost.IsVisible;
+        bool code = !help && !file && !machine;
         TabFileButton.Classes.Set("on", file);
-        TabEditButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutEdit);
-        TabSplitButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSplit);
-        TabSimButton.Classes.Set("on", !file && !machine && _codeLayout == LayoutSim);
+        TabEditButton.Classes.Set("on", code && _codeLayout == LayoutEdit);
+        TabSplitButton.Classes.Set("on", code && _codeLayout == LayoutSplit);
+        TabSimButton.Classes.Set("on", code && _codeLayout == LayoutSim);
         TabMachineButton.Classes.Set("on", machine);
         LayoutStrip();
     }
@@ -148,6 +155,8 @@ public partial class MainWindow
         if (show)
         {
             FillRecentList();
+            HelpHost.IsVisible = false;
+            HelpChip.Classes.Set("on", false);
         }
 
         FilePage.IsVisible = show;

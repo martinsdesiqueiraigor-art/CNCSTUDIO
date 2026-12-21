@@ -37,7 +37,7 @@ public partial class MainWindow
             return;
         }
 
-        bool page = FilePage.IsVisible || _focusMode;
+        bool page = FilePage.IsVisible || IsHelpPageOpen || _focusMode;
         bool machine = MachineHost.IsVisible;
         bool graphHidden = SetupHost.IsVisible || machine || StatisticsPane.IsVisible || !ViewPane.IsVisible;
         string mode = page ? "page" : _codeLayout;

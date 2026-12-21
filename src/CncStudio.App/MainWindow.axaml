@@ -78,6 +78,10 @@
       <Setter Property="Foreground" Value="White" />
     </Style>
     <!-- DESK-FAIXA-01 S2: botões discretos do rodapé (parecem texto; borda fina ao passar o mouse) -->
+    <Style Selector="Button#HelpChip.on /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
+    </Style>
     <Style Selector="Button.sb">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="1" />
@@ -436,6 +440,11 @@
             <ComboBoxItem Content="Fresa" />
             <ComboBoxItem Content="Torno" />
           </ComboBox>
+          <!-- DESK-FAIXA-01 S4: Ajuda (F1) -->
+          <Button x:Name="HelpChip" Width="32" Height="32" Padding="0" CornerRadius="16" BorderThickness="1"
+                  BorderBrush="{DynamicResource SubtleBorder}" ToolTip.Tip="Ajuda: atalhos, códigos G/M, ciclos, sobre e suporte (F1)">
+            <TextBlock Text="?" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
           <Button x:Name="AccountChip" Width="32" Height="32" Padding="0" CornerRadius="16" BorderThickness="1"
                   BorderBrush="{DynamicResource ActionBrush}" Background="#2A2418" ToolTip.Tip="Conta">
             <TextBlock x:Name="AccountChipText" Text="?" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ActionText}"
@@ -454,6 +463,9 @@
         </Grid>
       </Border>
     </StackPanel>
+
+    <!-- DESK-FAIXA-01 S4: página Ajuda (botão "?" e F1), por cima do editor e do gráfico como a página Arquivo -->
+    <ContentControl x:Name="HelpHost" Grid.Row="1" ZIndex="6" IsVisible="False" />
 
     <!-- DESK-INICIO-01: Início do Code (imagem 07) na aba Arquivo: novo programa por máquina, recentes em cartões,
          botões rápidos e a área de arrastar arquivo. Aparece também ao abrir o .exe sem arquivo. -->
