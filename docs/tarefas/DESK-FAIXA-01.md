@@ -80,10 +80,26 @@ O Igor decidiu em 21/12: nenhum módulo sai da coluna da esquerda. A coluna fica
 F5 play/pausa · F6 passo à frente · Shift+F6 passo atrás · F8 próxima ferramenta · Shift+F8 ferramenta anterior. Funcionam com o foco no editor (teclas F não escrevem no código). Entram na tabela da Ajuda.
 **Conferir no .exe:** cada atalho com o cursor no editor e com o clique no gráfico.
 
+### S8 Config. como página (imagem 6)
+A janela "Configurações" vira uma página no lugar do conteúdo, como a Ajuda: categorias à esquerda, a página no centro, um cartão "Máquina deste computador" à direita e busca no alto. Só configurações que **já existem** no desktop:
+- **Máquina**: limites de curso (aviso, X/Y/Z mínimo e máximo).
+- **Programa**: números sem ponto no Fanuc (X10 = 10 mm ou 0,010 mm).
+- **Aparência**: tema escuro ou claro, CMYK.
+- **Editor**: tamanho da fonte, Explicar ao parar o mouse.
+- **Simulação**: velocidade padrão do play, HD, meia seção. O G00 e a rotação máxima do G96 (tempo estimado) ficam em Máquina.
+- **Ferramentas e zeros ↗**, **DNC ↗**, **Conta e licença ↗**: atalhos que abrem o Setup, a aba Máquina e a Conta (sem copiar os campos).
+- Cartão à direita: máquina (automático/fresa/torno), controle, limites, G00, rotação máxima, números sem ponto. Só leitura; muda pelos campos.
+- **Exportar e importar configurações (.json)**: arquivo no computador, sem internet; leva máquina, programa, aparência, editor e simulação; não leva conta, licença, recentes nem bancos de ferramentas. Ao importar, mostra o que vai mudar e pede confirmação. É formato de arquivo novo: teste do ler e gravar (ida e volta) e de arquivo com campo faltando (fica como está). Em PR próprio, como a S3.
+- Nada de sincronizar na nuvem, autocompletar, salvar automático, "Modo avançado" ou perfis com nome (o Igor tirou os perfis em 20/12).
+- Salvar e Cancelar embaixo à direita, como hoje. Sobre sai daqui e vai para a Ajuda (S4).
+
+**Conferir no .exe:** Config. abre a página; buscar "G00" leva ao campo; mudar o tema e salvar vale na hora; exportar num PC, importar no mesmo PC depois de mudar valores: volta igual; importar um arquivo de outro programa dá aviso e não muda nada.
+
 ## Pronto quando (o Igor no .exe)
 1. Em 1280×720, Editar, Dividida e Simular mostram uma faixa só, sem botão repetido, e o código tem mais linhas visíveis que hoje.
 2. "?" abre a Ajuda com Atalhos, Códigos G/M do controle atual, Ciclos, Sobre e Suporte; F1 num código abre a ajuda dele.
 3. Rodapé clicável e F11 Foco funcionam; fechar e abrir volta no mesmo layout.
+4. Config. é uma página com busca e o cartão da máquina; exportar e importar o .json funciona.
 
 ## Decisões já tomadas
 - Telas aprovadas em `desk-telas-02/` valem: azul-escuro, abas grandes no topo, aba ativa azul, módulos na coluna da esquerda, editor sempre visível.
@@ -92,7 +108,7 @@ F5 play/pausa · F6 passo à frente · Shift+F6 passo atrás · F8 próxima ferr
 
 ## Decisões para o Igor (com a recomendação)
 - S7: atalhos F5/F6/F8 (recomendado) ou outros que ele já usa em outro programa.
-- Ordem: S0 → S1 → S2 → S4 → S5 → S7, e a S3 em PR próprio.
+- Ordem: S0 → S1 → S2 → S4 → S5 → S7 → S8 (página); S3 e o exportar/importar da S8 em PR próprio.
 
 ## Como trabalhar (copiar em toda ficha; ficha sem esta seção não sai)
 - Testes na execução: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). Fatia só de tela: só os testes da área; a suíte do Core fica para a Prévia do `dev`. A S4 mexe no Core: a suíte do Core uma vez antes do PR, com o teste mestre (8 G-codes).
