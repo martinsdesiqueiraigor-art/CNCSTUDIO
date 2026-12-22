@@ -214,7 +214,7 @@ internal static partial class WebInterop
 
     /// <summary>
     /// Geradores de programa (generators-ui.js): o formulário é em HTML e pede o programa ao Core pelo
-    /// callback (id, valores JSON, modo "plain"/"macro") → JSON. Devolve JSON {id, mode, text, view3d, values} ou null.
+    /// callback (id, valores JSON, modo de GeneratorsJson.ParseMode) → JSON. Devolve JSON {id, mode, text, view3d, values} ou null.
     /// </summary>
     [JSImport("openGenerators", Module)]
     [return: JSMarshalAs<JSType.Promise<JSType.String>>]

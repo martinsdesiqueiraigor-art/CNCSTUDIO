@@ -192,6 +192,38 @@ public class SiemensGeneratorTests
         SameMoves(fanuc, siemens);
     }
 
+    [Theory]
+    [InlineData(null, GeneratorControl.Fanuc, GeneratorOutput.Plain)]
+    [InlineData("plain", GeneratorControl.Fanuc, GeneratorOutput.Plain)]
+    [InlineData("macro", GeneratorControl.Fanuc, GeneratorOutput.MacroCall)]
+    [InlineData("siemens-plain", GeneratorControl.Siemens, GeneratorOutput.Plain)]
+    [InlineData("siemens-macro", GeneratorControl.Siemens, GeneratorOutput.MacroCall)]
+    public void Modo_da_tela_escolhe_controle_e_saida(string? mode, GeneratorControl control, GeneratorOutput output) =>
+        Assert.Equal((control, output), GeneratorsJson.ParseMode(mode));
+
+    [Fact]
+    public void Texto_so_tem_programa_pronto_mesmo_pedindo_parametros_R()
+    {
+        string json = GeneratorsJson.Generate("text", """{"X":0,"Y":0,"TX":"AB","H":10,"L":100,"E":20,"A":0,"N":0,"K":0,"M":0,"Z":-0.3,"Q":0.3,"R":60,"F":200,"S":8000,"T":1}""", "siemens-macro");
+        Assert.Contains("; TEXTO: AB", json);
+        Assert.DoesNotContain("R1=", json);
+    }
+
+    [Fact]
+    public void Programa_Siemens_abre_como_Siemens_e_a_ajuda_nao_fala_de_Fanuc()
+    {
+        Assert.Equal(Dialect.Siemens, DialectDetector.Detect("X" + GeneratorsJson.Extension(GeneratorControl.Siemens), ""));
+        Assert.Equal(Dialect.Fanuc, DialectDetector.Detect("X" + GeneratorsJson.Extension(GeneratorControl.Fanuc), ""));
+        foreach (ProgramGenerator g in Generators.Generators.All)
+        {
+            foreach (string text in g.Parameters.Select(p => p.Hint).Append(g.Description))
+            {
+                string help = GeneratorsJson.HelpFor(GeneratorControl.Siemens, text);
+                Assert.DoesNotMatch(@"G8[13]|corretor H|G65", help);
+            }
+        }
+    }
+
     private static List<(double X, double Y)> Holes(IEnumerable<Move> moves, double bottom) =>
         [.. moves.Where(m => !m.IsRapid && Math.Abs(m.End.Z - bottom) < 1e-6).Select(m => (Math.Round(m.End.X, 2), Math.Round(m.End.Y, 2)))];
 

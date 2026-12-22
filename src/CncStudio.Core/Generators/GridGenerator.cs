@@ -62,7 +62,7 @@ public sealed class GridGenerator : ProgramGenerator
 
         if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
         {
-            return SiemensParametric("FURACAO EM GRADE", "03_GRADE_R.mpf", v, $"BROCA - GRADE {columns} X {rows}");
+            return SiemensParametric("FURACAO EM GRADE", "03_GRADE_R.mpf", v, "BROCA");
         }
 
         if (output == GeneratorOutput.MacroCall)

@@ -52,7 +52,7 @@ public sealed class BhcGenerator : ProgramGenerator
 
         if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
         {
-            return SiemensParametric("BHC - FURACAO EM CIRCULO", "01_BHC_R.mpf", v, $"BROCA - {count} FUROS");
+            return SiemensParametric("BHC - FURACAO EM CIRCULO", "01_BHC_R.mpf", v, "BROCA");
         }
 
         if (output == GeneratorOutput.MacroCall)

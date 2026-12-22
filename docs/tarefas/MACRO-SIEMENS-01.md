@@ -1,5 +1,5 @@
 # Ficha MACRO-SIEMENS-01: Macro gera também em Siemens
-Tamanho: G (saída de G-code) · Situação: **aguarda o OK do Igor**
+Tamanho: G (saída de G-code) · Situação: aprovada pelo Igor em 22/12 (ficha e tela); executada, ver a Volta
 Base: origin/dev em 860d393 · Ramo: `claude/project-thread-3eejz2`
 Objetivo: os geradores do módulo Macro, hoje só Fanuc, saem também em Siemens, na web e no desktop.
 Ler: @docs/produtos/macro.md · @src/CncStudio.Core/Generators/ProgramGenerator.cs · @src/CncStudio.Web/wwwroot/generators-ui.js

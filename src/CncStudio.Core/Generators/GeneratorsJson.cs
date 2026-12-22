@@ -20,7 +20,26 @@ public static class GeneratorsJson
         return p.Id is "W" or "Z" or "R" or "Q" ? "depth" : "geometry";
     }
 
-    /// <summary>Catálogo para montar o formulário: [{id,title,description,macro,params:[{id,label,unit,def,min,max,integer,hint,group}],texts:[{id,label,def,max,hint}]}].</summary>
+    /// <summary>
+    /// Textos de ajuda dos campos são escritos para o Fanuc; no Siemens trocam os nomes dos ciclos e o corretor (aresta D1).
+    /// </summary>
+    public static string HelpFor(GeneratorControl control, string text) => control == GeneratorControl.Fanuc
+        ? text
+        : text.Replace("corretor H igual ao T", "corretor na aresta D1", StringComparison.OrdinalIgnoreCase)
+            .Replace("G81", "CYCLE81", StringComparison.Ordinal).Replace("G83", "CYCLE83", StringComparison.Ordinal);
+
+    /// <summary>Modo da tela → controle e saída: "plain" e "macro" são Fanuc; "siemens-plain" e "siemens-macro", Siemens.</summary>
+    public static (GeneratorControl Control, GeneratorOutput Output) ParseMode(string? mode) => (
+        mode?.StartsWith("siemens-", StringComparison.Ordinal) == true ? GeneratorControl.Siemens : GeneratorControl.Fanuc,
+        mode is "macro" or "siemens-macro" ? GeneratorOutput.MacroCall : GeneratorOutput.Plain);
+
+    /// <summary>Extensão do programa: o Code reconhece o Siemens por ".mpf".</summary>
+    public static string Extension(GeneratorControl control) => control == GeneratorControl.Siemens ? ".mpf" : ".nc";
+
+    /// <summary>
+    /// Catálogo para montar o formulário: [{id,title,description,macro,params:[{id,label,unit,def,min,max,integer,hint,group}],texts:[{id,label,def,max,hint}]}].
+    /// "descriptionSiemens" e "hintSiemens" trazem a ajuda do Siemens.
+    /// </summary>
     public static string Catalog()
     {
         var array = new JsonArray();
@@ -32,7 +51,8 @@ public static class GeneratorsJson
                 parameters.Add(new JsonObject
                 {
                     ["id"] = p.Id, ["label"] = p.Label, ["unit"] = p.Unit, ["def"] = p.Default,
-                    ["min"] = p.Min, ["max"] = p.Max, ["integer"] = p.IsInteger, ["hint"] = p.Hint, ["group"] = GroupOf(p),
+                    ["min"] = p.Min, ["max"] = p.Max, ["integer"] = p.IsInteger, ["hint"] = p.Hint,
+                    ["hintSiemens"] = HelpFor(GeneratorControl.Siemens, p.Hint), ["group"] = GroupOf(p),
                 });
             }
 
@@ -42,7 +62,8 @@ public static class GeneratorsJson
                 texts.Add(new JsonObject { ["id"] = t.Id, ["label"] = t.Label, ["def"] = t.Default, ["max"] = t.MaxLength, ["hint"] = t.Hint });
             }
 
-            array.Add(new JsonObject { ["id"] = g.Id, ["title"] = g.Title, ["description"] = g.Description, ["params"] = parameters, ["texts"] = texts, ["macro"] = g.SupportsMacro });
+            array.Add(new JsonObject { ["id"] = g.Id, ["title"] = g.Title, ["description"] = g.Description,
+                ["descriptionSiemens"] = HelpFor(GeneratorControl.Siemens, g.Description), ["params"] = parameters, ["texts"] = texts, ["macro"] = g.SupportsMacro });
         }
 
         return array.ToJsonString();
@@ -50,7 +71,7 @@ public static class GeneratorsJson
 
     /// <summary>
     /// Gera o programa. <paramref name="valuesJson"/>: {"X":50,"Y":null,…} (null = campo vazio ou inválido);
-    /// <paramref name="mode"/>: "plain" ou "macro". Devolve {"ok":bool,"program":"…","errors":["…"]}.
+    /// <paramref name="mode"/>: ver <see cref="ParseMode"/>. Devolve {"ok":bool,"program":"…","errors":["…"]}.
     /// </summary>
     public static string Generate(string id, string valuesJson, string mode)
     {
@@ -83,7 +104,8 @@ public static class GeneratorsJson
             return Result(false, "", ["Valores inválidos."]);
         }
 
-        GeneratorResult result = generator.Generate(values, texts, mode == "macro" && generator.SupportsMacro ? GeneratorOutput.MacroCall : GeneratorOutput.Plain);
+        (GeneratorControl control, GeneratorOutput output) = ParseMode(mode);
+        GeneratorResult result = generator.Generate(values, texts, generator.SupportsMacro ? output : GeneratorOutput.Plain, control);
         return Result(result.Ok, result.Program, result.Errors);
     }
 
