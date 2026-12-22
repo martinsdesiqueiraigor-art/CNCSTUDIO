@@ -16,7 +16,8 @@ Testes autorizados a mudar: nenhum
 - Máquina: o torno com comando **MCS** (confirmado 22/12). Os ajustes de porta vêm do parâmetro dessa máquina (tabela do CIMCO de 13/12: XON/XOFF, 9600, 8N1 ou 7E2).
 - Motivo do aparelho (22/12): o MCS tem **pouca memória**.
 - **Placa (22/12):** a tela de 1,3" da ESP32-S3-USB-OTG ficou pequena. Igor escolheu a **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3** (tela de 4,3" em pé, 480×800, com toque). O pendrive entra pela USB OTG (Type-C) da placa, com adaptador OTG. A placa da versão anterior sai da lista.
-- **Pastas pela tela (22/12):** criar pasta (teclado na tela para o nome), abrir as pastas do pendrive e escolher em qual pasta gravar o que vem da máquina. **Pergunta ao Igor:** renomear, mover e apagar pela tela também? Por enquanto não.
+- **Pastas pela tela (22/12):** criar pasta (teclado na tela para o nome), abrir as pastas do pendrive e escolher em qual pasta gravar o que vem da máquina. Renomear, mover e apagar pela tela também (Igor, 22/12): apagar sempre pede confirmação, e pasta só se apaga vazia.
+- **Envio sem gotejamento (Igor, 22/12):** o mesmo Enviar; a máquina grava na memória. O que muda é o modo do comando (receber na memória ou executar pela serial); o campo Gotejamento do perfil (A4) ajusta os avisos da tela.
 
 ## Programa maior que a memória (gotejamento)
 O manual de operação do MCS série 500 (versão 2.2, 08/03) diz que o comando pode rodar "programas longos" guardados num computador pela porta serial, como **opção** do comando: capítulo 15 (transmissão serial) e capítulo 16 ("Protocolo de Comunicação DNC para Comandos MCS"). Só o índice está público; o texto dos capítulos não.

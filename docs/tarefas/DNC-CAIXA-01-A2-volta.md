@@ -16,7 +16,8 @@ Ficha: `docs/tarefas/DNC-CAIXA-01.md` (aprovada pelo Igor em 22/12; A2 autorizad
 - Testar cabo com jumper 2–3 (mesmo texto do Code).
 - Perfil: lê `casillas-dnc.json` da raiz, lista os perfis (incompleto aparece com o que falta e não deixa escolher) e guarda o escolhido na memória da placa (sobrevive a desligar).
 - Registro `casillas-dnc-registro.txt` na raiz do pendrive, numerado (#1, #2…).
-- Telas básicas com toque (fotos `docs/hardware/dnc-caixa/telas-a2-1.png` e `-2.png`, geradas no PC com o mesmo código de tela).
+- Organizar pendrive (pedido do Igor, 22/12): renomear (teclado na tela), mover para outra pasta e apagar, sempre com confirmação; pasta só se apaga vazia; pasta não vai para dentro dela mesma.
+- Telas básicas com toque (fotos `docs/hardware/dnc-caixa/telas-a2-1.png`, `-2.png` e `-3.png`, geradas no PC com o mesmo código de tela).
 
 ## Conferido
 - Testes do núcleo no PC: 34 testes, 158 conferências, 0 falhas (os casos de `DncTests.cs` e `DeskDnc01Tests.cs`, mais fluxo de 20.000 linhas lido de 1 em 1 byte, pausa de 1 hora e erro de leitura).
@@ -40,6 +41,5 @@ Ficha: `docs/tarefas/DNC-CAIXA-01.md` (aprovada pelo Igor em 22/12; A2 autorizad
 Nenhum.
 
 ## Pendências
-- Igor: renomear, mover e apagar pela tela também?
 - Igor: o Mach 9 (pinagem e parâmetros) e os capítulos 15 e 16 do MCS.
 - A3 (acabamento da tela) começa por imagem de referência aprovada; A4 (Exportar perfil e campo Gotejamento no Code); A4b (gotejamento com a máquina); A5 (caixa).

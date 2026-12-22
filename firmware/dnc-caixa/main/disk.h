@@ -23,6 +23,11 @@ std::string make_folder(const std::string& dir, const std::string& name);
 std::string next_received_path(const std::string& dir);
 // Acrescenta uma linha ao registro das transmissões (casillas-dnc-registro.txt na raiz).
 void log_line(const std::string& line);
+// Organizar (pedido do Igor, 22/12). Devolvem mensagem de erro (vazia = feito).
+std::string rename_entry(const std::string& dir, const std::string& old_name, const std::string& new_name);
+std::string move_entry(const std::string& from_dir, const std::string& name, const std::string& to_dir);
+// Apaga arquivo; pasta só se estiver vazia.
+std::string remove_entry(const std::string& dir, const std::string& name, bool folder);
 // Nome válido para pasta no pendrive (FAT): devolve o problema ou vazio.
 std::string folder_name_problem(const std::string& name);
 

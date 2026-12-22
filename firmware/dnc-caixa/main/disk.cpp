@@ -137,6 +137,55 @@ std::string make_folder(const std::string& dir, const std::string& name) {
     return "";
 }
 
+static bool exists(const std::string& path) {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0;
+}
+
+std::string rename_entry(const std::string& dir, const std::string& old_name, const std::string& new_name) {
+    if (!s_mounted) return "Sem pendrive.";
+    std::string problem = folder_name_problem(new_name);
+    if (!problem.empty()) return problem == "Digite o nome da pasta." ? "Digite o nome novo." : problem;
+    if (new_name == old_name) return "";
+    std::string to = dir + "/" + new_name;
+    // Só muda maiúscula/minúscula: o FAT acha o mesmo arquivo, então não conta como "já existe".
+    if (exists(to) && lower(new_name) != lower(old_name)) return "Já existe um arquivo ou pasta com esse nome.";
+    if (std::rename((dir + "/" + old_name).c_str(), to.c_str()) != 0) return std::string("O pendrive não deixou renomear (") + std::strerror(errno) + ").";
+    return "";
+}
+
+std::string move_entry(const std::string& from_dir, const std::string& name, const std::string& to_dir) {
+    if (!s_mounted) return "Sem pendrive.";
+    std::string from = from_dir + "/" + name;
+    if (to_dir == from_dir) return "Já está nesta pasta.";
+    // Pasta não pode ir para dentro dela mesma.
+    if (to_dir == from || to_dir.rfind(from + "/", 0) == 0) return "Uma pasta não pode ir para dentro dela mesma.";
+    std::string to = to_dir + "/" + name;
+    if (exists(to)) return "A pasta de destino já tem um arquivo ou pasta com esse nome.";
+    if (std::rename(from.c_str(), to.c_str()) != 0) return std::string("O pendrive não deixou mover (") + std::strerror(errno) + ").";
+    return "";
+}
+
+std::string remove_entry(const std::string& dir, const std::string& name, bool folder) {
+    if (!s_mounted) return "Sem pendrive.";
+    std::string path = dir + "/" + name;
+    if (folder) {
+        DIR* d = opendir(path.c_str());
+        if (!d) return "Não consegui abrir a pasta.";
+        bool empty = true;
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n != "." && n != "..") { empty = false; break; }
+        }
+        closedir(d);
+        if (!empty) return "A pasta não está vazia. Apague ou mova o que tem dentro primeiro.";
+        if (rmdir(path.c_str()) != 0) return std::string("O pendrive não deixou apagar (") + std::strerror(errno) + ").";
+        return "";
+    }
+    if (std::remove(path.c_str()) != 0) return std::string("O pendrive não deixou apagar (") + std::strerror(errno) + ").";
+    return "";
+}
+
 std::string next_received_path(const std::string& dir) {
     char name[32];
     for (int n = 1; n < 1000; n++) {

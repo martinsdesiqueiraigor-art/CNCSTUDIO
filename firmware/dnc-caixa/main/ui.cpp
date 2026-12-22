@@ -16,8 +16,8 @@ LV_FONT_DECLARE(font_pt_32);
 
 namespace ui {
 
-enum class Screen { Home, Browse, Confirm, Sending, Receiving, Test, Profile, NewFolder };
-enum class BrowseMode { Send, ReceiveFolder };
+enum class Screen { Home, Browse, Confirm, Sending, Receiving, Test, Profile, NewFolder, Actions, Rename, ConfirmDelete };
+enum class BrowseMode { Send, ReceiveFolder, Manage, MoveTarget };
 
 static Screen s_screen = Screen::Home;
 static BrowseMode s_mode = BrowseMode::Send;
@@ -27,6 +27,8 @@ static std::string s_note;               // aviso curto na lista (pasta criada, 
 static std::string s_profiles_json;      // texto do casillas-dnc.json lido
 static dnc::ParseResult s_profiles;
 static std::vector<disk::Entry> s_entries;
+static disk::Entry s_item;          // item escolhido em Organizar
+static std::string s_item_dir;      // pasta onde ele está
 static lv_obj_t* s_root = nullptr;
 static lv_obj_t* s_dynamic = nullptr;  // rótulo que o relógio atualiza
 static lv_obj_t* s_bar = nullptr;
@@ -85,6 +87,7 @@ static void title(const std::string& text) { label(s_root, text, &font_pt_32, kB
 static void go_home(lv_event_t*) { jobs::clear(); show(Screen::Home); }
 static void go_send(lv_event_t*) { s_mode = BrowseMode::Send; s_note.clear(); show(Screen::Browse); }
 static void go_receive(lv_event_t*) { s_mode = BrowseMode::ReceiveFolder; s_note.clear(); show(Screen::Browse); }
+static void go_manage(lv_event_t*) { s_mode = BrowseMode::Manage; s_note.clear(); show(Screen::Browse); }
 static void go_test(lv_event_t*) { jobs::clear(); show(Screen::Test); }
 static void go_profile(lv_event_t*) {
     s_profiles = jobs::read_profiles_from_disk();
@@ -105,7 +108,11 @@ static void entry_clicked(lv_event_t* e) {
     size_t i = size_t(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
     if (i >= s_entries.size()) return;
     s_note.clear();
-    if (s_entries[i].folder) {
+    if (s_mode == BrowseMode::Manage) {
+        s_item = s_entries[i];
+        s_item_dir = s_dir;
+        show(Screen::Actions);
+    } else if (s_entries[i].folder) {
         s_dir += "/" + s_entries[i].name;
         show(Screen::Browse);
     } else if (s_mode == BrowseMode::Send) {
@@ -118,7 +125,11 @@ static void entry_clicked(lv_event_t* e) {
 
 static void folder_up(lv_event_t*) {
     s_note.clear();
-    if (s_dir == disk::kRoot) { show(Screen::Home); return; }
+    if (s_dir == disk::kRoot) {
+        if (s_mode == BrowseMode::MoveTarget) { s_mode = BrowseMode::Manage; s_dir = s_item_dir; show(Screen::Browse); return; }
+        show(Screen::Home);
+        return;
+    }
     s_dir = s_dir.substr(0, s_dir.find_last_of('/'));
     show(Screen::Browse);
 }
@@ -157,8 +168,33 @@ static void keyboard_event(lv_event_t* e) {
     if (code == LV_EVENT_CANCEL) { show(Screen::Browse); return; }
     if (code != LV_EVENT_READY) return;
     std::string name = lv_textarea_get_text(s_textarea);
-    std::string err = disk::make_folder(s_dir, name);
-    s_note = err.empty() ? "Pasta \"" + name + "\" criada." : err;
+    if (s_screen == Screen::Rename) {
+        std::string err = disk::rename_entry(s_item_dir, s_item.name, name);
+        s_note = err.empty() ? "\"" + s_item.name + "\" agora é \"" + name + "\"." : err;
+    } else {
+        std::string err = disk::make_folder(s_dir, name);
+        s_note = err.empty() ? "Pasta \"" + name + "\" criada." : err;
+    }
+    show(Screen::Browse);
+}
+
+static void open_item(lv_event_t*) { s_dir = s_item_dir + "/" + s_item.name; s_note.clear(); show(Screen::Browse); }
+static void rename_item(lv_event_t*) { show(Screen::Rename); }
+static void move_item(lv_event_t*) { s_mode = BrowseMode::MoveTarget; s_dir = disk::kRoot; s_note.clear(); show(Screen::Browse); }
+static void ask_delete(lv_event_t*) { show(Screen::ConfirmDelete); }
+static void back_to_manage(lv_event_t*) { s_mode = BrowseMode::Manage; s_dir = s_item_dir; show(Screen::Browse); }
+static void move_here(lv_event_t*) {
+    std::string err = disk::move_entry(s_item_dir, s_item.name, s_dir);
+    s_note = err.empty() ? "\"" + s_item.name + "\" foi para esta pasta." : err;
+    if (!err.empty()) s_dir = s_item_dir;
+    s_mode = BrowseMode::Manage;
+    show(Screen::Browse);
+}
+static void delete_item(lv_event_t*) {
+    std::string err = disk::remove_entry(s_item_dir, s_item.name, s_item.folder);
+    s_note = err.empty() ? "\"" + s_item.name + "\" apagado." : err;
+    s_mode = BrowseMode::Manage;
+    s_dir = s_item_dir;
     show(Screen::Browse);
 }
 
@@ -177,13 +213,18 @@ static void build_home() {
     if (!ready) lv_obj_add_state(b, LV_STATE_DISABLED);
     b = button(s_root, "Receber da máquina", go_receive);
     if (!ready) lv_obj_add_state(b, LV_STATE_DISABLED);
+    b = button(s_root, "Organizar pendrive", go_manage, nullptr, kGray);
+    if (!disk::mounted()) lv_obj_add_state(b, LV_STATE_DISABLED);
     button(s_root, "Testar cabo", go_test, nullptr, kGray);
     b = button(s_root, "Perfil da máquina", go_profile, nullptr, kGray);
     if (!disk::mounted()) lv_obj_add_state(b, LV_STATE_DISABLED);
 }
 
 static void build_browse() {
-    title(s_mode == BrowseMode::Send ? "Escolha o programa" : "Onde gravar o que chegar");
+    const char* titles[] = {"Escolha o programa", "Onde gravar o que chegar", "Organizar pendrive", "Mover para onde?"};
+    title(titles[int(s_mode)]);
+    if (s_mode == BrowseMode::MoveTarget) label(s_root, "Movendo: " + s_item.name);
+    if (s_mode == BrowseMode::Manage) label(s_root, "Toque no arquivo ou na pasta para renomear, mover ou apagar.", &font_pt_22, kGray);
     label(s_root, "Pasta: " + relative(s_dir), &font_pt_22, kGray);
     if (!s_note.empty()) label(s_root, s_note, &font_pt_22, kGreen);
     s_entries = disk::list(s_dir);
@@ -193,7 +234,8 @@ static void build_browse() {
     int shown = 0;
     for (size_t i = 0; i < s_entries.size(); i++) {
         const auto& en = s_entries[i];
-        if (s_mode == BrowseMode::ReceiveFolder && !en.folder) continue;
+        bool folders_only = s_mode == BrowseMode::ReceiveFolder || s_mode == BrowseMode::MoveTarget;
+        if (folders_only && !en.folder) continue;
         std::string text = en.folder ? "[pasta]  " + en.name : en.name;
         lv_obj_t* b = lv_list_add_button(list, nullptr, text.c_str());
         lv_obj_set_style_text_font(b, &font_pt_22, 0);
@@ -202,11 +244,16 @@ static void build_browse() {
         lv_obj_add_event_cb(b, entry_clicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(uintptr_t(i)));
         shown++;
     }
-    if (shown == 0) lv_list_add_text(list, s_mode == BrowseMode::Send ? "Nenhum programa nesta pasta." : "Nenhuma pasta aqui.");
+    if (shown == 0) lv_list_add_text(list, s_mode == BrowseMode::Send ? "Nenhum programa nesta pasta." : s_mode == BrowseMode::Manage ? "Pasta vazia." : "Nenhuma pasta aqui.");
     lv_obj_t* r = row(s_root);
-    button(r, s_dir == disk::kRoot ? "Início" : "Voltar", folder_up, nullptr, kGray, 48);
+    button(r, s_dir == disk::kRoot && s_mode != BrowseMode::MoveTarget ? "Início" : "Voltar", folder_up, nullptr, kGray, 48);
     button(r, "Nova pasta", new_folder, nullptr, kGray, 48);
     if (s_mode == BrowseMode::ReceiveFolder) button(s_root, "Receber nesta pasta", receive_here, nullptr, kGreen);
+    if (s_mode == BrowseMode::MoveTarget) {
+        lv_obj_t* r2 = row(s_root);
+        button(r2, "Cancelar", back_to_manage, nullptr, kGray, 48);
+        button(r2, "Mover para cá", move_here, nullptr, kGreen, 48);
+    }
 }
 
 static void build_confirm() {
@@ -261,13 +308,35 @@ static void build_profile() {
     button(s_root, "Início", go_home, nullptr, kGray);
 }
 
+static void build_actions() {
+    title(s_item.folder ? "Pasta" : "Arquivo");
+    label(s_root, s_item.name, &font_pt_32);
+    label(s_root, "Em: " + relative(s_item_dir), &font_pt_22, kGray);
+    if (s_item.folder) button(s_root, "Abrir pasta", open_item, nullptr, kBlue);
+    button(s_root, "Renomear", rename_item, nullptr, kBlue);
+    button(s_root, "Mover", move_item, nullptr, kBlue);
+    button(s_root, "Apagar", ask_delete, nullptr, kRed);
+    button(s_root, "Voltar", back_to_manage, nullptr, kGray);
+}
+
+static void build_confirm_delete() {
+    title("Apagar?");
+    label(s_root, s_item.name, &font_pt_32);
+    label(s_root, s_item.folder ? "A pasta precisa estar vazia. Não tem como desfazer." : "O arquivo sai do pendrive. Não tem como desfazer.", &font_pt_22, kRed);
+    lv_obj_t* r = row(s_root);
+    button(r, "Cancelar", back_to_manage, nullptr, kGray, 48);
+    button(r, "Apagar", delete_item, nullptr, kRed, 48);
+}
+
 static void build_new_folder() {
-    title("Nova pasta");
-    label(s_root, "Em: " + relative(s_dir), &font_pt_22, kGray);
+    bool rename = s_screen == Screen::Rename;
+    title(rename ? "Renomear" : "Nova pasta");
+    label(s_root, rename ? "Nome atual: " + s_item.name : "Em: " + relative(s_dir), &font_pt_22, kGray);
     s_textarea = lv_textarea_create(s_root);
     lv_textarea_set_one_line(s_textarea, true);
     lv_textarea_set_max_length(s_textarea, 60);
-    lv_textarea_set_placeholder_text(s_textarea, "Nome da pasta");
+    lv_textarea_set_placeholder_text(s_textarea, rename ? "Nome novo" : "Nome da pasta");
+    if (rename) lv_textarea_set_text(s_textarea, s_item.name.c_str());
     lv_obj_set_width(s_textarea, lv_pct(100));
     lv_obj_set_style_text_font(s_textarea, &font_pt_22, 0);
     lv_obj_t* kb = lv_keyboard_create(lv_screen_active());
@@ -281,7 +350,7 @@ static void show(Screen s) {
     lv_obj_clean(scr);
     s_dynamic = s_bar = s_textarea = s_action_row = nullptr;
     s_root = lv_obj_create(scr);
-    lv_obj_set_size(s_root, lv_pct(100), s == Screen::NewFolder ? lv_pct(50) : lv_pct(100));
+    lv_obj_set_size(s_root, lv_pct(100), s == Screen::NewFolder || s == Screen::Rename ? lv_pct(50) : lv_pct(100));
     lv_obj_set_flex_flow(s_root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(s_root, 16, 0);
     lv_obj_set_style_pad_row(s_root, 14, 0);
@@ -294,7 +363,9 @@ static void show(Screen s) {
         case Screen::Receiving: build_receiving(); break;
         case Screen::Test: build_test(); break;
         case Screen::Profile: build_profile(); break;
-        case Screen::NewFolder: build_new_folder(); break;
+        case Screen::NewFolder: case Screen::Rename: build_new_folder(); break;
+        case Screen::Actions: build_actions(); break;
+        case Screen::ConfirmDelete: build_confirm_delete(); break;
     }
 }
 
@@ -311,7 +382,7 @@ static void tick(lv_timer_t*) {
     if (m != s_last_mounted) {
         s_last_mounted = m;
         if (s_screen == Screen::Home) { show(Screen::Home); return; }
-        if (!m && (s_screen == Screen::Browse || s_screen == Screen::Profile || s_screen == Screen::NewFolder)) {
+        if (!m && s_screen != Screen::Home && s_screen != Screen::Sending && s_screen != Screen::Receiving && s_screen != Screen::Test) {
             s_dir = disk::kRoot;
             show(Screen::Home);
             return;
@@ -400,7 +471,10 @@ namespace ui {
 void preview(int screen, int mode) {
     s_mode = BrowseMode(mode);
     if (Screen(screen) == Screen::Profile) s_profiles = jobs::read_profiles_from_disk();
-    if (Screen(screen) == Screen::Browse && mode == 0) s_dir = std::string(disk::kRoot) + "/TORNO MCS";
+    if (Screen(screen) == Screen::Browse && (mode == 0 || mode == 2)) s_dir = std::string(disk::kRoot) + "/TORNO MCS";
+    if (Screen(screen) == Screen::Browse && mode == 3) s_dir = disk::kRoot;
+    s_item = {"EIXO-12.NC", false};
+    s_item_dir = std::string(disk::kRoot) + "/TORNO MCS";
     s_file = std::string(disk::kRoot) + "/TORNO MCS/EIXO-12.NC";
     s_shown_finish = false;
     show(Screen(screen));
