@@ -300,7 +300,7 @@ public static class CamPost
             {
                 Line($"T{tool.Number}");
                 Line("M6");
-                Line($"D{tool.Number} ; {label}");
+                Line($"D1 ; {label}"); // no Siemens o D é a aresta de corte daquela ferramenta, não o número dela
             }
 
             Line($"S{(int)Math.Round(tool.SpindleRpm)} M3");
