@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -42,14 +40,19 @@ public sealed class FacingGenerator : ProgramGenerator
         yield break;
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
-        var sb = new StringBuilder();
-        Header(sb, "FACEAMENTO", 1013, (int)Math.Round(v["T"]), v["S"], $"FRESA D{Num(v["D"]).TrimEnd('.')}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("FACEAMENTO", 1013, (int)Math.Round(v["T"]), v["S"], $"FRESA D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("FACEAMENTO", "04_FACEAMENTO_R.mpf", v, $"FRESA D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            return MacroProgram(sb, 9013, "04_FACEAMENTO_macro.nc",
+            return MacroProgram(nc, 9013, "04_FACEAMENTO_macro.nc",
                 ('X', v["X"]), ('Y', v["Y"]), ('W', v["W"]), ('I', v["I"]), ('J', v["J"]), ('D', v["D"]), ('E', v["E"]),
                 ('Z', v["Z"]), ('Q', v["Q"]), ('F', v["F"]), ('S', v["S"]));
         }
@@ -67,28 +70,26 @@ public sealed class FacingGenerator : ProgramGenerator
             yLow = yHigh = v["Y"];
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Line(sb, "G00", ('X', xStart), ('Y', yLow));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('X', xStart), ('Y', yLow));
         double z = v["W"];
         while (z > v["Z"] + 1e-9)
         {
             z = Math.Max(z - v["Q"], v["Z"]);
-            Line(sb, "G01", ('Z', z), ('F', v["F"]));
+            nc.Line("G01", ('Z', z), ('F', v["F"]));
             bool toRight = true;
             for (int row = 0; row <= rows; row++)
             {
                 double y = Math.Min(yLow + row * step, yHigh);
-                Line(sb, "G01", ('Y', y), ('F', v["F"]));
-                Line(sb, "G01", ('X', toRight ? xEnd : xStart), ('F', v["F"]));
+                nc.Line("G01", ('Y', y), ('F', v["F"]));
+                nc.Line("G01", ('X', toRight ? xEnd : xStart), ('F', v["F"]));
                 toRight = !toRight;
             }
 
-            Line(sb, "G01", ('X', xStart), ('Y', yLow), ('F', v["F"]));
+            nc.Line("G01", ('X', xStart), ('Y', yLow), ('F', v["F"]));
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }

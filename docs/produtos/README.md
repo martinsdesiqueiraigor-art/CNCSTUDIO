@@ -10,7 +10,7 @@ O detalhe de cada entrega está na Volta dela, em `docs/tarefas/<ID>-volta.md`.
 | [DNC](dnc.md) | sim | sim | pronto na tela; falta a máquina real |
 | [CAM](cam.md) | só o CAM rápido | sim | pronto na tela; nunca rodou em máquina |
 | [Assist](assist.md) | | sim | funciona; dados iniciais em rascunho |
-| [Macro](macro.md) | sim | sim | 9 geradores de fresa, Fanuc |
+| [Macro](macro.md) | sim | sim | 9 geradores de fresa, Fanuc e Siemens |
 | [Otimizador](otimizador.md) | sim | sim | saída só para simulador |
 | [Academy](academy.md) | sim | abre a web | 2 módulos no ar, em rascunho |
 | [Loja](loja.md) | sim | abre a web | catálogo em teste |

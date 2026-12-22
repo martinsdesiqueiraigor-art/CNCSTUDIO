@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -51,22 +49,21 @@ public sealed class PocketGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
-        var sb = new StringBuilder();
-        Header(sb, "BOLSAO RETANGULAR", 1011, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Num(v["D"]).TrimEnd('.')}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("BOLSAO RETANGULAR", 1011, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("BOLSAO RETANGULAR", "02_BOLSAO_RETANGULAR_R.mpf", v, $"FRESA DE TOPO D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            sb.Append("G65 P9011 ")
-              .Append(Word('X', v["X"])).Append(' ').Append(Word('Y', v["Y"])).Append(' ')
-              .Append(Word('I', v["I"])).Append(' ').Append(Word('J', v["J"])).Append(' ')
-              .Append(Word('W', v["W"])).Append(' ').Append(Word('Z', v["Z"])).Append(' ').Append(Word('Q', v["Q"])).Append(' ')
-              .Append(Word('D', v["D"])).Append(' ').Append(Word('U', v["U"])).Append(' ')
-              .Append(Word('F', v["F"])).Append(' ').Append(Word('S', v["S"])).Append('\n');
-            Footer(sb);
-            sb.Append('\n').Append(MacroText("02_BOLSAO_RETANGULAR_macro.nc").Trim('%').Trim()).Append('\n').Append('%').Append('\n');
-            return sb.ToString();
+            return MacroProgram(nc, 9011, "02_BOLSAO_RETANGULAR_macro.nc",
+                ('X', v["X"]), ('Y', v["Y"]), ('I', v["I"]), ('J', v["J"]), ('W', v["W"]), ('Z', v["Z"]), ('Q', v["Q"]),
+                ('D', v["D"]), ('U', v["U"]), ('F', v["F"]), ('S', v["S"]));
         }
 
         // Mesma varredura da macro O9011: linhas espaçadas de meio diâmetro, a última encostada no limite
@@ -74,30 +71,27 @@ public sealed class PocketGenerator : ProgramGenerator
         double yLow = v["Y"] - v["J"] / 2 + v["D"] / 2 + v["U"], yHigh = v["Y"] + v["J"] / 2 - v["D"] / 2 - v["U"];
         double step = v["D"] * 0.5;
         int rows = (int)Math.Ceiling((yHigh - yLow) / step - 1e-9);
-        string feed = Word('F', v["F"]);
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        sb.Append("G00 ").Append(Word('X', xLeft)).Append(' ').Append(Word('Y', yLow)).Append('\n');
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('X', xLeft), ('Y', yLow));
         double z = v["W"];
         while (z > v["Z"] + 1e-9)
         {
             z = Math.Max(z - v["Q"], v["Z"]);
-            sb.Append("G01 ").Append(Word('Z', z)).Append(' ').Append(feed).Append('\n');
+            nc.Line("G01", ('Z', z), ('F', v["F"]));
             bool toRight = true;
             for (int row = 0; row <= rows; row++)
             {
                 double y = Math.Min(yLow + row * step, yHigh);
-                sb.Append("G01 ").Append(Word('Y', y)).Append(' ').Append(feed).Append('\n');
-                sb.Append("G01 ").Append(Word('X', toRight ? xRight : xLeft)).Append(' ').Append(feed).Append('\n');
+                nc.Line("G01", ('Y', y), ('F', v["F"]));
+                nc.Line("G01", ('X', toRight ? xRight : xLeft), ('F', v["F"]));
                 toRight = !toRight;
             }
 
-            sb.Append("G01 ").Append(Word('X', xLeft)).Append(' ').Append(Word('Y', yLow)).Append(' ').Append(feed).Append('\n');
+            nc.Line("G01", ('X', xLeft), ('Y', yLow), ('F', v["F"]));
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append('%').Append('\n');
-        return sb.ToString();
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }

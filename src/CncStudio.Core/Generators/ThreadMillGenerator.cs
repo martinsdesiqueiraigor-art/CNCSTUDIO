@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -51,16 +49,21 @@ public sealed class ThreadMillGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
         bool external = v["H"] == 1, left = v["E"] == 1;
-        var sb = new StringBuilder();
+        ProgramWriter nc = ProgramWriter.For(control);
         string kind = external ? "EXTERNA" : "INTERNA";
-        Header(sb, "ROSCA HELICOIDAL " + kind, 1017, (int)Math.Round(v["T"]), v["S"], $"FRESA DE ROSCA D{Num(v["D"]).TrimEnd('.')}");
+        nc.Header("ROSCA HELICOIDAL " + kind, 1017, (int)Math.Round(v["T"]), v["S"], $"FRESA DE ROSCA D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("ROSCA HELICOIDAL " + kind, "08_ROSCA_HELICOIDAL_R.mpf", v, $"FRESA DE ROSCA D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            return MacroProgram(sb, 9017, "08_ROSCA_HELICOIDAL_macro.nc",
+            return MacroProgram(nc, 9017, "08_ROSCA_HELICOIDAL_macro.nc",
                 ('X', v["X"]), ('Y', v["Y"]), ('W', v["W"]), ('B', v["B"]), ('D', v["D"]), ('K', v["K"]), ('Z', v["Z"]),
                 ('H', v["H"]), ('E', v["E"]), ('F', v["F"]), ('S', v["S"]));
         }
@@ -72,36 +75,34 @@ public sealed class ThreadMillGenerator : ProgramGenerator
         double xStart = v["X"] + radius, xApproach = xStart + 5;
         string arc = external ? "G02" : "G03";
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
         if (external)
         {
-            Line(sb, "G00", ('X', xApproach), ('Y', v["Y"]));
+            nc.Line("G00", ('X', xApproach), ('Y', v["Y"]));
         }
         else
         {
-            Line(sb, "G00", ('X', v["X"]), ('Y', v["Y"]));
+            nc.Line("G00", ('X', v["X"]), ('Y', v["Y"]));
         }
 
-        Line(sb, "G00", ('Z', zStart));
-        Line(sb, "G01", ('X', xStart), ('F', v["F"]));
+        nc.Line("G00", ('Z', zStart));
+        nc.Line("G01", ('X', xStart), ('F', v["F"]));
         for (int turn = 1; turn <= turns; turn++)
         {
             double z = up ? zStart + turn * v["K"] : zStart - turn * v["K"];
-            Line(sb, arc, ('X', xStart), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('Z', z), ('F', v["F"]));
+            nc.Line(arc, ('X', xStart), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('Z', z), ('F', v["F"]));
         }
 
         if (external)
         {
-            Line(sb, "G01", ('X', xApproach), ('Y', v["Y"]), ('F', v["F"]));
+            nc.Line("G01", ('X', xApproach), ('Y', v["Y"]), ('F', v["F"]));
         }
         else
         {
-            Line(sb, "G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
+            nc.Line("G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }

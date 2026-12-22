@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -50,14 +48,19 @@ public sealed class SlotGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
-        var sb = new StringBuilder();
-        Header(sb, "RASGO", 1014, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Num(v["D"]).TrimEnd('.')}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("RASGO", 1014, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("RASGO", "05_RASGO_R.mpf", v, $"FRESA DE TOPO D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            return MacroProgram(sb, 9014, "05_RASGO_macro.nc",
+            return MacroProgram(nc, 9014, "05_RASGO_macro.nc",
                 ('X', v["X"]), ('Y', v["Y"]), ('W', v["W"]), ('I', v["I"]), ('J', v["J"]), ('A', v["A"]), ('Z', v["Z"]),
                 ('Q', v["Q"]), ('D', v["D"]), ('F', v["F"]), ('S', v["S"]));
         }
@@ -68,14 +71,14 @@ public sealed class SlotGenerator : ProgramGenerator
         int rows = vEnd > 0 ? (int)Math.Ceiling((vEnd - vStart) / step - 1e-9) : 0;
         (double X, double Y) At(double u, double w) => Rotate(v["X"], v["Y"], u, w, v["A"]);
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
         var start = At(uStart, vStart);
-        Line(sb, "G00", ('X', start.X), ('Y', start.Y));
+        nc.Line("G00", ('X', start.X), ('Y', start.Y));
         double z = v["W"];
         while (z > v["Z"] + 1e-9)
         {
             z = Math.Max(z - v["Q"], v["Z"]);
-            Line(sb, "G01", ('Z', z), ('F', v["F"]));
+            nc.Line("G01", ('Z', z), ('F', v["F"]));
             double u = uStart;
             bool forward = true;
             for (int row = 0; row <= rows; row++)
@@ -84,22 +87,20 @@ public sealed class SlotGenerator : ProgramGenerator
                 if (row > 0)
                 {
                     var across = At(u, w);
-                    Line(sb, "G01", ('X', across.X), ('Y', across.Y), ('F', v["F"]));
+                    nc.Line("G01", ('X', across.X), ('Y', across.Y), ('F', v["F"]));
                 }
 
                 u = forward ? uEnd : uStart;
                 var along = At(u, w);
-                Line(sb, "G01", ('X', along.X), ('Y', along.Y), ('F', v["F"]));
+                nc.Line("G01", ('X', along.X), ('Y', along.Y), ('F', v["F"]));
                 forward = !forward;
             }
 
             var back = At(uStart, vStart);
-            Line(sb, "G01", ('X', back.X), ('Y', back.Y), ('F', v["F"]));
+            nc.Line("G01", ('X', back.X), ('Y', back.Y), ('F', v["F"]));
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }
