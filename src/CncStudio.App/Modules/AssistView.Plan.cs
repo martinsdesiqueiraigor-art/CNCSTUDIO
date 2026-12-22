@@ -158,6 +158,7 @@ public sealed partial class AssistView
                     ApplyPlan!(review.Operations!);
                 }
 
+                RememberLeftOut(plan, _useStep ? PlanStepDrawing?.Invoke() : null);
                 string applied = $"✓ {review.Operations!.Count} operações adicionadas ao Trabalho fresa." + string.Concat(review.Notes.Select(n => "\n• " + n));
                 _planApply.IsEnabled = false;
                 _plan = null;

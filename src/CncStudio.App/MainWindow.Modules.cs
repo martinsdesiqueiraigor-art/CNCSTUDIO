@@ -233,6 +233,10 @@ public partial class MainWindow
         Assist.QuoteSource = () => _settings.Quote;
         Assist.SaveQuote = () => _settings.Save();
         Assist.ProgramSource = () => CurrentAnalysis is { } a ? (a.Statistics.TotalTime, a.Statistics.ToolChanges, _active.DisplayName) : null;
+        // ASSIST-ORCAR-01: tempo do Trabalho fresa, com as mesmas configurações da simulação do Code
+        Assist.MillJobSource = () => Cam.JobProgramForQuote;
+        Assist.QuoteMachine = () => _settings.ToMachineSettings(null);
+        Cam.JobProgramChanged += Assist.MillJobChanged;
         Assist.CopyText = async text =>
         {
             if (Clipboard is { } clipboard)
