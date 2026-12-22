@@ -20,7 +20,7 @@ public class CamFolha01MillTests
         Assert.Contains("<td>T1</td><td>F1</td><td>Topo D16</td><td>16</td><td>45</td><td class=\"na\">não informado</td>", html);
         Assert.Contains("<td>13</td><td>FUROS D6.8 M8</td><td>T4</td>", html);
         Assert.Contains("<td>Morsa · Morsa, peça 2 mm acima do mordente</td>", html);
-        Assert.Contains("124 X 94 X 42", html);
+        Assert.Contains("<td>124 × 94 × 42 mm · em X-62 Y-47 Z-40</td>", html);
         Assert.Contains("! Aviso de teste", html);
         Assert.Contains("<svg", html);
     }
@@ -56,6 +56,7 @@ public class CamFolha01LatheTests
         string html = CamSetupSheet.Lathe(job, "Torno de teste", new Dictionary<int, TimeSpan?>(), [], new DateTime(2026, 12, 22));
         Assert.Contains("<td>Torno de teste</td>", html);
         Assert.Contains("<th>Pastilha</th>", html);
+        Assert.Contains("<td>Ø50 × 90 mm · face em Z1</td>", html);
         Assert.Contains("<td>10</td>", html);
         Assert.Contains("castanha", html);
         Assert.Contains("<svg", html);

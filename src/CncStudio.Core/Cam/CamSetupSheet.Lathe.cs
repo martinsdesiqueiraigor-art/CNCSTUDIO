@@ -16,10 +16,12 @@ public static partial class CamSetupSheet
         IReadOnlyList<LatheOpResult> built = LatheJobBuilder.BuildOperations(job);
         double shift = LatheZero.Shift(job);
 
-        string? stock = CamHandoffProgram.LatheStockNote(CamHandoff.LatheStockInProgram(job));
+        HandoffStock? bar = CamHandoff.LatheStockInProgram(job);
+        string? stock = CamHandoffProgram.LatheStockNote(bar) is { } note
+            ? note["BRUTO ".Length..].Replace("D", "Ø").Replace(" X ", " × ").Replace(" EM Z", " mm · face em Z") : null;
         var part = new List<(string, string?)>
         {
-            ("Bruto", stock is null ? null : stock.Replace("BRUTO ", "") + " mm"),
+            ("Bruto", stock),
             ("Material", null),
             ("Máquina", machineName),
             ("Fixação", job.Fixation is { } f ? LatheFixation.Title(f)["Fixação: ".Length..] : null),

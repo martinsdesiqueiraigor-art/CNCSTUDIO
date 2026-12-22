@@ -25,10 +25,10 @@ public static partial class CamSetupSheet
         ArgumentNullException.ThrowIfNull(checks);
         var on = job.Operations.Select((s, i) => (Spec: s, Index: i)).Where(o => o.Spec.Enabled).ToList();
 
-        string? stock = CamHandoffProgram.StockNote(HandoffStock.InProgram(job));
+        HandoffStock? stock = HandoffStock.InProgram(job);
         var part = new List<(string, string?)>
         {
-            ("Bruto", stock is null ? null : stock.Replace("BRUTO ", "") + " mm"),
+            ("Bruto", StockText(stock)),
             ("Material", null),
             ("Máquina", machine?.Name),
             ("Fixação", job.Fixture is { } f ? CamJobInfo.FixtureTitle(f)["Fixação: ".Length..] : null),
@@ -55,6 +55,20 @@ public static partial class CamSetupSheet
             ["#", "Operação", "T", "rpm", "Avanço", "Avanço Z", "Fundo Z", "Tempo"], ops, checks, generated);
     }
 
+    /// <summary>"124 × 94 × 42 mm · em X-62 Y-47 Z-40" (bloco) ou "Ø50 × 90 mm · …" (redondo e tubo), no referencial do programa.</summary>
+    private static string? StockText(HandoffStock? s)
+    {
+        if (CamHandoffProgram.StockNote(s) is not { } note)
+        {
+            return null;
+        }
+
+        string text = note["BRUTO ".Length..];
+        int at = text.IndexOf(" EM ", StringComparison.Ordinal);
+        string size = at < 0 ? text : text[..at];
+        return size.Replace("D", "Ø").Replace(" X ", " × ") + " mm" + (at < 0 ? "" : " · em " + text[(at + 4)..]);
+    }
+
     /// <summary>Contornos do desenho vistos de cima, com o zero da peça marcado; sem contorno, sem desenho.</summary>
     private static string MillDrawing(CamJob job)
     {
@@ -73,6 +87,11 @@ public static partial class CamSetupSheet
         var all = lines.SelectMany(l => l).Concat(zero is { } z0 ? [z0] : []).ToList();
         double minX = all.Min(p => p.X), maxX = all.Max(p => p.X), minY = all.Min(p => p.Y), maxY = all.Max(p => p.Y);
         double size = Math.Max(Math.Max(maxX - minX, maxY - minY), 1), pad = size * 0.08, mark = size * 0.08;
+        if (zero is { } label)
+        {
+            maxX = Math.Max(maxX, label.X + (mark * 2)); // o nome do zero não pode sair cortado
+        }
+
         string C(double v) => Math.Round(v, 3).ToString(CultureInfo.InvariantCulture);
         var svg = new StringBuilder($"<svg class=\"d\" viewBox=\"{C(minX - pad)} {C(-maxY - pad)} {C(maxX - minX + (2 * pad))} {C(maxY - minY + (2 * pad))}\">");
         foreach (List<(double X, double Y)> line in lines)

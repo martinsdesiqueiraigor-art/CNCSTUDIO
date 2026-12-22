@@ -117,13 +117,14 @@ public static class CamShell
                 ? new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("*,*"), ColumnSpacing = 3, RowSpacing = 3, Height = PaletteButtonHeight }
                 : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
             int n = 0;
+            bool stacked = group.Id == "conferir"; // CAM-FOLHA-01: Folha de setup embaixo do Validar, com o nome inteiro
             foreach (CamPaletteItem item in group.Items)
             {
-                Button button = fileGroup ? FileButton(item) : item.Soon ? SoonButton(item) : OpButton(item, minButtonWidth);
+                Button button = fileGroup ? FileButton(item, stacked ? 112 : 84) : item.Soon ? SoonButton(item) : OpButton(item, minButtonWidth);
                 if (fileGroup)
                 {
-                    Grid.SetColumn(button, n % 2);
-                    Grid.SetRow(button, n / 2);
+                    Grid.SetColumn(button, stacked ? 0 : n % 2);
+                    Grid.SetRow(button, stacked ? n : n / 2);
                 }
 
                 n++;
@@ -242,12 +243,12 @@ public static class CamShell
     }
 
     /// <summary>Botão de arquivo da grade 2 × 2: ícone pequeno e nome na mesma linha.</summary>
-    private static Button FileButton(CamPaletteItem item)
+    private static Button FileButton(CamPaletteItem item, double width)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Left };
         row.Children.Add(UiKit.Icon2(item.Icon, CamColors.Text, CamColors.Select, 16));
         row.Children.Add(new TextBlock { Text = item.Name, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-        Button b = PaletteButton(row, 84, (PaletteButtonHeight - 3) / 2);
+        Button b = PaletteButton(row, width, (PaletteButtonHeight - 3) / 2);
         b.HorizontalContentAlignment = HorizontalAlignment.Left;
         b.Padding = new Thickness(6, 0);
         return b;
