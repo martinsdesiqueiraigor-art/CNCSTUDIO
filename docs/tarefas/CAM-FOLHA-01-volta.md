@@ -7,7 +7,7 @@
 **Arquivos:** `Core/Cam/CamSetupSheet.cs` e `CamSetupSheet.Lathe.cs` (novos); `App/Modules/CamSheetFile.cs` (novo), `CamShell.cs`, `UiKit.cs`, `JobView.axaml.cs`, `JobView.Validar.cs`, `LatheJobView.axaml.cs`, `LatheJobView.Validar.cs`; `CamFolha01Tests.cs` (novo).
 
 **Testes:**
-- Aprovados: suíte completa do Core (3.003 antes de juntar o dev, 2 pulados); build do App.
+- Aprovados: suíte completa do Core (3.010, 2 pulados, já com o dev atual); build do App.
 - Reprovados: nenhum.
 - Não executados: testes de STEP; build da web (fica com a Prévia).
 - Teste mestre (8 G-codes): verde.
