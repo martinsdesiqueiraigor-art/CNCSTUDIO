@@ -1,4 +1,6 @@
 using CncStudio.Core.Cam;
+using CncStudio.Core.Dialects;
+using CncStudio.Core.Execution;
 
 namespace CncStudio.Core.Tests;
 
@@ -126,5 +128,15 @@ public class BancoT01Tests
         CamJob job = Job((Small, 5));
         Assert.Contains("— T5 (F2) Ø6 Topo D6", CamJobInfo.OpTitle(0, job.Operations[0]));
         Assert.Equal("T5 · F2 · Ø6 · 12000 rpm", Assert.Single(CamJobInfo.ToolLines(job)));
+    }
+
+    [Fact]
+    public void Analise_lista_os_T_sem_diametro_informado()
+    {
+        const string program = "G21 G90\nT1 M6 (FRESA D10)\nG0 X0 Y0\nT2 M6\nG0 X5 Y5\nT3 M6\nG0 X8 Y8\nM30\n";
+        var settings = MachineSettings.Default with { Machine = MachineKind.Mill, ToolDiameterOf = t => t == 3 ? 6 : 0 };
+        ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc, settings);
+        Assert.Equal([2], a.ToolsWithoutDiameter); // T1 pelo comentário, T3 pela tabela
+        Assert.Empty(ProgramAnalyzer.Analyze(program, Dialect.Fanuc, settings with { Machine = MachineKind.Lathe }).ToolsWithoutDiameter);
     }
 }

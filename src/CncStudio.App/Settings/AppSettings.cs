@@ -383,14 +383,11 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Diâmetro da ferramenta T no banco (fresa: o banco ativo; ou o padrão, se não cadastrada ou sem Ø).</summary>
-    /// <summary>BANCO-01: Ø por T só do banco ativo da fresa (o T de uma ferramenta de torno não dá Ø a uma fresa).</summary>
-    private Dictionary<int, double> MillDiameters() =>
-        ToolBankLookup.ToolsFor(Core.Execution.MachineKind.Mill, Banks, ActiveMillBankId, ActiveLatheBankId)
-            .Where(p => p.Value.Diameter is not null).ToDictionary(p => p.Key, p => p.Value.Diameter!.Value);
-
-    public double DiameterOf(int tool) =>
-        MillDiameters().TryGetValue(tool, out double d) ? d : DefaultToolDiameter;
+    /// <summary>
+    /// BANCO-T-01: o número do armário não é o T, então o banco não dá Ø por T na fresa: o Ø vem do setup, do CAM e do programa; sem
+    /// nada disso, o padrão.
+    /// </summary>
+    public double DiameterOf(int tool) => DefaultToolDiameter;
 
     /// <summary>
     /// Configuração usada pelo executor do Core. "programFolder" é a pasta do programa aberto,
@@ -398,8 +395,6 @@ public sealed class AppSettings
     /// </summary>
     public MachineSettings ToMachineSettings(string? programFolder)
     {
-        // Cópia dos diâmetros do banco (fresa: o banco ativo, UX-04h C): a análise roda em outra thread e não deve ver edições no meio
-        Dictionary<int, double> diameters = MillDiameters();
         double defaultDiameter = DefaultToolDiameter;
 
         return new MachineSettings
@@ -417,7 +412,6 @@ public sealed class AppSettings
                 _ => null,
             },
             FanucIntegers = FanucIntegersAsThousandths ? FanucIntegerMode.Thousandths : FanucIntegerMode.Millimeters,
-            ToolDiameterOf = tool => diameters.TryGetValue(tool, out double d) ? d : 0,
             FallbackToolDiameter = defaultDiameter, // vale depois da tabela e do comentário (FRESA D10)
             LoadSubprogram = programFolder is null ? null : name => SubprogramFiles.Load(programFolder, name),
         };

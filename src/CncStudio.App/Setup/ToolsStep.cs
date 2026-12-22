@@ -46,6 +46,8 @@ public sealed class ToolsStep
     private readonly bool _lathe;
     private readonly List<ToolEntry> _tools = [];
     private readonly Dictionary<int, HandoffTool> _header;
+    private readonly IReadOnlyList<BankTool> _cabinet;
+    private readonly double _defaultDiameter;
     private readonly (double D, double L) _holder;
     private readonly StackPanel _list = new() { Spacing = 1 };
     private readonly TextBlock _count = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
@@ -57,8 +59,11 @@ public sealed class ToolsStep
     private int _selected;
     private bool _edited;
 
-    public ToolsStep(MachiningSetup setup, bool lathe, string programText, IEnumerable<(int Number, int Line)> used, (double D, double L) holder)
+    public ToolsStep(MachiningSetup setup, bool lathe, string programText, IEnumerable<(int Number, int Line)> used, (double D, double L) holder,
+        IReadOnlyList<BankTool>? cabinet = null, double defaultDiameter = 10)
     {
+        _cabinet = lathe ? [] : cabinet ?? [];
+        _defaultDiameter = defaultDiameter;
         _lathe = lathe;
         _holder = holder;
         _header = CamHandoffProgram.Read(programText)?.Tools.GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.First()) ?? [];
@@ -468,6 +473,7 @@ public sealed class ToolsStep
             Render();
         };
         _fields.Children.Add(Row("Tipo de ferramenta", kind));
+        CabinetPicker(t);
         Number("Número T", () => t.Number, v => t.Number = v is { } d ? (int)Math.Round(d) : null, integer: true);
 
         if (t.Kind is not { } k)
@@ -512,7 +518,8 @@ public sealed class ToolsStep
 
         if (t.FromProgram)
         {
-            Note($"Vem do cabeçalho do programa{(t.Comment is { } c ? $" ({c})" : "")}. Mudar aqui vale para a simulação; o texto do programa não muda.");
+            string origin = t.FromCabinet ? "Chamada pelo programa; dados do armário" : "Vem do cabeçalho do programa";
+            Note($"{origin}{(t.Comment is { } c ? $" ({c})" : "")}. Mudar aqui vale para a simulação; o texto do programa não muda.");
         }
     }
 
@@ -726,6 +733,41 @@ public sealed class ToolsStep
     private void Note(string text) =>
         _fields.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
 
+    /// <summary>
+    /// BANCO-T-01: T sem Ø escolhe a ferramenta no armário (copia tipo e medidas cadastradas; o T continua o do programa).
+    /// </summary>
+    private void CabinetPicker(ToolEntry t)
+    {
+        if (_cabinet.Count == 0 || (t.Diameter is not null && !t.FromCabinet))
+        {
+            return;
+        }
+
+        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Do armário…" };
+        Avalonia.Automation.AutomationProperties.SetName(combo, "Escolher a ferramenta do armário");
+        combo.ItemsSource = _cabinet.Select(ToolBankPick.Label).ToArray();
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            t.Take(_cabinet[combo.SelectedIndex]);
+            _edited = true;
+            Render();
+        };
+        _fields.Children.Add(combo);
+        if (t.Diameter is null)
+        {
+            _fields.Children.Add(new TextBlock
+            {
+                Text = $"{(t.Number is { } n ? $"T{n}" : "Este T")} sem dados no programa. A simulação usa o Ø padrão de {_defaultDiameter.ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"))} mm.",
+                FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = UiKitStatus("pending"),
+            });
+        }
+    }
+
     private static Control Row(string label, Control input)
     {
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,180") };
@@ -758,6 +800,9 @@ public sealed class ToolsStep
         public double? ThreadL1 { get; set; }
         public double? ThreadDmin { get; set; }
         public bool FromProgram { get; set; }
+
+        /// <summary>BANCO-T-01: os dados vieram do armário nesta edição (a escolha continua à mão para trocar).</summary>
+        public bool FromCabinet { get; set; }
         public string? Comment { get; set; }
 
         /// <summary>Ferramenta nova: só o número e o porta-ferramenta (últimas medidas salvas, como no web; aparece no campo).</summary>
@@ -781,6 +826,23 @@ public sealed class ToolsStep
                 ThreadShank = t.ThreadShank, ThreadB = t.ThreadB, ThreadBarDiameter = t.ThreadBarDiameter, ThreadF = t.ThreadF,
                 ThreadL = t.ThreadL, ThreadL1 = t.ThreadL1, ThreadDmin = t.ThreadDmin,
             };
+        }
+
+        /// <summary>BANCO-T-01: tipo e medidas da ferramenta do armário; o que o armário não tem fica como está.</summary>
+        public void Take(BankTool from)
+        {
+            if (from.Type is { } type && BankToolTypes.ToToolKind(type) is { } kind && MillKinds.Any(k => k.Kind == kind))
+            {
+                Kind = kind;
+            }
+
+            Diameter = from.Diameter ?? Diameter;
+            CornerRadius = from.CornerRadius ?? CornerRadius;
+            TipAngle = from.TipAngle ?? TipAngle;
+            CuttingLength = from.CuttingLength ?? CuttingLength;
+            HolderDiameter = from.HolderDiameter ?? HolderDiameter;
+            HolderLength = from.HolderLength ?? HolderLength;
+            FromCabinet = true;
         }
 
         /// <summary>Campo que o cabeçalho FERRAMENTA trouxe (nome do <see cref="ProgramSetupHeader.KnownFields"/>).</summary>

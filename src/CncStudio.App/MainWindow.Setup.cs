@@ -59,7 +59,11 @@ public partial class MainWindow
         // T que o programa chama (número e linha); porta-ferramenta da fresa nova = o último salvo (1ª vez BT40 com ER32: Ø50 × 60, como no web)
         var used = CurrentAnalysis?.ToolPath.ToolChanges.Select(c => (c.Tool, c.LineNumber)).ToList() ?? [];
         (double, double) holder = (_settings.LastHolderDiameter is > 0 and { } hd ? hd : 50, _settings.LastHolderLength is > 0 and { } hl ? hl : 60);
-        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder, CurrentAnalysis?.ToolPath.Moves ?? [], _settings.WorkOffsets);
+        // BANCO-T-01: o armário (banco ativo da fresa) para escolher a ferramenta de um T sem dados
+        IReadOnlyList<BankTool> cabinet = machine == MachineKind.Mill
+            ? [.. ToolBankPick.Choices(ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId)).Select(c => c.Tool)] : [];
+        var panel = new SetupPanel(doc.Setup, machine, cutting, Editor.Text, dialect, fromCam, camNote, used, holder, CurrentAnalysis?.ToolPath.Moves ?? [], _settings.WorkOffsets,
+            cabinet, _settings.DefaultToolDiameter);
         panel.Finished += result => CloseSetupPanel(doc, result);
         panel.WriteHeaderRequested += setup => WriteSetupHeader(panel, setup, machine);
         _setupPanel = panel;

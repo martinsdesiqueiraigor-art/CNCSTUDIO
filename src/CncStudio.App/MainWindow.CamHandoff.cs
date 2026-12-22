@@ -172,6 +172,23 @@ public partial class MainWindow
             CamNotes.Children.Add(note);
         }
 
+        // BANCO-T-01: T sem Ø nenhum (a simulação usa o padrão); o Setup resolve, pelo armário ou digitando
+        if (CurrentAnalysis?.ToolsWithoutDiameter is { Count: > 0 } unknown)
+        {
+            Border note = UiKit.StatusNote($"Sem Ø no programa nem no Setup: {string.Join(", ", unknown.Select(t => "T" + t))}. "
+                + $"A simulação usa o Ø padrão de {_settings.DefaultToolDiameter.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} mm.", "pending");
+            note.Padding = new Thickness(8, 4);
+            var open = new Button { Content = "Abrir Setup", Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            open.Click += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
+            var row = new DockPanel();
+            DockPanel.SetDock(open, Dock.Right);
+            TextBlock text = (TextBlock)note.Child!;
+            note.Child = row;
+            row.Children.Add(open);
+            row.Children.Add(text);
+            CamNotes.Children.Add(note);
+        }
+
         CamNotes.IsVisible = CamNotes.Children.Count > 0;
     }
 
