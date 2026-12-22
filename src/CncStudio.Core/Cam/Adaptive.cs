@@ -58,7 +58,12 @@ public static partial class CamOperations
 
         Contour outer = boundary.IsCounterClockwise ? boundary : boundary.Reversed();
         List<Contour> holes = [.. islands.Select(i => i.IsCounterClockwise ? i : i.Reversed())];
-        var grid = AdaptiveGrid.Build(outer, holes, tool.Radius, p.FinishAllowance, p.OptimalLoad, p.AdaptiveStock);
+        // CAM-PAREDE-01: de onde sai a volta na parede e nas ilhas (canto com o raio da fresa ganha folga; null = a volta não sai)
+        double fromWall = tool.Radius + p.FinishAllowance;
+        Contour? outerPass = p.AdaptiveStock is null ? StepCorners.ForPass(outer, fromWall, island: false) : outer;
+        List<Contour?> holePasses = [.. holes.Select(h => StepCorners.ForPass(h, fromWall, island: true))];
+        var grid = AdaptiveGrid.Build(outer, holes, tool.Radius, p.FinishAllowance, p.OptimalLoad, p.AdaptiveStock,
+            [outerPass ?? outer, .. holes.Select((h, i) => holePasses[i] ?? h)]);
         if (grid.AllowedCount == 0)
         {
             return Fail("O bolsão não comporta a ferramenta (com o sobremetal).");
@@ -89,7 +94,7 @@ public static partial class CamOperations
                 return Fail(error);
             }
 
-            AdaptiveWalls(moves, warnings, outer, holes, grid, tool, cut, p, z, rest);
+            AdaptiveWalls(moves, warnings, outerPass, holePasses, grid, tool, cut, p, z, rest);
             previousZ = z;
         }
 
@@ -119,24 +124,31 @@ public static partial class CamOperations
     }
 
     // volta na parede e nas ilhas no fim do nível (concordante: parede no sentido anti-horário, ilhas no horário)
-    private static void AdaptiveWalls(List<ToolMove> moves, List<string> warnings, Contour outer, List<Contour> holes, AdaptiveGrid grid, CamTool tool,
+    private static void AdaptiveWalls(List<ToolMove> moves, List<string> warnings, Contour? outer, List<Contour?> holes, AdaptiveGrid grid, CamTool tool,
         CamLevels levels, PocketParams p, double z, bool[]? rest = null)
     {
         double d = tool.Radius + p.FinishAllowance;
         var loops = new List<Contour>();
-        OffsetResult wall = outer.OffsetOutside(-d);
         // borda aberta: o contorno de fora é só espaço livre em volta do bruto, sem parede para acabar
-        if (wall.Ok && p.AdaptiveStock is null)
+        if (p.AdaptiveStock is null && outer?.OffsetOutside(-d).Contour is { } wall)
         {
-            loops.Add(wall.Contour!);
+            loops.Add(wall);
+        }
+        else if (p.AdaptiveStock is null)
+        {
+            // CAM-PAREDE-01: a volta que não sai deixa uma casca na parede; nunca em silêncio
+            AddOnce(warnings, "Sem volta na parede", $"Sem volta na parede: a fresa Ø{Br(tool.Diameter, "0.###")} não entra em algum canto ou passagem do bolsão{(p.FinishAllowance > 0 ? " com o sobremetal" : "")}. Sobra material na parede: confira na simulação e use fresa menor no resto.");
         }
 
-        foreach (Contour hole in holes)
+        foreach (Contour? hole in holes)
         {
-            OffsetResult around = hole.OffsetOutside(d);
-            if (around.Ok)
+            if (hole?.OffsetOutside(d).Contour is { } around)
             {
-                loops.Add(around.Contour!.Reversed());
+                loops.Add(around.Reversed());
+            }
+            else
+            {
+                AddOnce(warnings, "Sem volta na ilha", $"Sem volta na ilha: a fresa Ø{Br(tool.Diameter, "0.###")} não entra em alguma reentrância da ilha. Sobra material em volta dela: confira na simulação e use fresa menor no resto.");
             }
         }
 
@@ -649,7 +661,7 @@ internal sealed class AdaptiveGrid
     /// <paramref name="load"/>: a faixa junto da parede (até ~60% da carga) fica para a volta na parede, que a tira com largura menor
     /// que a carga; o adaptativo limpa o miolo.
     /// </summary>
-    public static AdaptiveGrid Build(Contour outer, List<Contour> islands, double radius, double allowance, double load, Contour? stock = null)
+    public static AdaptiveGrid Build(Contour outer, List<Contour> islands, double radius, double allowance, double load, Contour? stock, List<Contour> safety)
     {
         (double minX, double minY, double maxX, double maxY) = outer.BoundsXY();
         double size = Math.Max(maxX - minX, maxY - minY);
@@ -696,7 +708,7 @@ internal sealed class AdaptiveGrid
             toCut[k] = material[k] && toAllowed[k] <= radius - cell;
         }
 
-        List<List<Point2>> walls = [outer.Sample(0.005), .. islands.Select(i => i.Sample(0.005))];
+        List<List<Point2>> walls = [.. safety.Select(c => c.Sample(0.005))];
         return new AdaptiveGrid(ox, oy, cols, rows, cell, allowed, material, toCut, clearance, walls, need);
     }
 

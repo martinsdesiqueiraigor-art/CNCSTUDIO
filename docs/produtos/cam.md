@@ -7,6 +7,7 @@
 ## Pronto: fresa
 - **Entrada:** DXF, STEP e STL. As faces e arestas do STEP viram operações.
 - **Operações 2D:** Faceamento, Contorno, Bolsão com ilhas, Desbaste adaptativo, Desbaste de resto, Chanfro, Furação e Furação reconhecida no STEP.
+- **Volta na parede do adaptativo:** sai também quando o canto do bolsão tem o raio da fresa. Se a fresa não entra em algum canto, a operação avisa que sobra material na parede.
 - **3D:** desbaste por níveis e acabamento por varredura.
 - **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla.
 - **Preparação:** máquina, peça, bruto (bloco, cilindro, tubo ou STEP), zero de 9 pontos.
