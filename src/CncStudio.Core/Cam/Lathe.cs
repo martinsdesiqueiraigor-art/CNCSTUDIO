@@ -151,11 +151,19 @@ public sealed record LatheCycle(
     public bool ControllerCompensation { get; init; }
 }
 
+/// <summary>TORNO-VINCULOS-01: X e Z juntos (como sempre saiu), primeiro Z e depois X, ou primeiro X e depois Z.</summary>
+public enum LatheRapidOrder { Together, ZThenX, XThenZ }
+
 /// <summary>Operação de torno: movimentos simples (faceamento, furação) ou um ciclo de perfil.</summary>
 public sealed record LatheOperation(string Name, LatheTool Tool, double SafeZ, double SafeR, IReadOnlyList<LatheMove> Moves, LatheCycle? Cycle, IReadOnlyList<string> Warnings)
 {
     /// <summary>Rosca (G76 no Fanuc, CYCLE97 no Siemens). Preenchido só nas operações de rosca.</summary>
     public LatheThread? Thread { get; init; }
+
+    /// <summary>TORNO-VINCULOS-01: ordem do rápido que chega à operação e do que volta ao ponto seguro.</summary>
+    public LatheRapidOrder ApproachOrder { get; init; }
+
+    public LatheRapidOrder ExitOrder { get; init; }
 }
 
 /// <summary>
