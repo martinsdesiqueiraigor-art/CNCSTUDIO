@@ -82,6 +82,20 @@ public static class AssistPlanner
         return missing;
     }
 
+    private static double HoleSize(Contour circle) => Math.Round(circle.Segments[0].Radius * 2, 2);
+
+    private static bool HoleInPocket(Contour hole, Contour pocket, IEnumerable<Contour> islands) =>
+        CamOperations.FindIslands(pocket, [hole]).Count > 0 && !islands.Any(i => CamOperations.FindIslands(i, [hole]).Count > 0);
+
+    /// <summary>
+    /// Quanto do furo já está aberto pelas operações antes da posição <paramref name="before"/>: a profundidade (mm abaixo do topo) do bolsão
+    /// mais fundo que contém o furo; 0 = a broca começa no topo da peça. Só no STEP: no desenho não há furo dentro de bolsão.
+    /// </summary>
+    internal static double StartDepth(IReadOnlyList<CamOperationSpec> ops, int before, PlanInput input, Contour hole) => input.Pockets is null ? 0
+        : ops.Take(before).Where(o => o.Kind == JobOpKind.Pocket && o.ContourIndex >= 0 && o.ContourIndex < input.Contours.Count
+                && HoleInPocket(hole, input.Contours[o.ContourIndex], (o.Geometry?.Owned ?? []).Skip(1).Where(i => i < input.Contours.Count).Select(i => input.Contours[i])))
+            .Select(o => o.Levels.TopZ - o.Levels.BottomZ).DefaultIfEmpty(0).Max();
+
     private static string NameOf(BankTool t) => $"F{t.Number}" + (string.IsNullOrWhiteSpace(t.Name) ? "" : " " + t.Name);
 
     public static PlanResult Plan(PlanInput input) => Seal(PlanCore(input), input);
@@ -154,7 +168,9 @@ public static class AssistPlanner
         }
 
         List<Contour> top = inside.Where(c => !nested.Contains(c)).ToList();
-        var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter && IslandsOf(c).Count == 0).ToList();
+        var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter + (input.Pockets is null ? 0 : 0.05) && IslandsOf(c).Count == 0).ToList();
+        // ASSIST-STEP-01: furo que o modelo mostra dentro de um bolsão entra depois dele
+        List<Contour> holesInPockets = input.Pockets is null ? [] : holes.Where(h => top.Any(p => !holes.Contains(p) && HoleInPocket(h, p, IslandsOf(p)))).ToList();
         var pockets = top.Except(holes).OrderBy(c => Math.Abs(c.SignedArea)).ToList();
 
         // ASSIST-BANCO-01: só ferramenta em uso no armário, do tipo certo e com o cadastro que o CAM pede. Nada é inventado
@@ -229,45 +245,55 @@ public static class AssistPlanner
 
         double DepthOf(Contour c, double fallback) => input.Depths is { } d && d.TryGetValue(all.IndexOf(c), out double v) && v > 0 ? v : fallback;
 
-        // 1. Furos (mesma broca para o mesmo Ø; furos de Ø diferentes viram uma operação cada)
-        foreach (IGrouping<double, Contour> g in holes.GroupBy(c => Math.Round(c.Segments[0].Radius * 2, 2)).OrderBy(g => g.Key))
+        // No STEP o mesmo Ø pode ter fundos diferentes: a profundidade entra no nome, para cada uma ter a sua revisão
+        ILookup<double, double> depthsOfHoles = holes.ToLookup(HoleSize, c => DepthOf(c, input.Thickness));
+        string HoleLabel(double diameter, double depth) =>
+            $"Furo Ø{N(diameter)}" + (depthsOfHoles[diameter].Distinct().Count() > 1 ? $" × {N(depth)}" : "");
+
+        // 1. Furos (mesma broca para o mesmo Ø; furos de Ø diferentes viram uma operação cada); os de dentro de bolsão, depois dele
+        void Drill(IEnumerable<Contour> some)
         {
-            List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
-                .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(t => t.Number).ToList();
-            string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
-            if (near.FirstOrDefault(t => MissingData(t).Count == 0) is not { } bankDrill)
+            foreach (IGrouping<double, Contour> g in some.GroupBy(HoleSize).OrderBy(g => g.Key))
             {
-                leftOut.Add(near.Count > 0
-                    ? $"{holeName}: {NameOf(near[0])} não tem {string.Join(" nem ", MissingData(near[0]))}. Complete o cadastro no armário e sugira de novo."
-                    : $"{holeName}, sem ferramenta. Cadastre uma broca Ø{N(g.Key)} no armário e sugira de novo.");
-                continue;
-            }
-
-            foreach (Contour c in g)
-            {
-                double depthHole = DepthOf(c, input.Thickness);
-                if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, depthHole)) is not { } reaching)
+                List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
+                    .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(t => t.Number).ToList();
+                string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
+                if (near.FirstOrDefault(t => MissingData(t).Count == 0) is not { } bankDrill)
                 {
-                    string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, depthHole, "uma broca")}";
-                    if (!leftOut.Contains(text))
-                    {
-                        leftOut.Add(text);
-                    }
-
+                    leftOut.Add(near.Count > 0
+                        ? $"{holeName}: {NameOf(near[0])} não tem {string.Join(" nem ", MissingData(near[0]))}. Complete o cadastro no armário e sugira de novo."
+                        : $"{holeName}, sem ferramenta. Cadastre uma broca Ø{N(g.Key)} no armário e sugira de novo.");
                     continue;
                 }
 
-                bankDrill = reaching;
-                CamTool drill = Use(bankDrill, () => DrillTool(reaching), DrillNote(bankDrill, g.Key));
-                CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = input.Contours.ToList().IndexOf(c), Label = $"Furo Ø{N(g.Key)}" };
-                if (spec.Drill!.Peck == 0)
+                foreach (Contour c in g)
                 {
-                    spec = spec with { Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) };
-                }
+                    double depthHole = DepthOf(c, input.Thickness);
+                    if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, depthHole - StartDepth(ops, ops.Count, input, c))) is not { } reaching)
+                    {
+                        string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, depthHole - StartDepth(ops, ops.Count, input, c), "uma broca")}";
+                        if (!leftOut.Contains(text))
+                        {
+                            leftOut.Add(text);
+                        }
 
-                ops.Add(spec with { Drill = spec.Drill! with { TipAngle = bankDrill.TipAngle!.Value } });
+                        continue;
+                    }
+
+                    bankDrill = reaching;
+                    CamTool drill = Use(bankDrill, () => DrillTool(reaching), DrillNote(bankDrill, g.Key));
+                    CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = all.IndexOf(c), Label = HoleLabel(g.Key, depthHole) };
+                    if (spec.Drill!.Peck == 0)
+                    {
+                        spec = spec with { Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) };
+                    }
+
+                    ops.Add(spec with { Drill = spec.Drill! with { TipAngle = bankDrill.TipAngle!.Value } });
+                }
             }
         }
+
+        Drill(holes.Except(holesInPockets));
 
         // 2. Bolsões (testa da maior ferramenta para a menor até o CAM aceitar)
         int pocketNo = 0;
@@ -341,6 +367,8 @@ public static class AssistPlanner
                 ops.AddRange(chosen);
             }
         }
+
+        Drill(holesInPockets);
 
         // 3. Contorno da peça por último
         (double ox0, double oy0, double ox1, double oy1) = outer.BoundsXY();
