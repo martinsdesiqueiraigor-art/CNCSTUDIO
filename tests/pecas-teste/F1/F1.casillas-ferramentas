@@ -58,6 +58,7 @@
       "name": "Centro D6 90",
       "type": "broca-centro",
       "diameter": 6,
+      "cuttingLength": 12,
       "tipAngle": 90,
       "rpm": 6000,
       "feedXY": 600,

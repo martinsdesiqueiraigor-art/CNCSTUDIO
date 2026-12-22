@@ -36,7 +36,7 @@ public partial class LatheJobView
         PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
         foreach (LatheCheckItem item in items)
         {
-            PropsPanel.Children.Add(CheckRow(item));
+            PropsPanel.Children.Add(CamShell.CheckRow(item, Go(item)));
         }
 
         PropsPanel.Children.Add(Note(LatheJobValidation.Legend));
@@ -47,31 +47,6 @@ public partial class LatheJobView
             BuildProps();
         };
         PropsPanel.Children.Add(close);
-    }
-
-    private Control CheckRow(LatheCheckItem item)
-    {
-        (string mark, string kind) = item.State switch
-        {
-            LatheCheckState.Ok => ("✓", "ok"),
-            LatheCheckState.Warning => ("!", "pending"),
-            _ => ("✗", "bad"),
-        };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
-        var badge = new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top };
-        var body = new StackPanel { Spacing = 2 };
-        body.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        if (item.State != LatheCheckState.Ok && Go(item) is { } go)
-        {
-            var link = new Button { Content = "Ir ao campo", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
-            link.Click += (_, _) => go();
-            body.Children.Add(link);
-        }
-
-        Grid.SetColumn(body, 1);
-        grid.Children.Add(badge);
-        grid.Children.Add(body);
-        return grid;
     }
 
     /// <summary>Aonde "Ir ao campo" leva: cartão da Preparação ou a operação na árvore.</summary>

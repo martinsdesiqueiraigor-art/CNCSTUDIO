@@ -12,6 +12,32 @@ namespace CncStudio.App.Modules;
 /// </summary>
 public static class CamShell
 {
+    /// <summary>Linha do Validar (torno e fresa): ✓, ! ou ✗, o texto e, quando não está certo e há destino, "Ir ao campo".</summary>
+    public static Control CheckRow(Core.Cam.LatheCheckItem item, Action? go)
+    {
+        (string mark, string kind) = item.State switch
+        {
+            Core.Cam.LatheCheckState.Ok => ("✓", "ok"),
+            Core.Cam.LatheCheckState.Warning => ("!", "pending"),
+            _ => ("✗", "bad"),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
+        var badge = new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top };
+        var body = new StackPanel { Spacing = 2 };
+        body.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        if (item.State != Core.Cam.LatheCheckState.Ok && go is not null)
+        {
+            var link = new Button { Content = "Ir ao campo", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+            link.Click += (_, _) => go();
+            body.Children.Add(link);
+        }
+
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(badge);
+        grid.Children.Add(body);
+        return grid;
+    }
+
     /// <summary>Abas Preparação, Operações e Código NC; <paramref name="pick"/> recebe 0, 1 ou 2.</summary>
     public static StackPanel BuildTabs(Button[] tabs, Action<int> pick)
     {
