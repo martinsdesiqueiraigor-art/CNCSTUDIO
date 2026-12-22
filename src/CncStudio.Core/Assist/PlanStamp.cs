@@ -24,6 +24,8 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
     internal static string N(double v) =>
         double.IsNaN(v) ? "nan" : double.IsInfinity(v) ? (v > 0 ? "+inf" : "-inf") : (Math.Round(v, 4) + 0.0).ToString("0.####", Inv);
 
+    private static string V(double? v) => v is { } x ? N(x) : "";
+
     /// <summary>
     /// Impressão digital das operações do plano. Percorre por reflexão todas as propriedades públicas de cada operação e dos
     /// registros aninhados (ferramenta, níveis, parâmetros, furação, texto, face…), em ordem de nome, com cultura invariante,
@@ -99,7 +101,7 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         string material = input.Material is { } m
             ? string.Join('|', m.Name, m.Group, N(m.SurfaceSpeed), N(m.FeedPerTooth), N(m.DepthFactor), m.Draft)
             : "(nenhum)";
-        string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, N(t.Diameter), t.IsDrill, t.Name, t.Teeth)));
+        string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
         return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)");
     }
 
@@ -136,43 +138,27 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
     }
 }
 
-/// <summary>De onde vem a ferramenta de uma operação do plano.</summary>
-public enum ToolOrigin
-{
-    /// <summary>Está no banco de ferramentas do usuário (número e diâmetro iguais).</summary>
-    Bank,
-
-    /// <summary>Não está no banco: o planejador inventou um número e um diâmetro. Precisa de confirmação antes de aplicar.</summary>
-    New,
-}
-
-/// <summary>Ferramenta usada pelo plano, com a procedência.</summary>
-public sealed record PlannedTool(int Number, double Diameter, string Name, ToolOrigin Origin);
+/// <summary>
+/// Ferramenta do armário usada pelo plano: <see cref="F"/> é o número dela no armário, <see cref="T"/> a posição sugerida no magazine e
+/// <see cref="UsedIn"/> o nome das operações que a usam (um por operação).
+/// </summary>
+public sealed record PlannedTool(int F, int T, string Name, double Diameter, IReadOnlyList<string> UsedIn);
 
 /// <summary>Confere se um plano sugerido ainda pode ser aplicado ao Trabalho.</summary>
 public static class PlanValidity
 {
-    /// <summary>
-    /// Ferramentas distintas das operações do plano (por número e diâmetro), em ordem de número, com a procedência:
-    /// <see cref="ToolOrigin.Bank"/> se o banco atual tem uma ferramenta com o mesmo número e diâmetro; senão <see cref="ToolOrigin.New"/>.
-    /// Calculado a cada chamada, sem estado guardado: não há como a procedência ficar velha.
-    /// </summary>
-    public static IReadOnlyList<PlannedTool> ToolsOf(PlanResult plan, PlanInput current) =>
-        plan.Operations.Select(o => o.Tool).DistinctBy(t => (t.Number, t.Diameter)).OrderBy(t => t.Number)
-            .Select(t => new PlannedTool(t.Number, t.Diameter, t.Name,
-                current.Tools.Any(b => b.Number == t.Number && b.Diameter == t.Diameter) ? ToolOrigin.Bank : ToolOrigin.New))
+    /// <summary>Ferramentas do plano, uma por F, na ordem de uso.</summary>
+    public static IReadOnlyList<PlannedTool> ToolsOf(PlanResult plan) =>
+        plan.Operations.Where(o => o.Tool.F is not null).GroupBy(o => o.Tool.F!.Value)
+            .Select(g => new PlannedTool(g.Key, g.First().Tool.Number, g.First().Tool.Name, g.First().Tool.Diameter, g.Select(o => o.Label).ToList()))
             .ToList();
-
-    /// <summary>Números das ferramentas novas (fora do banco) do plano.</summary>
-    public static IReadOnlySet<int> NewToolNumbers(PlanResult plan, PlanInput current) =>
-        ToolsOf(plan, current).Where(t => t.Origin == ToolOrigin.New).Select(t => t.Number).ToHashSet();
 
     /// <summary>
     /// Mensagem do motivo para recusar a aplicação, ou null se o plano ainda vale. Compara o registro do plano com os
     /// dados de agora, confere se cada operação aponta para um contorno que existe (0 ≤ índice &lt; quantidade, vale para furo,
     /// bolsão e contorno) e se as operações continuam as mesmas da sugestão.
     /// </summary>
-    public static string? CheckApply(PlanResult plan, PlanInput current, IReadOnlySet<int>? confirmedNewTools = null)
+    public static string? CheckApply(PlanResult plan, PlanInput current)
     {
         if (plan.Stamp is not { } planned)
         {
@@ -197,13 +183,6 @@ public static class PlanValidity
         if (plan.OperationsStamp != PlanStamp.OfOperations(plan.Operations))
         {
             return "As operações do plano foram alteradas depois da sugestão. Sugira o plano de novo.";
-        }
-
-        // Ferramenta que o planejador criou (não está no banco) só vale com confirmação explícita, uma a uma
-        List<PlannedTool> pending = ToolsOf(plan, current).Where(t => t.Origin == ToolOrigin.New && confirmedNewTools?.Contains(t.Number) != true).ToList();
-        if (pending.Count > 0)
-        {
-            return "Há ferramenta nova, que não está no banco, sem confirmação: " + string.Join(", ", pending.Select(t => "T" + t.Number)) + ". Confirme ou cadastre no banco.";
         }
 
         return null;

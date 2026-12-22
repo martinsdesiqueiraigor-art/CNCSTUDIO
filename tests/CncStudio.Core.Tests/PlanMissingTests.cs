@@ -8,7 +8,7 @@ public class PlanMissingTests
 {
     private static PlanInput Input() => new(
         [Contour.Rectangle(0, 0, 100, 60), Contour.Circle(new Point2(15, 15), 4), Contour.Rectangle(30, 20, 40, 20)],
-        10, AssistLibrary.Defaults().Materials[3], [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]);
+        10, AssistLibrary.Defaults().Materials[3], PlanBank.Basic);
 
     [Fact]
     public void Sem_nada_revisado_lista_fixacao_alturas_e_cada_profundidade()

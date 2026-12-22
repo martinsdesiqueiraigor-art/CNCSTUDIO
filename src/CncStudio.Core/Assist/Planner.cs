@@ -3,26 +3,33 @@ using CncStudio.Core.Cam;
 
 namespace CncStudio.Core.Assist;
 
-/// <summary>Ferramenta da biblioteca vista pelo planejador (o Core não conhece o cadastro do Code).</summary>
-public sealed record PlanTool(int Number, double Diameter, bool IsDrill, string Name = "", int Teeth = 4);
-
 /// <summary>
 /// Dados do plano automático 2D. <see cref="Thickness"/>: espessura do bruto (topo da peça em Z0).
+/// <see cref="Tools"/>: ferramentas do armário ativo da fresa, o mesmo do CAM (ASSIST-BANCO-01); o plano só usa estas.
 /// <see cref="MaxSpindleRpm"/>: limite do fuso do perfil da máquina ativa; null = não informado (rotação "não verificada").
 /// </summary>
-public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness, MaterialEntry? Material, IReadOnlyList<PlanTool> Tools, double MaxHoleDrillDiameter = 20, double? MaxSpindleRpm = null)
+public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness, MaterialEntry? Material, IReadOnlyList<BankTool> Tools, double MaxHoleDrillDiameter = 20, double? MaxSpindleRpm = null)
 {
     /// <summary>
     /// Profundidade real por contorno (índice em <see cref="Contours"/> → mm abaixo do topo), vinda de um STEP (<see cref="StepPlanSource"/>).
     /// Null (desenho DXF) = o plano supõe: furo até a espessura, bolsão até a metade.
     /// </summary>
     public IReadOnlyDictionary<int, double>? Depths { get; init; }
+
+    /// <summary>
+    /// Operações que o Trabalho fresa já tem: dizem quais T do magazine estão ocupados (<see cref="PlanMagazine"/>). Não entram no registro
+    /// do plano: mudar o trabalho não descarta a sugestão, e o T é conferido de novo na hora de aplicar.
+    /// </summary>
+    public IReadOnlyList<CamOperationSpec> JobOperations { get; init; } = [];
 }
 
 /// <summary>Sugestão de plano: operações para o Trabalho e avisos. É só uma sugestão: o usinador revisa, simula e roda no ar.</summary>
 public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IReadOnlyList<string> Notes)
 {
     public bool Ok => Operations.Count > 0;
+
+    /// <summary>O que ficou fora do plano por falta de ferramenta no armário, e o que cadastrar ou completar.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
 
     /// <summary>Dados em que o plano se baseou. Serve para recusar a aplicação se algo mudou depois (<see cref="PlanValidity"/>).</summary>
     public PlanStamp? Stamp { get; init; }
@@ -46,6 +53,29 @@ public static class AssistPlanner
 
     /// <summary>Motivo do bloqueio quando não há material escolhido.</summary>
     public const string MissingMaterial = "Escolha o material antes de sugerir: sem material o Assist não calcula rotação nem avanço. Nenhuma operação foi sugerida.";
+
+    /// <summary>Motivo do bloqueio quando o armário ativo não tem ferramenta em uso.</summary>
+    public const string EmptyCabinet = "O armário ativo da fresa está vazio. Cadastre ou importe as ferramentas no banco de ferramentas, escolha o armário ativo e sugira de novo. O Assist só usa ferramentas do armário.";
+
+    /// <summary>
+    /// Rotação e avanço da operação vieram do cadastro da ferramenta (não do material): furo com broca que tem rotação e avanço no armário.
+    /// </summary>
+    public static bool CutFromCabinet(CamOperationSpec op, IReadOnlyList<BankTool> tools) =>
+        op.Kind == JobOpKind.Drilling && tools.FirstOrDefault(t => t.Number == op.Tool.F) is { Rpm: > 0 } t && (t.FeedXY ?? t.FeedZ) is > 0;
+
+    /// <summary>O que falta no cadastro para o plano usar a ferramenta: o que o CAM exige para gerar e, na fresa, o número de dentes.</summary>
+    private static List<string> MissingData(BankTool t)
+    {
+        List<string> missing = [.. ToolBankPick.MissingForCode(t)];
+        if (t.Type == BankToolType.EndMill && t.Flutes is not > 0)
+        {
+            missing.Add("número de dentes");
+        }
+
+        return missing;
+    }
+
+    private static string NameOf(BankTool t) => $"F{t.Number}" + (string.IsNullOrWhiteSpace(t.Name) ? "" : " " + t.Name);
 
     public static PlanResult Plan(PlanInput input) => Seal(PlanCore(input), input);
 
@@ -75,6 +105,16 @@ public static class AssistPlanner
         if (input.Material is null)
         {
             return new PlanResult(ops, [MissingMaterial]);
+        }
+
+        if (input.Material.SuggestMill(10, 2) is null)
+        {
+            return new PlanResult(ops, [$"O material \"{input.Material.Name}\" não tem velocidade de corte e avanço válidos. Corrija na biblioteca do Assist. Nenhuma operação foi sugerida."]);
+        }
+
+        if (!input.Tools.Any(t => t.Active))
+        {
+            return new PlanResult(ops, [EmptyCabinet]);
         }
 
         // A-03: desenho ambíguo ou com defeito é recusado com o motivo, em vez de o plano adivinhar qual contorno é a peça
@@ -107,49 +147,64 @@ public static class AssistPlanner
         var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter && CamOperations.FindIslands(c, inside).Count == 0).ToList();
         var pockets = top.Except(holes).OrderBy(c => Math.Abs(c.SignedArea)).ToList();
 
-        int nextNumber = Math.Max(0, input.Tools.Select(t => t.Number).DefaultIfEmpty(0).Max()) + 1;
-        var used = new Dictionary<string, CamTool>();
-        CamTool Pick(string key, double diameter, bool drill, string fallbackName)
+        // ASSIST-BANCO-01: só ferramenta em uso no armário, do tipo certo e com o cadastro que o CAM pede. Nada é inventado
+        var leftOut = new List<string>();
+        MaterialEntry material = input.Material;
+        List<BankTool> endMills = input.Tools.Where(t => t.Active && t.Type == BankToolType.EndMill).OrderBy(t => t.Number).ToList();
+        List<BankTool> mills = endMills.Where(t => MissingData(t).Count == 0).ToList();
+        foreach (BankTool t in endMills.Except(mills))
         {
-            if (used.TryGetValue(key, out CamTool? known))
-            {
-                return known;
-            }
+            notes.Add($"{NameOf(t)} ficou fora da escolha: falta {string.Join(" e ", MissingData(t))}. Complete o cadastro no armário e sugira de novo.");
+        }
 
-            PlanTool? found = input.Tools.Where(t => t.IsDrill == drill && (drill ? Math.Abs(t.Diameter - diameter) < 0.05 : t.Diameter <= diameter + 1e-9))
-                .OrderByDescending(t => t.Diameter).FirstOrDefault();
-            CamTool tool = found is not null ? ToolFor(found.Number, found.Diameter, found.Name, found.Teeth, drill) : ToolFor(nextNumber++, diameter, fallbackName, drill ? 2 : 4, drill);
-            used[key] = tool;
-            // R-02: o critério de escolha aparece no plano; é regra de geometria, não avaliação de material, rigidez ou balanço
-            if (found is not null && drill)
+        var used = new Dictionary<int, CamTool>();
+
+        // O T é só a posição no magazine: sugerido, e o usuário troca na revisão. O F diz qual é a ferramenta do armário
+        CamTool Use(BankTool t, Func<CamTool> create, string note)
+        {
+            if (!used.TryGetValue(t.Number, out CamTool? tool))
             {
-                double diff = found.Diameter - diameter;
-                notes.Add($"Broca para furo Ø{N(diameter)}: T{found.Number} {found.Name} Ø{N(found.Diameter)} ({(Math.Abs(diff) < 0.005 ? "mesmo diâmetro" : $"diferença {(diff >= 0 ? "+" : "")}{N(diff)} mm")}). Critério: broca do banco com Ø a menos de 0,05 mm do furo.");
-            }
-            else if (found is not null)
-            {
-                notes.Add($"Fresa T{found.Number} {found.Name} Ø{N(found.Diameter)}: a maior do banco que cabe na região (limite Ø{N(diameter)}). Critério só de geometria: não avalia material, balanço nem rigidez.");
+                tool = create() with { Number = PlanMagazine.Suggest(input.JobOperations, [.. used.Values.Select(u => u.Number)], t.Number), F = t.Number };
+                used[t.Number] = tool;
+                notes.Add(note);
             }
 
             return tool;
         }
 
-        CamTool ToolFor(int number, double diameter, string name, int teeth, bool drill)
+        CamTool MillTool(BankTool t)
         {
-            MaterialEntry? m = input.Material;
-            (double Rpm, double Feed)? s = m?.SuggestMill(diameter, teeth);
-            double rpm = s?.Rpm ?? 3000, feed = s?.Feed ?? 500;
-            if (drill)
-            {
-                feed = m is null ? 120 : Math.Max(30, Math.Round(feed / 4));
-            }
-
-            return new CamTool(number, diameter, rpm, feed, Math.Round(feed * 0.4), name);
+            (double rpm, double feed) = material.SuggestMill(t.Diameter!.Value, t.Flutes!.Value)!.Value;
+            return new CamTool(0, t.Diameter.Value, rpm, feed, Math.Round(feed * 0.4), t.Name ?? "");
         }
+
+        // Broca: rotação e avanço do cadastro (Igor, 22/12). O que faltar é calculado com a conta da fresa ÷ 4, com aviso
+        CamTool DrillTool(BankTool t)
+        {
+            (double calcRpm, double calcFeed) = material.SuggestMill(t.Diameter!.Value, 2)!.Value;
+            double rpm = t.Rpm is > 0 and double r ? r : calcRpm;
+            double feed = (t.FeedXY ?? t.FeedZ) is > 0 and double f ? f : Math.Max(30, Math.Round(calcFeed / 4 * rpm / calcRpm));
+            double feedZ = t.FeedZ is > 0 and double z ? z : feed;
+            return new CamTool(0, t.Diameter.Value, rpm, feed, feedZ, t.Name ?? "");
+        }
+
+        string DrillNote(BankTool t, double hole)
+        {
+            double diff = t.Diameter!.Value - hole;
+            bool noRpm = t.Rpm is not > 0, noFeed = (t.FeedXY ?? t.FeedZ) is not > 0;
+            string text = $"Broca para furo Ø{N(hole)}: {NameOf(t)} Ø{N(t.Diameter.Value)} ({(Math.Abs(diff) < 0.005 ? "mesmo diâmetro" : $"diferença {(diff >= 0 ? "+" : "")}{N(diff)} mm")}). Critério: broca do armário com Ø a menos de 0,05 mm do furo.";
+            return noRpm || noFeed
+                ? text + $" F{t.Number} não tem {(noRpm && noFeed ? "rotação nem avanço" : noRpm ? "rotação" : "avanço")} no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca."
+                : text;
+        }
+
+        string MillNote(BankTool t, double limit) => t.Diameter!.Value <= limit + 1e-9
+            ? $"Fresa {NameOf(t)} Ø{N(t.Diameter.Value)}: a maior do armário que cabe na região (limite Ø{N(limit)}). Critério só de geometria: não avalia material, balanço nem rigidez."
+            : $"Fresa {NameOf(t)} Ø{N(t.Diameter.Value)}: a menor do armário para o contorno (não há até Ø{N(limit)}). Critério só de geometria: não avalia material, balanço nem rigidez.";
 
         CamLevels LevelsFor(double depth, CamTool tool)
         {
-            double step = input.Material?.SuggestDepth(tool.Diameter) is > 0 and double d ? d : tool.Diameter * 0.5;
+            double step = material.SuggestDepth(tool.Diameter) is > 0 and double d ? d : tool.Diameter * 0.5;
             return new CamLevels(50, 2, 0, -depth, Math.Min(Math.Max(step, 0.1), depth));
         }
 
@@ -159,7 +214,18 @@ public static class AssistPlanner
         // 1. Furos (mesma broca para o mesmo Ø; furos de Ø diferentes viram uma operação cada)
         foreach (IGrouping<double, Contour> g in holes.GroupBy(c => Math.Round(c.Segments[0].Radius * 2, 2)).OrderBy(g => g.Key))
         {
-            CamTool drill = Pick("d" + N(g.Key), g.Key, true, "Broca Ø" + N(g.Key));
+            List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
+                .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(t => t.Number).ToList();
+            string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
+            if (near.FirstOrDefault(t => MissingData(t).Count == 0) is not { } bankDrill)
+            {
+                leftOut.Add(near.Count > 0
+                    ? $"{holeName}: {NameOf(near[0])} não tem {string.Join(" nem ", MissingData(near[0]))}. Complete o cadastro no armário e sugira de novo."
+                    : $"{holeName}, sem ferramenta. Cadastre uma broca Ø{N(g.Key)} no armário e sugira de novo.");
+                continue;
+            }
+
+            CamTool drill = Use(bankDrill, () => DrillTool(bankDrill), DrillNote(bankDrill, g.Key));
             foreach (Contour c in g)
             {
                 double depthHole = DepthOf(c, input.Thickness);
@@ -169,7 +235,7 @@ public static class AssistPlanner
                     spec = spec with { Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) };
                 }
 
-                ops.Add(spec);
+                ops.Add(spec with { Drill = spec.Drill! with { TipAngle = bankDrill.TipAngle!.Value } });
             }
         }
 
@@ -183,15 +249,16 @@ public static class AssistPlanner
             (double x0, double y0, double x1, double y1) = c.BoundsXY();
             double limit = Math.Min(Math.Min(x1 - x0, y1 - y0) / 2, 20);
             CamOperationSpec? chosen = null;
-            string failure = "nenhuma fresa da biblioteca cabe";
-            foreach (double d in Candidates(input.Tools, limit))
+            string? failure = null;
+            foreach (BankTool t in Fitting(mills, limit))
             {
-                CamTool tool = Pick("m" + N(d), d, false, "Fresa Ø" + N(d));
+                CamTool tool = MillTool(t);
                 CamLevels levels = LevelsFor(depthPocket, tool);
                 var p = new PocketParams(60, 0.1, Math.Min(2, tool.Radius));
                 OperationResult r = islands.Count > 0 ? CamOperations.PocketWithIslands(c, islands, tool, levels, p) : CamOperations.Pocket(c, tool, levels, p);
                 if (r.Ok)
                 {
+                    tool = Use(t, () => tool, MillNote(t, limit));
                     chosen = new CamOperationSpec(JobOpKind.Pocket, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(c), PocketParams = p, Islands = islands.Count > 0, Label = $"Bolsão {pocketNo}" };
                     break;
                 }
@@ -201,7 +268,10 @@ public static class AssistPlanner
 
             if (chosen is null)
             {
-                notes.Add($"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)}): sem plano ({failure}).");
+                string size = $"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)})";
+                leftOut.Add(failure is null
+                    ? $"{size}, sem ferramenta. Cadastre uma fresa de topo até Ø{N(limit)} no armário e sugira de novo."
+                    : $"{size}: nenhuma fresa de topo do armário serve ({failure}). Cadastre uma menor e sugira de novo.");
             }
             else
             {
@@ -212,13 +282,21 @@ public static class AssistPlanner
         // 3. Contorno da peça por último
         (double ox0, double oy0, double ox1, double oy1) = outer.BoundsXY();
         bool outerOk = false;
-        foreach (double d in Candidates(input.Tools, 12))
+        const double contourLimit = 12;
+        List<BankTool> contourMills = Fitting(mills, contourLimit).ToList();
+        if (contourMills.Count == 0 && mills.OrderBy(t => t.Diameter).ThenBy(t => t.Number).FirstOrDefault() is { } smallest)
         {
-            CamTool tool = Pick("m" + N(d), d, false, "Fresa Ø" + N(d));
+            contourMills.Add(smallest);
+        }
+
+        foreach (BankTool t in contourMills)
+        {
+            CamTool tool = MillTool(t);
             CamLevels levels = LevelsFor(input.Thickness, tool);
             var p = new ContourParams(ContourSide.Outside, Climb: true, ControllerComp: false, Allowance: 0, LeadRadius: Math.Min(3, Math.Max(tool.Radius + 0.5, 1)));
             if (CamOperations.Contour(outer, tool, levels, p).Ok)
             {
+                tool = Use(t, () => tool, MillNote(t, contourLimit));
                 ops.Add(new CamOperationSpec(JobOpKind.Contour, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(outer), ContourParams = p, Label = "Contorno da peça" });
                 outerOk = true;
                 break;
@@ -227,10 +305,12 @@ public static class AssistPlanner
 
         if (!outerOk)
         {
-            notes.Add("Contorno da peça: nenhuma fresa da biblioteca serve.");
+            leftOut.Add(mills.Count == 0
+                ? $"Contorno da peça, sem ferramenta. Cadastre uma fresa de topo até Ø{N(contourLimit)} no armário e sugira de novo."
+                : "Contorno da peça: nenhuma fresa de topo do armário serve. Cadastre uma menor e sugira de novo.");
         }
 
-        notes.Add($"Peça de {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(input.Thickness)} mm (suposta: topo em Z0).");
+        notes.Add($"Peça de {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(input.Thickness)} mm, topo em Z0.");
         notes.Add(input.Depths is { Count: > 0 }
             ? "Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício."
             : "Profundidades supostas: furos e contorno até a espessura, bolsões até a metade. Ajuste no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício.");
@@ -240,18 +320,10 @@ public static class AssistPlanner
             notes.Add($"Dados de corte de \"{mat.Name}\" ainda são rascunho: confira no catálogo da ferramenta.");
         }
 
-        return new PlanResult(ops, notes);
+        return new PlanResult(ops, notes) { LeftOut = leftOut };
     }
 
-    /// <summary>Diâmetros de fresa a tentar, do maior ao menor: os da biblioteca até o limite; sem biblioteca, uma lista padrão.</summary>
-    private static IEnumerable<double> Candidates(IReadOnlyList<PlanTool> tools, double limit)
-    {
-        List<double> fromBank = tools.Where(t => !t.IsDrill && t.Diameter <= limit + 1e-9).Select(t => t.Diameter).Distinct().OrderByDescending(d => d).ToList();
-        if (fromBank.Count > 0)
-        {
-            return fromBank;
-        }
-
-        return new[] { 20.0, 16, 12, 10, 8, 6, 5, 4, 3, 2 }.Where(d => d <= limit + 1e-9);
-    }
+    /// <summary>Fresas a tentar, da maior para a menor, só as que cabem no limite; no mesmo Ø, a de menor F.</summary>
+    private static IEnumerable<BankTool> Fitting(IEnumerable<BankTool> mills, double limit) =>
+        mills.Where(t => t.Diameter <= limit + 1e-9).OrderByDescending(t => t.Diameter).ThenBy(t => t.Number);
 }

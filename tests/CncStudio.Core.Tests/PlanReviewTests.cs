@@ -16,10 +16,10 @@ public class PlanReviewTests
         Contour.Rectangle(30, 20, 40, 20),
     ];
 
-    private static PlanInput Input() => new(Plate(), 10, Steel, [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]);
+    private static PlanInput Input() => new(Plate(), 10, Steel, PlanBank.Basic);
 
     /// <summary>Review com a fixação já escolhida: os testes de profundidade não tratam da estratégia de fixação.</summary>
-    private static PlanReviewResult Rev(PlanResult plan, PlanInput input, IReadOnlySet<int>? tools, IReadOnlyDictionary<int, double> depths, ReleaseStrategy release = ReleaseStrategy.HeldBySetup, PlanHeights? heights = null) =>
+    private static PlanReviewResult Rev(PlanResult plan, PlanInput input, IReadOnlyDictionary<int, int>? tools, IReadOnlyDictionary<int, double> depths, ReleaseStrategy release = ReleaseStrategy.HeldBySetup, PlanHeights? heights = null) =>
         PlanReview.Review(plan, input, tools, depths, release, heights ?? new PlanHeights(50, 2, 0));
 
     private static readonly PlanHeights Std = new(50, 2, 0);
@@ -145,16 +145,14 @@ public class PlanReviewTests
     }
 
     [Fact]
-    public void Plano_obsoleto_e_ferramenta_nova_sem_confirmar_continuam_bloqueando_a_revisao()
+    public void Plano_obsoleto_ou_armario_mudado_bloqueia_a_revisao()
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         PlanInput changed = new(Plate(), 12, Steel, input.Tools);
         Assert.Contains("desatualizado", Rev(plan, changed, null, All(plan)).Error);
-        PlanInput empty = new(Plate(), 10, Steel, []);
-        PlanResult withNew = AssistPlanner.Plan(empty);
-        Assert.Contains("ferramenta nova", Rev(withNew, empty, null, All(withNew)).Error);
-        Assert.True(Rev(withNew, empty, PlanValidity.NewToolNumbers(withNew, empty), All(withNew)).Ok);
+        PlanInput otherBank = new(Plate(), 10, Steel, [PlanBank.Mill(1, 10), PlanBank.Drill(3, 8)]);
+        Assert.Contains("ferramentas", Rev(plan, otherBank, null, All(plan)).Error);
     }
 
     [Fact]
