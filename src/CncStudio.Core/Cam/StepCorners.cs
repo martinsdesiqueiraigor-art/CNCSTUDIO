@@ -1,10 +1,9 @@
-using CncStudio.Core.Cam;
-
-namespace CncStudio.Core.Assist;
+namespace CncStudio.Core.Cam;
 
 /// <summary>
 /// ASSIST-STEP-01: a malha do STEP entrega o canto arredondado em facetas, e o CAM não consegue deslocar facetas pelo raio da fresa: a volta
 /// na parede some e sobra uma casca. Aqui cada canto entre duas retas volta a ser um arco tangente às duas.
+/// CAM-PAREDE-01: o desbaste adaptativo usa o mesmo conserto (<see cref="ForPass"/>), só para calcular a volta.
 /// </summary>
 internal static class StepCorners
 {
@@ -17,6 +16,72 @@ internal static class StepCorners
     /// <summary>Os vértices da malha precisam ficar a menos disto do arco (mm).</summary>
     private const double FitTolerance = 0.02;
 
+    /// <summary>O arco refeito não pode se afastar mais que isto do contorno (mm): faceta grossa pode ser forma desenhada, não malha (a do STEP desvia até 0,05).</summary>
+    private const double MaxDeviation = 0.06;
+
+    /// <summary>
+    /// Contorno para a volta de uma fresa a <paramref name="distance"/> da parede (bolsão) ou da ilha. É o próprio contorno quando a volta já
+    /// sai dele; senão, o de cantos refeitos com a folga, se com ele a volta sai; senão null.
+    /// </summary>
+    public static Contour? ForPass(Contour contour, double distance, bool island)
+    {
+        double d = island ? distance : -distance;
+        if (contour.OffsetOutside(d).Ok)
+        {
+            return contour;
+        }
+
+        // o canto justo da ilha é a reentrância: no sentido horário ela vira à esquerda, como o canto do bolsão
+        Contour left = contour.IsCounterClockwise != island ? contour : contour.Reversed();
+        Contour restored = left.Segments.Any(s => s.IsArc) ? Loosen(left, distance) : RestoreLeft(left);
+        if (ReferenceEquals(restored, left) || !restored.OffsetOutside(d).Ok || !StaysNear(restored, contour))
+        {
+            return null;
+        }
+
+        return restored.IsCounterClockwise == contour.IsCounterClockwise ? restored : restored.Reversed();
+    }
+
+    private static bool StaysNear(Contour restored, Contour original)
+    {
+        List<Point2> poly = original.Sample(0.001);
+        return restored.Segments.Where(s => s.IsArc).SelectMany(s => s.Sample(0.001)).All(q =>
+            Enumerable.Range(0, poly.Count).Any(i => SegmentDistance(q, poly[i], poly[(i + 1) % poly.Count]) <= MaxDeviation));
+    }
+
+    private static double SegmentDistance(Point2 p, Point2 a, Point2 b)
+    {
+        Point2 e = b - a;
+        double l2 = e.Dot(e);
+        return p.DistanceTo(l2 < 1e-12 ? a : a + (e * Math.Clamp((p - a).Dot(e) / l2, 0, 1)));
+    }
+
+    /// <summary>Canto que já é arco, com o raio da fresa: ganha a mesma folga, tangente às duas retas vizinhas.</summary>
+    private static Contour Loosen(Contour c, double distance)
+    {
+        List<Segment2> s = [.. c.Segments];
+        int n = s.Count;
+        bool changed = false;
+        for (int i = 0; i < n; i++)
+        {
+            Segment2 arc = s[i], before = s[(i + n - 1) % n], after = s[(i + 1) % n];
+            if (!arc.IsArc || !arc.Ccw || before.IsArc || after.IsArc || arc.Radius < distance - (RadiusSlack / 2) || arc.Radius >= distance + RadiusSlack
+                || before.EndTangent.Dot(arc.StartTangent) < 0.9999 || arc.EndTangent.Dot(after.StartTangent) < 0.9999
+                || Fillet(before.Start, before.End, after.Start, after.End, arc.Radius + RadiusSlack) is not { } wider)
+            {
+                continue;
+            }
+
+            s[(i + n - 1) % n] = Segment2.Line(before.Start, wider.Start);
+            s[i] = wider;
+            s[(i + 1) % n] = Segment2.Line(wider.End, after.End);
+            changed = true;
+        }
+
+        var loose = new Contour(s);
+        return changed && loose.IsClosed && !loose.SelfIntersects() ? loose : c;
+    }
+
     /// <summary>O contorno (só retas) com os cantos internos em facetas trocados por arcos; o que não encaixa fica como está.</summary>
     public static Contour Restore(Contour polygon)
     {
@@ -26,6 +91,13 @@ internal static class StepCorners
         }
 
         Contour c = polygon.IsCounterClockwise ? polygon : polygon.Reversed();
+        Contour restored = RestoreLeft(c);
+        return ReferenceEquals(restored, c) ? polygon : restored;
+    }
+
+    /// <summary>Refaz os cantos que viram à esquerda no sentido de percurso; devolve o mesmo objeto se nenhum encaixa.</summary>
+    private static Contour RestoreLeft(Contour c)
+    {
         List<Point2> v = [.. c.Segments.Select(s => s.Start)];
         int n = v.Count;
         Point2 At(int i) => v[((i % n) + n) % n];
@@ -54,7 +126,7 @@ internal static class StepCorners
 
         if (corners.Count == 0)
         {
-            return polygon;
+            return c;
         }
 
         // do fim de um canto ao começo do próximo ficam os vértices do meio, que não são de canto nenhum
@@ -75,14 +147,14 @@ internal static class StepCorners
             // o arco maior que o lido recua os dois pontos de tangência: a reta entre os cantos precisa sobrar
             if ((next.Start - from).Dot(At(until) - At(until - 1)) <= 1e-6)
             {
-                return polygon;
+                return c;
             }
 
             segments.Add(Segment2.Line(from, next.Start));
         }
 
         var restored = new Contour(segments);
-        return restored.IsClosed && !restored.SelfIntersects() ? restored : polygon;
+        return restored.IsClosed && !restored.SelfIntersects() ? restored : c;
     }
 
     private static bool On((Point2 Center, double Radius) circle, Point2 p) => Math.Abs(p.DistanceTo(circle.Center) - circle.Radius) <= FitTolerance / 2;
