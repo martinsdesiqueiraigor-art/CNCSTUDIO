@@ -37,8 +37,9 @@ internal sealed class OpTabs
         for (int c = 0; c < tabs.Count; c++)
         {
             (string key, string title) = tabs[c];
-            bar.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            var label = new TextBlock { Text = title, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+            // com cinco abas, cada uma leva largura conforme o nome, para não cortar (~66 px iguais cortavam "Ferramenta")
+            bar.ColumnDefinitions.Add(new ColumnDefinition(tabs.Count > 4 ? title.Length + 1 : 1, GridUnitType.Star));
+            var label = new TextBlock { Text = title, FontSize = tabs.Count > 4 ? 10.5 : 11, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, tabs.Count > 4 ? 0 : 5, 0) };
             // a marca fica no canto de cima, por cima do texto: o rótulo não perde largura (a aba tem ~66 px)
             var mark = new TextBlock { Text = "●", FontSize = 8, Foreground = CamColors.PendingTextBrush, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 1, 0) };
             var inner = new Grid();

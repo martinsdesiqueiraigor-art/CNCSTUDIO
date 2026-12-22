@@ -53,6 +53,13 @@ public class TornoVinculos01OrderTests
     }
 
     [Fact]
+    public void T1_com_a_ordem_escolhida_continua_sem_rapido_no_material()
+    {
+        string program = Program(With(T1(), s => s with { ApproachOrder = LatheRapidOrder.XThenZ, ExitOrder = LatheRapidOrder.ZThenX }));
+        Assert.Equal(LatheJobValidation.RapidsInStock(Program(T1())), LatheJobValidation.RapidsInStock(program));
+    }
+
+    [Fact]
     public void Canal_e_sangramento_nao_mudam_de_ordem()
     {
         LatheJob job = With(T1(), s => s.AllowsRapidOrder ? s : s with { ApproachOrder = LatheRapidOrder.XThenZ, ExitOrder = LatheRapidOrder.XThenZ });
