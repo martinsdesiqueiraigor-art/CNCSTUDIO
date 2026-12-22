@@ -86,7 +86,7 @@ public sealed class CamStockState
 /// ou voxels com eixo rotativo e cilindro deitado) e guarda um instantâneo por operação. Nada é gravado: é recalculado.
 /// Simulação é verificação, nunca garantia. Não é thread-safe: chamar numa tarefa só.
 /// </summary>
-public sealed class CamStockTimeline
+public sealed partial class CamStockTimeline
 {
     // Programa nº e G5x só do texto interno de cada operação: não mudam a geometria e nunca aparecem nem são salvos
     private const int InternalProgramNumber = 1;

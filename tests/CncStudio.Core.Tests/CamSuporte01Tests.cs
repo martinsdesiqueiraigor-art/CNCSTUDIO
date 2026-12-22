@@ -1,4 +1,5 @@
 using CncStudio.Core.Cam;
+using CncStudio.Core.Simulation;
 
 namespace CncStudio.Core.Tests;
 
@@ -26,4 +27,63 @@ public class CamSuporte01BankTests
     [Fact]
     public void Balanco_precisa_ser_maior_que_zero() =>
         Assert.Contains("maiores que zero", Bank(new BankTool(1) { StickOut = 0 }).Validate());
+}
+
+/// <summary>CAM-SUPORTE-01 S2: o porta contra o material, operação por operação.</summary>
+public class CamSuporte01CheckTests
+{
+    private static BankTool Mill(double? stickOut, double? holder = 50) => new(1)
+    {
+        Name = "Topo D10", Type = BankToolType.EndMill, Diameter = 10, CuttingLength = 30, Rpm = 8000, FeedXY = 2000, FeedZ = 500,
+        HolderDiameter = holder, StickOut = stickOut,
+    };
+
+    private static (CamJob, ToolBank) Job(BankTool tool)
+    {
+        var job = new CamJob { ProgramNumber = 1, WorkOffset = 54, Zero = new JobZero(ZeroPoint.Drawing, ZeroLevel.Top) };
+        job.Contours.Add(Contour.Rectangle(0, 0, 40, 40));
+        job.SetStock(new JobStock(-20, -20, 80, 80, 30), null);
+        CamOperationSpec s = ToolBankPick.Apply(CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0), tool, 1);
+        job.Operations.Add(s with { MissingFields = [], Levels = new CamLevels(5, 2, 0, -20, 5), PocketParams = new PocketParams() });
+        return (job, new ToolBank("armario", "Armário", ToolBankMachine.Mill) { Tools = [tool] });
+    }
+
+    private static CamHolderResult Check(BankTool tool)
+    {
+        (CamJob job, ToolBank bank) = Job(tool);
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, bank);
+        Assert.Equal(CamStockStatus.Ready, timeline.States[0].Status);
+        float corner = timeline.Map![0, 0];
+        CamHolderResult result = Assert.Single(timeline.CheckHolder(job, bank));
+        Assert.Equal(corner, timeline.Map[0, 0]);
+        return result;
+    }
+
+    [Fact]
+    public void Balanco_maior_que_o_furo_nao_encosta() => Assert.Equal(CamHolderState.Clear, Check(Mill(25)).State);
+
+    [Fact]
+    public void Balanco_curto_encosta() => Assert.Equal(CamHolderState.Hit, Check(Mill(10)).State);
+
+    [Fact]
+    public void Sem_balanco_ou_sem_porta_nao_confere_e_nomeia_o_F()
+    {
+        Assert.Equal(new CamHolderResult(0, CamHolderState.NoData, "F1: balanço"), Check(Mill(null)));
+        Assert.Equal(new CamHolderResult(0, CamHolderState.NoData, "F1: Ø do porta e balanço"), Check(Mill(null, null)));
+    }
+
+    [Fact]
+    public void F1_inteira_confere_em_tempo_razoavel()
+    {
+        CamJob job = PecasTeste.F1Part.MainJob();
+        job.PartMesh = PecasTeste.F1Part.Mesh;
+        ToolBank bank = PecasTeste.F1Part.Bank();
+        bank = bank with { Tools = [.. bank.Tools.Select(t => t with { HolderDiameter = 50, StickOut = 60 })] };
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, bank);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        IReadOnlyList<CamHolderResult> results = timeline.CheckHolder(job, bank);
+        Console.WriteLine($"porta F1: {watch.ElapsedMilliseconds} ms; " + string.Join(", ", results.Select(r => $"{r.Index + 1}:{r.State}")));
+        Assert.DoesNotContain(results, r => r.State == CamHolderState.NoData);
+        Assert.All(results, r => Assert.NotEqual(CamHolderState.Hit, r.State)); // 60 mm de balanço passam dos 42 mm do bruto
+    }
 }
