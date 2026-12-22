@@ -102,7 +102,7 @@ public class SetupPrograma01Tests
         Assert.Contains("(BRUTO D50 X 90 EM Z1)", written, StringComparison.Ordinal);
         Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO PASTILHA-D11 R0.4 SUP 93)", written, StringComparison.Ordinal);
         Assert.Contains("(FERRAMENTA T3 BEDAME-EXTERNO L3)", written, StringComparison.Ordinal);
-        Assert.Contains("(FERRAMENTA T5 BROCA D6 ANG90)", written, StringComparison.Ordinal);
+        Assert.Contains("(FERRAMENTA T5 BROCA D6 ANG90 CORTE25)", written, StringComparison.Ordinal);
 
         CamHandoff read = CamHandoffProgram.Read(written)!;
         Assert.Equal(CamHandoff.Lathe, read.Machine);

@@ -91,6 +91,12 @@ public sealed class ToolsStep
                     e.Take(field, typed);
                 }
             }
+            else if (_header.TryGetValue(p.Number, out HandoffTool? partial))
+            {
+                // TORNO-BANCO-01: sem tipo que o Setup conheça (chanfrador, alargador...), o Ø e o corte escritos ainda valem
+                e.Diameter = partial.Diameter > 0 ? partial.Diameter : e.Diameter;
+                e.CuttingLength = partial.CutLength is > 0 ? partial.CutLength : e.CuttingLength;
+            }
 
             e.FromProgram = true;
             e.Comment = p.Comment;

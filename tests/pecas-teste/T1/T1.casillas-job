@@ -150,7 +150,8 @@
         "noseRadius": 0.8,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "SDJCR 2525M11"
+        "holderCode": "SDJCR 2525M11",
+        "f": 1
       },
       "facing": {
         "stockDiameter": 50,
@@ -179,7 +180,8 @@
         "noseRadius": 0.8,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "SDJCR 2525M11"
+        "holderCode": "SDJCR 2525M11",
+        "f": 1
       },
       "turning": {
         "stockDiameter": 50,
@@ -213,7 +215,8 @@
         "noseRadius": 0.4,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "SVJCR 2525M16"
+        "holderCode": "SVJCR 2525M16",
+        "f": 2
       },
       "turning": {
         "stockDiameter": 50,
@@ -246,7 +249,8 @@
         "insertWidth": 3,
         "hand": "direita",
         "reference": "aresta-frente",
-        "holderCode": "MGEHR 2525-3"
+        "holderCode": "MGEHR 2525-3",
+        "f": 3
       },
       "groove": {
         "internal": false,
@@ -279,7 +283,8 @@
         "tipAngle": 60,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "SER 2525M16"
+        "holderCode": "SER 2525M16",
+        "f": 4
       },
       "thread": {
         "internal": false,
@@ -312,7 +317,9 @@
         "rpm": 1500,
         "type": "broca",
         "diameter": 6,
-        "tipAngle": 90
+        "tipAngle": 90,
+        "cuttingLength": 12,
+        "f": 5
       },
       "drill": {
         "topZ": 0,
@@ -336,7 +343,9 @@
         "rpm": 1200,
         "type": "broca",
         "diameter": 12,
-        "tipAngle": 118
+        "tipAngle": 118,
+        "cuttingLength": 120,
+        "f": 6
       },
       "drill": {
         "topZ": 0,
@@ -363,7 +372,8 @@
         "noseRadius": 0.4,
         "hand": "direita",
         "reference": "ponta-teorica",
-        "holderCode": "S08H-SCLCR06"
+        "holderCode": "S08H-SCLCR06",
+        "f": 7
       },
       "turning": {
         "stockDiameter": 12,
@@ -400,7 +410,8 @@
         "insertWidth": 3,
         "hand": "direita",
         "reference": "aresta-frente",
-        "holderCode": "MGEHR 2525-3"
+        "holderCode": "MGEHR 2525-3",
+        "f": 8
       },
       "faceGroove": {
         "outerDiameter": 27,
@@ -435,7 +446,8 @@
         "insertWidth": 3,
         "hand": "direita",
         "reference": "aresta-frente",
-        "holderCode": "MGEHR 2525-3"
+        "holderCode": "MGEHR 2525-3",
+        "f": 9
       },
       "parting": {
         "cutZ": -70,

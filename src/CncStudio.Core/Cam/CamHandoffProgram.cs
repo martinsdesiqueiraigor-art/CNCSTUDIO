@@ -80,6 +80,12 @@ public static partial class CamHandoffProgram
             parts.Add("D" + N(d));
         }
 
+        // TORNO-BANCO-01: logo depois do Ø, onde a linha é lida como a da fresa
+        if (t.CuttingLength is > 0 and var cut)
+        {
+            parts.Add("CORTE" + N(cut));
+        }
+
         if (t.NoseRadius is { } r)
         {
             parts.Add("R" + N(r));
@@ -108,6 +114,11 @@ public static partial class CamHandoffProgram
         if (Word(t.HolderCode) is { } holder)
         {
             parts.Add("SUP " + holder);
+        }
+
+        if (t.F is { } f)
+        {
+            parts.Add("F" + f.ToString(Inv));
         }
 
         return parts.Count > 2 ? string.Join(' ', parts) : null;
@@ -251,6 +262,10 @@ public static partial class CamHandoffProgram
                 string next = words[++i];
                 tool = up == "SUP" ? tool with { Holder = next }
                     : LatheToolCodes.ReferenceFromNote(next) is { } r ? tool with { Reference = LatheToolCodes.Code(r) } : tool;
+            }
+            else if (up.Length > 1 && up[0] == 'F' && int.TryParse(up.AsSpan(1), NumberStyles.None, Inv, out int armario))
+            {
+                tool = tool with { F = armario };
             }
             else if (LatheToolCodes.HandFromNote(up) is { } h)
             {

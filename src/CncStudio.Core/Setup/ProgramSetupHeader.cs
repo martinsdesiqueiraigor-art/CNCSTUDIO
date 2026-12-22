@@ -50,7 +50,14 @@ public static partial class ProgramSetupHeader
     public static SetupTool? FromHeader(HandoffTool h)
     {
         ArgumentNullException.ThrowIfNull(h);
-        if (h.Type is not { } code || BankToolTypes.FromCode(code) is not { } type || BankToolTypes.ToToolKind(type) is not { } kind)
+        if (h.Type is not { } code || BankToolTypes.FromCode(code) is not { } type)
+        {
+            return null;
+        }
+
+        // TORNO-BANCO-01: a broca de centro é simulada como broca (o banco a guarda só como cadastro)
+        ToolKind? found = type == BankToolType.CenterDrill ? ToolKind.Drill : BankToolTypes.ToToolKind(type);
+        if (found is not { } kind)
         {
             return null;
         }
@@ -216,8 +223,8 @@ public static partial class ProgramSetupHeader
             {
                 Type = BankToolTypes.Code(type),
                 TipAngle = t.TipAngle > 0 ? t.TipAngle : null,
-                // torno: o cadastro da broca não tem comprimento de corte (o valor do modelo não é informado)
-                CutLength = machine != MachineKind.Lathe && t.CuttingLength > 0 ? t.CuttingLength : null,
+                // TORNO-BANCO-01: o Setup só salva a broca com o comprimento de corte informado, então ele volta também no torno
+                CutLength = t.CuttingLength > 0 ? t.CuttingLength : null,
             });
         }
 

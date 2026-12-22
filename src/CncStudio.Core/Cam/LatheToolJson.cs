@@ -24,6 +24,12 @@ internal static class LatheToolJson
         {
             o["offset"] = offset;
         }
+
+        Put(o, "cuttingLength", t.CuttingLength);
+        if (t.F is { } f)
+        {
+            o["f"] = f;
+        }
     }
 
     public static LatheTool Read(JsonObject o, LatheTool t)
@@ -45,6 +51,8 @@ internal static class LatheToolJson
 
         return t with
         {
+            F = Num(o, "f") is { } armario ? (int)armario : null,
+            CuttingLength = Num(o, "cuttingLength"),
             Type = type,
             IsoCode = Str(o, "isoCode"),
             NoseRadius = Num(o, "noseRadius"),

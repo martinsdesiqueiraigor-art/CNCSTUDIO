@@ -307,6 +307,8 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
             Reference = t.Reference is { } r ? LatheToolCodes.Code(r) : null,
             Holder = t.HolderCode,
             Offset = t.Offset,
+            CutLength = t.CuttingLength,
+            F = t.F,
         };
 
     /// <summary>

@@ -264,10 +264,10 @@ public class ToolBankLatheMigrationTests
         var op = new LatheOperationSpec(LatheOpKind.Grooving, new LatheTool(1, "antes", SurfaceSpeed: 180, MaxRpm: 2500, Rpm: 400));
 
         LatheOperationSpec a = ToolBankPick.ApplyLathe(op, new BankTool(8) { Name = "Bedame 3", Rpm = 900 });
-        Assert.Equal(new LatheTool(8, "Bedame 3", 180, 2500, 900), a.Tool);
+        Assert.Equal(new LatheTool(8, "Bedame 3", 180, 2500, 900) { F = 8 }, a.Tool);
 
         LatheOperationSpec b = ToolBankPick.ApplyLathe(op, new BankTool(9));
-        Assert.Equal(new LatheTool(9, "", 180, 2500, 400), b.Tool);
+        Assert.Equal(new LatheTool(9, "", 180, 2500, 400) { F = 9 }, b.Tool);
     }
 
     [Fact]
