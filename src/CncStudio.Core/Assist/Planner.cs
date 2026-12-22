@@ -15,6 +15,12 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     /// Null (desenho DXF) = o plano supõe: furo até a espessura, bolsão até a metade.
     /// </summary>
     public IReadOnlyDictionary<int, double>? Depths { get; init; }
+
+    /// <summary>
+    /// Operações que o Trabalho fresa já tem: dizem quais T do magazine estão ocupados (<see cref="PlanMagazine"/>). Não entram no registro
+    /// do plano: mudar o trabalho não descarta a sugestão, e o T é conferido de novo na hora de aplicar.
+    /// </summary>
+    public IReadOnlyList<CamOperationSpec> JobOperations { get; init; } = [];
 }
 
 /// <summary>Sugestão de plano: operações para o Trabalho e avisos. É só uma sugestão: o usinador revisa, simula e roda no ar.</summary>
@@ -153,12 +159,12 @@ public static class AssistPlanner
 
         var used = new Dictionary<int, CamTool>();
 
-        // O T é só a posição no magazine: provisório, na ordem de uso. O F diz qual é a ferramenta do armário
+        // O T é só a posição no magazine: sugerido, e o usuário troca na revisão. O F diz qual é a ferramenta do armário
         CamTool Use(BankTool t, Func<CamTool> create, string note)
         {
             if (!used.TryGetValue(t.Number, out CamTool? tool))
             {
-                tool = create() with { Number = used.Count + 1, F = t.Number };
+                tool = create() with { Number = PlanMagazine.Suggest(input.JobOperations, [.. used.Values.Select(u => u.Number)], t.Number), F = t.Number };
                 used[t.Number] = tool;
                 notes.Add(note);
             }

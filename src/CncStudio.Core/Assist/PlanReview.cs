@@ -133,7 +133,7 @@ public static class PlanReview
 
     /// <summary>
     /// Tudo o que ainda falta para aplicar (lista vazia = pode aplicar). Diferente de <see cref="Review"/>, que para no primeiro
-    /// problema, aqui entram todos: rotação, fixação, alturas Z e cada profundidade.
+    /// problema, aqui entram todos: T no magazine, rotação, fixação, alturas Z e cada profundidade.
     /// </summary>
     public static IReadOnlyList<string> Missing(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
         ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null, IReadOnlyDictionary<int, double>? rpmAdjust = null)
@@ -145,6 +145,7 @@ public static class PlanReview
             return list;
         }
 
+        list.AddRange(PlanMagazine.Messages(plan, current, positions));
         foreach (PlanRpmIssue issue in RpmIssues(plan, current))
         {
             if (rpmAdjust is null || !rpmAdjust.TryGetValue(issue.F, out double r) || !double.IsFinite(r) || r <= 0 || r > issue.Max + 1e-9)
@@ -188,7 +189,7 @@ public static class PlanReview
 
     /// <summary>
     /// Confere o plano (desatualização) e as profundidades digitadas e devolve as operações a aplicar, com
-    /// as profundidades confirmadas no lugar das presumidas. O plano em si não é alterado.
+    /// as profundidades confirmadas no lugar das presumidas. <paramref name="positions"/>: T digitado por ferramenta (F → T); sem ele, o sugerido. O plano em si não é alterado.
     /// </summary>
     public static PlanReviewResult Review(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
         ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null,
@@ -197,6 +198,11 @@ public static class PlanReview
         if (PlanValidity.CheckApply(plan, current) is { } stale)
         {
             return new PlanReviewResult(null, stale);
+        }
+
+        if (PlanMagazine.Messages(plan, current, positions) is [{ } badT, ..])
+        {
+            return new PlanReviewResult(null, badT);
         }
 
         // Rotação acima do limite do fuso (perfil da máquina): bloqueia até o usuário digitar uma rotação dentro do limite
@@ -235,7 +241,8 @@ public static class PlanReview
             }
         }
 
-        var ops = new List<CamOperationSpec>(plan.Operations);
+        IReadOnlyDictionary<int, int> ts = PlanMagazine.Of(plan, positions);
+        List<CamOperationSpec> ops = plan.Operations.Select(o => o.Tool.F is { } f && ts.TryGetValue(f, out int t) ? o with { Tool = o.Tool with { Number = t } } : o).ToList();
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double value))
