@@ -5,6 +5,7 @@ Curto de propósito: é lido em toda sessão. Detalhe técnico fica em `docs/`, 
 ## Produto
 Editor, simulador e CAM CNC (Fanuc e Siemens, fresa e torno). Nome interno `CncStudio`. Dono: Igor.
 Respostas em português, curtas. Repositório público: nada de preço, estratégia ou margem.
+Produtos: um arquivo por produto em `docs/produtos/`; ler só o da tarefa. Estado geral em `docs/ESTADO.md`.
 
 ## Código
 | Pasta | O que é |
@@ -25,7 +26,7 @@ Respostas em português, curtas. Repositório público: nada de preço, estraté
 - Remover a pasta da missão (`git worktree remove`) só com ordem do Igor, depois do merge.
 - **P:** executar direto. **M e G:** Plan Mode, mostrar o plano e parar até o OK do Igor.
 - Ficha aprovada autoriza: editar dentro do escopo, testar, commit e push **só no ramo da tarefa**, PR em rascunho para o `dev`.
-- Testes: `/testar rapido` durante a missão. A suíte completa roda na Prévia do PR. `/testar completo` só em tarefa G, CI vermelho ou quando a ficha ou o Igor pedir.
+- Testes: `/testar rapido` durante a missão. A suíte completa roda na Prévia (só ramos `ajuste-*`, `fase-*`, `ext-*` e o `dev`; em ramo `claude/*` não há Prévia: rodar a suíte do Core uma vez antes do PR). `/testar completo` só em tarefa G, CI vermelho ou quando a ficha ou o Igor pedir.
 - Teste existente e os 8 G-codes de referência só mudam se a ficha autorizar expressamente; o relatório diz por quê.
 - Entrega: relatório em `docs/tarefas/<ID>-volta.md` (formato do modelo do PR) e `gh pr create --draft --base dev --body-file` desse arquivo.
 - `docs/ESTADO.md`: atualizar só se a ficha pedir.
@@ -48,4 +49,4 @@ Arquivos protegidos (a guarda bloqueia; pedir liberação em `.claude/liberados.
 Nunca `git remote update --prune` no espelho de backup nem `git worktree prune`.
 
 ## Regras de produto
-Nada suposto (campo vazio fica ausente, sem padrão escondido). `.casillas-job` antigo abre e gera igual. Tela mínima 1280×720. Simulação é verificação, nunca garantia. Interface em pt-BR; comentários em português; nomes no código em inglês; commits em português (`feat:`, `fix:`, `test:`, `docs:`).
+Nada suposto (campo vazio fica ausente, sem padrão escondido). Enquanto não há usuários, o formato do `.casillas-job` pode mudar sem manter trabalho antigo igual (Igor, 28/11 e 10/12). Tela mínima 1280×720. Simulação é verificação, nunca garantia. Interface em pt-BR; comentários em português; nomes no código em inglês; commits em português (`feat:`, `fix:`, `test:`, `docs:`).

@@ -1,3 +1,5 @@
+> Modelo antigo, dos agentes externos. Ficha nova usa `_MODELO.md`, com base no `dev`.
+
 # Tarefa <ID>: <título curto>
 
 ID por produto: `CODE-`, `MACRO-`, `CAM-`, `ACAD-`, `BIB-`, `FERR-` + número.
