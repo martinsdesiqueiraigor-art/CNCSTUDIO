@@ -3,7 +3,7 @@ Tamanho: G · Modelo: Opus no plano + Sonnet na execução
 Base: origin/dev em 1cc8358 · Ramo: ajuste-DNC-CAIXA-01 · Pasta: C:\Projetos\_worktrees\DNC-CAIXA-01
 Objetivo: uma caixa presa em cada máquina que lê os programas de um pendrive, deixa escolher na própria tela e envia ao comando (MCS, Fanuc, Siemens) pela RS-232; também recebe programas do comando e grava no pendrive.
 Ler: @docs/produtos/dnc.md · @src/CncStudio.Core/Dnc/ (perfil, preparo de texto e ritmo do envio)
-Pode mexer: @firmware/dnc-caixa/ (novo, fora da .sln) · @docs/hardware/dnc-caixa/ (ligação, lista de peças, montagem, uso) · na fatia A4 só o botão "Exportar perfil" do Code web e do desktop
+Pode mexer: @firmware/dnc-caixa/ (novo, fora da .sln) · @docs/hardware/dnc-caixa/ (ligação, lista de peças, montagem, uso) · na fatia A4 o botão "Exportar perfil" do Code web e do desktop e o campo Gotejamento em `src/CncStudio.Core/Dnc/DncProfile.cs` (com teste novo; o Code por cabo só mostra e guarda o campo)
 Não pode mexer: o DNC por cabo do Code (web e desktop) continua como está; src/CncStudio.Core só se a ficha listar; arquivos protegidos; .github/workflows/
 Testes autorizados a mudar: nenhum
 
@@ -18,8 +18,10 @@ Testes autorizados a mudar: nenhum
 
 ## Programa maior que a memória (gotejamento)
 O manual de operação do MCS série 500 (versão 2.2, 08/03) diz que o comando pode rodar "programas longos" guardados num computador pela porta serial, como **opção** do comando: capítulo 15 (transmissão serial) e capítulo 16 ("Protocolo de Comunicação DNC para Comandos MCS"). Só o índice está público; o texto dos capítulos não.
-**Decisão do Igor (22/12): a primeira versão já inclui o gotejamento.**
-**Suposições (a confirmar na máquina):** o MCS do Igor tem a opção "execução de programas longos" ligada; o protocolo do capítulo 16 ainda não foi visto, e a fatia começa supondo texto com XON/XOFF (como o envio comum).
+**Decisão do Igor (22/12): a primeira versão já inclui o gotejamento**, porque outras máquinas dele aceitam, mesmo que o MCS não aceite.
+- O MCS é a primeira máquina; a caixa atende as outras pelo perfil de cada uma.
+- Campo novo no perfil: **Gotejamento** (sim/não), vazio até o Igor escolher, como os outros campos. Com "não", a caixa só transmite programas para a memória.
+- **Suposições (a confirmar):** se o MCS do Igor tem a opção "execução de programas longos" ligada; o protocolo do capítulo 16 ainda não foi visto, e a fatia começa supondo texto com XON/XOFF (como o envio comum). Quais são as outras máquinas e seus comandos ainda falta saber.
 A caixa vira a fonte do programa durante a usinagem, e muda isto:
 - Envio em fluxo direto do arquivo do pendrive, sem limite de tamanho; a caixa nunca carrega o programa inteiro na memória.
 - A pausa pedida pela máquina (XOFF) pode durar o tempo de um corte inteiro: a caixa espera sem cancelar e só mostra "máquina pausou há N min".
@@ -68,8 +70,8 @@ A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12
 **A1 · Montagem de bancada.** Lista de peças, ligação MAX3232 ↔ placa, foto, roteiro de gravação do firmware pelo USB. Igor compra e monta.
 **A2 · Firmware base.** Perfil (lê `casillas-dnc.json`), envio e recepção RS-232 com XON/XOFF ou RTS/CTS, Testar cabo, registro das transmissões no pendrive (`casillas-dnc-registro.txt`). Teste: jumper 2–3 e depois a máquina.
 **A3 · Pendrive e tela.** Lista de programas, escolher, confirmar, progresso, pausa, Parar, Receber gravando no pendrive, mensagens de problema com a linha.
-**A4 · Exportar perfil no Code.** Botão no web e no desktop (só grava o arquivo; não muda o DNC por cabo).
-**A4b · Gotejamento (parte da 1ª versão).** Envio em fluxo do pendrive enquanto a máquina usina, pausa longa sem cancelar, aviso de não mexer. Se o capítulo 16 pedir protocolo próprio, ele entra aqui com o texto do manual.
+**A4 · Exportar perfil no Code.** Campo Gotejamento no perfil (Core, com teste) e botão Exportar no web e no desktop (só grava o arquivo; não muda o envio por cabo).
+**A4b · Gotejamento (parte da 1ª versão; vale para o perfil com Gotejamento = sim).** Envio em fluxo do pendrive enquanto a máquina usina, pausa longa sem cancelar, aviso de não mexer. Se o capítulo 16 pedir protocolo próprio, ele entra aqui com o texto do manual.
 **A5 · Caixa e instalação.** Caixa (impressa ou comprada), passagem do cabo, fixação na máquina, roteiro de instalação e de uso em `docs/hardware/dnc-caixa/`.
 
 Pronto quando (o Igor, na oficina):
@@ -78,7 +80,7 @@ Pronto quando (o Igor, na oficina):
 3. Programa mandado do comando aparece no pendrive como RECEBIDO_….
 4. Programa com acento mostra a linha e não envia.
 5. Desligar e ligar a caixa não perde o perfil.
-6. Um programa maior que a memória do MCS usina do começo ao fim vindo da caixa.
+6. Numa máquina com gotejamento, um programa maior que a memória usina do começo ao fim vindo da caixa.
 
 Fora do escopo: Wi-Fi, recomeçar do meio do programa, Ethernet do comando, venda do aparelho (produto, certificação e preço são outra conversa).
 
