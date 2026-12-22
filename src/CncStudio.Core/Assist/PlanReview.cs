@@ -263,6 +263,13 @@ public static class PlanReview
             foreach (int i in d.OperationIndexes)
             {
                 CamOperationSpec op = ops[i];
+                // ASSIST-STEP-01: a profundidade digitada também precisa caber no comprimento de corte da ferramenta escolhida
+                if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F)?.CuttingLength is { } cutting
+                    && value - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
+                {
+                    return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {value:0.##} mm passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");
+                }
+
                 CamLevels levels = new(heights!.SafeZ, heights.ClearanceZ, heights.TopZ, heights.TopZ - value, Math.Min(op.Levels.StepDown, value));
                 if (levels.Validate() is { } invalid)
                 {

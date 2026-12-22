@@ -6,18 +6,22 @@
 ## Pronto
 - **Plano:** abre DXF ou STEP, sugere as operações e mostra o plano para revisar. O material é obrigatório; profundidades, alturas e soltura da peça são digitadas por você.
 - **Ferramentas do plano:** só as do armário ativo da fresa, o mesmo do CAM (F). Sem ferramenta certa, a operação fica fora e a tela diz o que cadastrar. A fresa usa o corte calculado pelo material; a broca, o do cadastro. O T no magazine é sugerido e pode ser trocado na revisão.
+- **Peça STEP:** lê contorno, furos e bolsões fechados com a profundidade do modelo. O fundo de furo cego não vira bolsão, e só vira ilha o que sobe do fundo. Bolsão aberto, degrau, furo inclinado e superfície curva ficam fora, com aviso.
+- **Comprimento de corte:** ferramenta que não alcança o fundo não entra; a tela diz quantos milímetros faltam. Vale para DXF e STEP.
+- **Bolsão de canto pequeno e canal:** desbaste adaptativo, com a fresa maior no desbaste e a que entra no canto só no resto. Largura de corte sugerida: 15% do diâmetro.
 - **Orçamento:** usa o tempo da simulação e os valores digitados pelo usinador, e gera a proposta.
 - **Bibliotecas:** materiais, morsas e castanhas de torno, com arquivo próprio para salvar e abrir.
 - **Teste rápido:** sugere o corte e a fixação pela medida da peça.
 
 ## Limites
 - O plano é só de fresa 2D; não há plano de torno.
-- O plano não compara a profundidade com o comprimento de corte da ferramenta.
+- O bolsão com resto só gera no CAM depois de definir o bruto.
+- Furo grande sem broca no armário fica fora; o Assist não abre furo com fresa em hélice.
 - A fixação aparece como nota e não é verificada.
 - Os itens iniciais das bibliotecas são rascunho, sem revisão.
 
 ## Falta conferir
-- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01).
+- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) e o plano da F1 em STEP (ASSIST-STEP-01).
 - Revisão dos dados de material, morsa e castanha pelo Igor.
 
 ## Próximos passos
