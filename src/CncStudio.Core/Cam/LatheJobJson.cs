@@ -178,6 +178,17 @@ public static class LatheJobJson
                 ["rpm"] = s.Tool.Rpm,
             },
         };
+        // TORNO-VINCULOS-01: só grava a ordem escolhida (trabalho antigo grava igual)
+        if (s.ApproachOrder != LatheRapidOrder.Together)
+        {
+            o["approachOrder"] = s.ApproachOrder.ToString();
+        }
+
+        if (s.ExitOrder != LatheRapidOrder.Together)
+        {
+            o["exitOrder"] = s.ExitOrder.ToString();
+        }
+
         // TORNO-FERR-01: a cópia da ferramenta do banco; cada chave só grava quando informada (trabalho antigo grava igual)
         LatheToolJson.Write(o["tool"]!.AsObject(), s.Tool);
         // TORNO-T1: campos que o usuário deixou vazios (nome da tela); o número guardado deles é 0 e nunca é usado
@@ -201,6 +212,17 @@ public static class LatheJobJson
                 ["roughFeed"] = t.RoughFeed,
                 ["finishFeed"] = t.FinishFeed,
             };
+            // TORNO-VINCULOS-01: só grava o prolongamento informado
+            if (t.LeadIn != 0)
+            {
+                o["turning"]!["leadIn"] = t.LeadIn;
+            }
+
+            if (t.LeadOut != 0)
+            {
+                o["turning"]!["leadOut"] = t.LeadOut;
+            }
+
             // TORNO-TNR-01: só grava quando há compensação (ausente = nenhuma, o arquivo antigo grava igual)
             if (t.Compensation != NoseCompensation.None)
             {
@@ -492,6 +514,16 @@ public static class LatheJobJson
             SafeDiameter = CamJobJson.Num(o, "safeDiameter"),
             Clearance = CamJobJson.Num(o, "clearance"),
         };
+        if (o["approachOrder"] is not null)
+        {
+            spec = spec with { ApproachOrder = CamJobJson.Enum<LatheRapidOrder>(CamJobJson.Str(o, "approachOrder"), "ordem da aproximação") };
+        }
+
+        if (o["exitOrder"] is not null)
+        {
+            spec = spec with { ExitOrder = CamJobJson.Enum<LatheRapidOrder>(CamJobJson.Str(o, "exitOrder"), "ordem da saída") };
+        }
+
         if (o["missing"] is JsonArray missing)
         {
             spec = spec with { MissingFields = [.. missing.Select(m => m is JsonValue v && v.TryGetValue(out string? name) ? name : throw new CamJobJson.FormatException("Campo vazio inválido na operação."))] };
@@ -517,6 +549,8 @@ public static class LatheJobJson
                             _ => throw new CamJobJson.FormatException("Modo do rebaixo desconhecido."),
                         },
                     RestOnly = tu["restOnly"] is not null && CamJobJson.Bool(tu, "restOnly"),
+                    LeadIn = tu["leadIn"] is null ? 0 : CamJobJson.Num(tu, "leadIn"),
+                    LeadOut = tu["leadOut"] is null ? 0 : CamJobJson.Num(tu, "leadOut"),
                 },
             };
         }

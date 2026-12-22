@@ -28,6 +28,14 @@ public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool)
     /// <summary>Folga de aproximação (mm).</summary>
     public double Clearance { get; init; } = 2;
 
+    /// <summary>TORNO-VINCULOS-01: ordem do rápido na chegada e na saída.</summary>
+    public LatheRapidOrder ApproachOrder { get; init; }
+
+    public LatheRapidOrder ExitOrder { get; init; }
+
+    /// <summary>A ordem do rápido vale nesta operação? Canal, canal de face e sangramento têm caminho fixo.</summary>
+    public bool AllowsRapidOrder => Kind is LatheOpKind.Turning or LatheOpKind.Facing or LatheOpKind.Drilling or LatheOpKind.Threading;
+
     public TurningParams? Turning { get; init; }
 
     public FacingSpec? Facing { get; init; }
@@ -441,6 +449,11 @@ public static class LatheJobBuilder
             default:
                 result = LatheOperations.Grooving(s.Tool, s.SafeZ, safeR, s.Groove! with { Clearance = s.Clearance });
                 break;
+        }
+
+        if (result.Ok && s.AllowsRapidOrder)
+        {
+            result = new LatheResult(result.Operation! with { ApproachOrder = s.ApproachOrder, ExitOrder = s.ExitOrder }, null);
         }
 
         if (!result.Ok || s.Label.Length == 0)
