@@ -17,6 +17,12 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     public IReadOnlyDictionary<int, double>? Depths { get; init; }
 
     /// <summary>
+    /// ASSIST-FURO-01: espessura da peça no modelo STEP; o furo que chega nela é passante, mesmo com bruto mais alto. Null (DXF) = a
+    /// espessura do bruto.
+    /// </summary>
+    public double? PartThickness { get; init; }
+
+    /// <summary>
     /// ASSIST-STEP-01: bolsões lidos do STEP (<see cref="StepPlanDrawing.Pockets"/>). Com isto, ilha é só o que o modelo diz e furo dentro
     /// de bolsão continua furo. Null (DXF) = contorno dentro de outro é ilha, como sempre.
     /// </summary>
@@ -81,6 +87,12 @@ public static class AssistPlanner
 
         return missing;
     }
+
+    /// <summary>
+    /// ASSIST-FURO-01: furo passante é o que vai até o fundo da peça, nem antes (cego) nem depois (quem digitou já passou do fundo por conta
+    /// própria, e a ponta não soma de novo).
+    /// </summary>
+    internal static bool IsThrough(double depth, PlanInput input) => Math.Abs(depth - (input.PartThickness ?? input.Thickness)) <= 0.01;
 
     private static double HoleSize(Contour circle) => Math.Round(circle.Segments[0].Radius * 2, 2);
 
@@ -186,6 +198,8 @@ public static class AssistPlanner
         // ASSIST-STEP-01: a ferramenta precisa cortar até o fundo sem a haste entrar na peça
         static bool Reaches(BankTool t, double depth) => t.CuttingLength!.Value >= depth - 1e-9;
 
+        static double TipOf(BankTool t) => new DrillSpec { TipAngle = t.TipAngle!.Value }.TipLength(t.Diameter!.Value);
+
         static string ShortBy(IEnumerable<BankTool> tools, double depth, string need)
         {
             BankTool longest = tools.OrderByDescending(t => t.CuttingLength).ThenBy(t => t.Number).First();
@@ -251,6 +265,7 @@ public static class AssistPlanner
             $"Furo Ø{N(diameter)}" + (depthsOfHoles[diameter].Distinct().Count() > 1 ? $" × {N(depth)}" : "");
 
         // 1. Furos (mesma broca para o mesmo Ø; furos de Ø diferentes viram uma operação cada); os de dentro de bolsão, depois dele
+        bool anyThrough = false;
         void Drill(IEnumerable<Contour> some)
         {
             foreach (IGrouping<double, Contour> g in some.GroupBy(HoleSize).OrderBy(g => g.Key))
@@ -269,9 +284,14 @@ public static class AssistPlanner
                 foreach (Contour c in g)
                 {
                     double depthHole = DepthOf(c, input.Thickness);
-                    if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, depthHole - StartDepth(ops, ops.Count, input, c))) is not { } reaching)
+                    // ASSIST-FURO-01: no passante a ponta desce além do fundo; a saída digitada entra na conta na revisão
+                    bool through = IsThrough(depthHole, input);
+                    double solid = depthHole - StartDepth(ops, ops.Count, input, c);
+                    double Need(BankTool t) => through ? solid + TipOf(t) : solid;
+                    if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, Need(t))) is not { } reaching)
                     {
-                        string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, depthHole - StartDepth(ops, ops.Count, input, c), "uma broca")}";
+                        BankTool longest = ready.OrderByDescending(t => t.CuttingLength).ThenBy(t => t.Number).First();
+                        string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, Need(longest), "uma broca")}{(through ? " A conta soma a ponta da broca, porque o furo é passante." : "")}";
                         if (!leftOut.Contains(text))
                         {
                             leftOut.Add(text);
@@ -288,7 +308,10 @@ public static class AssistPlanner
                         spec = spec with { Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) };
                     }
 
-                    ops.Add(spec with { Drill = spec.Drill! with { TipAngle = bankDrill.TipAngle!.Value } });
+                    spec = spec with { Drill = spec.Drill! with { TipAngle = bankDrill.TipAngle!.Value } };
+                    anyThrough |= through;
+                    // quem liga "ponta passa" é a revisão (PlanReview): lá a profundidade digitada diz se o furo é passante, com a saída
+                    ops.Add(spec);
                 }
             }
         }
@@ -408,6 +431,11 @@ public static class AssistPlanner
         notes.Add(input.Depths is { Count: > 0 }
             ? "Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício."
             : "Profundidades supostas: furos e contorno até a espessura, bolsões até a metade. Ajuste no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício.");
+        if (anyThrough)
+        {
+            notes.Add("Furo passante: a ponta da broca desce além do fundo, para o Ø cheio sair do outro lado. Digite a saída na revisão e confira a mesa e o calço por baixo.");
+        }
+
         notes.Add("Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar.");
         if (input.Material is { Draft: true } mat)
         {

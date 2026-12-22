@@ -114,7 +114,7 @@ public class CamJobOriginTests
             AssistLibrary.Defaults().Materials[3], PlanBank.Basic);
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0));
+        PlanReviewResult r = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0), exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.NotEmpty(r.Operations!);
         Assert.All(r.Operations!, op =>

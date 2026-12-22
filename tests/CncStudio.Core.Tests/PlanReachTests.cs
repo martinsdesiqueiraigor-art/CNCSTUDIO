@@ -24,7 +24,7 @@ public class PlanReachTests
         PlanResult plan = AssistPlanner.Plan(Input(40, [Plate, Contour.Circle(new(20, 20), 4), Contour.Rectangle(40, 10, 40, 40)],
             PlanBank.Mill(1, 10) with { CuttingLength = 18 }, PlanBank.Drill(2, 8) with { CuttingLength = 30 }));
         Assert.Empty(plan.Operations);
-        Assert.Contains(plan.LeftOut, n => n.StartsWith("Furo Ø8", StringComparison.Ordinal) && n.Contains("faltam 10 mm"));
+        Assert.Contains(plan.LeftOut, n => n.StartsWith("Furo Ø8", StringComparison.Ordinal) && n.Contains("faltam 12,4 mm"));
         Assert.Contains(plan.LeftOut, n => n.StartsWith("Bolsão 1", StringComparison.Ordinal) && n.Contains("faltam 2 mm")); // metade da espessura: 20
         Assert.Contains(plan.LeftOut, n => n.StartsWith("Contorno da peça", StringComparison.Ordinal) && n.Contains("faltam 22 mm"));
     }

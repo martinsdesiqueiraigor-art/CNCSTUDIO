@@ -28,8 +28,8 @@ public class PlanMissingTests
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
         var h = new PlanHeights(50, 2, 0);
-        Assert.Empty(PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h));
-        Assert.True(PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h).Ok);
+        Assert.Empty(PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h, exit: 1));
+        Assert.True(PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h, exit: 1).Ok);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class PlanMissingTests
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
-        IReadOnlyList<string> m = PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(1, 5, 0));
+        IReadOnlyList<string> m = PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(1, 5, 0), exit: 1);
         Assert.Single(m);
     }
 }

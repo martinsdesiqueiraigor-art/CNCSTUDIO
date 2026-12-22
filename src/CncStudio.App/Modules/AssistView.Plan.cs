@@ -29,6 +29,8 @@ public sealed partial class AssistView
     /// <summary>Profundidades que vieram do modelo STEP e continuam com o valor lido (não contam como digitadas).</summary>
     private readonly HashSet<int> _modelDepthKeys = [];
     private ReleaseStrategy _release = ReleaseStrategy.NotReviewed;
+    private double? _drillExit; // saída dos furos passantes (ASSIST-FURO-01)
+    private readonly StackPanel _drillExitPanel = new() { Spacing = 4 };
     private readonly double?[] _zValues = new double?[3]; // seguro, aproximação, topo da peça
     private readonly Dictionary<int, double> _rpmAdjust = [];
 
@@ -256,6 +258,7 @@ public sealed partial class AssistView
         _modelDepthKeys.Clear();
         _release = ReleaseStrategy.NotReviewed;
         Array.Clear(_zValues);
+        _drillExit = null;
         _rpmAdjust.Clear();
         _planDepthsPanel.Children.Clear();
     }
@@ -269,7 +272,7 @@ public sealed partial class AssistView
 
         (PlanInput? input, string? error) = BuildPlanInput();
         return input is null ? new PlanReviewResult(null, error) : PlanReview.Review(plan, input, _positions, _reviewedDepths, _release,
-            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke(), _modelDepthKeys);
+            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke(), _modelDepthKeys, _drillExit);
     }
 
     private readonly StackPanel _planMissing = new() { Spacing = 3 };
@@ -282,7 +285,8 @@ public sealed partial class AssistView
         if (_plan is { Ok: true } plan && BuildPlanInput().Input is { } input)
         {
             IReadOnlyList<string> missing = PlanReview.Missing(plan, input, _positions, _reviewedDepths, _release,
-                _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust);
+                _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, _drillExit);
+            _drillExitPanel.IsVisible = PlanReview.NeedsExit(plan, input, _reviewedDepths);
             // T repetido ou inválido em destaque; o resto na lista, com as profundidades numa linha só
             IReadOnlyList<string> badT = PlanMagazine.Messages(plan, input, _positions);
             foreach (string m in badT)
@@ -420,6 +424,31 @@ public sealed partial class AssistView
         _planDepthsPanel.Children.Add(row);
     }
 
+    /// <summary>ASSIST-FURO-01: saída obrigatória (sem valor padrão), uma só para todos os furos passantes; some quando não há nenhum.</summary>
+    private void AddDrillExitField(PlanResult plan, PlanInput input)
+    {
+        _drillExitPanel.Children.Clear();
+        _drillExitPanel.Children.Add(new TextBlock { Text = PlanReview.ExitField, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        _drillExitPanel.Children.Add(Muted("Quanto o Ø cheio passa do fundo da peça. A ponta da broca é somada pelo ângulo do armário. Vale para todos os furos passantes; confira a mesa e o calço por baixo."));
+        var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        Mark(status, "pendente", "pending");
+        var box = new TextBox { Width = 80 };
+        box.TextChanged += (_, _) =>
+        {
+            _drillExit = double.TryParse((box.Text ?? "").Trim().Replace('.', ','), NumberStyles.Float, Br, out double v) && double.IsFinite(v) && v >= 0 ? v : null;
+            (string text, string kind) = _drillExit is not null ? ("digitado", "ok") : string.IsNullOrWhiteSpace(box.Text) ? ("pendente", "pending") : ("✕ inválido", "bad");
+            Mark(status, text, kind);
+            RefreshPlanApply();
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new TextBlock { Text = "Saída (mm)", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        row.Children.Add(box);
+        row.Children.Add(status);
+        _drillExitPanel.Children.Add(row);
+        _drillExitPanel.IsVisible = PlanReview.NeedsExit(plan, input, _reviewedDepths);
+        _planDepthsPanel.Children.Add(_drillExitPanel);
+    }
+
     /// <summary>Escolha obrigatória (sem valor padrão) de como a peça fica presa quando o contorno externo a libera.</summary>
     private void AddReleaseChoice()
     {
@@ -458,6 +487,7 @@ public sealed partial class AssistView
         }
 
         AddHeightsFields(plan);
+        AddDrillExitField(plan, input);
         _planDepthsPanel.Children.Add(_planFixture);
         if (PlanReview.ReleaseOperationIndex(plan) >= 0)
         {
@@ -560,7 +590,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, Pockets = step?.Pockets, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
+        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
     }
 
     private void LoadPlan()

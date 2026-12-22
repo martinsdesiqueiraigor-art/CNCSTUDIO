@@ -22,7 +22,7 @@ public class PlanMagazineTests
     private static PlanReviewResult Review(PlanInput input, Dictionary<int, int>? positions)
     {
         PlanResult plan = AssistPlanner.Plan(input);
-        return PlanReview.Review(plan, input, positions, PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed), ReleaseStrategy.HeldBySetup, Z);
+        return PlanReview.Review(plan, input, positions, PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed), ReleaseStrategy.HeldBySetup, Z, exit: 1);
     }
 
     [Fact]

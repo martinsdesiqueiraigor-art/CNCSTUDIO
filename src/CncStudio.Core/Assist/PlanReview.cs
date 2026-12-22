@@ -131,12 +131,21 @@ public static class PlanReview
     public static string? FirstPending(PlanResult plan, IReadOnlyDictionary<int, double> depths) =>
         DepthsOf(plan).FirstOrDefault(d => !depths.ContainsKey(d.Key))?.Label;
 
+    /// <summary>ASSIST-FURO-01: nome do campo da saída, um só para todos os furos passantes do plano.</summary>
+    public const string ExitField = "Saída dos furos passantes";
+
+    /// <summary>Algum furo do plano é passante, com a profundidade digitada ou, sem ela, a do plano: a revisão pede a saída.</summary>
+    public static bool NeedsExit(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, double> depths) =>
+        DepthsOf(plan).Any(d => d.Kind == JobOpKind.Drilling && AssistPlanner.IsThrough(depths.TryGetValue(d.Key, out double v) ? v : d.Presumed, current));
+
+    private static bool ValidExit(double? exit) => exit is { } e && double.IsFinite(e) && e >= 0;
+
     /// <summary>
     /// Tudo o que ainda falta para aplicar (lista vazia = pode aplicar). Diferente de <see cref="Review"/>, que para no primeiro
     /// problema, aqui entram todos: T no magazine, rotação, fixação, alturas Z e cada profundidade.
     /// </summary>
     public static IReadOnlyList<string> Missing(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
-        ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null, IReadOnlyDictionary<int, double>? rpmAdjust = null)
+        ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null, IReadOnlyDictionary<int, double>? rpmAdjust = null, double? exit = null)
     {
         var list = new List<string>();
         if (PlanValidity.CheckApply(plan, current) is { } stale)
@@ -171,6 +180,11 @@ public static class PlanReview
             }
         }
 
+        if (NeedsExit(plan, current, depths) && !ValidExit(exit))
+        {
+            list.Add($"{ExitField} (mm)");
+        }
+
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double v) || !double.IsFinite(v) || v <= 0)
@@ -179,7 +193,7 @@ public static class PlanReview
             }
         }
 
-        if (list.Count == 0 && Review(plan, current, positions, depths, release, heights, rpmAdjust) is { Ok: false } r2)
+        if (list.Count == 0 && Review(plan, current, positions, depths, release, heights, rpmAdjust, exit: exit) is { Ok: false } r2)
         {
             list.Add(r2.Error ?? "Revisão incompleta");
         }
@@ -189,11 +203,11 @@ public static class PlanReview
 
     /// <summary>
     /// Confere o plano (desatualização) e as profundidades digitadas e devolve as operações a aplicar, com
-    /// as profundidades confirmadas no lugar das presumidas. <paramref name="positions"/>: T digitado por ferramenta (F → T); sem ele, o sugerido. O plano em si não é alterado.
+    /// as profundidades confirmadas no lugar das presumidas. <paramref name="exit"/>: quanto o Ø cheio passa do fundo nos furos passantes (mm). <paramref name="positions"/>: T digitado por ferramenta (F → T); sem ele, o sugerido. O plano em si não é alterado.
     /// </summary>
     public static PlanReviewResult Review(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
         ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null,
-        IReadOnlyDictionary<int, double>? rpmAdjust = null, JobFixture? fixture = null, IReadOnlySet<int>? modelDepthKeys = null)
+        IReadOnlyDictionary<int, double>? rpmAdjust = null, JobFixture? fixture = null, IReadOnlySet<int>? modelDepthKeys = null, double? exit = null)
     {
         if (PlanValidity.CheckApply(plan, current) is { } stale)
         {
@@ -260,14 +274,28 @@ public static class PlanReview
                 return new PlanReviewResult(null, $"Bolsão \"{d.Label}\": a profundidade ({value:0.##} mm) passa da espessura do bruto ({current.Thickness:0.##} mm).");
             }
 
+            bool through = d.Kind == JobOpKind.Drilling && AssistPlanner.IsThrough(value, current);
+            if (through && !ValidExit(exit))
+            {
+                return new PlanReviewResult(null, $"{ExitField}: digite quantos milímetros o Ø cheio passa do fundo (zero ou mais).");
+            }
+
             foreach (int i in d.OperationIndexes)
             {
                 CamOperationSpec op = ops[i];
+                if (op.Drill is { } hole)
+                {
+                    // a profundidade digitada decide de novo se o furo é passante
+                    hole = hole with { TipThrough = through, Exit = through ? exit!.Value : 0 };
+                    op = CamJobInfo.SetMissing(op with { Drill = hole }, CamJobInfo.DrillExitField, false);
+                }
+
+                double below = op.Drill?.BelowBottom(op.Tool.Diameter) ?? 0;
                 // ASSIST-STEP-01: a profundidade digitada também precisa caber no comprimento de corte da ferramenta escolhida
                 if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F)?.CuttingLength is { } cutting
-                    && value - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
+                    && value + below - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
                 {
-                    return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {value:0.##} mm passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");
+                    return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {(below > 0 ? $"{value:0.##} mm mais {below:0.##} mm de ponta e saída" : $"{value:0.##} mm")} passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");
                 }
 
                 CamLevels levels = new(heights!.SafeZ, heights.ClearanceZ, heights.TopZ, heights.TopZ - value, Math.Min(op.Levels.StepDown, value));
