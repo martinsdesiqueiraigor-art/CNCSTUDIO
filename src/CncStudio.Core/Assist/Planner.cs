@@ -166,6 +166,15 @@ public static class AssistPlanner
             notes.Add($"{NameOf(t)} ficou fora da escolha: falta {string.Join(" e ", MissingData(t))}. Complete o cadastro no armário e sugira de novo.");
         }
 
+        // ASSIST-STEP-01: a ferramenta precisa cortar até o fundo sem a haste entrar na peça
+        static bool Reaches(BankTool t, double depth) => t.CuttingLength!.Value >= depth - 1e-9;
+
+        static string ShortBy(IEnumerable<BankTool> tools, double depth, string need)
+        {
+            BankTool longest = tools.OrderByDescending(t => t.CuttingLength).ThenBy(t => t.Number).First();
+            return $"precisa cortar {N(depth)} mm de profundidade e {NameOf(longest)} corta só {N(longest.CuttingLength!.Value)} mm (faltam {N(depth - longest.CuttingLength.Value)} mm). Cadastre {need} mais comprida no armário e sugira de novo.";
+        }
+
         var used = new Dictionary<int, CamTool>();
 
         // O T é só a posição no magazine: sugerido, e o usuário troca na revisão. O F diz qual é a ferramenta do armário
@@ -209,7 +218,7 @@ public static class AssistPlanner
 
         string MillNote(BankTool t, double limit) => t.Diameter!.Value <= limit + 1e-9
             ? $"Fresa {NameOf(t)} Ø{N(t.Diameter.Value)}: a maior do armário que cabe na região (limite Ø{N(limit)}). Critério só de geometria: não avalia material, balanço nem rigidez."
-            : $"Fresa {NameOf(t)} Ø{N(t.Diameter.Value)}: a menor do armário para o contorno (não há até Ø{N(limit)}). Critério só de geometria: não avalia material, balanço nem rigidez.";
+            : $"Fresa {NameOf(t)} Ø{N(t.Diameter.Value)}: a menor do armário para o contorno (não há até Ø{N(limit)} que alcance o fundo). Critério só de geometria: não avalia material, balanço nem rigidez.";
 
         CamLevels LevelsFor(double depth, CamTool tool)
         {
@@ -233,10 +242,22 @@ public static class AssistPlanner
                 continue;
             }
 
-            CamTool drill = Use(bankDrill, () => DrillTool(bankDrill), DrillNote(bankDrill, g.Key));
             foreach (Contour c in g)
             {
                 double depthHole = DepthOf(c, input.Thickness);
+                if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, depthHole)) is not { } reaching)
+                {
+                    string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, depthHole, "uma broca")}";
+                    if (!leftOut.Contains(text))
+                    {
+                        leftOut.Add(text);
+                    }
+
+                    continue;
+                }
+
+                bankDrill = reaching;
+                CamTool drill = Use(bankDrill, () => DrillTool(reaching), DrillNote(bankDrill, g.Key));
                 CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = input.Contours.ToList().IndexOf(c), Label = $"Furo Ø{N(g.Key)}" };
                 if (spec.Drill!.Peck == 0)
                 {
@@ -259,7 +280,8 @@ public static class AssistPlanner
             double limit = Math.Min(Math.Min(x1 - x0, y1 - y0) / 2, 20);
             CamOperationSpec? chosen = null;
             string? failure = null;
-            foreach (BankTool t in Fitting(mills, limit))
+            List<BankTool> reaching = mills.Where(t => Reaches(t, depthPocket)).ToList();
+            foreach (BankTool t in Fitting(reaching, limit))
             {
                 CamTool tool = MillTool(t);
                 CamLevels levels = LevelsFor(depthPocket, tool);
@@ -278,7 +300,9 @@ public static class AssistPlanner
             if (chosen is null)
             {
                 string size = $"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)})";
-                leftOut.Add(failure is null
+                leftOut.Add(failure is null && Fitting(mills, limit).ToList() is { Count: > 0 } tooShort
+                    ? $"{size}: {ShortBy(tooShort, depthPocket, "uma fresa de topo")}"
+                    : failure is null
                     ? $"{size}, sem ferramenta. Cadastre uma fresa de topo até Ø{N(limit)} no armário e sugira de novo."
                     : $"{size}: nenhuma fresa de topo do armário serve ({failure}). Cadastre uma menor e sugira de novo.");
             }
@@ -292,8 +316,9 @@ public static class AssistPlanner
         (double ox0, double oy0, double ox1, double oy1) = outer.BoundsXY();
         bool outerOk = false;
         const double contourLimit = 12;
-        List<BankTool> contourMills = Fitting(mills, contourLimit).ToList();
-        if (contourMills.Count == 0 && mills.OrderBy(t => t.Diameter).ThenBy(t => t.Number).FirstOrDefault() is { } smallest)
+        List<BankTool> longMills = mills.Where(t => Reaches(t, input.Thickness)).ToList();
+        List<BankTool> contourMills = Fitting(longMills, contourLimit).ToList();
+        if (contourMills.Count == 0 && longMills.OrderBy(t => t.Diameter).ThenBy(t => t.Number).FirstOrDefault() is { } smallest)
         {
             contourMills.Add(smallest);
         }
@@ -316,6 +341,8 @@ public static class AssistPlanner
         {
             leftOut.Add(mills.Count == 0
                 ? $"Contorno da peça, sem ferramenta. Cadastre uma fresa de topo até Ø{N(contourLimit)} no armário e sugira de novo."
+                : longMills.Count == 0
+                ? $"Contorno da peça: {ShortBy(mills, input.Thickness, "uma fresa de topo")}"
                 : "Contorno da peça: nenhuma fresa de topo do armário serve. Cadastre uma menor e sugira de novo.");
         }
 
