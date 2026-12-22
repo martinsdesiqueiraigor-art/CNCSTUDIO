@@ -11,7 +11,9 @@ Testes autorizados a mudar: nenhum
 - O Code continua com o DNC pela porta serial, por cabo (DNC-01 e DESK-DNC-01). O aparelho é separado.
 - O aparelho fica na máquina. Os programas ficam num **pendrive** espetado nele, e ele entrega à máquina pela RS-232.
 - Sem Wi-Fi na primeira versão (pode voltar depois, ver "Depois").
-- Ainda falta: quais máquinas e o conector de cada uma (DB9 ou DB25, macho ou fêmea).
+- Conector na máquina: **DB25 fêmea**.
+- A caixa também **recebe** programas da máquina e grava no pendrive.
+- **Suposição (a confirmar):** uma máquina só, o torno MCS. Os ajustes de porta vêm do parâmetro dessa máquina (tabela do CIMCO de 13/12: XON/XOFF, 9600, 8N1 ou 7E2).
 
 ## Como funciona
 1. No PC, o Igor copia os programas para o pendrive (como hoje para qualquer pendrive) e, uma vez por máquina, o arquivo de perfil `casillas-dnc.json`.
@@ -32,7 +34,19 @@ Testes autorizados a mudar: nenhum
 | Placa Espressif **ESP32-S3-USB-OTG** | Já tem entrada USB-A que alimenta o pendrive (5 V, até 500 mA), tela de 1,3", botões OK/▲/▼/Menu e encaixe de microSD. Monta sem solda na parte do pendrive. | DigiKey US$ 35 + frete e imposto de importação; há anúncio no Mercado Livre (preço não conferido) |
 | Conversor RS-232 MAX3232 com DB9 fêmea | Nível RS-232 para a máquina; 4 fios (3,3 V, GND, TX, RX) nos pinos livres GPIO47/48 da placa | Usinainfo R$ 11,61 (chegada 04/01) |
 | Carregador USB 5 V comum | Alimenta a caixa; carregador de celular já é isolado da rede | qualquer |
-| Caixa, pendrive, cabo até a máquina | O cabo depende do conector de cada máquina (null modem DB9 2↔3, 3↔2, 5↔5; MCS antigo DB25 2↔2, 3↔3, 5↔7) | a definir |
+| Cabo DB9 macho ↔ DB25 macho, blindado, até 10 m | Liga o conversor da caixa (DB9 fêmea) à máquina (DB25 fêmea); pinagem abaixo | montar ou mandar fazer |
+| Caixa e pendrive | | a definir |
+
+### Cabo até a máquina (DB25 fêmea)
+A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12):
+| Caixa (DB9) | Máquina (DB25) |
+|---|---|
+| 2 (RX) | 2 (TX) |
+| 3 (TX) | 3 (RX) |
+| 5 (GND) | 7 (GND) |
+- Malha ligada ao corpo do conector só no lado da máquina.
+- Conferir antes de ligar: alguns módulos MAX3232 com DB9 fêmea vêm com 2 e 3 trocados. Com o Testar cabo e o jumper 2–3 no próprio módulo, e depois medindo qual pino tem tensão negativa parado (é o TX), se confirma.
+- Se a máquina esperar os sinais de controle, no lado da máquina fecham-se 4–5 (RTS–CTS) e 6–8–20 (DSR–DCD–DTR). Conferir no manual do MCS; com XON/XOFF normalmente não precisa.
 
 **Por que essa placa e não a DevKitC-1 da versão anterior:** a ESP32-S3 continua sendo o chip certo (USB host nativo, a Espressif tem o exemplo de pendrive `usb_host_msc`). A DevKitC-1 (R$ 135,79, Baú da Eletrônica) não alimenta o pendrive sozinha e não tem tela nem botões: seria preciso soldar a alimentação do USB, um display e botões. A placa USB-OTG já traz tudo isso.
 **Isolação:** não achei módulo RS-232 isolado pronto no Brasil. Como a caixa não liga no PC, a alimentação por carregador isolado evita o laço de terra entre PC e máquina. Um RS-232 isolado (ADM3251E) fica para uma placa própria, se a caixa virar produto.
