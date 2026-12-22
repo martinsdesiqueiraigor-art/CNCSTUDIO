@@ -59,3 +59,62 @@ public class TornoVinculos01OrderTests
         Assert.Equal(Program(T1()), Program(job));
     }
 }
+
+/// <summary>TORNO-VINCULOS-01 S2: prolongamento da entrada e da saída do perfil.</summary>
+public class TornoVinculos01LeadTests
+{
+    private static LatheTool Tool => new(1, "T", 200, 3000, 0);
+
+    private static LatheProfile Profile() => LatheProfile.From(
+        [Segment2.Line(new(0, 10), new(-20, 10)), Segment2.Line(new(-20, 10), new(-20, 15))], out _)!;
+
+    private static LatheCycle Cycle(TurningParams p)
+    {
+        LatheResult result = LatheOperations.Turning(Profile(), Tool, 50, 40, p);
+        Assert.True(result.Ok, result.Error);
+        return result.Operation!.Cycle!;
+    }
+
+    [Fact]
+    public void Prolonga_em_linha_com_o_primeiro_e_o_ultimo_trecho()
+    {
+        LatheCycle cycle = Cycle(new TurningParams(30) { LeadIn = 1, LeadOut = 2 });
+        Assert.Equal((1, 10), (cycle.Profile.Start.X, cycle.Profile.Start.Y));
+        Assert.Equal((-20, 17), (cycle.Profile.End.X, cycle.Profile.End.Y));
+        Assert.Equal(3, cycle.StartZ);
+        Assert.Equal(19, cycle.StartR); // a saída passa do bruto (R15): a partida se afasta junto
+    }
+
+    [Fact]
+    public void Sem_prolongamento_fica_como_antes()
+    {
+        LatheCycle cycle = Cycle(new TurningParams(30));
+        Assert.Equal(2, cycle.Profile.Segments.Count);
+        Assert.Equal((2, 17), (cycle.StartZ, cycle.StartR));
+    }
+
+    [Fact]
+    public void Arco_sai_pela_tangente()
+    {
+        LatheProfile arc = LatheProfile.From([Segment2.Arc(new(0, 10), new(-5, 15), new(-5, 10), true)], out _)!;
+        LatheProfile longer = arc.Extended(0, 3);
+        Assert.Equal(-8, longer.End.X, 6);
+        Assert.Equal(15, longer.End.Y, 6);
+    }
+
+    [Fact]
+    public void Prolongamento_invalido_nao_gera()
+    {
+        Assert.False(LatheOperations.Turning(Profile(), Tool, 50, 40, new TurningParams(30) { LeadIn = -1 }).Ok);
+    }
+
+    [Fact]
+    public void Grava_so_quando_informado_e_volta_igual()
+    {
+        LatheJob job = LatheJobJson.FromJson(PecasTeste.T1Part.Read("T1.casillas-job")).Job!;
+        Assert.DoesNotContain("leadOut", LatheJobJson.ToJson(job));
+        int i = job.Operations.FindIndex(o => o.Turning is not null);
+        job.Operations[i] = job.Operations[i] with { Turning = job.Operations[i].Turning! with { LeadOut = 2 } };
+        Assert.Equal(2, LatheJobJson.FromJson(LatheJobJson.ToJson(job)).Job!.Operations[i].Turning!.LeadOut);
+    }
+}

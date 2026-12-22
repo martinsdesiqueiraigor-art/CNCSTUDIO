@@ -212,6 +212,17 @@ public static class LatheJobJson
                 ["roughFeed"] = t.RoughFeed,
                 ["finishFeed"] = t.FinishFeed,
             };
+            // TORNO-VINCULOS-01: só grava o prolongamento informado
+            if (t.LeadIn != 0)
+            {
+                o["turning"]!["leadIn"] = t.LeadIn;
+            }
+
+            if (t.LeadOut != 0)
+            {
+                o["turning"]!["leadOut"] = t.LeadOut;
+            }
+
             // TORNO-TNR-01: só grava quando há compensação (ausente = nenhuma, o arquivo antigo grava igual)
             if (t.Compensation != NoseCompensation.None)
             {
@@ -538,6 +549,8 @@ public static class LatheJobJson
                             _ => throw new CamJobJson.FormatException("Modo do rebaixo desconhecido."),
                         },
                     RestOnly = tu["restOnly"] is not null && CamJobJson.Bool(tu, "restOnly"),
+                    LeadIn = tu["leadIn"] is null ? 0 : CamJobJson.Num(tu, "leadIn"),
+                    LeadOut = tu["leadOut"] is null ? 0 : CamJobJson.Num(tu, "leadOut"),
                 },
             };
         }
