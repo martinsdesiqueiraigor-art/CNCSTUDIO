@@ -636,12 +636,13 @@
         </DockPanel>
         <!-- SETUP-DESK-01: Setup de Usinagem no lugar do gráfico, ao lado do programa -->
         <ContentControl x:Name="SetupHost" IsVisible="False" />
-        <!-- DESK-CICLOS-01: gaveta de ciclos à direita, por cima do gráfico (o editor fica visível) -->
-        <ContentControl x:Name="CycleHost" IsVisible="False" HorizontalAlignment="Right" />
         <!-- DESK-DNC-01: aba Máquina (DNC) no lugar do gráfico, ao lado do programa -->
         <ContentControl x:Name="MachineHost" IsVisible="False" />
       </Panel>
       </DockPanel>
+      <!-- DESK-CICLOS-01: gaveta de ciclos à direita, por cima do que estiver lá (gráfico ou editor);
+           fora da coluna do gráfico para abrir também na aba Editar, onde o gráfico some -->
+      <ContentControl x:Name="CycleHost" Grid.Column="0" Grid.ColumnSpan="3" IsVisible="False" HorizontalAlignment="Right" />
     </Grid>
 
     <!-- Barra de status. DESK-FAIXA-01 S2: Ln/Col e o arquivo são botões discretos (Ir para linha; abrir a pasta) -->
