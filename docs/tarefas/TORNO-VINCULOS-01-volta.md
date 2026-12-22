@@ -8,7 +8,7 @@
 **Arquivos:** `Core/Cam/Lathe.cs`, `LatheJob.cs`, `LatheJobJson.cs`, `LathePost.cs`; `App/Modules/LatheJobView.Props.cs`, `OpTabs.cs`; `TornoVinculos01Tests.cs` (novo); ficha e Volta.
 
 **Testes:**
-- Aprovados: suíte completa do Core (@@N@@); build do App.
+- Aprovados: suíte completa do Core (2.985, 2 pulados); build do App.
 - Reprovados: nenhum.
 - Não executados: testes de STEP; build da web (fica com a Prévia).
 - Teste mestre (8 G-codes): verde.
