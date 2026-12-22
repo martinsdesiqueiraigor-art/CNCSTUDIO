@@ -31,12 +31,13 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 3. Corretor: na T2 digite 12 → a linha muda para "T0212" → Aplicar. No trabalho, escolha a T2 de novo no banco (operação 3, acabamento) → Código NC: `T0212 (Acabamento ext. R0.4)`. Volte o corretor a vazio, escolha de novo: `T0202`.
 4. Código NC do T1 (sem mexer em nada): linhas 7 a 15 =
    - `(BRUTO D50 X 90 EM Z1)`
-   - `(FERRAMENTA T1 DESBASTE-EXTERNO DCMT11T308 R0.8 DIR REF PONTA SUP SDJCR2525M11)`
-   - `(FERRAMENTA T2 DESBASTE-EXTERNO VCMT160404 R0.4 DIR REF PONTA SUP SVJCR2525M16)`
-   - `(FERRAMENTA T3 BEDAME-EXTERNO L3 DIR REF FRENTE SUP MGEHR2525-3)`
-   - `(FERRAMENTA T4 ROSCA-EXTERNA A60 DIR REF PONTA SUP SER2525M16)`
-   - `(FERRAMENTA T5 BROCA D6 A90)` e `(FERRAMENTA T6 BROCA D12 A118)`
-   - `(FERRAMENTA T8 BEDAME-FACE L3 DIR REF FRENTE SUP MGEHR2525-3)` (bedame de face desde a TORNO-BEDAME-FACE-01) e `(FERRAMENTA T9 ...)` igual à T3.
+   - `(FERRAMENTA T1 DESBASTE-EXTERNO DCMT11T308 R0.8 DIR REF PONTA SUP SDJCR2525M11 F1)`
+   - `(FERRAMENTA T2 DESBASTE-EXTERNO VCMT160404 R0.4 DIR REF PONTA SUP SVJCR2525M16 F2)`
+   - `(FERRAMENTA T3 BEDAME-EXTERNO L3 DIR REF FRENTE SUP MGEHR2525-3 F3)`
+   - `(FERRAMENTA T4 ROSCA-EXTERNA A60 DIR REF PONTA SUP SER2525M16 F4)`
+   - `(FERRAMENTA T5 BROCA D6 CORTE12 A90 F5)` e `(FERRAMENTA T6 BROCA D12 CORTE120 A118 F6)`
+   - `(FERRAMENTA T7 DESBASTE-INTERNO CCMT060204 R0.4 DIR REF PONTA SUP S08H-SCLCR06 F7)`
+   - `(FERRAMENTA T8 BEDAME-FACE L3 DIR REF FRENTE SUP MGEHR2525-3 F8)` (bedame de face desde a TORNO-BEDAME-FACE-01) e `(FERRAMENTA T9 ...)` igual à T3, com F9. O F é a ferramenta no armário (desde a TORNO-BANCO-01).
    Nenhum `G00` igual ao anterior em seguida (ex.: no faceamento sai um só `G00 X54. Z3.`).
 5. Mudar o banco depois: no banco, troque o raio da T2 para 0,8 e Aplicar. O trabalho salvo continua com `R0.4` no cabeçalho. Na operação 3, a aba Ferramenta mostra "Do banco: VCMT 160404 · R0,4 · direita · ponta teórica · suporte SVJCR 2525M16 · T0202". Escolha a T2 de novo no banco → `R0.8`. (Desfaça depois: raio 0,4.)
 6. Code sem pacote: copie só o `T1.nc` para uma pasta sem o `.casillas-cam` e abra no Code → a barra Ø50 × 90 aparece com a face em Z+1 (Z de −89 a +1).

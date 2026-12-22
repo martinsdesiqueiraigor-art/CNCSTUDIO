@@ -26,7 +26,7 @@
 - Os itens iniciais das bibliotecas são rascunho, sem revisão.
 
 ## Falta conferir
-- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) o plano da F1 em STEP (ASSIST-STEP-01), a saída dos furos passantes (ASSIST-FURO-01) a morsa (ASSIST-FIXAR-01) e o plano do torno (ASSIST-TORNO-01).
+- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01), o plano da F1 em STEP (ASSIST-STEP-01), a saída dos furos passantes (ASSIST-FURO-01), a morsa (ASSIST-FIXAR-01) e o plano do torno (ASSIST-TORNO-01).
 - Revisão dos dados de material, morsa e castanha pelo Igor.
 
 ## Próximos passos

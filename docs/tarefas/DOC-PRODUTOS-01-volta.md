@@ -25,3 +25,5 @@
 3. Conferir as mudanças em `CLAUDE.md` e `decisoes.md`, que são regras.
 
 **Complemento (22/12, depois do PR 336, com o OK do Igor):** licença do README como "todos os direitos reservados" e `docs/tarefas/MODELO.md` apagado. Fichas antigas que citam esse arquivo ficam como histórico; o modelo atual é `_MODELO.md`.
+
+**Complemento (22/12, PRs 338 a 356, a pedido do Igor):** CAM, Assist, DNC, Code web e desktop, índice, `ESTADO.md`, `CAM-estado.md`, `decisoes.md`, roteiros F1 e T1 e as novidades da 1.3.0 atualizados pelas Voltas. Só documentos: nenhum teste rodado. As linhas do cabeçalho no roteiro da T1 foram conferidas com o `T1.nc`.

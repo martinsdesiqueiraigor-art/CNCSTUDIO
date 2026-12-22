@@ -9,8 +9,9 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 - **Início:** programa novo de fresa ou torno, recentes, exemplos, comparar, arrastar arquivo.
 - **Editor em abas**, com faixa de ferramentas por tela (Editar, Dividida, Simular), marcas de erro e aviso, busca, renumeração com prévia e foco (F11).
 - **Simulação 2D e 3D** na placa de vídeo, pelo tempo de máquina. Sem placa compatível, o desenho passa para a CPU.
-- **Setup de Usinagem ao lado do programa:** bruto, fixação, posição e ferramentas, com a faixa Conferência e "Gravar no programa".
-- **Ciclos do torno Fanuc**, estatísticas por ferramenta e por operação, folha de setup e comparar.
+- **Setup de Usinagem ao lado do programa:** bruto, fixação, posição e ferramentas, com a faixa Conferência e "Gravar no programa". Na fresa, o T sem dados ganha "Do armário…".
+- **Diâmetro da fresa:** vem do programa, do Setup ou do CAM, nunca do número do banco. Um aviso lista os T sem Ø, que usam 10 mm.
+- **Ciclos do torno Fanuc** (a gaveta abre também na tela Editar), estatísticas por ferramenta e por operação, folha de setup e comparar.
 - **Máquina:** ver [dnc.md](dnc.md).
 - **Ajuda (?)** com atalhos, códigos do controle e ciclos; F1 explica o código no cursor.
 - **Config.** em página, com exportar e importar para outro PC. Tema escuro, claro e CMYK.
@@ -31,6 +32,7 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 - Conta real: criar, confirmar, código de licença e uso offline.
 - 3D: alta definição, cotas, play e pausa, ponta da pastilha da T1.
 - Janelas de abrir e salvar, mouse e teclado, janela voltando no lugar.
+- O que entrou em 22/12 no CAM, no Assist, no Macro e no Setup.
 - DNC com cabo e os roteiros da F1 e da T1 (`docs/testes/`).
 
 ## Próximos passos

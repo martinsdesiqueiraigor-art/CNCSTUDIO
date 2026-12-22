@@ -11,6 +11,7 @@
 - **Setup de Usinagem:** bruto, zero, fixação e ferramentas desenhadas; pastilha por listas ISO; suporte de rosca do catálogo; grava bruto e ferramentas no cabeçalho do programa.
 - **Ajuda de ciclos** do torno Fanuc: G70 a G76, G90, G92 e G94, com desenho, leitura do programa e atualização.
 - **Estatísticas, folha de setup (PDF), comparar programas, biblioteca de arquivos e exemplos**, incluindo as peças de teste F1 e T1.
+- **Máquina:** envio e recepção pela RS-232, ver [dnc.md](dnc.md).
 - **Conta:** a mesma da plataforma, com teste de 30 dias. Sem conta dá para abrir e editar.
 
 ## Controles
@@ -41,6 +42,7 @@ Fanuc, Siemens e **MCS série 500** (torno). O controle vem da extensão e do te
 - No torno, a pastilha corta pela forma quando a ferramenta está cadastrada ou vem no cabeçalho. Sem isso, o corte é só pela ponta.
 - A rosca no 3D aparece em anéis, sem a hélice.
 - Tempo estimado sem aceleração da máquina.
+- Aba aberta durante uma publicação pode misturar versão velha e nova: recarregar a página.
 
 ## Falta conferir
 - Cadastro, teclado e toque em mais celulares.
