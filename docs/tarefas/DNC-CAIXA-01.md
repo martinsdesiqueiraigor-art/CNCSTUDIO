@@ -73,7 +73,7 @@ A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12
 **Isolação:** não achei módulo RS-232 isolado pronto no Brasil. Como a caixa não liga no PC, a alimentação por carregador isolado evita o laço de terra entre PC e máquina. Um RS-232 isolado (ADM3251E) fica para uma placa própria, se a caixa virar produto.
 
 ## Fatias
-**A1 · Montagem de bancada.** Lista de peças, ligação MAX3232 ↔ placa, foto, roteiro de gravação do firmware pelo USB. Igor compra e monta.
+**A1 · Montagem de bancada.** Lista de peças, ligação MAX3232 ↔ placa, foto, roteiro de gravação do firmware pelo USB. Igor compra e monta. Feita em 22/12: `docs/hardware/dnc-caixa/montagem.md`.
 **A2 · Firmware base.** Perfil (lê `casillas-dnc.json`), envio e recepção RS-232 com XON/XOFF ou RTS/CTS, Testar cabo, registro das transmissões no pendrive (`casillas-dnc-registro.txt`). Teste: jumper 2–3 e depois a máquina.
 **A3 · Pendrive e tela.** Lista de programas, escolher, confirmar, progresso, pausa, Parar, Receber gravando no pendrive, mensagens de problema com a linha.
 **A4 · Exportar perfil no Code.** Campo Gotejamento no perfil (Core, com teste) e botão Exportar no web e no desktop (só grava o arquivo; não muda o envio por cabo).
