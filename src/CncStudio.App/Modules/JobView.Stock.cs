@@ -252,6 +252,12 @@ public partial class JobView
     /// <summary>Selos, seção das propriedades e rodapé depois de um cálculo (sem refazer a árvore).</summary>
     private void ShowStockStates()
     {
+        // FRESA-VALIDAR-01: o comparativo terminou (ou foi esquecido): o painel Validar aberto se refaz
+        if (_validarOpen && !_stockBusy)
+        {
+            BuildProps();
+        }
+
         foreach ((int index, Border chip) in _stockChips)
         {
             PaintStockChip(index, chip);

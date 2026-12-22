@@ -56,7 +56,7 @@ internal static class F1Part
             new BankTool(2) { Name = "Topo D6", Type = BankToolType.EndMill, Diameter = 6, Flutes = 3, CuttingLength = 18, OverallLength = 60, Rpm = 12000, FeedXY = 1500, FeedZ = 400 },
             new BankTool(3) { Name = "Broca D9", Type = BankToolType.Drill, Diameter = 9, TipAngle = 118, CuttingLength = 60, OverallLength = 125, Rpm = 3500, FeedXY = 350, FeedZ = 350 },
             new BankTool(4) { Name = "Broca D6.8", Type = BankToolType.Drill, Diameter = 6.8, TipAngle = 118, CuttingLength = 40, OverallLength = 90, Rpm = 4500, FeedXY = 400, FeedZ = 400 },
-            new BankTool(5) { Name = "Centro D6 90", Type = BankToolType.CenterDrill, Diameter = 6, TipAngle = 90, Rpm = 6000, FeedXY = 600, FeedZ = 300 },
+            new BankTool(5) { Name = "Centro D6 90", Type = BankToolType.CenterDrill, Diameter = 6, TipAngle = 90, CuttingLength = 12, Rpm = 6000, FeedXY = 600, FeedZ = 300 },
             new BankTool(6) { Name = "Esferica D6", Type = BankToolType.BallEndMill, Diameter = 6, CuttingLength = 12, OverallLength = 60, Rpm = 12000, FeedXY = 2000, FeedZ = 500 },
             new BankTool(7) { Name = "Broca D6", Type = BankToolType.Drill, Diameter = 6, TipAngle = 118, CuttingLength = 30, OverallLength = 80, Rpm = 5000, FeedXY = 400, FeedZ = 400 },
         ],
