@@ -10,7 +10,7 @@
 - **Comprimento de corte:** ferramenta que não alcança o fundo não entra; a tela diz quantos milímetros faltam. Vale para DXF e STEP.
 - **Furo passante:** a ponta da broca desce além do fundo, mais a saída que você digita na revisão (uma para todos os furos). Vale quando a profundidade é igual à espessura da peça; mais fundo que isso fica como digitado.
 - **Bolsão de canto pequeno e canal:** desbaste adaptativo, com a fresa maior no desbaste e a que entra no canto só no resto. Largura de corte sugerida: 15% do diâmetro.
-- **Orçamento:** usa o tempo da simulação e os valores digitados pelo usinador, e gera a proposta.
+- **Orçamento:** usa o tempo simulado do Trabalho fresa do CAM ou do programa aberto no Code (o usuário escolhe) e os valores digitados pelo usinador, e gera a proposta. Avisa as partes que o plano aplicado deixou fora e quando o resultado ficou desatualizado.
 - **Bibliotecas:** materiais, morsas e castanhas de torno, com arquivo próprio para salvar e abrir.
 - **Teste rápido:** sugere o corte e a fixação pela medida da peça.
 
