@@ -5,8 +5,11 @@
 - S2: o porta é conferido contra o material, operação por operação, junto com o corte.
 - S3: o Validar mostra ✓, "encosta no material: op. N" com "Ir ao campo", ou "não conferido" dizendo o que falta e em quais F.
 
+**Arquivos:** `Core/Cam/ToolBank.cs`, `ToolBankJson.cs`, `CamStockTimeline.cs`, `CamStockTimeline.Holder.cs` (novo), `CamJobValidation.cs`; `App/Modules/ToolBankView.cs`, `JobView.Validar.cs`; `CamSuporte01Tests.cs` (novo); ficha e Volta.
+
 **Testes:**
-- Aprovados: suíte completa do Core; build do App.
+- Aprovados: suíte completa do Core, 2.966 (2 pulados), já com o dev atual; build do App.
+- Reprovados: nenhum no final. Uma versão do texto da linha quebrou um teste existente; voltei ao texto antigo.
 - Teste mestre (8 G-codes): verde, arquivos intactos.
 - Não executados: testes de STEP; build da web (fica com a Prévia).
 - Testes existentes alterados: nenhum. Novos: `CamSuporte01Tests`.
