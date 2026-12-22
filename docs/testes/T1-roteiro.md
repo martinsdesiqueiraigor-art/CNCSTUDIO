@@ -5,7 +5,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 ## A. Abrir e gerar
 1. CAM → Torno → Abrir trabalho → `T1.casillas-job`. Faixa: perfil com 7 trechos (chanfro, Ø30, arco R2, face, Ø40, cone, Ø46), barra Ø50 × 90 com 1 mm na face, 10 operações (desde a TORNO-PERFIL-01: Peça com contorno de fora, furo e face; operação 8 "INTERNO D18").
 2. Banco de torno: Ferramentas → Importar banco → `T1.casillas-ferramentas`; ativo no trabalho.
-3. Código NC → Copiar: igual ao `T1.nc` (182 linhas desde a TORNO-TNR-01).
+3. Código NC → Copiar: igual ao `T1.nc` (202 linhas).
 4. Avisos esperados: canal de face e sangramento "G-code novo, nunca rodado em máquina"; sangramento até o centro (a peça cai).
 
 ## B. DXF
@@ -13,15 +13,15 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 
 ## C. Code
 1. "Enviar ao Code para simular" → ⏭ (fim) → 3D: barra Ø50 com o perfil, canal de alívio, rosca, interno Ø18 × 15, furo Ø12, canal de face e a peça sangrada em Z−70.
-2. Canal de face (TORNO-BEDAME-FACE-01): no 3D, anel Ø21–27 com 3 mm de fundo na face, entre o furo Ø18 e o Ø30; o furo continua inteiro. Nenhum rápido marcado na linha 162 (`G00 X27. Z2.`).
-3. Esperado hoje (achados): rápido marcado no material na linha 26 (recuo do faceamento: o simulador só corta na ponta); o canal de alívio só aparece no começo (o pacote já leva a largura do bedame desde a TORNO-FERR-01, mas o simulador ainda corta só no ponto: CODE-TORNO-01).
+2. Canal de face (TORNO-BEDAME-FACE-01): no 3D, anel Ø21–27 com 3 mm de fundo na face, entre o furo Ø18 e o Ø30; o furo continua inteiro. Nenhum rápido marcado nas linhas 162 e 170 (`G00 X27. Z2.`).
+3. Desde a CODE-TORNO-01 o corte é pela forma da pastilha e do bedame: nenhum rápido no material. Se aparecer algum no `.exe`, anotar a linha.
 
 ## D. Achados conhecidos (TESTE-T1-01)
-1. Simulador do torno corta só na fatia da ponta (faceamento deixa a camada da frente; rápido em Z+0,5 conta como no material).
+1. ~~Simulador do torno corta só na fatia da ponta~~: resolvido na CODE-TORNO-01 (parte I).
 2. ~~Raio da ponta não muda o percurso~~: resolvido na TORNO-TNR-01 (compensação no computador nas operações 2 e 3; parte F).
 3. ~~O comentário do bruto do torno não traz a posição~~: resolvido na TORNO-FERR-01 (`(BRUTO D50 X 90 EM Z1)`; parte E).
-4. Bedame: a largura já vai no pacote e no cabeçalho (TORNO-FERR-01); o simulador ainda corta o canal só no ponto programado (CODE-TORNO-01).
-5. Rosca sem canal de alívio não avisa (sugestão).
+4. ~~Bedame cortava só no ponto programado~~: resolvido; a largura vem do pacote ou do cabeçalho.
+5. ~~Rosca sem canal de alívio não avisa~~: resolvido na TORNO-RESTO-01 (parte K).
 6. ~~Um perfil só por trabalho~~: resolvido na TORNO-PERFIL-01 (contorno de fora, furo e face; trechos e limites por operação; parte G).
 7. ~~Rápido repetido e G1 parado~~: resolvido na TORNO-FERR-01 (o `G1 X10. Z-70.` do sangramento não é parado: desce de Ø10,4 a Ø10 depois do quebra-cavaco).
 
@@ -48,7 +48,7 @@ Para rodar pela tela a cada ficha do torno. Arquivos em `tests/pecas-teste/T1/` 
 4. Clique **Nenhuma**: Info em amarelo e o aviso "Sem compensação do raio da ponta…" na lista. Volte para **No computador**.
 5. Banco: T2 com raio 0,8 → Aplicar; na operação 3, escolha a T2 de novo: só o acabamento muda (arco `I1.2`). Desfaça (raio 0,4 e escolher de novo).
 6. Operação de torneamento nova (Operações ▾ → torneamento): nasce com **No computador**; sem ferramenta do banco com raio e referência, fica com o erro "Falta o raio da ponta ou a referência…".
-7. No Code (achado 1, ainda aberto): o cone simulado fica em Ø42,5 no meio, porque o simulador corta só pela ponta programada; na máquina a pastilha deixa Ø43.
+7. No Code, conferir o Ø no meio do cone. O valor antigo (Ø42,5, corte só pela ponta) é de antes da CODE-TORNO-01; na máquina a pastilha deixa Ø43.
 
 ## G. Contornos, trechos e limites (TORNO-PERFIL-01)
 1. Abra o `T1.casillas-job`: na árvore, "Peça" com Contorno de fora (7 trechos), Furo (5 trechos) e Face, e as 10 operações; no desenho, o contorno de fora em azul, o furo em verde, a face em lilás e a barra tracejada.

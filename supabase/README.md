@@ -2,7 +2,12 @@
 
 > **Aviso (PLAT-08, nov/2026):** o web do Code agora usa o projeto Supabase **"Casillas"** (conta única da plataforma, teste de **30 dias**).
 > No painel desse projeto: **Site URL** `https://code.casillas.com.br`; **Redirect URLs** com `https://code.casillas.com.br/**` (os endereços antigos, como `https://casillas-code.pages.dev/**`, continuam na lista).
-> O texto abaixo descreve o projeto antigo "Casillas Code" e fica como histórico.
+> A web e o desktop perguntam a situação da conta pela função `platform_access_v1` (teste ou licença por módulo). Limite: 2 aparelhos no total, até 7 dias sem internet.
+> O SQL desse projeto não fica neste repositório, que é público.
+
+# Histórico: projeto antigo "Casillas Code"
+
+O que vem abaixo, inclusive o teste de 14 dias, o endereço `casillas-code.pages.dev` e a pasta `migrations/`, é do projeto antigo.
 
 Projeto próprio (separado do Casillas), região São Paulo (`sa-east-1`), plano gratuito.
 

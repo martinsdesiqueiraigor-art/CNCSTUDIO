@@ -1,4 +1,6 @@
 # Ficha TORNO-PERFIL-02 (versão enxuta da de 02/12)
+> Histórico: a tarefa foi feita no PR 266 (10/12). Valem `docs/tarefas/TORNO-PERFIL-02.md` e a Volta dela.
+
 G · base antiga `c753ddb` (rever) · ramo `ajuste-TORNO-PERFIL-02`
 
 **Objetivo:** frente da castanha e folga; bruto maciço ou tubo; desenho com castanha, folga e cotas; botão Validar; aba Sequência editável com motivo da pendência.

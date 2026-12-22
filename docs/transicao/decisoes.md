@@ -1,4 +1,4 @@
-# Decisões vigentes (enxutas, 09/12/2026)
+# Decisões vigentes (enxutas, 22/12/2026)
 
 ## Método
 - Nada de código sem autorização. "Comente e aguarde" = só comentar.
@@ -17,11 +17,13 @@
 ## Git
 - `ajuste-<ID>` (código) ou `doc-<ID>` → PR rascunho para o `dev` → `dev` entra na `main` por PR.
 - **Merge na `main` publica a web na hora.**
-- CNCSTUDIO está **privado** (09/12).
+- CNCSTUDIO está **público** (10/12): nada de preço, estratégia ou SQL de licença.
+- A Prévia só roda em `dev`, `ajuste-*`, `fase-*` e `ext-*`. Em ramo `claude/*`, os testes ficam com o Claude até o merge no `dev`.
+- Documentação por produto em `docs/produtos/` (22/12). CNCSTUDIO é o repositório principal; Calculadoras, site e Fábrica continuam nos deles, com link.
 
 ## Técnicas
 - Um Core só em C#/.NET. Nada suposto: campo vazio = Incompleta e trava Gerar; Salvar nunca trava.
-- Sem usuários ainda: não precisa manter arquivo antigo abrindo ou gerando igual (28/11). O `CLAUDE.md` diz o contrário: conferir com o Igor.
+- Sem usuários ainda: não precisa manter arquivo antigo abrindo ou gerando igual (28/11). Confirmado em 10/12.
 - G-code: comentários sem acento, ponto decimal, "Simule antes de rodar na máquina".
 - Simulação é verificação, nunca garantia; primeira execução em máquina no ar.
 - Tela mínima 1280×720. Servidor decide teste e licença; nenhum segredo no cliente; offline 7 dias.
@@ -31,13 +33,16 @@
 ## Produto
 - Casillas CNC; Cloudflare Pages. Conta e licença únicas; teste de 30 dias; 2 aparelhos.
 - Desktop com o pesado (CAM, Assist). Code web é produto à parte do desktop.
+- O Code desktop segue o visual da web e funciona sem internet (19/12). Os módulos ficam na coluna da esquerda (21/12).
+- Macro e Otimizador viram recursos do Code; o CAM rápido da web sai depois que o 4º eixo passar para o Macro (18/12). Ainda não feito.
+- Calculadoras: entregar só a versão enxuta (18/12). Ainda não feito.
 - CAM como os de mercado (referência Fusion); aceite pela peça-teste.
 - Z0 no topo da peça pronta; máquina do Igor Fanuc 21i, sem G68.2 nem TCP.
 - CAM → Code por `.casillas-cam` ao lado do programa.
 - Não vende agora. Preço público só o da página de vendas.
 
 ## Torno
-- Refazer por etapas: FERR-01 (feita) → TNR-01 (feita) → PERFIL-01 (feita) → **PERFIL-02** → 3D-01 → CODE-TORNO-01 → RESTO-01.
+- Refazer por etapas: FERR-01 (feita) → TNR-01 (feita) → PERFIL-01 → PERFIL-02 → CODE-TORNO-01 → 3D-01 → RESTO-01. **Todas feitas** (10/12).
 - Compensação padrão "No computador"; por operação "No comando" (só acabamento) ou "Nenhuma".
 - Valores de fábrica digitados; limite de rotação obrigatório; sangramento é a última operação.
 - Bancos de fresa e torno separados. O T é posição no magazine. MAT-01 (corte por material) depois, nunca sugerido.
@@ -47,8 +52,9 @@
 - Autorizados naquela conversa: mudar o teste WebFerrIso01 da T1 e os arquivos da T1; editar `.github/workflows/` para a retenção; aceitar os termos do WindFire pela conta de teste.
 - Canal de face "anelar de verdade" (escolha seguida pela thread).
 
-## Interface (19/11)
-Faixa superior em grupos que cabe em 1280×720; barra de módulos à esquerda; tema escuro; laranja = ação, azul = seleção, amarelo = pendência, verde = pronto; fonte Inter. Quadro: https://claude.ai/artifact/RCwEkj2CpH88xfFrag4oMW
+## Interface
+**Code desktop (19/12):** azul-escuro como a web, abas grandes no topo, editor sempre à esquerda. Referências aprovadas nas fichas DESK.
+**CAM (19/11):** faixa superior em grupos que cabe em 1280×720; barra de módulos à esquerda; tema escuro; laranja = ação, azul = seleção, amarelo = pendência, verde = pronto; fonte Inter. Quadro: https://claude.ai/artifact/RCwEkj2CpH88xfFrag4oMW
 
 ## Em aberto
 FreeCAD; `casillas-plataforma` público × regra de preço; o que a licença perpétua cobre; `Step.Tests` no CI.
