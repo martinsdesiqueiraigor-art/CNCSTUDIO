@@ -81,3 +81,33 @@ public class CamJobValidationTests
         Assert.Contains(Check(job), i => i.Target == "op" && i.Text.StartsWith("Op. 1: Falta", StringComparison.Ordinal));
     }
 }
+
+/// <summary>FRESA-VALIDAR-01 S2: G00 no material pela releitura do programa.</summary>
+public class CamJobValidationRapidsTests
+{
+    private const string Head = "%\nO1\n(BRUTO 60 X 40 X 20 EM X0 Y0 Z-20)\n(FERRAMENTA T1 TOPO D10 CORTE30)\nG21 G17 G90 G54\nT1 M6\nS3000 M3\nG00 X-20. Y20.\nG00 Z5.\n";
+
+    [Fact]
+    public void Corte_em_G1_nao_acusa_e_G00_dentro_do_bruto_acusa_a_linha()
+    {
+        Assert.Empty(CamJobValidation.RapidsInStock(Head + "G1 Z-5. F300\nG1 X80. F800\nG00 Z50.\nM30\n%\n")!);
+        Assert.Equal([10], CamJobValidation.RapidsInStock(Head.Replace("G00 Z5.", "G00 Z-5.") + "G00 X80.\nG00 Z50.\nM30\n%\n")!);
+    }
+
+    [Fact]
+    public void Sem_bruto_no_programa_nao_confere() =>
+        Assert.Null(CamJobValidation.RapidsInStock("%\nO1\nG21 G90 G54\nT1 M6\nG1 X10. F100\nM30\n%\n"));
+
+    [Fact]
+    public void F1_gerado_e_simulado_sem_G00_no_material()
+    {
+        JobBuild build = CamJobBuilder.Build(PecasTeste.F1Part.MainJob(), null, PecasTeste.F1Part.Bank());
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        IReadOnlyList<int>? lines = CamJobValidation.RapidsInStock(build.Program);
+        Assert.NotNull(lines);
+        Assert.Empty(lines);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), watch.Elapsed.ToString());
+        Console.WriteLine($"F1 simulada em {watch.ElapsedMilliseconds} ms");
+    }
+}
