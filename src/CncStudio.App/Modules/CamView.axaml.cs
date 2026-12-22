@@ -475,6 +475,9 @@ public partial class CamView : UserControl
     /// <summary>Trabalho do torno (UX-04h D1: banco ativo do torno).</summary>
     public LatheJobView LatheJob => LatheJobPanel;
 
+    /// <summary>ASSIST-TORNO-01: mostra o Trabalho torno depois de aplicar o plano.</summary>
+    public void ShowLatheJob() => ShowMachine(latheJob: true);
+
     /// <summary>Trabalho fresa (para ligar o banco ativo, UX-04h B2).</summary>
     public JobView MillJob => JobPanel;
 

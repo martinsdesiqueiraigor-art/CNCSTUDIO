@@ -562,6 +562,32 @@ public partial class LatheJobView : UserControl
         UndoButton.IsEnabled = true;
     }
 
+    /// <summary>Trabalho aberto (o Assist só lê).</summary>
+    public LatheJob Job => _job;
+
+    /// <summary>
+    /// ASSIST-TORNO-01: troca as operações pelas do plano sugerido. Com operações no trabalho, pergunta antes; Desfazer volta as de antes.
+    /// False = o usuário cancelou.
+    /// </summary>
+    public async Task<bool> ReplaceOperationsAsync(IReadOnlyList<LatheOperationSpec> operations)
+    {
+        if (_job.Operations.Count > 0 && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            var dialog = new ConfirmDialog($"O Trabalho torno já tem {_job.Operations.Count} operações. Trocar pelas {operations.Count} do plano sugerido?", ["Trocar", "Cancelar"], defaultButton: 1, cancelButton: 1);
+            if (await dialog.ShowDialog<int?>(owner) != 0)
+            {
+                return false;
+            }
+        }
+
+        Snap();
+        _job.Operations.Clear();
+        _job.Operations.AddRange(operations);
+        Errors.Text = "";
+        Refresh();
+        return true;
+    }
+
     private void Undo()
     {
         IReadOnlyList<LatheOperationSpec>? back = _undo.Pop();
