@@ -662,6 +662,9 @@ public partial class JobView : UserControl
             case ValidarActionId:
                 OpenValidar();
                 return;
+            case CamSheetFile.ActionId:
+                await OpenSetupSheet();
+                return;
         }
 
         AddOperation(item);

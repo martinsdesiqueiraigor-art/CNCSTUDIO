@@ -25,7 +25,8 @@ public partial class JobView
     private (CamStockTimeline Timeline, ToolBank? Bank, IReadOnlyList<CamHolderResult> Results)? _holder;
 
     private static readonly CamPaletteGroup ConferirGroup = new("conferir", "Conferir", true,
-        [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e G00 no material. Não trava nada.")]);
+        [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e G00 no material. Não trava nada."),
+         CamPaletteItem.File(CamSheetFile.ActionId, "Folha de setup", "folha", CamSheetFile.ActionId, CamSheetFile.Hint)]);
 
     private void OpenValidar()
     {
@@ -38,8 +39,7 @@ public partial class JobView
     private void ValidarProps()
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
-        IReadOnlyList<LatheCheckItem> items = CamJobValidation.Check(_job, MachineSource?.Invoke(), ActiveBank, _build,
-            _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder());
+        IReadOnlyList<LatheCheckItem> items = ValidarItems();
         bool clean = items.All(x => x.State == LatheCheckState.Ok);
         PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
         foreach (LatheCheckItem item in items)
@@ -54,6 +54,26 @@ public partial class JobView
             BuildProps();
         };
         PropsPanel.Children.Add(close);
+    }
+
+    private IReadOnlyList<LatheCheckItem> ValidarItems() => CamJobValidation.Check(_job, MachineSource?.Invoke(), ActiveBank, _build,
+        _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder());
+
+    /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>
+    private async Task OpenSetupSheet()
+    {
+        if (!_build.Ok || _build.Program.Length == 0)
+        {
+            Errors.Text = "• Folha de setup: complete o trabalho primeiro (ela só sai quando o programa pode ser gerado).";
+            return;
+        }
+
+        string program = _build.Program;
+        var ops = _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name)).ToList();
+        bool siemens = _job.Dialect == CamDialect.Siemens;
+        Errors.Text = "• Montando a folha de setup…";
+        Dictionary<int, TimeSpan?> times = await Task.Run(() => CamOpTimes.Estimate(program, ops, siemens, false));
+        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, ValidarItems(), DateTime.Now), _job.Name);
     }
 
     /// <summary>CAM-SUPORTE-01: sobre o bruto por operação que a tela já calculou; sem ele, "não conferido".</summary>
