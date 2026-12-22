@@ -91,6 +91,11 @@ public partial class JobView : UserControl
         Tree.SelectionChanged += (_, _) =>
         {
             _holePanelOpen = false;
+            if (!_busy)
+            {
+                _validarOpen = false; // escolher algo na árvore fecha o Validar
+            }
+
             ShowTimes();
             UpdateStockScene();
             // linha de Geometria (só leitura): a seleção volta para a operação dona
@@ -609,7 +614,7 @@ public partial class JobView : UserControl
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups, PaletteClick, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick, opsMenu: true));
         BuildBankSelector();
         UpdatePalette();
     }
@@ -634,7 +639,11 @@ public partial class JobView : UserControl
                 await SaveJob();
                 return;
             case HolesActionId:
+                _validarOpen = false;
                 OpenHolePanel();
+                return;
+            case ValidarActionId:
+                OpenValidar();
                 return;
         }
 
@@ -736,7 +745,7 @@ public partial class JobView : UserControl
         FillBankSelector();
         ShowBuildOutput();
         CheckFresh();
-        if (SelectedOp() is not null)
+        if (_validarOpen || SelectedOp() is not null)
         {
             BuildProps();
         }
