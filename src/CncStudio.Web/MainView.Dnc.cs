@@ -72,6 +72,7 @@ public partial class MainView
     private readonly StackPanel _dncProfileRows = new() { Spacing = 0 };
     private readonly TextBlock _dncPortText = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _dncPortStatus = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.9 };
+    private MenuFlyout? _dncProfileMenu;
     private readonly Button _dncProfileButton = new() { Classes = { "bar" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _dncFileText = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _dncPreview = new() { FontSize = 12, TextWrapping = TextWrapping.NoWrap };
@@ -167,7 +168,7 @@ public partial class MainView
         var profileMenu = new MenuFlyout();
         Hide3DWhileOpen(profileMenu);
         _dncProfileButton.Flyout = profileMenu;
-        profileMenu.Opening += (_, _) => FillDncProfileMenu(profileMenu);
+        _dncProfileMenu = profileMenu;
         var port = new StackPanel { Spacing = 6 };
         port.Children.Add(portRow);
         _dncEditButton.Click += (_, _) => { _dncEditing = !_dncEditing; RefreshDncProfile(); };
@@ -337,6 +338,12 @@ public partial class MainView
 
     private void RefreshDncProfile()
     {
+        // O menu é montado antes de abrir: montado só no Opening, ele abria vazio e não aparecia no navegador.
+        if (_dncProfileMenu is { } profileMenu)
+        {
+            FillDncProfileMenu(profileMenu);
+        }
+
         DncProfile? p = DncCurrent;
         _dncProfileButton.Content = p is null ? "Perfil: nenhum  ›  (crie um para a máquina)" : $"Perfil: {p.Name}  ›";
         _dncProfileRows.Children.Clear();
