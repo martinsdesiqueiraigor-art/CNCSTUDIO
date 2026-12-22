@@ -119,4 +119,12 @@ public class BancoT01Tests
         Assert.Equal(2, job.ApplyToolGeometry(job.Operations[0].Tool with { Diameter = 15 }));
         Assert.Equal([15.0, 15.0, 6.0], job.Operations.Select(o => o.Tool.Diameter));
     }
+
+    [Fact]
+    public void Titulo_e_lista_mostram_o_F_junto_do_T()
+    {
+        CamJob job = Job((Small, 5));
+        Assert.Contains("— T5 (F2) Ø6 Topo D6", CamJobInfo.OpTitle(0, job.Operations[0]));
+        Assert.Equal("T5 · F2 · Ø6 · 12000 rpm", Assert.Single(CamJobInfo.ToolLines(job)));
+    }
 }

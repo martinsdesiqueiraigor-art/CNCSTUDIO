@@ -122,7 +122,7 @@ public partial class MainWindow
     {
         MachineSettings table = _settings.ToMachineSettings(null);
         // aviso 3 (UX-04h C): o Ø do CAM contra o banco ativo da fresa (o mesmo do Trabalho); o banco não é alterado
-        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId));
+        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId), _active.CamPackage);
         return CamHandoffCode.Notices(_active.CamPackage, _active.CamReadWarning, _active.Setup, Editor.Text, bankOf, table.WorkOffsets);
     }
 

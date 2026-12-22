@@ -1201,7 +1201,7 @@ public partial class JobView : UserControl
                 Order: CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField) ? int.MaxValue : o.Tool.Number,
                 T: CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField) ? "T?" : "T" + o.Tool.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 D: CamJobInfo.Unknown(o, CamJobInfo.DiameterField) ? "Ø?" : "Ø" + o.Tool.Diameter.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
-                Name: o.Tool.Name ?? ""))
+                Name: (o.Tool.F is { } f ? $"F{f} " : "") + (o.Tool.Name ?? "")))
             .GroupBy(x => (x.T, x.D))
             .Select(g => g.First())
             .OrderBy(x => x.Order)

@@ -359,9 +359,10 @@ public static class CamJobInfo
         job.Operations.Select(o => (
                 Number: Unknown(o, ToolNumberField) ? int.MaxValue : o.Tool.Number,
                 Text: $"T{(Unknown(o, ToolNumberField) ? "?" : o.Tool.Number.ToString(CultureInfo.InvariantCulture))}"
+                    + (o.Tool.F is { } f ? $" · F{f}" : "")
                     + $" · Ø{(Unknown(o, DiameterField) ? "?" : N(o.Tool.Diameter))}"
                     + $" · {(Unknown(o, SpindleField) ? "?" : o.Tool.SpindleRpm.ToString("0", CultureInfo.InvariantCulture))} rpm",
-                Key: (Unknown(o, ToolNumberField) ? "?" : o.Tool.Number.ToString(CultureInfo.InvariantCulture), Unknown(o, DiameterField) ? "?" : N(o.Tool.Diameter))))
+                Key: (Unknown(o, ToolNumberField) ? "?" : o.Tool.Number.ToString(CultureInfo.InvariantCulture), Unknown(o, DiameterField) ? "?" : N(o.Tool.Diameter), o.Tool.F)))
             .GroupBy(x => x.Key).Select(g => g.First()).OrderBy(x => x.Number).Select(x => x.Text).ToList();
 
     /// <summary>Marca (ou desmarca) um campo como vazio/inválido na operação. Não mexe no valor guardado.</summary>
@@ -415,7 +416,8 @@ public static class CamJobInfo
         // campo vazio não mostra o número antigo (CAM-12)
         string t = Unknown(s, ToolNumberField) ? "?" : s.Tool.Number.ToString(CultureInfo.InvariantCulture);
         string d = Unknown(s, DiameterField) ? "?" : N(s.Tool.Diameter);
-        return $"{index + 1} · {name} — T{t} Ø{d}{tool}{face}";
+        string cabinet = s.Tool.F is { } armario ? $" (F{armario})" : ""; // BANCO-T-01
+        return $"{index + 1} · {name} — T{t}{cabinet} Ø{d}{tool}{face}";
     }
 
     /// <summary>Linha de um contorno do desenho: "2 · Círculo Ø20 (20 × 20 mm)".</summary>
