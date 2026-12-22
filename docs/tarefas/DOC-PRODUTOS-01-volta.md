@@ -18,10 +18,10 @@
 **Limitações e pendências:**
 - O estado de cada produto veio do código e das Voltas, não de uso do programa.
 - Os preços continuam no histórico do Git.
-- Licença do repositório: a definir pelo Igor.
-- `docs/tarefas/MODELO.md` ganhou aviso de modelo antigo; apagar depende de ordem.
 
 **Como validar:**
 1. Abrir o README no ramo e clicar em cada produto.
 2. Ler `code-desktop.md` e `cam.md`: conferir limites e o que falta.
 3. Conferir as mudanças em `CLAUDE.md` e `decisoes.md`, que são regras.
+
+**Complemento (22/12, depois do PR 336, com o OK do Igor):** licença do README como "todos os direitos reservados" e `docs/tarefas/MODELO.md` apagado. Fichas antigas que citam esse arquivo ficam como histórico; o modelo atual é `_MODELO.md`.

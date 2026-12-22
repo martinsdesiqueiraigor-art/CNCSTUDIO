@@ -106,4 +106,6 @@ O nome interno do código continua `CncStudio`.
 
 ## Licença
 
-A definir.
+© 2026 Casillas CNC. Todos os direitos reservados.
+O código está visível, mas não é livre: usar, copiar, modificar ou distribuir pede autorização por escrito. O uso do programa segue os [termos de uso](https://code.casillas.com.br/termos.html).
+Componentes de terceiros mantêm as licenças deles: [THIRD-PARTY-NOTICES.md](src/CncStudio.App/THIRD-PARTY-NOTICES.md).
