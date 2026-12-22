@@ -287,6 +287,9 @@ public partial class LatheJobView : UserControl
             case "validar":
                 OpenValidar();
                 return;
+            case CamSheetFile.ActionId:
+                await OpenSetupSheet();
+                return;
         }
 
         if (CamPalette.LatheUnavailable(item, _job) is { } why)
