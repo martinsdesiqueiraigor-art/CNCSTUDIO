@@ -220,6 +220,19 @@ public class DncTests
         Assert.Null(back.Profiles[1].BaudRate);
     }
 
+    [Fact]
+    public void GotejamentoVaiNoJsonENaoTravaEnvio()
+    {
+        DncProfile p = Fanuc();
+        Assert.Null(p.DripFeed);
+        Assert.Empty(p.MissingForSend());
+        p.DripFeed = true;
+        string json = DncProfileJson.Serialize(new DncProfileList { Profiles = [p] });
+        Assert.Contains("\"DripFeed\":true", json, StringComparison.Ordinal);
+        Assert.True(DncProfileJson.Parse(json).List.Profiles[0].DripFeed);
+        Assert.DoesNotContain("DripFeed", DncProfileJson.Serialize(new DncProfileList { Profiles = [Fanuc()] }), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("{quebrado")]
     [InlineData("{\"Version\":99,\"Profiles\":[]}")]

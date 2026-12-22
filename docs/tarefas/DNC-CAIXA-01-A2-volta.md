@@ -20,13 +20,18 @@ Ficha: `docs/tarefas/DNC-CAIXA-01.md` (aprovada pelo Igor em 22/12; A2 autorizad
 - Lista como no Windows (Igor, 22/12): caminho no topo com toque, tamanho e data (data só se for de 2001 em diante; sem relógio na caixa, o recebido fica sem data), pesquisa (até 200 achados, 16 níveis de pasta), barra de rolar larga e botões de página. Fotos em `docs/hardware/dnc-caixa/telas-a2-4.png`.
 - Telas básicas com toque (fotos `docs/hardware/dnc-caixa/telas-a2-1.png`, `-2.png` e `-3.png`, geradas no PC com o mesmo código de tela).
 
+- Cadastro de perfil na tela (Igor, 22/12): lista, formulário em 3 abas, "a definir" em vermelho, grava casillas-dnc.json (arquivo novo e troca; arquivo corrompido ou de versão nova não é regravado). Perfil em uso editado passa a valer na hora. Fotos `telas-a2-5.png` e `telas-a2-6.png`.
+- Code: `DncProfile.DripFeed` (Core) + campo Gotejamento e "Exportar para a caixa" na aba Máquina do web e do PC (adiantado da A4).
+
 ## Conferido
+- Perfis: JSON gravado pela caixa lido pelo Core C# e o do Core lido pela caixa, iguais nos dois sentidos (acento, aspas, campos vazios, DripFeed). Testes C++ 37 ok. Core completo 2933 verde (1 teste novo: GotejamentoVaiNoJsonENaoTravaEnvio). Web e App compilam.
 - Testes do núcleo no PC: 34 testes, 158 conferências, 0 falhas (os casos de `DncTests.cs` e `DeskDnc01Tests.cs`, mais fluxo de 20.000 linhas lido de 1 em 1 byte, pausa de 1 hora e erro de leitura).
 - Comparação byte a byte com o Core C# (programa à parte, rodando o `DncText` de verdade): 1.440 casos (16 perfis × 12 textos × 5 nomes de arquivo), preparo, linhas, problemas, limpeza da recepção e fim pelo %: 0 diferenças.
 - O JSON que o Code grava (`DncProfileJson.Serialize`, conferido rodando o Core) é lido pelo firmware.
 - Firmware compila para a ESP32-P4 sem avisos (`-Werror` no código nosso), 975 KB; arquivo único `casillas-dnc-p4.bin`.
 
 ## Não deu para conferir (sem a placa)
+- Exportar para a caixa no navegador e no .exe (só compilado, sem clicar).
 - Nada roda na placa de verdade: tela, toque, pendrive, porta serial, gravação.
 - Se a USB OTG da placa alimenta o pendrive (plano B: hub com fonte).
 - Posição física dos pinos no conector (seguir a serigrafia).
