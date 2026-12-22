@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using CncStudio.App.Modules;
 using CncStudio.Core.Assist;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App;
@@ -221,8 +222,8 @@ public partial class MainWindow
         };
         Assist.PlanFixture = () => Cam.JobFixtureInfo;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
-        Assist.PlanTools = () => _settings.Tools.Select(t => new PlanTool(
-            t.Number, t.Diameter, Enum.TryParse(t.Kind, out ToolKind kind) && kind == ToolKind.Drill, t.Description)).ToList();
+        // ASSIST-BANCO-01: o mesmo armário ativo da fresa que o CAM usa
+        Assist.PlanCabinet = () => ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId);
         Assist.ApplyPlan = operations =>
         {
             Cam.ApplyPlan(operations);

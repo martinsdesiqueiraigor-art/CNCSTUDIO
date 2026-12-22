@@ -6,7 +6,7 @@ namespace CncStudio.Core.Tests;
 public class ContourAuditTests
 {
     private static PlanInput Input(IReadOnlyList<Contour> contours) =>
-        new(contours, 10, AssistLibrary.Defaults().Materials[3], []);
+        new(contours, 10, AssistLibrary.Defaults().Materials[3], PlanBank.Basic);
 
     private static Contour Open(params (double X, double Y)[] pts) =>
         new([.. pts.Zip(pts.Skip(1), (a, b) => Segment2.Line(new Point2(a.X, a.Y), new Point2(b.X, b.Y)))]);

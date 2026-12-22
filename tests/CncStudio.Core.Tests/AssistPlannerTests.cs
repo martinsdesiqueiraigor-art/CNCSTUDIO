@@ -5,8 +5,8 @@ namespace CncStudio.Core.Tests;
 
 public class AssistPlannerTests
 {
-    private static PlanInput Input(IReadOnlyList<Contour> contours, IReadOnlyList<PlanTool>? tools = null, MaterialEntry? material = null) =>
-        new(contours, 10, material ?? AssistLibrary.Defaults().Materials[3], tools ?? []);
+    private static PlanInput Input(IReadOnlyList<Contour> contours, IReadOnlyList<BankTool>? tools = null, MaterialEntry? material = null) =>
+        new(contours, 10, material ?? AssistLibrary.Defaults().Materials[3], tools ?? PlanBank.Basic);
 
     private static List<Contour> Plate() =>
     [
@@ -47,16 +47,13 @@ public class AssistPlannerTests
     }
 
     [Fact]
-    public void Usa_ferramentas_da_biblioteca_e_numeros_livres_para_as_novas()
+    public void Usa_so_ferramentas_do_armario()
     {
-        PlanTool[] tools = [new(1, 12, false, "Topo Ø12"), new(2, 6, false), new(5, 8, true, "Broca Ø8")];
+        BankTool[] tools = [PlanBank.Mill(1, 12), PlanBank.Mill(2, 6), PlanBank.Drill(5, 8)];
         PlanResult plan = AssistPlanner.Plan(Input(Plate(), tools));
-        Assert.All(plan.Operations.Where(o => o.Kind == JobOpKind.Drilling), o => Assert.Equal(5, o.Tool.Number));
-        Assert.Equal(1, plan.Operations[^1].Tool.Number); // contorno com a maior fresa até 12 mm
-
-        PlanResult none = AssistPlanner.Plan(Input(Plate()));
-        Assert.True(none.Operations.Select(o => o.Tool.Number).Distinct().Count() >= 2);
-        Assert.All(none.Operations, o => Assert.True(o.Tool.Number >= 1));
+        Assert.All(plan.Operations.Where(o => o.Kind == JobOpKind.Drilling), o => Assert.Equal(5, o.Tool.F));
+        Assert.Equal(1, plan.Operations[^1].Tool.F); // contorno com a maior fresa até 12 mm
+        Assert.False(AssistPlanner.Plan(Input(Plate(), [])).Ok);
     }
 
     [Fact]
@@ -95,10 +92,10 @@ public class AssistPlannerTests
     public void Bolsao_que_nenhuma_fresa_faz_vira_aviso_e_nao_operacao()
     {
         var contours = new List<Contour> { Contour.Rectangle(0, 0, 100, 60), Contour.Rectangle(40, 25, 3, 3) };
-        PlanTool[] tools = [new(1, 10, false)];
+        BankTool[] tools = [PlanBank.Mill(1, 10)];
         PlanResult plan = AssistPlanner.Plan(Input(contours, tools));
         Assert.DoesNotContain(plan.Operations, o => o.Kind == JobOpKind.Pocket);
-        Assert.Contains(plan.Notes, n => n.StartsWith("Bolsão 1", StringComparison.Ordinal));
+        Assert.Contains(plan.LeftOut, n => n.StartsWith("Bolsão 1", StringComparison.Ordinal));
         Assert.Contains(plan.Operations, o => o.Kind == JobOpKind.Contour);
     }
 
@@ -115,7 +112,7 @@ public class AssistPlannerTests
     [Fact]
     public void Sem_material_nao_sugere_com_valor_generico()
     {
-        PlanResult plan = AssistPlanner.Plan(new PlanInput(Plate(), 10, null, [new PlanTool(1, 10, false, "Fresa 10")]));
+        PlanResult plan = AssistPlanner.Plan(new PlanInput(Plate(), 10, null, [PlanBank.Mill(1, 10)]));
         Assert.False(plan.Ok);
         Assert.Empty(plan.Operations);
         Assert.Equal([AssistPlanner.MissingMaterial], plan.Notes);
@@ -133,7 +130,7 @@ public class AssistPlannerTests
 
 public class PlanCriteriaNotesTests
 {
-    private static PlanInput Input(IReadOnlyList<Contour> contours, IReadOnlyList<PlanTool> tools) =>
+    private static PlanInput Input(IReadOnlyList<Contour> contours, IReadOnlyList<BankTool> tools) =>
         new(contours, 10, AssistLibrary.Defaults().Materials[3], tools);
 
     private static List<Contour> Plate() =>
@@ -146,9 +143,9 @@ public class PlanCriteriaNotesTests
     [Fact]
     public void BrocaDoBancoMostraDiferencaECriterio()
     {
-        PlanResult plan = AssistPlanner.Plan(Input(Plate(), [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8.03, true, "Broca 8,03")]));
+        PlanResult plan = AssistPlanner.Plan(Input(Plate(), [PlanBank.Mill(1, 10), PlanBank.Drill(2, 8.03)]));
         string note = Assert.Single(plan.Notes, n => n.StartsWith("Broca para furo"));
-        Assert.Contains("T2", note);
+        Assert.Contains("F2", note);
         Assert.Contains("+0,03", note);
         Assert.Contains("0,05", note);
     }
@@ -156,21 +153,21 @@ public class PlanCriteriaNotesTests
     [Fact]
     public void FresaDoBancoMostraQueOCriterioEhSoGeometria()
     {
-        PlanResult plan = AssistPlanner.Plan(Input(Plate(), [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]));
-        Assert.Contains(plan.Notes, n => n.StartsWith("Fresa T1") && n.Contains("material") && n.Contains("rigidez"));
+        PlanResult plan = AssistPlanner.Plan(Input(Plate(), PlanBank.Basic));
+        Assert.Contains(plan.Notes, n => n.StartsWith("Fresa F1") && n.Contains("material") && n.Contains("rigidez"));
     }
 
     [Fact]
     public void CadaFerramentaTemUmaNotaSo()
     {
-        PlanResult plan = AssistPlanner.Plan(Input(Plate(), [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]));
-        Assert.Single(plan.Notes, n => n.StartsWith("Fresa T1"));
+        PlanResult plan = AssistPlanner.Plan(Input(Plate(), PlanBank.Basic));
+        Assert.Single(plan.Notes, n => n.StartsWith("Fresa F1"));
     }
 
     [Fact]
-    public void FerramentaNovaNaoGeraNotaDeBanco()
+    public void ArmarioVazioNaoGeraNotaDeFerramenta()
     {
         PlanResult plan = AssistPlanner.Plan(Input(Plate(), []));
-        Assert.DoesNotContain(plan.Notes, n => n.StartsWith("Broca para furo") || n.StartsWith("Fresa T"));
+        Assert.DoesNotContain(plan.Notes, n => n.StartsWith("Broca para furo") || n.StartsWith("Fresa F"));
     }
 }
