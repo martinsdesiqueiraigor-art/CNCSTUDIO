@@ -21,7 +21,7 @@ O manual de operação do MCS série 500 (versão 2.2, 08/03) diz que o comando 
 **Decisão do Igor (22/12): a primeira versão já inclui o gotejamento**, porque outras máquinas dele aceitam, mesmo que o MCS não aceite.
 - O MCS é a primeira máquina; a caixa atende as outras pelo perfil de cada uma.
 - Campo novo no perfil: **Gotejamento** (sim/não), vazio até o Igor escolher, como os outros campos. Com "não", a caixa só transmite programas para a memória.
-- **Suposições (a confirmar):** se o MCS do Igor tem a opção "execução de programas longos" ligada; o protocolo do capítulo 16 ainda não foi visto, e a fatia começa supondo texto com XON/XOFF (como o envio comum). Quais são as outras máquinas e seus comandos ainda falta saber.
+- **Suposições (a confirmar):** se o MCS do Igor tem a opção "execução de programas longos" ligada; o protocolo do capítulo 16 ainda não foi visto, e a fatia começa supondo texto com XON/XOFF (como o envio comum). A segunda máquina é o torno Romi com comando **Mach 9** (22/12); se há outras, ainda falta saber.
 A caixa vira a fonte do programa durante a usinagem, e muda isto:
 - Envio em fluxo direto do arquivo do pendrive, sem limite de tamanho; a caixa nunca carrega o programa inteiro na memória.
 - A pausa pedida pela máquina (XOFF) pode durar o tempo de um corte inteiro: a caixa espera sem cancelar e só mostra "máquina pausou há N min".
@@ -52,7 +52,13 @@ Falta conferir (Igor, na máquina): se o comando tem a opção "execução de pr
 | Cabo DB9 macho ↔ DB25 macho, blindado, até 10 m | Liga o conversor da caixa (DB9 fêmea) à máquina (DB25 fêmea); pinagem abaixo | montar ou mandar fazer |
 | Caixa e pendrive | | a definir |
 
-### Cabo até a máquina (DB25 fêmea)
+### Segunda máquina: torno Romi com comando Mach 9 (DB25 fêmea)
+- Mach 9 é o comando da Romi. Um estudo de 2006 (SciELO, revista Produção, "Desenvolvimento e avaliação de uma tecnologia de baixo custo para programação CNC em pequenas empresas") transmitiu para um ROMI MACH9-MP pela RS-232C a 9600, cabo de menos de 10 m, com velocidade, paridade, bits e stop **definidos pelo usuário** no comando, arquivo só em ASCII e do tamanho da memória livre. A empresa teve de "confeccionar o cabo".
+- Não achei em fonte aberta a pinagem da DB25 do Mach 9, os ajustes de fábrica nem se ele executa por gotejamento. Os manuais (manutenção e programação do Mach 9) existem, mas as cópias online não abriram.
+- Mesmo conector não quer dizer mesma pinagem: o cabo do Mach 9 só é feito depois de ver o manual dele ou medir o conector (o TX da máquina tem tensão negativa parado). Até lá o cabo do MCS **não** serve para o Mach 9.
+- Precisa do Igor: foto da tela de parâmetros da serial do Mach 9 e, se tiver, das páginas do manual sobre transmissão e DNC.
+
+### Cabo até a máquina MCS (DB25 fêmea)
 A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12):
 | Caixa (DB9) | Máquina (DB25) |
 |---|---|
