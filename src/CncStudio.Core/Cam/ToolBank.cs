@@ -183,6 +183,9 @@ public sealed record BankTool(int Number)
     public double? OverallLength { get; init; }
     public double? HolderDiameter { get; init; }
     public double? HolderLength { get; init; }
+
+    /// <summary>CAM-SUPORTE-01: balanço, quanto a ferramenta fica para fora do porta (da ponta até a face do porta), em mm. Só fresa.</summary>
+    public double? StickOut { get; init; }
     public double? CornerRadius { get; init; }
     public double? TipAngle { get; init; }
 
@@ -364,7 +367,7 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
             return $"{t}: texto longo demais.";
         }
 
-        if (!Positive(tool.Diameter, tool.CuttingLength, tool.OverallLength, tool.HolderDiameter, tool.HolderLength,
+        if (!Positive(tool.Diameter, tool.CuttingLength, tool.OverallLength, tool.HolderDiameter, tool.HolderLength, tool.StickOut,
                 tool.InsertWidth, tool.Rpm, tool.FeedXY, tool.FeedZ))
         {
             return $"{t}: as medidas e os dados de corte precisam ser maiores que zero.";

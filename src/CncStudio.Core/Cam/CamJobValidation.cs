@@ -16,12 +16,40 @@ public static partial class CamJobValidation
     /// <summary>Operações em que o passe em Z corta com o comprimento da fresa (furação usa bicada; chanfro e acabamento 3D não usam).</summary>
     private static bool UsesStepDown(JobOpKind k) => k is JobOpKind.Contour or JobOpKind.Pocket or JobOpKind.Facing or JobOpKind.Rough3D or JobOpKind.WrapText;
 
+    /// <summary>CAM-SUPORTE-01: o porta contra o material (<see cref="CamStockTimeline.CheckHolder"/>); sem dado nunca vira ✓.</summary>
+    private static IReadOnlyList<LatheCheckItem> Holder(IReadOnlyList<CamHolderResult>? results)
+    {
+        if (results is null || results.Count == 0)
+        {
+            return [new LatheCheckItem(LatheCheckState.Warning, "Porta-ferramenta não conferido")];
+        }
+
+        var bad = results.Where(r => r.State == CamHolderState.Hit)
+            .Select(r => new LatheCheckItem(LatheCheckState.Warning, $"Porta-ferramenta encosta no material: op. {r.Index + 1}", "op", r.Index)).ToList();
+        // uma linha só para o que falta, com os F (a lista por operação encheria o painel)
+        CamHolderResult[] missing = [.. results.Where(r => r.State == CamHolderState.NoData)];
+        if (missing.Length > 0)
+        {
+            bad.Add(new LatheCheckItem(LatheCheckState.Warning,
+                $"Porta-ferramenta não conferido: falta no armário {string.Join("; ", missing.Select(r => r.Missing!).Distinct().GroupBy(m => m.Split(": ")[1]).Select(g => $"{g.Key} ({string.Join(", ", g.Select(m => m.Split(": ")[0]).Order(StringComparer.Ordinal))})"))}",
+                "op", missing[0].Index));
+        }
+
+        int[] blind = [.. results.Where(r => r.State == CamHolderState.NoState).Select(r => r.Index + 1)];
+        if (blind.Length > 0)
+        {
+            bad.Add(new LatheCheckItem(LatheCheckState.Warning, $"Porta-ferramenta não conferido (sem material simulado): op. {string.Join(", ", blind)}"));
+        }
+
+        return bad.Count > 0 ? bad : [new LatheCheckItem(LatheCheckState.Ok, "Porta-ferramenta não encosta no material (simulação)")];
+    }
+
     /// <summary>
     /// <paramref name="compare"/>: o comparativo peça × bruto que a tela já calculou (null = desligado ou sem cálculo).
     /// <paramref name="rapidsInStock"/>: linhas dos G00 no material na simulação do programa gerado (null = não simulado).
     /// </summary>
     public static IReadOnlyList<LatheCheckItem> Check(CamJob job, MachineProfile? machine, ToolBank? bank, JobBuild build,
-        IReadOnlyList<CamStockCompareSummary>? compare, IReadOnlyList<int>? rapidsInStock)
+        IReadOnlyList<CamStockCompareSummary>? compare, IReadOnlyList<int>? rapidsInStock, IReadOnlyList<CamHolderResult>? holder = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(build);
@@ -33,7 +61,7 @@ public static partial class CamJobValidation
         list.AddRange(Program(job));
         list.Add(Rapids(rapidsInStock));
         list.AddRange(PartAgainstStock(compare));
-        list.Add(new LatheCheckItem(LatheCheckState.Warning, "Porta-ferramenta não conferido"));
+        list.AddRange(Holder(holder));
         return list;
     }
 
