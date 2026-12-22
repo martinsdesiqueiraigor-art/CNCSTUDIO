@@ -59,7 +59,7 @@ public partial class JobView
         int first = _job.Operations.Count;
         foreach (CamOperationSpec o in operations)
         {
-            _job.Operations.Add(o.ContourIndex >= 0 ? o with { ContourIndex = o.ContourIndex + offset } : o);
+            _job.Operations.Add(StepPlanSource.Shift(o, offset));
         }
 
         Refresh(op: first);

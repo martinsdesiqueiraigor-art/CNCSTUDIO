@@ -9,12 +9,19 @@ namespace CncStudio.Core.Assist;
 public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thickness, IReadOnlyDictionary<int, double> Depths, IReadOnlyList<string> Notes)
 {
     public bool Ok => Contours.Count > 0;
+
+    /// <summary>
+    /// ASSIST-STEP-01: de onde saiu cada bolsão (índice do contorno de fora → face do fundo e os contornos dele, com as ilhas). A operação
+    /// leva isto, como a que o CAM cria pelo 3D: ilha é só o que o modelo mostra subindo, não todo contorno que cai dentro.
+    /// </summary>
+    public IReadOnlyDictionary<int, GeoSource> Pockets { get; init; } = new Dictionary<int, GeoSource>();
 }
 
 /// <summary>
 /// STEP-OPS S4: o Assist faz com a peça STEP o que faz com o DXF. Lê da malha (<see cref="MeshFeatures"/>) o contorno externo, os furos
 /// verticais e os rebaixos (fundos planos abaixo do topo, com as ilhas deles) e entrega no mesmo formato do desenho, mais a profundidade
-/// real de cada um. Fica de fora, com aviso: furo inclinado, superfícies curvas, faces voltadas para baixo e degraus na borda.
+/// real de cada um. Fica de fora, com aviso: furo inclinado, superfícies curvas, faces voltadas para baixo, degraus na borda e bolsão
+/// aberto. O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
 /// Só lê o que a malha mostra; não verifica a peça.
 /// </summary>
 public static class StepPlanSource
@@ -82,6 +89,7 @@ public static class StepPlanSource
         (double tx0, double ty0, double tx1, double ty1) = CamJobPart.Polygon(topOuter).BoundsXY();
 
         // furos verticais (Ø e profundidade reais)
+        var holes = new List<(MeshFace Face, int Index)>();
         int inclined = 0, down = 0, curved = 0;
         foreach (MeshFace f in features.Faces)
         {
@@ -90,6 +98,7 @@ public static class StepPlanSource
                 case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99:
                     contours.Add(CamJobPart.Circle(new Point2(f.Center.X, f.Center.Y), f.Diameter / 2));
                     depths[contours.Count - 1] = Math.Round(top - f.Box.Min.Z, 3);
+                    holes.Add((f, contours.Count - 1));
                     break;
                 case FaceKind.Hole:
                     inclined++;
@@ -107,33 +116,77 @@ public static class StepPlanSource
             }
         }
 
-        // rebaixos: fundos planos para cima abaixo do topo; o laço de fora é o bolsão e os de dentro viram as ilhas
-        int steps = 0;
+        // rebaixos: fundos planos para cima abaixo do topo; o laço de fora é o bolsão e os de dentro que sobem viram as ilhas
+        int steps = 0, open = 0, lowTops = 0, curvedIslands = 0;
+        var pockets = new Dictionary<int, GeoSource>();
         foreach (MeshFace f in up.Where(f => f.Center.Z < top - Tolerance).OrderByDescending(f => f.Area))
         {
-            IReadOnlyList<IReadOnlyList<Point3>> loops = features.BoundaryLoops(f);
+            IReadOnlyList<SidedLoop> loops = features.ClassifiedLoops(f);
             if (loops.Count == 0)
             {
                 continue;
             }
 
-            (IReadOnlyList<Point3> o, IReadOnlyList<IReadOnlyList<Point3>> inner) = CamJobFromGeometry.SplitLoops(loops);
-            Contour pocket = CamJobPart.Polygon(o);
+            Contour pocket = CamJobPart.Polygon(loops[0].Points);
             (double x0, double y0, double x1, double y1) = pocket.BoundsXY();
-            if (x0 <= tx0 + Tolerance || y0 <= ty0 + Tolerance || x1 >= tx1 - Tolerance || y1 >= ty1 - Tolerance)
+            int hole = holes.FindIndex(h => IsFloorOf(f, (x0, y0, x1, y1), h.Face));
+            if (hole < 0)
             {
-                steps++; // toca a borda da peça: é degrau, não bolsão fechado
-                continue;
+                if (x0 <= tx0 + Tolerance || y0 <= ty0 + Tolerance || x1 >= tx1 - Tolerance || y1 >= ty1 - Tolerance)
+                {
+                    steps++; // toca a borda da peça: é degrau, não bolsão fechado
+                    continue;
+                }
+
+                if (loops[0].Side == LoopSide.Down)
+                {
+                    lowTops++; // topo de uma ilha mais baixa que a peça: não há parede em volta
+                    continue;
+                }
+
+                if (loops[0].Side == LoopSide.Mixed)
+                {
+                    open++;
+                    continue;
+                }
+
+                contours.Add(pocket);
+                depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
             }
 
-            contours.Add(pocket);
-            depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
-            contours.AddRange(inner.Select(CamJobPart.Polygon));
+            int index = hole >= 0 ? holes[hole].Index : contours.Count - 1;
+            var owned = new List<int> { index };
+            foreach (SidedLoop island in loops.Skip(1).Where(l => l.Side == LoopSide.Up))
+            {
+                contours.Add(CamJobPart.Polygon(island.Points));
+                owned.Add(contours.Count - 1);
+                if (HasCurvedTop(features, contours[^1], f.Center.Z))
+                {
+                    curvedIslands++;
+                }
+            }
+
+            pockets[index] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, owned);
         }
 
         if (steps > 0)
         {
             notes.Add($"{steps} degrau(s) na borda da peça não entram no plano (só rebaixos fechados). Use o Trabalho para eles.");
+        }
+
+        if (open > 0)
+        {
+            notes.Add($"{open} bolsão(ões) aberto(s) na lateral não entram no plano (só rebaixos fechados). Faça pelo Trabalho, escolhendo a face do fundo no 3D.");
+        }
+
+        if (lowTops > 0)
+        {
+            notes.Add($"{lowTops} topo(s) de ilha abaixo do topo da peça não entram no plano: falta facear pelo Trabalho.");
+        }
+
+        if (curvedIslands > 0)
+        {
+            notes.Add($"{curvedIslands} ilha(s) com superfície curva (calota, cone ou raio): o plano só contorna a base. A superfície pede operação 3D no Trabalho.");
         }
 
         if (inclined > 0)
@@ -152,6 +205,35 @@ public static class StepPlanSource
         }
 
         notes.Add($"Lido do STEP: peça {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(thickness)} mm, topo em Z0. Profundidades das faces do modelo.");
-        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes);
+        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets };
+    }
+
+    /// <summary>
+    /// A operação do plano com os índices de contorno (o dela e os da geometria) deslocados: os contornos do STEP entram depois dos que o
+    /// trabalho já tem.
+    /// </summary>
+    public static CamOperationSpec Shift(CamOperationSpec op, int offset) => op with
+    {
+        ContourIndex = op.ContourIndex >= 0 ? op.ContourIndex + offset : op.ContourIndex,
+        Geometry = op.Geometry is { } g ? g with { Owned = [.. g.Owned.Select(i => i + offset)] } : null,
+    };
+
+    /// <summary>A face plana é o fundo deste furo: mesma altura e o laço de fora do tamanho e no lugar do círculo dele.</summary>
+    private static bool IsFloorOf(MeshFace floor, (double X0, double Y0, double X1, double Y1) box, MeshFace hole)
+    {
+        // os vértices da malha ficam no círculo, mas o quadrante pode cair no meio de uma faceta: folga proporcional ao Ø
+        double slack = Math.Max(Tolerance, hole.Diameter * 0.02);
+        double r = hole.Diameter / 2;
+        return Math.Abs(floor.Center.Z - hole.Box.Min.Z) <= Tolerance
+            && Math.Abs(box.X0 - (hole.Center.X - r)) <= slack && Math.Abs(box.X1 - (hole.Center.X + r)) <= slack
+            && Math.Abs(box.Y0 - (hole.Center.Y - r)) <= slack && Math.Abs(box.Y1 - (hole.Center.Y + r)) <= slack;
+    }
+
+    /// <summary>Há superfície livre (não plana nem cilíndrica) subindo do fundo dentro da ilha.</summary>
+    private static bool HasCurvedTop(MeshFeatures features, Contour island, double floorZ)
+    {
+        (double x0, double y0, double x1, double y1) = island.BoundsXY();
+        return features.Faces.Any(f => f.Kind == FaceKind.Free && f.Box.Max.Z > floorZ + Tolerance && f.Box.Min.Z >= floorZ - Tolerance
+            && f.Box.Min.X >= x0 - Tolerance && f.Box.Max.X <= x1 + Tolerance && f.Box.Min.Y >= y0 - Tolerance && f.Box.Max.Y <= y1 + Tolerance);
     }
 }

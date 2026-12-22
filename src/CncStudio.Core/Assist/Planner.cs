@@ -17,6 +17,12 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     public IReadOnlyDictionary<int, double>? Depths { get; init; }
 
     /// <summary>
+    /// ASSIST-STEP-01: bolsões lidos do STEP (<see cref="StepPlanDrawing.Pockets"/>). Com isto, ilha é só o que o modelo diz e furo dentro
+    /// de bolsão continua furo. Null (DXF) = contorno dentro de outro é ilha, como sempre.
+    /// </summary>
+    public IReadOnlyDictionary<int, GeoSource>? Pockets { get; init; }
+
+    /// <summary>
     /// Operações que o Trabalho fresa já tem: dizem quais T do magazine estão ocupados (<see cref="PlanMagazine"/>). Não entram no registro
     /// do plano: mudar o trabalho não descarta a sugestão, e o T é conferido de novo na hora de aplicar.
     /// </summary>
@@ -133,18 +139,21 @@ public static class AssistPlanner
             notes.Add($"{ignored} contorno(s) fora do contorno principal foram ignorados.");
         }
 
-        // Cada contorno interno que está dentro de outro vira ilha dele, não operação própria
+        List<Contour> all = input.Contours.ToList();
+
+        // Ilhas de um contorno: no STEP, as que o modelo mostra; no desenho, todo contorno que cai dentro
+        IReadOnlyList<Contour> IslandsOf(Contour c) => input.Pockets is not { } model ? CamOperations.FindIslands(c, inside)
+            : model.TryGetValue(all.IndexOf(c), out GeoSource? geo) ? [.. geo.Owned.Skip(1).Where(i => i >= 0 && i < all.Count).Select(i => all[i])] : [];
+
+        // Cada ilha é do bolsão dela, não operação própria
         var nested = new HashSet<Contour>();
         foreach (Contour c in inside)
         {
-            foreach (Contour i in CamOperations.FindIslands(c, inside))
-            {
-                nested.Add(i);
-            }
+            nested.UnionWith(IslandsOf(c));
         }
 
         List<Contour> top = inside.Where(c => !nested.Contains(c)).ToList();
-        var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter && CamOperations.FindIslands(c, inside).Count == 0).ToList();
+        var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter && IslandsOf(c).Count == 0).ToList();
         var pockets = top.Except(holes).OrderBy(c => Math.Abs(c.SignedArea)).ToList();
 
         // ASSIST-BANCO-01: só ferramenta em uso no armário, do tipo certo e com o cadastro que o CAM pede. Nada é inventado
@@ -208,7 +217,6 @@ public static class AssistPlanner
             return new CamLevels(50, 2, 0, -depth, Math.Min(Math.Max(step, 0.1), depth));
         }
 
-        List<Contour> all = input.Contours.ToList();
         double DepthOf(Contour c, double fallback) => input.Depths is { } d && d.TryGetValue(all.IndexOf(c), out double v) && v > 0 ? v : fallback;
 
         // 1. Furos (mesma broca para o mesmo Ø; furos de Ø diferentes viram uma operação cada)
@@ -245,7 +253,8 @@ public static class AssistPlanner
         {
             pocketNo++;
             double depthPocket = DepthOf(c, Math.Round(input.Thickness / 2, 2));
-            IReadOnlyList<Contour> islands = CamOperations.FindIslands(c, inside);
+            IReadOnlyList<Contour> islands = IslandsOf(c);
+            GeoSource? source = input.Pockets?.GetValueOrDefault(all.IndexOf(c));
             (double x0, double y0, double x1, double y1) = c.BoundsXY();
             double limit = Math.Min(Math.Min(x1 - x0, y1 - y0) / 2, 20);
             CamOperationSpec? chosen = null;
@@ -259,7 +268,7 @@ public static class AssistPlanner
                 if (r.Ok)
                 {
                     tool = Use(t, () => tool, MillNote(t, limit));
-                    chosen = new CamOperationSpec(JobOpKind.Pocket, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(c), PocketParams = p, Islands = islands.Count > 0, Label = $"Bolsão {pocketNo}" };
+                    chosen = new CamOperationSpec(JobOpKind.Pocket, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(c), PocketParams = p, Islands = islands.Count > 0, Geometry = source, Label = $"Bolsão {pocketNo}" };
                     break;
                 }
 
