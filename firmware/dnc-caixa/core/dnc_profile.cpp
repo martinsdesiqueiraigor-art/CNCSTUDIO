@@ -1,6 +1,7 @@
 #include "dnc_profile.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -262,6 +263,7 @@ bool map_profile(const Value& v, Profile& p) {
         else if (key == "PauseWarningSeconds") m.integer(f, p.pause_warning_seconds);
         else if (key == "ReceiveEnd") m.enumeration(f, p.receive_end, {{"Marker", ReceiveEnd::Marker}, {"Silence", ReceiveEnd::Silence}});
         else if (key == "SilenceSeconds") m.integer(f, p.silence_seconds);
+        else if (key == "DripFeed") m.boolean(f, p.drip_feed);
         if (!m.ok) return false;
     }
     return true;
@@ -302,6 +304,103 @@ ParseResult parse_profiles(const std::string& json) {
     }
     r.list = std::move(list);
     return r;
+}
+
+namespace {
+
+struct Writer {
+    std::string out;
+    bool first = true;
+
+    void key(const char* k) {
+        if (!first) out += ',';
+        first = false;
+        out += '"';
+        out += k;
+        out += "\":";
+    }
+    void text(const std::string& v) {
+        out += '"';
+        for (unsigned char c : v) {
+            if (c == '"') out += "\\\"";
+            else if (c == '\\') out += "\\\\";
+            else if (c < 0x20) {
+                char buf[8];
+                std::snprintf(buf, sizeof buf, "\\u%04X", c);
+                out += buf;
+            } else out += char(c);
+        }
+        out += '"';
+    }
+    void integer(const char* k, const std::optional<int>& v) {
+        if (!v) return;
+        key(k);
+        out += std::to_string(*v);
+    }
+    void boolean(const char* k, const std::optional<bool>& v) {
+        if (!v) return;
+        key(k);
+        out += *v ? "true" : "false";
+    }
+    template <typename E>
+    void enumeration(const char* k, const std::optional<E>& v, std::initializer_list<const char*> names) {
+        if (!v) return;
+        size_t idx = size_t(*v);
+        if (idx >= names.size()) return;
+        key(k);
+        out += '"';
+        out += names.begin()[idx];
+        out += '"';
+    }
+};
+
+}  // namespace
+
+std::string write_profiles(const ProfileList& list) {
+    Writer w;
+    w.out = "{\"Version\":" + std::to_string(list.version) + ",\"Profiles\":[";
+    for (size_t i = 0; i < list.profiles.size(); i++) {
+        const Profile& p = list.profiles[i];
+        if (i) w.out += ',';
+        w.out += '{';
+        w.first = true;
+        w.key("Name");
+        w.text(p.name);
+        w.integer("BaudRate", p.baud_rate);
+        w.integer("DataBits", p.data_bits);
+        w.enumeration("Parity", p.parity, {"None", "Even", "Odd"});
+        w.integer("StopBits", p.stop_bits);
+        w.enumeration("Flow", p.flow, {"None", "XonXoff", "RtsCts"});
+        w.enumeration("LineEnd", p.line_end, {"Lf", "CrLf", "Cr"});
+        w.integer("LeaderNulls", p.leader_nulls);
+        w.integer("TrailerNulls", p.trailer_nulls);
+        w.enumeration("Marker", p.marker, {"None", "Percent"});
+        w.boolean("SiemensHeader", p.siemens_header);
+        w.integer("BlockSize", p.block_size);
+        w.integer("PauseWarningSeconds", p.pause_warning_seconds);
+        w.enumeration("ReceiveEnd", p.receive_end, {"Marker", "Silence"});
+        w.integer("SilenceSeconds", p.silence_seconds);
+        w.boolean("DripFeed", p.drip_feed);
+        w.out += '}';
+    }
+    w.out += "]}";
+    return w.out;
+}
+
+static std::string fold(const std::string& s) {
+    std::string r;
+    size_t a = 0, b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t')) a++;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t')) b--;
+    for (size_t i = a; i < b; i++) r += (s[i] >= 'A' && s[i] <= 'Z') ? char(s[i] - 'A' + 'a') : s[i];
+    return r;
+}
+
+std::string profile_name_problem(const ProfileList& list, const std::string& name, int except) {
+    if (is_blank(name)) return "Dê um nome ao perfil.";
+    for (size_t i = 0; i < list.profiles.size(); i++)
+        if (int(i) != except && fold(list.profiles[i].name) == fold(name)) return "Já existe um perfil com esse nome.";
+    return "";
 }
 
 }  // namespace dnc

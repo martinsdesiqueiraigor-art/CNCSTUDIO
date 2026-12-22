@@ -37,9 +37,13 @@ void clear();  // volta a Idle depois de mostrar o resultado
 // Perfil escolhido (guardado na memória da placa).
 bool has_profile();
 dnc::Profile profile();
-// Lê casillas-dnc.json da raiz do pendrive: perfis e aviso (vazio = ok).
+// Lê casillas-dnc.json da raiz do pendrive: perfis e aviso. Sem arquivo = lista vazia sem aviso.
+// Com aviso (arquivo corrompido ou de versão mais nova) a tela não grava por cima.
 dnc::ParseResult read_profiles_from_disk();
-void choose_profile(const dnc::Profile& p, const std::string& json_text);
+// Grava a lista em casillas-dnc.json (arquivo novo e troca). Devolve o erro, ou vazio.
+std::string save_profiles_to_disk(const dnc::ProfileList& list);
+// Perfil desta máquina: fica guardado na memória da placa (vale sem o pendrive).
+void choose_profile(const dnc::Profile& p);
 
 void analyze(const std::string& path);   // primeira passada: linhas e problemas
 void send(const std::string& path);      // só depois de analyze sem problemas

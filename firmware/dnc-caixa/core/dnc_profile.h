@@ -30,6 +30,9 @@ struct Profile {
     std::optional<int> pause_warning_seconds;
     std::optional<ReceiveEnd> receive_end;
     std::optional<int> silence_seconds;
+    // Gotejamento: a máquina executa enquanto recebe (sim) ou grava na memória (não).
+    // Só informa; não trava o envio (o envio é o mesmo, com XON/XOFF).
+    std::optional<bool> drip_feed;
 
     // Campos que faltam (ou estão fora do aceito) para enviar. Vazio = pode enviar.
     std::vector<std::string> missing_for_send() const;
@@ -55,5 +58,11 @@ struct ParseResult {
 
 // Lê o JSON de DncProfileJson (Code). Texto inválido ou de versão mais nova = lista vazia e aviso.
 ParseResult parse_profiles(const std::string& json);
+
+// Grava a lista no mesmo JSON do Code (campo vazio fica fora do arquivo).
+std::string write_profiles(const ProfileList& list);
+
+// Problema no nome do perfil (vazio = ok): vazio ou repetido. `except` = posição do próprio perfil (-1 = novo).
+std::string profile_name_problem(const ProfileList& list, const std::string& name, int except);
 
 }  // namespace dnc

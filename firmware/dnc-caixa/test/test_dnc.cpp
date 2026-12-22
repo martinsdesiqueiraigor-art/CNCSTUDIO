@@ -451,6 +451,51 @@ TEST(ReceberEmPedacosDaOMesmoTexto) {
     CHECK_EQ(out, extract_s(raw, p));
 }
 
+TEST(GravarPerfisLeDeVoltaIgual) {
+    ProfileList list;
+    Profile a = Fanuc();
+    a.name = "Torno \"MCS\" \\ ção";
+    a.drip_feed = true;
+    Profile b;  // vazio: nada vai para o arquivo além do nome
+    b.name = "Mach 9";
+    b.flow = Flow::XonXoff;
+    b.drip_feed = false;
+    list.profiles = {a, b};
+    std::string json = write_profiles(list);
+    CHECK(json.find("\"Version\":1") != std::string::npos);
+    CHECK(json.find("BaudRate", json.find("Mach 9")) == std::string::npos);
+    ParseResult r = parse_profiles(json);
+    CHECK(r.warning.empty());
+    CHECK_EQ(r.list.profiles.size(), size_t(2));
+    CHECK_EQ(r.list.profiles[0].name, a.name);
+    CHECK(r.list.profiles[0].baud_rate == a.baud_rate);
+    CHECK(r.list.profiles[0].parity == a.parity);
+    CHECK(r.list.profiles[0].receive_end == a.receive_end);
+    CHECK(r.list.profiles[0].drip_feed == std::optional<bool>(true));
+    CHECK(r.list.profiles[1].drip_feed == std::optional<bool>(false));
+    CHECK(!r.list.profiles[1].baud_rate);
+    CHECK(r.list.profiles[1].flow == std::optional<Flow>(Flow::XonXoff));
+    CHECK_EQ(write_profiles(r.list), json);
+}
+
+TEST(GotejamentoNaoTravaEnvio) {
+    Profile p = Fanuc();
+    p.drip_feed.reset();
+    CHECK(p.missing_for_send().empty());
+    CHECK(parse_profiles("{\"Profiles\":[{\"Name\":\"A\",\"DripFeed\":1}]}").warning.size() > 0);
+}
+
+TEST(NomeDoPerfilVazioOuRepetido) {
+    ProfileList list;
+    Profile a;
+    a.name = "Torno MCS";
+    list.profiles = {a};
+    CHECK(!profile_name_problem(list, "  ", -1).empty());
+    CHECK(!profile_name_problem(list, " torno mcs ", -1).empty());
+    CHECK(profile_name_problem(list, "Torno MCS", 0).empty());
+    CHECK(profile_name_problem(list, "Mach 9", -1).empty());
+}
+
 int main() {
     for (auto& [name, fn] : tests()) {
         g_test = name;

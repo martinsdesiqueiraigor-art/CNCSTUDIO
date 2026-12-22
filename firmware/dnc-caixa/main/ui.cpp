@@ -4,6 +4,8 @@
 #include "ui.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <optional>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -18,7 +20,8 @@ LV_FONT_DECLARE(font_pt_18);
 
 namespace ui {
 
-enum class Screen { Home, Browse, Confirm, Sending, Receiving, Test, Profile, NewFolder, Actions, Rename, ConfirmDelete, Search };
+enum class Screen { Home, Browse, Confirm, Sending, Receiving, Test, Profile, NewFolder, Actions, Rename, ConfirmDelete, Search,
+                    ProfileMenu, ProfileEdit, ProfileChoice, ProfileText, ProfileDelete };
 enum class BrowseMode { Send, ReceiveFolder, Manage, MoveTarget };
 
 static Screen s_screen = Screen::Home;
@@ -26,12 +29,17 @@ static BrowseMode s_mode = BrowseMode::Send;
 static std::string s_dir = disk::kRoot;  // pasta aberta
 static std::string s_file;               // programa escolhido
 static std::string s_note;               // aviso curto na lista (pasta criada, erro)
-static std::string s_profiles_json;      // texto do casillas-dnc.json lido
 static dnc::ParseResult s_profiles;
 static std::vector<disk::Entry> s_entries;
 static std::string s_search;        // texto pesquisado (vazio = lista da pasta)
 static std::vector<std::string> s_crumbs;  // caminho do topo
 static lv_obj_t* s_list = nullptr;
+static dnc::Profile s_edit;         // perfil no formulário
+static int s_edit_index = -1;       // posição dele na lista (-1 = novo)
+static int s_pick = -1;             // perfil tocado na lista
+static int s_tab = 0;               // aba do formulário: 0 Porta, 1 Texto, 2 Receber
+static int s_field = -1;            // campo aberto (-1 = nome)
+static std::string s_edit_note;     // aviso no formulário
 static disk::Entry s_item;          // item escolhido em Organizar
 static std::string s_item_dir;      // pasta onde ele está
 static lv_obj_t* s_root = nullptr;
@@ -96,16 +104,7 @@ static void go_manage(lv_event_t*) { s_mode = BrowseMode::Manage; s_note.clear()
 static void go_test(lv_event_t*) { jobs::clear(); show(Screen::Test); }
 static void go_profile(lv_event_t*) {
     s_profiles = jobs::read_profiles_from_disk();
-    s_profiles_json.clear();
-    if (s_profiles.warning.empty()) {
-        FILE* f = std::fopen((std::string(disk::kRoot) + "/casillas-dnc.json").c_str(), "rb");
-        if (f) {
-            char buf[512];
-            size_t n;
-            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) s_profiles_json.append(buf, n);
-            std::fclose(f);
-        }
-    }
+    s_note.clear();
     show(Screen::Profile);
 }
 
@@ -180,18 +179,221 @@ static void run_test(lv_event_t*) {
     show(Screen::Test);
 }
 
+// ---------- perfis ----------
+// Campos do formulário, na ordem das abas. Nada vem preenchido: vazio aparece como "a definir".
+enum Field { FBaud, FData, FParity, FStop, FFlow, FLineEnd, FLeader, FTrailer, FMarker, FSiemens, FBlock, FPause,
+             FRecvEnd, FSilence, FDrip, FCount };
+
+struct FieldInfo {
+    const char* label;
+    int tab;
+    bool number;
+    int min, max;
+    const char* unit;
+    const char* hint;
+};
+
+static const FieldInfo kFields[FCount] = {
+    {"Velocidade", 0, false, 0, 0, " baud", "A mesma do parâmetro da máquina."},
+    {"Bits de dados", 0, false, 0, 0, "", "Conferir no parâmetro da máquina."},
+    {"Paridade", 0, false, 0, 0, "", "Conferir no parâmetro da máquina."},
+    {"Stop bits", 0, false, 0, 0, "", "Conferir no parâmetro da máquina."},
+    {"Controle de fluxo", 0, false, 0, 0, "", "XON/XOFF: a máquina pede para parar e continuar pelo próprio fio de dados."},
+    {"Fim de linha", 1, false, 0, 0, "", "O que vai no fim de cada linha enviada."},
+    {"Nulos antes", 1, true, 0, 1000, "", "Caracteres nulos antes do programa (de 0 a 1000)."},
+    {"Nulos depois", 1, true, 0, 1000, "", "Caracteres nulos depois do programa (de 0 a 1000)."},
+    {"Início e fim", 1, false, 0, 0, "", "Se o programa vai entre dois %."},
+    {"Cabeçalho Siemens", 1, false, 0, 0, "", "Só Siemens: primeira linha %_N_NOME_MPF."},
+    {"Tamanho do bloco", 1, true, 1, 4096, " bytes", "Bytes por vez na porta (de 1 a 4096). Bloco pequeno para logo no XOFF."},
+    {"Aviso de pausa", 1, true, 1, 86400, " s", "Segundos com a máquina parada até a caixa avisar."},
+    {"Fim da recepção", 2, false, 0, 0, "", "Como a caixa sabe que o programa da máquina acabou."},
+    {"Segundos de silêncio", 2, true, 1, 3600, " s", "Sem nada chegar por esse tempo, a recepção termina."},
+    {"Gotejamento", 2, false, 0, 0, "", "Sim: a máquina executa enquanto recebe. Não: grava na memória."},
+};
+
+template <typename E>
+static std::optional<int> as_int(const std::optional<E>& v) { return v ? std::optional<int>(int(*v)) : std::nullopt; }
+template <typename E>
+static void from_int(std::optional<E>& out, std::optional<int> v) { if (v) out = E(*v); else out.reset(); }
+
+static std::optional<int> field_get(const dnc::Profile& p, int f) {
+    switch (f) {
+        case FBaud: return p.baud_rate;
+        case FData: return p.data_bits;
+        case FParity: return as_int(p.parity);
+        case FStop: return p.stop_bits;
+        case FFlow: return as_int(p.flow);
+        case FLineEnd: return as_int(p.line_end);
+        case FLeader: return p.leader_nulls;
+        case FTrailer: return p.trailer_nulls;
+        case FMarker: return as_int(p.marker);
+        case FSiemens: return p.siemens_header ? std::optional<int>(*p.siemens_header ? 1 : 0) : std::nullopt;
+        case FBlock: return p.block_size;
+        case FPause: return p.pause_warning_seconds;
+        case FRecvEnd: return as_int(p.receive_end);
+        case FSilence: return p.silence_seconds;
+        case FDrip: return p.drip_feed ? std::optional<int>(*p.drip_feed ? 1 : 0) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+static void field_set(dnc::Profile& p, int f, std::optional<int> v) {
+    auto boolean = [&](std::optional<bool>& out) { if (v) out = *v != 0; else out.reset(); };
+    switch (f) {
+        case FBaud: p.baud_rate = v; break;
+        case FData: p.data_bits = v; break;
+        case FParity: from_int(p.parity, v); break;
+        case FStop: p.stop_bits = v; break;
+        case FFlow: from_int(p.flow, v); break;
+        case FLineEnd: from_int(p.line_end, v); break;
+        case FLeader: p.leader_nulls = v; break;
+        case FTrailer: p.trailer_nulls = v; break;
+        case FMarker: from_int(p.marker, v); break;
+        case FSiemens: boolean(p.siemens_header); break;
+        case FBlock: p.block_size = v; break;
+        case FPause: p.pause_warning_seconds = v; break;
+        case FRecvEnd: from_int(p.receive_end, v); break;
+        case FSilence: p.silence_seconds = v; break;
+        case FDrip: boolean(p.drip_feed); break;
+    }
+}
+
+static std::vector<std::pair<int, std::string>> field_choices(int f) {
+    switch (f) {
+        case FBaud: {
+            std::vector<std::pair<int, std::string>> r;
+            for (int b : dnc::kBaudRates) r.push_back({b, std::to_string(b)});
+            return r;
+        }
+        case FData: return {{7, "7"}, {8, "8"}};
+        case FParity: return {{0, "Nenhuma"}, {1, "Par (even)"}, {2, "Ímpar (odd)"}};
+        case FStop: return {{1, "1"}, {2, "2"}};
+        case FFlow: return {{0, "Nenhum"}, {1, "XON/XOFF"}, {2, "RTS/CTS (só no Code; a caixa não usa)"}};
+        case FLineEnd: return {{0, "LF"}, {1, "CR LF"}, {2, "CR"}};
+        case FMarker: return {{0, "Sem %"}, {1, "% no início e no fim"}};
+        case FSiemens: return {{0, "Não"}, {1, "Sim"}};
+        case FRecvEnd: return {{0, "Pelo % do fim"}, {1, "Por silêncio"}};
+        case FDrip: return {{0, "Não (grava na memória)"}, {1, "Sim (executa enquanto recebe)"}};
+    }
+    return {};
+}
+
+static std::string field_text(const dnc::Profile& p, int f) {
+    std::optional<int> v = field_get(p, f);
+    if (!v) return "a definir";
+    if (kFields[f].number) return std::to_string(*v) + kFields[f].unit;
+    for (auto& [k, text] : field_choices(f))
+        if (k == *v) return text + (f == FBaud ? kFields[f].unit : "");
+    return std::to_string(*v);
+}
+
+static bool in_use(const dnc::Profile& p) { return jobs::has_profile() && jobs::profile().name == p.name; }
+
+static void open_editor(const dnc::Profile& p, int index) {
+    s_edit = p;
+    s_edit_index = index;
+    s_tab = 0;
+    s_edit_note.clear();
+    show(Screen::ProfileEdit);
+}
+
+static void new_profile(lv_event_t*) { open_editor(dnc::Profile{}, -1); }
+
 static void profile_clicked(lv_event_t* e) {
     size_t i = size_t(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
     if (i >= s_profiles.list.profiles.size()) return;
-    jobs::choose_profile(s_profiles.list.profiles[i], s_profiles_json);
+    s_pick = int(i);
+    s_note.clear();
+    show(Screen::ProfileMenu);
+}
+
+static void use_profile(lv_event_t*) {
+    jobs::choose_profile(s_profiles.list.profiles[s_pick]);
     show(Screen::Home);
+}
+
+static void edit_profile(lv_event_t*) { open_editor(s_profiles.list.profiles[s_pick], s_pick); }
+
+static void copy_profile(lv_event_t*) {
+    dnc::Profile p = s_profiles.list.profiles[s_pick];
+    std::string base = p.name + " (cópia)";
+    p.name = base;
+    for (int n = 2; !dnc::profile_name_problem(s_profiles.list, p.name, -1).empty() && n < 100; n++)
+        p.name = base + " " + std::to_string(n);
+    open_editor(p, -1);
+}
+
+static void ask_delete_profile(lv_event_t*) { show(Screen::ProfileDelete); }
+static void back_to_profiles(lv_event_t*) { show(Screen::Profile); }
+static void back_to_editor(lv_event_t*) { show(Screen::ProfileEdit); }
+
+static void delete_profile(lv_event_t*) {
+    dnc::ProfileList list = s_profiles.list;
+    std::string name = list.profiles[s_pick].name;
+    list.profiles.erase(list.profiles.begin() + s_pick);
+    std::string err = jobs::save_profiles_to_disk(list);
+    s_profiles = jobs::read_profiles_from_disk();
+    s_note = err.empty() ? "Perfil \"" + name + "\" apagado do pendrive." : err;
+    show(Screen::Profile);
+}
+
+static void save_profile(lv_event_t*) {
+    std::string problem = dnc::profile_name_problem(s_profiles.list, s_edit.name, s_edit_index);
+    if (!problem.empty()) { s_edit_note = problem; show(Screen::ProfileEdit); return; }
+    dnc::ProfileList list = s_profiles.list;
+    bool was_in_use = false;
+    if (s_edit_index >= 0) {
+        was_in_use = in_use(list.profiles[s_edit_index]);
+        list.profiles[s_edit_index] = s_edit;
+    } else {
+        list.profiles.push_back(s_edit);
+    }
+    std::string err = jobs::save_profiles_to_disk(list);
+    if (!err.empty()) { s_edit_note = err; show(Screen::ProfileEdit); return; }
+    if (was_in_use) jobs::choose_profile(s_edit);  // a máquina passa a usar o perfil já corrigido
+    s_profiles = jobs::read_profiles_from_disk();
+    s_note = "Perfil \"" + s_edit.name + "\" salvo no pendrive.";
+    show(Screen::Profile);
+}
+
+static void tab_clicked(lv_event_t* e) {
+    s_tab = int(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    show(Screen::ProfileEdit);
+}
+
+static void field_clicked(lv_event_t* e) {
+    s_field = int(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    s_edit_note.clear();
+    show(s_field < 0 || kFields[s_field].number ? Screen::ProfileText : Screen::ProfileChoice);
+}
+
+static void choice_clicked(lv_event_t* e) {
+    intptr_t v = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+    field_set(s_edit, s_field, v < 0 ? std::nullopt : std::optional<int>(int(v)));
+    show(Screen::ProfileEdit);
 }
 
 static void keyboard_event(lv_event_t* e) {
     lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_CANCEL) { show(Screen::Browse); return; }
+    if (code == LV_EVENT_CANCEL) { show(s_screen == Screen::ProfileText ? Screen::ProfileEdit : Screen::Browse); return; }
     if (code != LV_EVENT_READY) return;
     std::string name = lv_textarea_get_text(s_textarea);
+    if (s_screen == Screen::ProfileText) {
+        if (s_field < 0) {
+            s_edit.name = name;
+        } else if (name.empty()) {
+            field_set(s_edit, s_field, std::nullopt);
+        } else {
+            long v = std::strtol(name.c_str(), nullptr, 10);
+            const FieldInfo& fi = kFields[s_field];
+            if (name.size() > 6 || v < fi.min || v > fi.max)
+                s_edit_note = std::string(fi.label) + ": de " + std::to_string(fi.min) + " a " + std::to_string(fi.max) + ".";
+            else
+                field_set(s_edit, s_field, int(v));
+        }
+        show(Screen::ProfileEdit);
+        return;
+    }
     if (s_screen == Screen::Search) {
         s_search = name;
         s_note.clear();
@@ -367,6 +569,8 @@ static void build_browse() {
 static void build_confirm() {
     title("Enviar?");
     label(s_root, relative(s_file));
+    dnc::Profile p = jobs::profile();
+    label(s_root, "Máquina: " + p.name + "\nGotejamento: " + field_text(p, FDrip), &font_pt_22, kGray);
     s_dynamic = label(s_root, "Conferindo o programa…", &font_pt_22, kGray);
     s_action_row = row(s_root);
     button(s_action_row, "Voltar", go_send, nullptr, kGray, 48);
@@ -403,17 +607,135 @@ static void build_test() {
 
 static void build_profile() {
     title("Perfil da máquina");
-    if (!s_profiles.warning.empty()) label(s_root, s_profiles.warning, &font_pt_22, kRed);
-    else label(s_root, "Perfis do arquivo casillas-dnc.json. Toque no da máquina onde o aparelho fica.", &font_pt_22, kGray);
+    bool writable = s_profiles.warning.empty();
+    if (!writable) label(s_root, s_profiles.warning + " Corrija no Casillas Code ou troque o arquivo.", &font_pt_22, kRed);
+    else if (s_profiles.list.profiles.empty()) label(s_root, "Nenhum perfil no pendrive ainda. Toque em Novo perfil (ou use Exportar perfil no Casillas Code).", &font_pt_22, kGray);
+    else label(s_root, "Toque no perfil para usar nesta máquina, editar, copiar ou apagar.", &font_pt_22, kGray);
+    if (!s_note.empty()) label(s_root, s_note, &font_pt_22, kGreen);
+    lv_obj_t* list = lv_list_create(s_root);
+    lv_obj_set_width(list, lv_pct(100));
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ON);
+    lv_obj_set_style_width(list, 14, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, kBlue, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(list, 22, 0);
     for (size_t i = 0; i < s_profiles.list.profiles.size(); i++) {
         const auto& p = s_profiles.list.profiles[i];
         auto missing = p.missing_for_send();
-        std::string text = p.name.empty() ? "(sem nome)" : p.name;
-        if (!missing.empty()) text += "  (falta: " + missing[0] + ")";
-        lv_obj_t* b = button(s_root, text, profile_clicked, reinterpret_cast<void*>(uintptr_t(i)), missing.empty() ? kBlue : kGray);
-        if (!missing.empty()) lv_obj_add_state(b, LV_STATE_DISABLED);
+        lv_obj_t* b = lv_list_add_button(list, nullptr, nullptr);
+        lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_ver(b, 10, 0);
+        label(b, p.name.empty() ? "(sem nome)" : p.name, &font_pt_22, lv_color_black());
+        std::string detail = in_use(p) ? "em uso nesta máquina" : missing.empty() ? "completo" : "falta: " + missing[0] + (missing.size() > 1 ? " e mais " + std::to_string(missing.size() - 1) : "");
+        label(b, detail, &font_pt_18, in_use(p) ? kGreen : missing.empty() ? kGray : kRed);
+        if (writable) lv_obj_add_event_cb(b, profile_clicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(uintptr_t(i)));
     }
-    button(s_root, "Início", go_home, nullptr, kGray);
+    lv_obj_t* r = row(s_root);
+    button(r, "Início", go_home, nullptr, kGray, 48);
+    lv_obj_t* nb = button(r, "Novo perfil", new_profile, nullptr, kBlue, 48);
+    if (!writable) lv_obj_add_state(nb, LV_STATE_DISABLED);
+}
+
+static std::string missing_text(const dnc::Profile& p) {
+    auto send = p.missing_for_send();
+    auto recv = p.missing_for_receive();
+    if (send.empty() && recv.empty()) return "Completo para enviar e receber.";
+    std::string t;
+    if (!send.empty()) t += "Para enviar falta: " + send[0] + (send.size() > 1 ? " e mais " + std::to_string(send.size() - 1) : "") + ".";
+    if (!recv.empty()) t += std::string(t.empty() ? "" : "\n") + "Para receber falta: " + recv[0] + (recv.size() > 1 ? " e mais " + std::to_string(recv.size() - 1) : "") + ".";
+    return t;
+}
+
+static void build_profile_menu() {
+    const dnc::Profile& p = s_profiles.list.profiles[s_pick];
+    title(p.name.empty() ? "(sem nome)" : p.name);
+    label(s_root, missing_text(p), &font_pt_22, p.missing_for_send().empty() ? kGreen : kRed);
+    std::string summary = "Porta: " + field_text(p, FBaud) + ", " + field_text(p, FData) + " bits, paridade " + field_text(p, FParity) +
+                          ", " + field_text(p, FStop) + " stop, fluxo " + field_text(p, FFlow) + "\nGotejamento: " + field_text(p, FDrip);
+    label(s_root, summary, &font_pt_18, kGray);
+    lv_obj_t* use = button(s_root, in_use(p) ? "Já em uso nesta máquina" : "Usar nesta máquina", use_profile, nullptr, kGreen);
+    if (!p.missing_for_send().empty() || in_use(p)) lv_obj_add_state(use, LV_STATE_DISABLED);
+    button(s_root, "Editar", edit_profile, nullptr, kBlue);
+    button(s_root, "Copiar", copy_profile, nullptr, kBlue);
+    button(s_root, "Apagar", ask_delete_profile, nullptr, kRed);
+    button(s_root, "Voltar", back_to_profiles, nullptr, kGray);
+}
+
+static void build_profile_delete() {
+    const dnc::Profile& p = s_profiles.list.profiles[s_pick];
+    title("Apagar perfil?");
+    label(s_root, p.name, &font_pt_32);
+    label(s_root, std::string("Ele sai do arquivo casillas-dnc.json do pendrive. Não tem como desfazer.") +
+                      (in_use(p) ? " A caixa continua com a cópia que está em uso." : ""), &font_pt_22, kRed);
+    lv_obj_t* r = row(s_root);
+    button(r, "Cancelar", back_to_profiles, nullptr, kGray, 48);
+    button(r, "Apagar", delete_profile, nullptr, kRed, 48);
+}
+
+static lv_obj_t* field_row(lv_obj_t* list, const char* name, const std::string& value, bool empty, intptr_t id) {
+    lv_obj_t* b = lv_list_add_button(list, nullptr, nullptr);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_ver(b, 8, 0);
+    lv_obj_set_style_pad_row(b, 2, 0);
+    label(b, name, &font_pt_18, kGray);
+    label(b, value, &font_pt_22, empty ? kRed : lv_color_black());
+    lv_obj_add_event_cb(b, field_clicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(id));
+    return b;
+}
+
+static void build_profile_edit() {
+    title(s_edit_index < 0 ? "Novo perfil" : "Editar perfil");
+    lv_obj_t* tabs = row(s_root);
+    const char* names[] = {"Porta", "Texto", "Receber"};
+    for (int t = 0; t < 3; t++) {
+        lv_obj_t* b = button(tabs, names[t], tab_clicked, reinterpret_cast<void*>(uintptr_t(t)), t == s_tab ? kBlue : lv_color_hex(0xE8EEF7), 31);
+        lv_obj_set_height(b, 56);
+        if (t != s_tab) lv_obj_set_style_text_color(lv_obj_get_child(b, 0), kBlue, 0);
+    }
+    lv_obj_t* list = lv_list_create(s_root);
+    lv_obj_set_width(list, lv_pct(100));
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ON);
+    lv_obj_set_style_width(list, 14, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, kBlue, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_70, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(list, 22, 0);
+    if (s_tab == 0) field_row(list, "Nome", s_edit.name.empty() ? "a definir" : s_edit.name, s_edit.name.empty(), -1);
+    for (int f = 0; f < FCount; f++)
+        if (kFields[f].tab == s_tab) field_row(list, kFields[f].label, field_text(s_edit, f), !field_get(s_edit, f), f);
+    if (!s_edit_note.empty()) label(s_root, s_edit_note, &font_pt_22, kRed);
+    else label(s_root, missing_text(s_edit), &font_pt_18, s_edit.missing_for_send().empty() ? kGreen : kGray);
+    lv_obj_t* r = row(s_root);
+    button(r, "Cancelar", back_to_profiles, nullptr, kGray, 48);
+    button(r, "Salvar", save_profile, nullptr, kGreen, 48);
+}
+
+static void build_profile_choice() {
+    const FieldInfo& fi = kFields[s_field];
+    title(fi.label);
+    label(s_root, fi.hint, &font_pt_22, kGray);
+    std::optional<int> cur = field_get(s_edit, s_field);
+    lv_obj_t* list = lv_list_create(s_root);
+    lv_obj_set_width(list, lv_pct(100));
+    lv_obj_set_flex_grow(list, 1);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ON);
+    lv_obj_set_style_width(list, 14, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, kBlue, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(list, 22, 0);
+    auto add = [&](const std::string& text, intptr_t v, bool selected) {
+        lv_obj_t* b = lv_list_add_button(list, nullptr, nullptr);
+        lv_obj_set_style_pad_ver(b, 16, 0);
+        if (selected) lv_obj_set_style_bg_color(b, lv_color_hex(0xDCE8F7), 0), lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        label(b, (selected ? "● " : "○ ") + text, &font_pt_22, selected ? kBlue : lv_color_black());
+        lv_obj_add_event_cb(b, choice_clicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(v));
+    };
+    for (auto& [k, text] : field_choices(s_field)) add(text + (s_field == FBaud ? " baud" : ""), k, cur && *cur == k);
+    add("a definir (deixar vazio)", -1, !cur);
+    button(s_root, "Voltar", back_to_editor, nullptr, kGray);
 }
 
 static void build_actions() {
@@ -439,6 +761,24 @@ static void build_confirm_delete() {
 static void build_new_folder() {
     bool rename = s_screen == Screen::Rename;
     bool search = s_screen == Screen::Search;
+    if (s_screen == Screen::ProfileText) {
+        bool name = s_field < 0;
+        title(name ? "Nome do perfil" : kFields[s_field].label);
+        label(s_root, name ? "Ex.: Torno MCS. Aparece na tela da caixa e no Code." : std::string(kFields[s_field].hint) + " Vazio = a definir.", &font_pt_22, kGray);
+        s_textarea = lv_textarea_create(s_root);
+        lv_textarea_set_one_line(s_textarea, true);
+        lv_textarea_set_max_length(s_textarea, name ? 40 : 6);
+        if (!name) lv_textarea_set_accepted_chars(s_textarea, "0123456789");
+        std::optional<int> v = name ? std::nullopt : field_get(s_edit, s_field);
+        lv_textarea_set_text(s_textarea, name ? s_edit.name.c_str() : v ? std::to_string(*v).c_str() : "");
+        lv_obj_set_width(s_textarea, lv_pct(100));
+        lv_obj_set_style_text_font(s_textarea, &font_pt_22, 0);
+        lv_obj_t* kb = lv_keyboard_create(lv_screen_active());
+        if (!name) lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_NUMBER);
+        lv_keyboard_set_textarea(kb, s_textarea);
+        lv_obj_add_event_cb(kb, keyboard_event, LV_EVENT_ALL, nullptr);
+        return;
+    }
     title(search ? "Pesquisar" : rename ? "Renomear" : "Nova pasta");
     label(s_root, search ? "Parte do nome. Procura em " + relative(s_dir) + " e nas subpastas." : rename ? "Nome atual: " + s_item.name : "Em: " + relative(s_dir), &font_pt_22, kGray);
     s_textarea = lv_textarea_create(s_root);
@@ -459,7 +799,7 @@ static void show(Screen s) {
     lv_obj_clean(scr);
     s_dynamic = s_bar = s_textarea = s_action_row = s_list = nullptr;
     s_root = lv_obj_create(scr);
-    lv_obj_set_size(s_root, lv_pct(100), s == Screen::NewFolder || s == Screen::Rename || s == Screen::Search ? lv_pct(50) : lv_pct(100));
+    lv_obj_set_size(s_root, lv_pct(100), s == Screen::NewFolder || s == Screen::Rename || s == Screen::Search || s == Screen::ProfileText ? lv_pct(50) : lv_pct(100));
     lv_obj_set_flex_flow(s_root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(s_root, 16, 0);
     lv_obj_set_style_pad_row(s_root, 14, 0);
@@ -472,7 +812,11 @@ static void show(Screen s) {
         case Screen::Receiving: build_receiving(); break;
         case Screen::Test: build_test(); break;
         case Screen::Profile: build_profile(); break;
-        case Screen::NewFolder: case Screen::Rename: case Screen::Search: build_new_folder(); break;
+        case Screen::NewFolder: case Screen::Rename: case Screen::Search: case Screen::ProfileText: build_new_folder(); break;
+        case Screen::ProfileMenu: build_profile_menu(); break;
+        case Screen::ProfileEdit: build_profile_edit(); break;
+        case Screen::ProfileChoice: build_profile_choice(); break;
+        case Screen::ProfileDelete: build_profile_delete(); break;
         case Screen::Actions: build_actions(); break;
         case Screen::ConfirmDelete: build_confirm_delete(); break;
     }
@@ -579,11 +923,20 @@ void start() {
 namespace ui {
 void preview(int screen, int mode) {
     // mode 4 = pasta funda; mode 5 = resultado da pesquisa (só para as fotos)
+    const int raw = mode;
     s_search = mode == 5 ? "eixo" : "";
     bool deep = mode == 4;
     if (mode >= 4) mode = 0;
     s_mode = BrowseMode(mode);
-    if (Screen(screen) == Screen::Profile) s_profiles = jobs::read_profiles_from_disk();
+    if (screen >= int(Screen::ProfileMenu) || Screen(screen) == Screen::Profile) {
+        s_profiles = jobs::read_profiles_from_disk();
+        s_pick = 0;
+        s_edit = s_profiles.list.profiles[1];
+        s_edit_index = 1;
+        s_tab = raw < 3 ? raw : 0;
+        s_field = raw;
+        s_edit_note.clear();
+    }
     s_dir = std::string(disk::kRoot) + "/TORNO MCS";
     if (Screen(screen) == Screen::Browse && mode == 3) s_dir = disk::kRoot;
     if (Screen(screen) == Screen::Browse && deep) s_dir += "/ANTIGOS";

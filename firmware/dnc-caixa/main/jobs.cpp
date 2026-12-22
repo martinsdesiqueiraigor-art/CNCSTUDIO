@@ -89,27 +89,46 @@ dnc::Profile profile() {
     return s_profile;
 }
 
+static std::string profiles_path() { return std::string(disk::kRoot) + "/casillas-dnc.json"; }
+
 dnc::ParseResult read_profiles_from_disk() {
     dnc::ParseResult r;
-    FILE* f = std::fopen((std::string(disk::kRoot) + "/casillas-dnc.json").c_str(), "rb");
-    if (!f) {
-        r.warning = "Não achei casillas-dnc.json na raiz do pendrive. No Casillas Code, use Exportar perfil.";
-        return r;
-    }
+    FILE* f = std::fopen(profiles_path().c_str(), "rb");
+    if (!f) return r;
     std::string text;
     char buf[512];
     size_t n;
-    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0 && text.size() < 64 * 1024) text.append(buf, n);
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0 && text.size() <= 64 * 1024) text.append(buf, n);
     std::fclose(f);
-    r = dnc::parse_profiles(text);
-    if (r.warning.empty() && r.list.profiles.empty()) r.warning = "O arquivo casillas-dnc.json não tem perfis.";
-    return r;
+    if (text.size() > 64 * 1024) {
+        r.warning = "O arquivo casillas-dnc.json é grande demais para o aparelho.";
+        return r;
+    }
+    return dnc::parse_profiles(text);
 }
 
-void choose_profile(const dnc::Profile& p, const std::string& json_text) {
+std::string save_profiles_to_disk(const dnc::ProfileList& list) {
+    if (!disk::mounted()) return "Espete o pendrive.";
+    std::string json = dnc::write_profiles(list);
+    std::string tmp = std::string(disk::kRoot) + "/.casillas-dnc.tmp";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f) return "Não consegui gravar no pendrive.";
+    bool ok = std::fwrite(json.data(), 1, json.size(), f) == json.size();
+    ok = std::fclose(f) == 0 && ok;
+    if (!ok) { std::remove(tmp.c_str()); return "Não consegui gravar no pendrive (cheio?)."; }
+    // No FAT o rename não troca arquivo que já existe: tira o antigo só depois do novo estar inteiro.
+    std::remove(profiles_path().c_str());
+    if (std::rename(tmp.c_str(), profiles_path().c_str()) != 0) return "Gravei .casillas-dnc.tmp mas não consegui trocar o casillas-dnc.json.";
+    return "";
+}
+
+void choose_profile(const dnc::Profile& p) {
+    dnc::ProfileList one;
+    one.profiles.push_back(p);
+    std::string json = dnc::write_profiles(one);
     nvs_handle_t h;
     if (nvs_open("dnc", NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_str(h, "json", json_text.c_str());
+        nvs_set_str(h, "json", json.c_str());
         nvs_set_str(h, "nome", p.name.c_str());
         nvs_commit(h);
         nvs_close(h);
