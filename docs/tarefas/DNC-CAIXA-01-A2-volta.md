@@ -17,6 +17,7 @@ Ficha: `docs/tarefas/DNC-CAIXA-01.md` (aprovada pelo Igor em 22/12; A2 autorizad
 - Perfil: lê `casillas-dnc.json` da raiz, lista os perfis (incompleto aparece com o que falta e não deixa escolher) e guarda o escolhido na memória da placa (sobrevive a desligar).
 - Registro `casillas-dnc-registro.txt` na raiz do pendrive, numerado (#1, #2…).
 - Organizar pendrive (pedido do Igor, 22/12): renomear (teclado na tela), mover para outra pasta e apagar, sempre com confirmação; pasta só se apaga vazia; pasta não vai para dentro dela mesma.
+- Lista como no Windows (Igor, 22/12): caminho no topo com toque, tamanho e data (data só se for de 2001 em diante; sem relógio na caixa, o recebido fica sem data), pesquisa (até 200 achados, 16 níveis de pasta), barra de rolar larga e botões de página. Fotos em `docs/hardware/dnc-caixa/telas-a2-4.png`.
 - Telas básicas com toque (fotos `docs/hardware/dnc-caixa/telas-a2-1.png`, `-2.png` e `-3.png`, geradas no PC com o mesmo código de tela).
 
 ## Conferido
@@ -41,5 +42,6 @@ Ficha: `docs/tarefas/DNC-CAIXA-01.md` (aprovada pelo Igor em 22/12; A2 autorizad
 Nenhum.
 
 ## Pendências
+- Módulo de relógio (RTC) para dar data ao que a caixa grava: decisão do Igor.
 - Igor: o Mach 9 (pinagem e parâmetros) e os capítulos 15 e 16 do MCS.
 - A3 (acabamento da tela) começa por imagem de referência aprovada; A4 (Exportar perfil e campo Gotejamento no Code); A4b (gotejamento com a máquina); A5 (caixa).

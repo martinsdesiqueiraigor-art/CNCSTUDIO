@@ -17,6 +17,7 @@ Testes autorizados a mudar: nenhum
 - Motivo do aparelho (22/12): o MCS tem **pouca memória**.
 - **Placa (22/12):** a tela de 1,3" da ESP32-S3-USB-OTG ficou pequena. Igor escolheu a **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3** (tela de 4,3" em pé, 480×800, com toque). O pendrive entra pela USB OTG (Type-C) da placa, com adaptador OTG. A placa da versão anterior sai da lista.
 - **Pastas pela tela (22/12):** criar pasta (teclado na tela para o nome), abrir as pastas do pendrive e escolher em qual pasta gravar o que vem da máquina. Renomear, mover e apagar pela tela também (Igor, 22/12): apagar sempre pede confirmação, e pasta só se apaga vazia.
+- **Lista como no Windows (Igor, 22/12):** caminho no topo (tocar numa parte volta àquela pasta), pastas e subpastas, tamanho e data de cada arquivo, pesquisa por parte do nome na pasta aberta e nas subpastas, barra de rolar larga sempre visível e botões ▲ ▼ de página. A caixa não tem relógio: o que ela grava fica sem data (módulo de relógio é decisão pendente).
 - **Envio sem gotejamento (Igor, 22/12):** o mesmo Enviar; a máquina grava na memória. O que muda é o modo do comando (receber na memória ou executar pela serial); o campo Gotejamento do perfil (A4) ajusta os avisos da tela.
 
 ## Programa maior que a memória (gotejamento)

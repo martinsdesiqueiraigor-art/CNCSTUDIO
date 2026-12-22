@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 32 px
  * Bpp: 4
- * Opts: --bpp 4 --size 32 --no-compress --font DejaVu (fonte livre) DejaVuSans-Bold.ttf -r 0x20-0x7E,0xA0-0xFF,0x2026 --format lvgl --lv-include lvgl.h --lv-font-name font_pt_32 -o font_pt_32.c
+ * Opts: --bpp 4 --size 32 --no-compress --font DejaVu (fonte livre) DejaVuSans-Bold.ttf -r 0x20-0x7E,0xA0-0xFF,0x2026,0x203A --format lvgl --lv-include lvgl.h --lv-font-name font_pt_32 -o font_pt_32.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -5621,7 +5621,17 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0xff, 0x20, 0x0, 0xd, 0xff, 0xff, 0xd0, 0x0,
     0x2, 0xff, 0xff, 0xf7, 0x7f, 0xff, 0xff, 0x20,
     0x0, 0xd, 0xff, 0xff, 0xd0, 0x0, 0x2, 0xff,
-    0xff, 0xf7
+    0xff, 0xf7,
+
+    /* U+203A "›" */
+    0x40, 0x0, 0x0, 0x0, 0xf9, 0x0, 0x0, 0x0,
+    0xff, 0xc1, 0x0, 0x0, 0xff, 0xfe, 0x40, 0x0,
+    0x7f, 0xff, 0xf8, 0x0, 0x4, 0xef, 0xff, 0xc1,
+    0x0, 0x1b, 0xff, 0xfb, 0x0, 0x0, 0xbf, 0xfb,
+    0x0, 0x9, 0xff, 0xfb, 0x2, 0xcf, 0xff, 0xe3,
+    0x5f, 0xff, 0xfb, 0x10, 0xff, 0xff, 0x70, 0x0,
+    0xff, 0xe3, 0x0, 0x0, 0xfb, 0x10, 0x0, 0x0,
+    0x70, 0x0, 0x0, 0x0
 };
 
 
@@ -5822,14 +5832,17 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 40081, .adv_w = 334, .box_w = 21, .box_h = 33, .ofs_x = 0, .ofs_y = -7},
     {.bitmap_index = 40428, .adv_w = 367, .box_w = 20, .box_h = 31, .ofs_x = 2, .ofs_y = -7},
     {.bitmap_index = 40738, .adv_w = 334, .box_w = 21, .box_h = 31, .ofs_x = 0, .ofs_y = -7},
-    {.bitmap_index = 41064, .adv_w = 512, .box_w = 28, .box_h = 7, .ofs_x = 2, .ofs_y = 0}
+    {.bitmap_index = 41064, .adv_w = 512, .box_w = 28, .box_h = 7, .ofs_x = 2, .ofs_y = 0},
+    {.bitmap_index = 41162, .adv_w = 211, .box_w = 8, .box_h = 15, .ofs_x = 3, .ofs_y = 2}
 };
 
 /*---------------------
  *  CHARACTER MAPPING
  *--------------------*/
 
-
+static const uint16_t unicode_list_2[] = {
+    0x0, 0x14
+};
 
 /*Collect the unicode lists and glyph_id offsets*/
 static const lv_font_fmt_txt_cmap_t cmaps[] =
@@ -5843,8 +5856,8 @@ static const lv_font_fmt_txt_cmap_t cmaps[] =
         .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
     },
     {
-        .range_start = 8230, .range_length = 1, .glyph_id_start = 192,
-        .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
+        .range_start = 8230, .range_length = 21, .glyph_id_start = 192,
+        .unicode_list = unicode_list_2, .glyph_id_ofs_list = NULL, .list_length = 2, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
     }
 };
 

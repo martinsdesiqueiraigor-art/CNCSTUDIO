@@ -107,13 +107,43 @@ std::vector<Entry> list(const std::string& dir) {
         if (name == "." || name == ".." || name.empty() || name[0] == '.') continue;
         if (lower(name) == "system volume information") continue;
         bool folder = e->d_type == DT_DIR;
-        if (folder || is_program(name)) out.push_back({name, folder});
+        if (!folder && !is_program(name)) continue;
+        Entry en;
+        en.name = name;
+        en.folder = folder;
+        struct stat st;
+        if (stat((dir + "/" + name).c_str(), &st) == 0) {
+            if (!folder) en.size = uint64_t(st.st_size);
+            en.mtime = st.st_mtime;
+        }
+        out.push_back(std::move(en));
     }
     closedir(d);
     std::sort(out.begin(), out.end(), [](const Entry& a, const Entry& b) {
         if (a.folder != b.folder) return a.folder;
         return lower(a.name) < lower(b.name);
     });
+    return out;
+}
+
+static void search_in(const std::string& dir, const std::string& text, size_t limit, std::vector<Entry>& out, int depth) {
+    if (depth > 16 || out.size() >= limit) return;
+    for (Entry& e : list(dir)) {
+        if (out.size() >= limit) return;
+        if (lower(e.name).find(text) != std::string::npos) {
+            Entry hit = e;
+            hit.dir = dir;
+            out.push_back(hit);
+        }
+        if (e.folder) search_in(dir + "/" + e.name, text, limit, out, depth + 1);
+    }
+}
+
+std::vector<Entry> search(const std::string& dir, const std::string& text, size_t limit) {
+    std::vector<Entry> out;
+    std::string t = lower(text);
+    if (!s_mounted || t.empty()) return out;
+    search_in(dir, t, limit, out, 0);
     return out;
 }
 

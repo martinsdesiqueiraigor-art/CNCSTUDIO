@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 22 px
  * Bpp: 4
- * Opts: --bpp 4 --size 22 --no-compress --font DejaVu (fonte livre) DejaVuSans.ttf -r 0x20-0x7E,0xA0-0xFF,0x2026 --format lvgl --lv-include lvgl.h --lv-font-name font_pt_22 -o font_pt_22.c
+ * Opts: --bpp 4 --size 22 --no-compress --font DejaVu (fonte livre) DejaVuSans.ttf -r 0x20-0x7E,0xA0-0xFF,0x2026,0x203A --format lvgl --lv-include lvgl.h --lv-font-name font_pt_22 -o font_pt_22.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -2580,7 +2580,14 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0x4a, 0x80, 0x0, 0x1, 0xaa, 0x10, 0x0, 0x8,
     0xa4, 0x7f, 0xd0, 0x0, 0x2, 0xff, 0x20, 0x0,
     0xd, 0xf7, 0x7f, 0xd0, 0x0, 0x2, 0xff, 0x20,
-    0x0, 0xd, 0xf7
+    0x0, 0xd, 0xf7,
+
+    /* U+203A "›" */
+    0x0, 0x0, 0x0, 0x90, 0x0, 0x0, 0xec, 0x10,
+    0x0, 0x4f, 0xe2, 0x0, 0x3, 0xee, 0x40, 0x0,
+    0x1e, 0xf1, 0x0, 0x9f, 0xa0, 0xb, 0xf8, 0x0,
+    0xcf, 0x60, 0x0, 0xe4, 0x0, 0x0, 0x20, 0x0,
+    0x0
 };
 
 
@@ -2781,14 +2788,17 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 16593, .adv_w = 208, .box_w = 13, .box_h = 22, .ofs_x = 0, .ofs_y = -4},
     {.bitmap_index = 16736, .adv_w = 223, .box_w = 11, .box_h = 20, .ofs_x = 2, .ofs_y = -4},
     {.bitmap_index = 16846, .adv_w = 208, .box_w = 13, .box_h = 20, .ofs_x = 0, .ofs_y = -4},
-    {.bitmap_index = 16976, .adv_w = 352, .box_w = 18, .box_h = 3, .ofs_x = 2, .ofs_y = 0}
+    {.bitmap_index = 16976, .adv_w = 352, .box_w = 18, .box_h = 3, .ofs_x = 2, .ofs_y = 0},
+    {.bitmap_index = 17003, .adv_w = 141, .box_w = 6, .box_h = 11, .ofs_x = 2, .ofs_y = 1}
 };
 
 /*---------------------
  *  CHARACTER MAPPING
  *--------------------*/
 
-
+static const uint16_t unicode_list_2[] = {
+    0x0, 0x14
+};
 
 /*Collect the unicode lists and glyph_id offsets*/
 static const lv_font_fmt_txt_cmap_t cmaps[] =
@@ -2802,8 +2812,8 @@ static const lv_font_fmt_txt_cmap_t cmaps[] =
         .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
     },
     {
-        .range_start = 8230, .range_length = 1, .glyph_id_start = 192,
-        .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
+        .range_start = 8230, .range_length = 21, .glyph_id_start = 192,
+        .unicode_list = unicode_list_2, .glyph_id_ofs_list = NULL, .list_length = 2, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
     }
 };
 
