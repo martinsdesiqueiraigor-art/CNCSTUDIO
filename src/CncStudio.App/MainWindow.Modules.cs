@@ -214,6 +214,7 @@ public partial class MainWindow
             return (files[0].Name, await reader.ReadToEndAsync());
         };
         Assist.PlanDrawing = () => (Cam.JobPlanContours, Cam.JobStockInfo?.Thickness);
+        Assist.PlanJobOperations = () => Cam.JobPlanOperations;
         Assist.PlanStepDrawing = () => Cam.JobStepPlan;
         Assist.ApplyStepPlan = (contours, operations) =>
         {

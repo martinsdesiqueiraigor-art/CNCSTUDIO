@@ -59,6 +59,9 @@ public partial class CamView : UserControl
     /// <summary>Contornos de desenho para o Assist por DXF (sem os guardados pelas operações do 3D).</summary>
     public IReadOnlyList<Contour> JobPlanContours => JobPanel.PlanContours;
 
+    /// <summary>Operações do Trabalho fresa, só para ler (T ocupados, para o Assist).</summary>
+    public IReadOnlyList<CamOperationSpec> JobPlanOperations => JobPanel.PlanOperations;
+
     public JobStock? JobStockInfo => JobPanel.Stock;
 
     /// <summary>STEP-OPS S4: a peça STEP lida no Trabalho como desenho do Assist; null = sem peça STEP lida.</summary>
