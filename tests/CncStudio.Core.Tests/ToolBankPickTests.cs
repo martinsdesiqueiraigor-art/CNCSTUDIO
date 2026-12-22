@@ -53,7 +53,7 @@ public class ToolBankPickTests
         var t = new BankTool(2) { Diameter = 6, Rpm = 8000, FeedXY = 900, FeedZ = 300 };
         CamOperationSpec s = ToolBankPick.Apply(NewOp(JobOpKind.WrapText), t);
         Assert.Empty(s.MissingFields);
-        Assert.Equal(new CamTool(2, 6, 8000, 900, 300, ""), s.Tool);
+        Assert.Equal(new CamTool(2, 6, 8000, 900, 300, "") { F = 2 }, s.Tool);
     }
 
     [Fact]
@@ -78,8 +78,8 @@ public class ToolBankPickTests
             new BankTool(1) { Name = "Topo", Diameter = 10, ToCheck = true });
         IReadOnlyList<BankToolChoice> c = ToolBankPick.Choices(bank);
         Assert.Equal([1, 5], c.Select(x => x.Tool.Number));
-        Assert.Equal("T1 · Topo · Ø10 · a conferir", c[0].Label);
-        Assert.Equal("T5 · Broca de centro · Ø3 · só cadastro", c[1].Label);
+        Assert.Equal("F1 · Topo · Ø10 · a conferir", c[0].Label);
+        Assert.Equal("F5 · Broca de centro · Ø3 · só cadastro", c[1].Label);
         Assert.Empty(ToolBankPick.Choices(null));
     }
 
@@ -106,16 +106,16 @@ public class ToolBankPickTests
     [Fact]
     public void Aviso_de_T_fora_do_banco_e_de_diametro_diferente()
     {
-        var op = CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0, new CamTool(5, 10, 3000, 500, 200, "Topo"));
-        Assert.Equal("T5 não está no banco \"Fresa A\". O trabalho usa a cópia dele.", ToolBankPick.Conflict(op, Bank(new BankTool(1) { Diameter = 10 })));
-        Assert.Equal("T5 no banco \"Fresa A\" é diferente do trabalho: Ø: trabalho 10 × banco 8. O trabalho usa a cópia dele.",
+        var op = CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0, new CamTool(5, 10, 3000, 500, 200, "Topo") { F = 5 });
+        Assert.Equal("F5 não está no banco \"Fresa A\". O trabalho usa a cópia dele.", ToolBankPick.Conflict(op, Bank(new BankTool(1) { Diameter = 10 })));
+        Assert.Equal("F5 no banco \"Fresa A\" é diferente do trabalho: Ø: trabalho 10 × banco 8. O trabalho usa a cópia dele.",
             ToolBankPick.Conflict(op, Bank(new BankTool(5) { Diameter = 8 })));
         Assert.Contains("nome: trabalho \"Topo\" × banco \"Topo Z2\"", ToolBankPick.Conflict(op, Bank(new BankTool(5) { Name = "Topo Z2", Diameter = 10 })));
         Assert.Contains("(inativa no banco)", ToolBankPick.Conflict(op, Bank(new BankTool(5) { Diameter = 6, Active = false })));
         // igual (nome ausente no banco não conta; rotação diferente não conta) = sem aviso
         Assert.Null(ToolBankPick.Conflict(op, Bank(new BankTool(5) { Diameter = 10, Rpm = 9999 })));
         Assert.Null(ToolBankPick.Conflict(op, null));
-        Assert.Null(ToolBankPick.Conflict(NewOp(), Bank())); // T vazio: nada a comparar
+        Assert.Null(ToolBankPick.Conflict(NewOp(), Bank())); // ferramenta vazia: nada a comparar
     }
 
     // ---------------------------------------------------------------- G-code e arquivo iguais
@@ -158,6 +158,9 @@ public class ToolBankPickTests
         string typed = CamJobJson.ToJson(job);
         job.Operations[0] = ToolBankPick.Apply(NewOp() with { Levels = withDefaults.Levels },
             new BankTool(7) { Name = "Topo Z4", Diameter = 8, Rpm = 3000, FeedXY = 500, FeedZ = 200, CuttingLength = 22, Flutes = 4 });
+        // BANCO-T-01: a escolha só acrescenta o F
+        Assert.Equal(7, job.Operations[0].Tool.F);
+        job.Operations[0] = job.Operations[0] with { Tool = job.Operations[0].Tool with { F = null } };
         Assert.Equal(typed, CamJobJson.ToJson(job));
         Assert.DoesNotContain("banco", typed, StringComparison.OrdinalIgnoreCase);
     }
@@ -171,10 +174,10 @@ public class ToolBankPickTests
         op = CamJobInfo.SetMissing(op, CamJobInfo.SpindleField, true);
         BankAddResult r = ToolBankPick.AddToBank(Bank(new BankTool(1) { Diameter = 10 }), op);
         Assert.Null(r.Error);
-        Assert.Equal(new BankTool(12) { Name = "Topo Z3", Diameter = 6, FeedXY = 700, FeedZ = 250, ToCheck = true }, r.Tool);
+        Assert.Equal(new BankTool(2) { Name = "Topo Z3", Diameter = 6, FeedXY = 700, FeedZ = 250, ToCheck = true }, r.Tool);
         Assert.Null(r.Tool!.Type);
         Assert.Equal(BankToolStatus.ToCheck, r.Tool.Status);
-        Assert.Equal([1, 12], r.Bank!.Tools.Select(t => t.Number));
+        Assert.Equal([1, 2], r.Bank!.Tools.Select(t => t.Number)); // BANCO-T-01: menor F livre, não o T
     }
 
     [Fact]
@@ -182,9 +185,9 @@ public class ToolBankPickTests
     {
         CamOperationSpec op = CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0, new CamTool(2, 6, 5000, 700, 250));
         ToolBank bank = Bank(new BankTool(2), new BankTool(3));
-        BankAddResult r = ToolBankPick.AddToBank(bank, op);
+        BankAddResult r = ToolBankPick.AddToBank(bank, op, 2);
         Assert.Null(r.Bank);
-        Assert.Equal("T2 já existe no banco \"Fresa A\".", r.Error);
+        Assert.Equal("F2 já existe no banco \"Fresa A\".", r.Error);
         Assert.Equal(4, r.NextFree);
         BankAddResult again = ToolBankPick.AddToBank(bank, op, r.NextFree);
         Assert.Equal(4, again.Tool!.Number);
@@ -196,9 +199,10 @@ public class ToolBankPickTests
     {
         ToolBank full = Bank([.. Enumerable.Range(1, 9999).Select(n => new BankTool(n))]);
         CamOperationSpec op = CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0, new CamTool(9, 6, 5000, 700, 250));
-        BankAddResult r = ToolBankPick.AddToBank(full, op);
+        BankAddResult r = ToolBankPick.AddToBank(full, op, 9);
         Assert.Null(r.NextFree);
-        Assert.Equal("T9 já existe no banco \"Fresa A\". Não há T livre neste banco (vai de 1 a 9999).", r.Error);
-        Assert.NotNull(ToolBankPick.AddToBank(Bank(), NewOp()).Error); // T vazio
+        Assert.Equal("F9 já existe no banco \"Fresa A\". Não há F livre neste banco (vai de 1 a 9999).", r.Error);
+        Assert.Equal("Não há F livre neste banco (vai de 1 a 9999).", ToolBankPick.AddToBank(full, op).Error);
+        Assert.NotNull(ToolBankPick.AddToBank(Bank(), NewOp()).Error); // Ø vazio
     }
 }

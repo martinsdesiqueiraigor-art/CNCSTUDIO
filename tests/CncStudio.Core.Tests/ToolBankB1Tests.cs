@@ -28,7 +28,7 @@ public class ToolBankB1Tests
     public void Inativa_mantem_o_T_reservado()
     {
         ToolBank bank = Mill(new BankTool(5) { Diameter = 6, Active = false });
-        Assert.Equal("T5 já existe neste banco.", bank.CanAdd(new BankTool(5) { Diameter = 8 }));
+        Assert.Equal("F5 já existe neste banco.", bank.CanAdd(new BankTool(5) { Diameter = 8 }));
         Assert.Equal(6, bank.NextFreeNumber(4));
     }
 

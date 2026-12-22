@@ -124,6 +124,9 @@ public sealed record HandoffStock(HandoffStockKind Kind)
 /// </summary>
 public sealed record HandoffTool(int Number, double Diameter, string Name, double SpindleRpm, double FeedXY, double FeedZ)
 {
+    /// <summary>BANCO-T-01: número no armário (null = sem armário; não vai ao arquivo).</summary>
+    public int? F { get; init; }
+
     public string? Type { get; init; }
 
     public double? CornerRadius { get; init; }
@@ -307,14 +310,14 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
         };
 
     /// <summary>
-    /// Ferramenta do pacote: a cópia do trabalho e, se o T está no banco sem conflito (Ø e nome, a mesma comparação do aviso do B2,
-    /// <see cref="ToolBankPick.SameTool"/>), os cinco campos que o banco tem cadastrados. Inativa no banco preenche igual. T fora do
-    /// banco ou em conflito: os cinco ficam null.
+    /// Ferramenta do pacote: a cópia do trabalho e, se ela está no banco (<see cref="ToolBankPick.Find"/>: pelo F; sem F, por nome e Ø)
+    /// sem conflito (<see cref="ToolBankPick.SameTool"/>), os cinco campos que o banco tem cadastrados. Inativa no banco preenche igual.
+    /// Fora do banco ou em conflito: os cinco ficam null. O T não identifica a ferramenta (BANCO-T-01).
     /// </summary>
     public static HandoffTool FromBank(CamTool t, ToolBank? bank)
     {
-        var tool = new HandoffTool(t.Number, t.Diameter, t.Name, t.SpindleRpm, t.FeedXY, t.FeedZ);
-        if (bank?.Tools.FirstOrDefault(b => b.Number == t.Number) is not { } b || !ToolBankPick.SameTool(t, b))
+        var tool = new HandoffTool(t.Number, t.Diameter, t.Name, t.SpindleRpm, t.FeedXY, t.FeedZ) { F = t.F };
+        if (ToolBankPick.Find(t, bank) is not { } b || !ToolBankPick.SameTool(t, b))
         {
             return tool;
         }
@@ -369,7 +372,7 @@ public sealed record CamHandoff(string ProgramHash, CamDialect Controller)
     /// <see cref="CamJobInfo.ToolsUsed"/> (T e Ø, a primeira de cada grupo, em ordem de T). O <c>ToolsUsed</c> segue igual.
     /// </summary>
     private static IEnumerable<CamTool> ProgramTools(CamJob job) =>
-        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => (t.Number, t.Diameter)).Select(g => g.First()).OrderBy(t => t.Number);
+        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => (t.Number, t.Diameter)).Select(g => g.FirstOrDefault(t => t.F is not null) ?? g.First()).OrderBy(t => t.Number);
 
     /// <summary>SHA-256 (hex minúsculo) do texto do programa com as quebras de linha normalizadas (CRLF, CR e LF dão o mesmo hash).</summary>
     public static string Hash(string program)

@@ -47,6 +47,11 @@ public static partial class CamHandoffProgram
             parts.Add("CORTE" + N(cut));
         }
 
+        if (t.F is { } f)
+        {
+            parts.Add("F" + f.ToString(Inv)); // BANCO-T-01: no fim, só quando há F (programa sem F sai como antes)
+        }
+
         return string.Join(' ', parts);
     }
 
@@ -167,6 +172,7 @@ public static partial class CamHandoffProgram
                     CornerRadius = Num(m, "rc"),
                     TipAngle = Num(m, "ang"),
                     CutLength = Num(m, "corte"),
+                    F = Num(m, "f") is { } f ? (int)f : null,
                 };
                 tools.Add(WithLatheWords(tool, line[(m.Index + m.Length)..]));
             }
@@ -279,7 +285,7 @@ public static partial class CamHandoffProgram
 
     private const string Number = @"-?\d+(?:\.\d+)?";
 
-    [GeneratedRegex(@"FERRAMENTA\s+T(?<t>\d+)(?:\s+(?<type>[A-Za-z][A-Za-z\-]*)(?![\w.]))?(?:\s+D(?<d>" + Number + @"))?(?:\s+RC(?<rc>" + Number + @"))?(?:\s+ANG(?<ang>" + Number + @"))?(?:\s+CORTE(?<corte>" + Number + @"))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"FERRAMENTA\s+T(?<t>\d+)(?:\s+(?<type>[A-Za-z][A-Za-z\-]*)(?![\w.]))?(?:\s+D(?<d>" + Number + @"))?(?:\s+RC(?<rc>" + Number + @"))?(?:\s+ANG(?<ang>" + Number + @"))?(?:\s+CORTE(?<corte>" + Number + @"))?(?:\s+F(?<f>\d+)\b)?", RegexOptions.IgnoreCase)]
     private static partial Regex ToolRegex();
 
     [GeneratedRegex(@"BRUTO\s+(?:D(?<od>" + Number + @")\s+X\s+(?:D(?<id>" + Number + @")\s+X\s+)?(?<h>" + Number + @")|(?<w>" + Number + @")\s+X\s+(?<dp>" + Number + @")\s+X\s+(?<ph>" + Number + @"))\s+EM\s+X(?<x>" + Number + @")\s+Y(?<y>" + Number + @")\s+Z(?<z>" + Number + @")", RegexOptions.IgnoreCase)]

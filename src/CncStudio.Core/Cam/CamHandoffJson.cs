@@ -95,7 +95,8 @@ public static class CamHandoffJson
     private static JsonObject ToolToJson(HandoffTool t)
     {
         JsonObject o = BaseToolToJson(t);
-        // TORNO-FERR-01: chaves do torno só quando informadas (pacote da fresa grava igual; a versão segue 1)
+        // TORNO-FERR-01 e BANCO-T-01: chaves opcionais só quando informadas (a versão segue 1)
+        PutOpt(o, "f", t.F);
         PutOpt(o, "raioPonta", t.NoseRadius);
         PutOpt(o, "larguraInserto", t.InsertWidth);
         PutOpt(o, "codigoIso", t.IsoCode);
@@ -251,6 +252,7 @@ public static class CamHandoffJson
         JsonObject o = node as JsonObject ?? throw new CamJobJson.FormatException("Ferramenta inválida no pacote.");
         return new HandoffTool((int)N(o, "t"), N(o, "diametro"), OptStr(o, "nome") ?? "", N(o, "rpm"), N(o, "avancoXY"), N(o, "avancoZ"))
         {
+            F = OptInt(o, "f"),
             Type = OptStr(o, "tipo"),
             CornerRadius = OptNum(o, "raioCanto"),
             TipAngle = OptNum(o, "anguloPonta"),

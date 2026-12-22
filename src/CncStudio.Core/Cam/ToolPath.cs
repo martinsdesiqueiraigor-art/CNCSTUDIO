@@ -27,6 +27,12 @@ public sealed record CamTool(int Number, double Diameter, double SpindleRpm, dou
 {
     public double Radius => Diameter / 2;
 
+    /// <summary>
+    /// BANCO-T-01: número da ferramenta no armário (o banco da fresa). Null = digitada à mão ou trabalho antigo. O <see cref="Number"/> é
+    /// só a posição no magazine (T), definida em cada trabalho.
+    /// </summary>
+    public int? F { get; init; }
+
     public string? Validate()
     {
         if (Diameter <= 0)

@@ -50,7 +50,7 @@ public class F1EditTests(Xunit.Abstractions.ITestOutputHelper output)
 
         JobBuild after = CamJobBuilder.Build(job, null, bank);
         Assert.True(after.Ok, string.Join("; ", after.Errors));
-        Assert.Contains("(FERRAMENTA T2 TOPO D5 CORTE18)", after.Program, StringComparison.Ordinal);
+        Assert.Contains("(FERRAMENTA T2 TOPO D5 CORTE18 F2)", after.Program, StringComparison.Ordinal);
         for (int i = 0; i < job.Operations.Count; i++)
         {
             bool same = MovesOf(before, i).SequenceEqual(MovesOf(after, i));

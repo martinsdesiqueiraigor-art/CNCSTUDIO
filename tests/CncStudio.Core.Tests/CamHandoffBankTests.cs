@@ -72,7 +72,7 @@ public class CamHandoffBankTests
         Assert.Equal(plain, CamHandoff.FromBank(t, Bank(Full(t) with { Diameter = t.Diameter + 2 })));
         Assert.Equal(plain, CamHandoff.FromBank(t, Bank(Full(t) with { Diameter = null })));
         Assert.Equal(plain, CamHandoff.FromBank(t, Bank(Full(t) with { Name = "Outra" })));
-        Assert.Equal(plain, CamHandoff.FromBank(t, Bank(Full(t) with { Number = t.Number + 50 })));
+        Assert.Equal(plain with { F = t.Number }, CamHandoff.FromBank(t with { F = t.Number }, Bank(Full(t) with { Number = t.Number + 50 }))); // F fora do banco
         Assert.Equal(plain, CamHandoff.FromBank(t, Bank()));
         Assert.Equal(plain, CamHandoff.FromBank(t, null));
 
