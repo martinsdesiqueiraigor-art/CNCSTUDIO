@@ -139,4 +139,20 @@ public class BancoT01Tests
         Assert.Equal([2], a.ToolsWithoutDiameter); // T1 pelo comentário, T3 pela tabela
         Assert.Empty(ProgramAnalyzer.Analyze(program, Dialect.Fanuc, settings with { Machine = MachineKind.Lathe }).ToolsWithoutDiameter);
     }
+
+    [Fact]
+    public void Cam_so_gera_com_ferramenta_do_armario()
+    {
+        ToolBank bank = Bank(Rough);
+        CamJob job = Job((Rough, 1), (Rough, 1), (Rough, 1), (Rough, 1));
+        CamOperationSpec ok = job.Operations[0];
+        job.Operations[0] = ok with { Tool = ok.Tool with { F = null } }; // digitada: mesmo nome e Ø não bastam
+        job.Operations[2] = ok with { Tool = ok.Tool with { F = 8 } };
+        job.Operations[3] = ok with { Enabled = false, Tool = ok.Tool with { F = null } };
+        var errors = ToolBankPick.OutsideCabinet(job, bank);
+        Assert.Equal([0, 2], errors.Select(e => e.Index));
+        Assert.EndsWith("escolha a ferramenta no armário.", errors[0].Error);
+        Assert.EndsWith("F8 não está no armário ativo.", errors[1].Error);
+        Assert.Equal(3, ToolBankPick.OutsideCabinet(job, null).Count);
+    }
 }

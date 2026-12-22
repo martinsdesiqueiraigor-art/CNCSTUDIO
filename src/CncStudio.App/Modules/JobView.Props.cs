@@ -131,9 +131,10 @@ public partial class JobView
 
         In("ferramenta");
         BankPicker(i);
-        Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Fresa topo Z4", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
+        // BANCO-T-01: nome e Ø vêm do armário (só leitura); T, rotação e avanços são da operação
+        FromCabinet("Nome da ferramenta", s.Tool.Name);
         Num(i, CamJobInfo.ToolNumberField, "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } }, check: CamJobInfo.ToolNumberError, caption: "T no magazine");
-        Num(i, CamJobInfo.DiameterField, "mm", s.Tool.Diameter, (x, v) => x with { Tool = x.Tool with { Diameter = v } });
+        FromCabinet(CamJobInfo.DiameterField, s.Tool.Diameter > 0 && !CamJobInfo.Unknown(s, CamJobInfo.DiameterField) ? Fmt(s.Tool.Diameter) + " mm" : "");
         In("corte");
         Num(i, "Rotação", "rpm", s.Tool.SpindleRpm, (x, v) => x with { Tool = x.Tool with { SpindleRpm = v } }, rebuild: true);
         if (CamJobInfo.SpindleWarning(s.Tool.SpindleRpm, MachineSource?.Invoke()?.MaxSpindleRpm) is { } spindle)
@@ -583,6 +584,13 @@ public partial class JobView
             }
         };
         PropsPanel.Children.Add(Row(caption ?? label, field, unit));
+    }
+
+    /// <summary>Valor que a operação copia do armário: mostrado, não digitado.</summary>
+    private void FromCabinet(string label, string value)
+    {
+        var box = new TextBox { Text = value, IsReadOnly = true, Watermark = "vem do armário", MinHeight = 26, Opacity = 0.75 };
+        PropsPanel.Children.Add(Row(label, box));
     }
 
     private void Text(int i, string label, string value, string hint, Func<CamOperationSpec, string, CamOperationSpec> apply)

@@ -320,6 +320,29 @@ public static class ToolBankPick
     }
 
     /// <summary>
+    /// BANCO-T-01: no CAM da fresa toda ferramenta vem do armário. Uma linha por operação ligada sem F, ou com um F que o banco ativo
+    /// não tem. Qualquer linha aqui impede o programa. Ø ou nome diferentes do cadastro continuam só avisando (<see cref="Conflict"/>).
+    /// </summary>
+    public static IReadOnlyList<(int Index, string Error)> OutsideCabinet(CamJob job, ToolBank? bank)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var list = new List<(int, string)>();
+        for (int i = 0; i < job.Operations.Count; i++)
+        {
+            CamOperationSpec s = job.Operations[i];
+            if (!s.Enabled || Find(s.Tool, bank) is not null && s.Tool.F is not null)
+            {
+                continue;
+            }
+
+            string why = s.Tool.F is { } f ? $"F{f} não está no armário ativo" : "escolha a ferramenta no armário";
+            list.Add((i, $"{CamJobInfo.OpTitle(i, s)}: {why}."));
+        }
+
+        return list;
+    }
+
+    /// <summary>
     /// Aviso de ferramenta em conflito com o banco ativo (só avisa, não bloqueia; o valor do trabalho vale). Compara o que a operação usa
     /// da ferramenta: o Ø e o nome (só quando o banco tem o nome). Rotação e avanços não entram: são da operação. Com F, compara com a
     /// ferramenta F do banco; sem F, avisa quando não há uma única com o mesmo Ø e nome. Null = sem conflito, sem banco, ou Ø vazio.

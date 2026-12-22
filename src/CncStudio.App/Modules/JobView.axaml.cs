@@ -730,11 +730,12 @@ public partial class JobView : UserControl
     // ---------------------------------------------------------------- tela
 
     /// <summary>Refaz a árvore, o programa e a vista. <paramref name="op"/>: operação a deixar selecionada; <paramref name="keep"/>: manter a seleção atual.</summary>
-    /// <summary>Ao abrir o módulo ou mudar um banco: refaz o seletor do banco ativo, os avisos e o painel (o programa não muda).</summary>
+    /// <summary>Ao abrir o módulo ou mudar um banco: refaz o seletor do banco ativo, os avisos, a barra e o painel.</summary>
     public void RefreshBank()
     {
         FillBankSelector();
-        ShowWarnings();
+        ShowBuildOutput();
+        CheckFresh();
         if (SelectedOp() is not null)
         {
             BuildProps();
@@ -823,19 +824,32 @@ public partial class JobView : UserControl
     /// <summary>CAM-ADAPT-01c: algum desbaste adaptativo com passe em Z maior que o corte da fresa: o programa não sai.</summary>
     private bool DepthBlocked => AdaptiveDepths().Any(d => d.Error is not null);
 
+    /// <summary>BANCO-T-01: operações com ferramenta que não vem do armário: o programa não sai.</summary>
+    private IReadOnlyList<(int Index, string Error)> CabinetErrors() => ToolBankPick.OutsideCabinet(_job, ActiveBank);
+
+    private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
+
+    private IEnumerable<JobBarItem> CabinetItems() => CabinetErrors().Select(e => new JobBarItem("pending", e.Error, () =>
+    {
+        SetTab(1);
+        GoToTree(t => t.Kind == "op" && t.Index == e.Index);
+    }));
+
     private void ShowBuildOutput()
     {
         ShowWarnings();
-        bool blocked = DepthBlocked;
+        bool deep = DepthBlocked;
+        bool blocked = deep || CabinetErrors().Count > 0;
         bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
         Output.Text = gcode ? _build.Program : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
         CodeTitle.Text = _startPending ? StartPendingTitle
-            : blocked ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
+            : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
+            : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
         // CAM-ADAPT-01c (achado no .exe): o erro de passe em Z também tira o "Pronto para gerar" da barra
-        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. PendingItems()];
+        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
         Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = gcode;
     }
@@ -903,6 +917,13 @@ public partial class JobView : UserControl
         {
             CopyButton.IsEnabled = false;
             CodeTitle.Text = "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)";
+            return true;
+        }
+
+        if (CabinetErrors().Count > 0)
+        {
+            CopyButton.IsEnabled = false;
+            CodeTitle.Text = CabinetBlockedTitle;
             return true;
         }
 
