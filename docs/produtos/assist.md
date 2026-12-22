@@ -8,6 +8,7 @@
 - **Ferramentas do plano:** só as do armário ativo da fresa, o mesmo do CAM (F). Sem ferramenta certa, a operação fica fora e a tela diz o que cadastrar. A fresa usa o corte calculado pelo material; a broca, o do cadastro. O T no magazine é sugerido e pode ser trocado na revisão.
 - **Peça STEP:** lê contorno, furos e bolsões fechados com a profundidade do modelo. O fundo de furo cego não vira bolsão, e só vira ilha o que sobe do fundo. Bolsão aberto, degrau, furo inclinado e superfície curva ficam fora, com aviso.
 - **Comprimento de corte:** ferramenta que não alcança o fundo não entra; a tela diz quantos milímetros faltam. Vale para DXF e STEP.
+- **Furo passante:** a ponta da broca desce além do fundo, mais a saída que você digita na revisão (uma para todos os furos). Vale quando a profundidade é igual à espessura da peça; mais fundo que isso fica como digitado.
 - **Bolsão de canto pequeno e canal:** desbaste adaptativo, com a fresa maior no desbaste e a que entra no canto só no resto. Largura de corte sugerida: 15% do diâmetro.
 - **Orçamento:** usa o tempo da simulação e os valores digitados pelo usinador, e gera a proposta.
 - **Bibliotecas:** materiais, morsas e castanhas de torno, com arquivo próprio para salvar e abrir.
@@ -21,7 +22,7 @@
 - Os itens iniciais das bibliotecas são rascunho, sem revisão.
 
 ## Falta conferir
-- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) e o plano da F1 em STEP (ASSIST-STEP-01).
+- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) o plano da F1 em STEP (ASSIST-STEP-01) e a saída dos furos passantes (ASSIST-FURO-01).
 - Revisão dos dados de material, morsa e castanha pelo Igor.
 
 ## Próximos passos
