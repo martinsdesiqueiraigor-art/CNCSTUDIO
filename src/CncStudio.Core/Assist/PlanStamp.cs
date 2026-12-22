@@ -98,6 +98,12 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             drawing.Append(']');
         }
 
+        // STEP: a profundidade também é do desenho (outra peça pode ter os mesmos contornos em outra altura)
+        foreach ((int index, double depth) in (input.Depths ?? new Dictionary<int, double>()).OrderBy(d => d.Key))
+        {
+            drawing.Append('#').Append(index.ToString(Inv)).Append(':').Append(N(depth));
+        }
+
         string material = input.Material is { } m
             ? string.Join('|', m.Name, m.Group, N(m.SurfaceSpeed), N(m.FeedPerTooth), N(m.DepthFactor), m.Draft)
             : "(nenhum)";

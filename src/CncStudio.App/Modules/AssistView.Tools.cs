@@ -101,7 +101,7 @@ public sealed partial class AssistView
                 double? feed = tool?.FeedXY ?? tool?.FeedZ;
                 string registered = string.Join(" · ", new[] { tool?.Rpm is { } r ? $"{r:0} rpm" : null, feed is { } v ? $"F{v:0}" : null }.OfType<string>());
                 rows.Add([
-                    Cell((last > i ? $"{i + 1} a {last + 1}" : $"{i + 1}") + " · " + op.Label),
+                    Cell((last > i ? $"{i + 1} a {last + 1}" : $"{i + 1}") + " · " + op.Label + PocketPart(plan, i)),
                     CabinetCell(op.Tool.F ?? 0, ToolName(tool, op.Tool.Name)),
                     Cell($"{op.Tool.SpindleRpm:0} rpm · F{op.Tool.FeedXY:0}" + (AssistPlanner.CutFromCabinet(op, input.Tools) ? " · do cadastro" : "")),
                     Muted(registered.Length > 0 ? registered : "vazio"),
@@ -128,6 +128,14 @@ public sealed partial class AssistView
         {
             _planSuggested.Children.Add(UiKit.StatusNote(string.Join("\n", plan.Notes)));
         }
+    }
+
+    /// <summary>Bolsão feito com duas fresas: diz qual linha é o desbaste e qual é o resto.</summary>
+    private static string PocketPart(PlanResult plan, int i)
+    {
+        CamOperationSpec op = plan.Operations[i];
+        return op.PocketParams is { Rest: true } ? " · resto"
+            : plan.Operations.Any(o => o.PocketParams is { Rest: true } && o.ContourIndex == op.ContourIndex) ? " · desbaste" : "";
     }
 
     /// <summary>Etapa Revisar: uma linha por ferramenta do armário, com o T sugerido para trocar pela posição real no magazine.</summary>
