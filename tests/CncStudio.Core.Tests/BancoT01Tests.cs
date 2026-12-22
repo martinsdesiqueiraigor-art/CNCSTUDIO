@@ -200,4 +200,15 @@ public class BancoT01Tests
         job.Operations[1] = spec with { Tool = spec.Tool with { Number = 5 } };
         Assert.Equal(5, ToolBankPick.LatheSuggestT(job, 1, 8)); // T atual livre: fica
     }
+
+    [Fact]
+    public void F_do_torno_nao_compara_com_o_armario_da_fresa()
+    {
+        var tool = new HandoffTool(6, 12, "Broca D12", 0, 0, 0) { F = 6 };
+        var bank = new ToolBank("f", "F", ToolBankMachine.Mill) { Tools = [new BankTool(6) { Diameter = 6 }] };
+        CamHandoff mill = new("h", CamDialect.Fanuc) { Machine = CamHandoff.Mill, Tools = [tool] };
+        Assert.Equal(6, CamHandoffCode.BankDiameterOf(bank, mill)(6));
+        Assert.Equal(0, CamHandoffCode.BankDiameterOf(bank, mill with { Machine = CamHandoff.Lathe })(6));
+        Assert.Null(CamHandoffCode.BankWithCamDiameters(bank, mill with { Machine = CamHandoff.Lathe }));
+    }
 }
