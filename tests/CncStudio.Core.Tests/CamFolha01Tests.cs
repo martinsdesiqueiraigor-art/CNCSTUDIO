@@ -45,3 +45,28 @@ public class CamFolha01MillTests
         Assert.Contains("<td>sem tempo</td>", html);
     }
 }
+
+/// <summary>CAM-FOLHA-01 S2: folha de setup do torno.</summary>
+public class CamFolha01LatheTests
+{
+    [Fact]
+    public void T1_leva_ferramentas_operacoes_fixacao_e_desenho()
+    {
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        string html = CamSetupSheet.Lathe(job, "Torno de teste", new Dictionary<int, TimeSpan?>(), [], new DateTime(2026, 12, 22));
+        Assert.Contains("<td>Torno de teste</td>", html);
+        Assert.Contains("<th>Pastilha</th>", html);
+        Assert.Contains("<td>10</td>", html);
+        Assert.Contains("castanha", html);
+        Assert.Contains("<svg", html);
+        Assert.Contains("sem tempo", html);
+    }
+
+    [Fact]
+    public void Operacao_desligada_nao_entra()
+    {
+        LatheJob job = LatheJobJson.FromJson(T1Part.Read("T1.casillas-job")).Job!;
+        job.Operations[0] = job.Operations[0] with { Label = "SOME DAQUI", Enabled = false };
+        Assert.DoesNotContain("SOME DAQUI", CamSetupSheet.Lathe(job, null, new Dictionary<int, TimeSpan?>(), [], new DateTime(2026, 12, 22)));
+    }
+}
