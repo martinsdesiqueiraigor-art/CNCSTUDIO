@@ -293,6 +293,13 @@ public partial class MainView
             RefreshDncProfile();
         };
         menu.Items.Add(add);
+        if (_dncProfiles.Profiles.Count > 0)
+        {
+            var export = new MenuItem { Header = "Exportar para a caixa DNC (casillas-dnc.json)…" };
+            export.Click += async (_, _) => await ExportDncProfilesAsync();
+            menu.Items.Add(export);
+        }
+
         if (DncCurrent is { } current)
         {
             var rename = new MenuItem { Header = "Renomear este perfil…" };
@@ -343,7 +350,8 @@ public partial class MainView
             _dncSummary.Text = $"Velocidade  {p.BaudRate} baud · {p.DataBits}{parity}{p.StopBits}\n"
                 + $"Fluxo  {DncFlowText(p.Flow)} · fim de linha {p.LineEnd switch { DncLineEnd.CrLf => "CR LF", DncLineEnd.Cr => "CR", _ => "LF" }}\n"
                 + $"Início e fim  {(p.Marker == DncMarker.Percent ? "% … %" : "nada")}{(p.SiemensHeader == true ? " · cabeçalho Siemens" : "")} · {p.LeaderNulls} nulos antes\n"
-                + $"Recepção  {(p.ReceiveEnd == DncReceiveEnd.Marker ? "termina no 2º %" : $"termina com {p.SilenceSeconds} s de silêncio")}";
+                + $"Recepção  {(p.ReceiveEnd == DncReceiveEnd.Marker ? "termina no 2º %" : $"termina com {p.SilenceSeconds} s de silêncio")}\n"
+                + $"Gotejamento  {DncDripText(p.DripFeed) ?? "a definir"}";
         }
 
         if (p is not null && editing)
@@ -375,10 +383,34 @@ public partial class MainView
             {
                 DncNumber(p, "Silêncio (s)", p.SilenceSeconds, v => p.SilenceSeconds = v, "segundos sem nada que encerram");
             }
+
+            DncChoice(p, "Gotejamento", DncDripText(p.DripFeed),
+                [("não (grava na memória)", () => p.DripFeed = false), ("sim (executa enquanto recebe)", () => p.DripFeed = true)], "usado pela caixa DNC; o envio daqui é o mesmo");
         }
 
         RefreshDncPort();
         RefreshDncSend();
+    }
+
+    private static string? DncDripText(bool? drip) => drip switch { true => "sim (executa enquanto recebe)", false => "não (grava na memória)", _ => null };
+
+    /// <summary>Baixa (ou compartilha) casillas-dnc.json com todos os perfis, para a raiz do pendrive da caixa DNC.</summary>
+    private async Task ExportDncProfilesAsync()
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(
+            new List<Dictionary<string, string>> { new() { ["name"] = "casillas-dnc.json", ["text"] = DncProfileJson.Serialize(_dncProfiles) } },
+            LibraryJson.Default.ListDictionaryStringString);
+        try
+        {
+            string? result = await WebInterop.ShareFilesAsync(json, "casillas-dnc.json");
+            SetStatus(result == "downloaded"
+                ? "casillas-dnc.json baixado. Copie na raiz do pendrive da caixa DNC."
+                : "casillas-dnc.json pronto. Copie na raiz do pendrive da caixa DNC.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Não foi possível exportar: " + ex.Message);
+        }
     }
 
     private static string DncFlowText(DncFlow? flow) => flow switch { DncFlow.XonXoff => "XON/XOFF", DncFlow.RtsCts => "RTS/CTS", _ => "nenhum" };

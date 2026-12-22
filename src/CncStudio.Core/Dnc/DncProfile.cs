@@ -42,6 +42,11 @@ public sealed class DncProfile
     public DncReceiveEnd? ReceiveEnd { get; set; }
     /// <summary>Segundos sem receber nada que encerram a recepção (quando ReceiveEnd = Silence).</summary>
     public int? SilenceSeconds { get; set; }
+    /// <summary>
+    /// Gotejamento: a máquina executa enquanto recebe (true) ou grava na memória (false).
+    /// Só informa (o envio é o mesmo); não entra em MissingForSend.
+    /// </summary>
+    public bool? DripFeed { get; set; }
 
     /// <summary>Valores aceitos pela porta do navegador (Web Serial).</summary>
     public static readonly int[] BaudRates = [110, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
