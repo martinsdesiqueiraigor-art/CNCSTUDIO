@@ -7,6 +7,6 @@ Este arquivo ficou curto. O estado agora é por produto:
 - **Outros produtos:** [docs/produtos/](../produtos/README.md). Ler só o da tarefa.
 
 ## Em três linhas
-- `dev` = `f135eda` e `main` = `305dfea`, mesmo conteúdo, versão 1.3.0 publicada em 21/12. Conferir no GitHub antes de usar.
-- CAM: a trilha do torno (FERR-01 a RESTO-01) terminou. A próxima ficha ainda não foi escolhida pelo Igor.
+- Descreve o `dev` até o PR 356 (22/12), versão 1.3.0. Conferir `dev` e `main` no GitHub antes de usar.
+- CAM: trilha do torno, Validar da fresa, porta-ferramenta, Vínculos e folha de setup feitos. Próxima proposta, sem aprovação: TORNO-BEDAME-RAIO-CAM-01.
 - Nada testado em máquina. Conferência no `.exe` pendente.

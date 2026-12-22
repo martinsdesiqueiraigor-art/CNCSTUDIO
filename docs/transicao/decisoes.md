@@ -38,6 +38,9 @@
 - Macro e Otimizador viram recursos do Code; o CAM rápido da web sai depois que o 4º eixo passar para o Macro (18/12). Ainda não feito.
 - Calculadoras: entregar só a versão enxuta (18/12). Ainda não feito.
 - CAM como os de mercado (referência Fusion); aceite pela peça-teste.
+- O F é a ferramenta no armário; o T é só a posição no magazine ou na torre, por peça. O CAM só gera com ferramenta do armário, nunca digitada na operação; o Assist segue a mesma regra (22/12).
+- Comprimento de corte da broca: 10, 15 ou 20 × Ø; broca de centro, 2 × Ø (22/12).
+- Caixa DNC: aparelho separado, por pendrive e RS-232, sem Wi-Fi na primeira versão; gotejamento faz parte dela (22/12).
 - Z0 no topo da peça pronta; máquina do Igor Fanuc 21i, sem G68.2 nem TCP.
 - CAM → Code por `.casillas-cam` ao lado do programa.
 - Não vende agora. Preço público só o da página de vendas.

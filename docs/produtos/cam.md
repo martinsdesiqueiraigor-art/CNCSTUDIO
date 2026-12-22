@@ -11,6 +11,9 @@
 - **3D:** desbaste por níveis e acabamento por varredura.
 - **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla.
 - **Preparação:** máquina, peça, bruto (bloco, cilindro, tubo ou STEP), zero de 9 pontos.
+- **Validar:** bruto, zero, operações, ferramentas, passe em Z e G00 no material, com "Ir ao campo". O que não dá para conferir aparece com "!", nunca com ✓. Só informa, não trava.
+- **Porta-ferramenta:** o Validar acusa a operação em que ele encosta no material, quando o banco tem o Ø do porta e o balanço.
+- **Siemens:** a troca de ferramenta sai com `D1`.
 
 ## Pronto: torno
 - **Entrada:** DXF por camadas (FORA, FURO, FACE) ou meia seção, e perfil tirado de STEP ou STL de peça de revolução.
@@ -20,9 +23,14 @@
 - **Setup:** barra ou tubo, castanha, folga mínima, contraponto e luneta.
 - **Validar:** peça, fixação, folga, alcance, alívio da rosca, balanço da barra, suporte e G00 no material, com a simulação do programa.
 - **Sequência:** tabela das operações com corte e avanço editáveis.
+- **Vínculos:** ordem dos eixos no rápido de aproximação e de saída, e prolongamento da entrada e da saída do perfil. Sem mexer, o programa sai como antes.
 
 ## Comum
-- Banco de ferramentas de fresa e de torno, separados. O torno tem pastilha e suporte pelo código ISO e bedame de face próprio.
+- Banco de ferramentas (armário) de fresa e de torno, separados. O torno tem pastilha e suporte pelo código ISO e bedame de face próprio.
+- **F e T:** o F é o número da ferramenta no armário; o T é só a posição no magazine ou na torre, escolhida por peça. O CAM só gera com ferramenta do banco ativo e com os dados que o Code pede para simular.
+- O programa leva o F e o comprimento de corte na linha FERRAMENTA.
+- **Folha de setup:** botão abaixo do Validar; abre no navegador para imprimir ou salvar em PDF. Traz ferramentas, operações, fixação, zero e avisos.
+- Armário de exemplo da fresa, com 12 ferramentas a conferir: `samples/ferramentas-fresa/`.
 - Novo e Abrir perguntam antes de perder alteração.
 - "Enviar ao Code para simular" leva bruto, ferramentas e fixação no pacote `.casillas-cam`.
 
@@ -32,7 +40,11 @@
 
 ## Limites
 - Colisão, fixação e queda da peça não são garantidas.
-- Fresa ainda não tem Validar nem confere o porta-ferramenta.
+- O porta-ferramenta é conferido como um cilindro, na grade do bruto por operação. Peça girada, morsa, grampos e haste ficam sem conferência. No torno, o Validar confere o suporte.
+- Cursos da máquina não são conferidos; a rotação, só com perfil que informe o limite.
+- Trabalho antigo sem F, ou ferramenta sem comprimento de corte, não gera até completar o banco.
+- A folha de setup mostra o material como "não informado": o trabalho ainda não guarda o material.
+- Siemens: não há campo para escolher outro D.
 - Gerar com bruto STEP está travado. IGES não abre. STEP só no desktop.
 - Contorno lido da malha 3D da fresa é poligonal (arco vira trechos retos).
 - Chanfro com ponta plana sai menor que o digitado.
@@ -42,6 +54,8 @@
 
 ## Falta conferir
 - Roteiros no `.exe`: `docs/testes/F1-roteiro.md` e `docs/testes/T1-roteiro.md` (partes H, J e K nunca vistas no Windows).
+- O que entrou em 22/12 (F e T, Validar da fresa, porta-ferramenta, Vínculos, folha de setup) só foi visto em fotos no Linux.
+- `D1` numa máquina Siemens.
 - STEP real, na fresa e no torno. STEP muito grande.
 - Primeira peça em máquina.
 
@@ -49,12 +63,7 @@
 Formulário com retângulo ou círculo, contorno ou bolsão e texto no cilindro. Vem com valores de exemplo preenchidos. O Igor decidiu em 18/12 tirar esse cartão depois que o 4º eixo passar para o Macro (MACRO-4EIXO-01, ainda sem ficha); hoje ele continua no ar.
 
 ## Próximos passos
-A trilha do torno (FERR-01 a RESTO-01) terminou. Propostas de 21/12, **nenhuma aprovada**:
-1. FRESA-VALIDAR-01: Validar também na fresa.
-2. CAM-SUPORTE-01: porta-ferramenta da fresa conferido.
-3. TORNO-VINCULOS-01: aba Vínculos.
-4. CAM-FOLHA-01: folha de setup no CAM.
-5. TORNO-BEDAME-RAIO-CAM-01: raio do bedame no canal e no sangramento.
+A trilha do torno (FERR-01 a RESTO-01) e as quatro primeiras propostas de 21/12 terminaram. Falta a quinta, **ainda não aprovada**: TORNO-BEDAME-RAIO-CAM-01, raio do bedame no canal e no sangramento.
 
 ## Código
 Core `src/CncStudio.Core/Cam/` e `Cam3D/`; telas em `src/CncStudio.App/Modules/` (`JobView*` na fresa, `LatheJobView*` no torno); STEP em `src/CncStudio.Step`. Teste mestre: `CamJobGoldenTests` (8 G-codes).
