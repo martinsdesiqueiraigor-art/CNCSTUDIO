@@ -7,7 +7,7 @@
 - Correção da F1: a broca de centro F5 ganhou comprimento de corte 12 mm (2×D). Sem ele, desde o PR 340 a F1 não gerava o programa na tela.
 
 **Testes:**
-- Aprovados: suíte completa do Core; build do App.
+- Aprovados: suíte completa do Core já com o dev atual (PR 341), 2.940 e 2 ignorados; build do App.
 - Teste mestre (8 G-codes): verde, arquivos intactos.
 - Não executados: testes de STEP; build da web (fica com a Prévia).
 - Testes alterados, autorizado pelo Igor em 22/12: `F1Part.cs` e `F1.casillas-ferramentas` (F5 com corte 12); em `F1.nc`, `F1-lateral.nc` e `F1-unico.nc` muda só a linha da F5. Novos: `CamJobValidationTests`.
