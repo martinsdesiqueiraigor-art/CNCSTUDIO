@@ -1,0 +1,135 @@
+{
+  "format": "casillas-ferramentas",
+  "version": 1,
+  "id": "armario-exemplo",
+  "name": "Armário (exemplo)",
+  "machine": "fresa",
+  "tools": [
+    {
+      "number": 1,
+      "name": "Topo D16",
+      "type": "topo",
+      "diameter": 16,
+      "flutes": 3,
+      "cuttingLength": 45,
+      "overallLength": 100,
+      "rpm": 8000,
+      "feedXY": 2400,
+      "feedZ": 600,
+      "toCheck": true
+    },
+    {
+      "number": 2,
+      "name": "Topo D6",
+      "type": "topo",
+      "diameter": 6,
+      "flutes": 3,
+      "cuttingLength": 18,
+      "overallLength": 60,
+      "rpm": 12000,
+      "feedXY": 1500,
+      "feedZ": 400,
+      "toCheck": true
+    },
+    {
+      "number": 3,
+      "name": "Broca D9",
+      "type": "broca",
+      "diameter": 9,
+      "cuttingLength": 60,
+      "overallLength": 125,
+      "tipAngle": 118,
+      "rpm": 3500,
+      "feedXY": 350,
+      "feedZ": 350,
+      "toCheck": true
+    },
+    {
+      "number": 4,
+      "name": "Broca D6.8",
+      "type": "broca",
+      "diameter": 6.8,
+      "cuttingLength": 40,
+      "overallLength": 90,
+      "tipAngle": 118,
+      "rpm": 4500,
+      "feedXY": 400,
+      "feedZ": 400,
+      "toCheck": true
+    },
+    {
+      "number": 5,
+      "name": "Centro D6 90",
+      "type": "broca-centro",
+      "diameter": 6,
+      "tipAngle": 90,
+      "rpm": 6000,
+      "feedXY": 600,
+      "feedZ": 300,
+      "toCheck": true
+    },
+    {
+      "number": 6,
+      "name": "Esferica D6",
+      "type": "esferica",
+      "diameter": 6,
+      "cuttingLength": 12,
+      "overallLength": 60,
+      "rpm": 12000,
+      "feedXY": 2000,
+      "feedZ": 500,
+      "toCheck": true
+    },
+    {
+      "number": 7,
+      "name": "Broca D6",
+      "type": "broca",
+      "diameter": 6,
+      "cuttingLength": 30,
+      "overallLength": 80,
+      "tipAngle": 118,
+      "rpm": 5000,
+      "feedXY": 400,
+      "feedZ": 400,
+      "toCheck": true
+    },
+    {
+      "number": 8,
+      "name": "Facear D50",
+      "type": "facear",
+      "diameter": 50,
+      "toCheck": true
+    },
+    {
+      "number": 9,
+      "name": "Chanfrador D10 90",
+      "diameter": 10,
+      "tipAngle": 90,
+      "toCheck": true
+    },
+    {
+      "number": 10,
+      "name": "Broca D5",
+      "type": "broca",
+      "diameter": 5,
+      "tipAngle": 118,
+      "toCheck": true
+    },
+    {
+      "number": 11,
+      "name": "Broca D8.5",
+      "type": "broca",
+      "diameter": 8.5,
+      "tipAngle": 118,
+      "toCheck": true
+    },
+    {
+      "number": 12,
+      "name": "Broca D10.2",
+      "type": "broca",
+      "diameter": 10.2,
+      "tipAngle": 118,
+      "toCheck": true
+    }
+  ]
+}

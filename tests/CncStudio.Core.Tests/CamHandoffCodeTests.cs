@@ -117,7 +117,8 @@ public class CamHandoffCodeTests
     [Fact]
     public void Aviso_3_compara_com_o_banco_ativo_e_o_banco_nao_muda()
     {
-        (CamHandoff p, string program) = Sent();
+        (CamHandoff sent, string program) = Sent();
+        CamHandoff p = sent with { Tools = [.. sent.Tools.Select(t => t with { F = t.Number })] }; // BANCO-T-01: o banco é achado pelo F
         var active = new ToolBank("ativo", "Ativo", ToolBankMachine.Mill)
         {
             Tools = [new BankTool(1) { Diameter = 12, Active = false }, new BankTool(2) { Name = "sem Ø" }],
@@ -126,14 +127,14 @@ public class CamHandoffCodeTests
         ToolBank[] banks = [primary, active];
 
         // com o banco ativo: T1 Ø 12 × CAM Ø 10 avisa (inativa conta); T2 sem Ø não avisa
-        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(banks, "ativo"));
+        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(banks, "ativo"), p);
         HandoffNotice n = Assert.Single(CamHandoffCode.Notices(p, null, null, program, bankOf, NoOffsets), x => x.Kind == HandoffNoticeKind.ToolDiameter);
         Assert.StartsWith("T1: o CAM usou Ø 10 mm e o banco tem Ø 12 mm.", n.Text);
 
         // sem escolha: o principal (Ø 10, igual ao CAM) não avisa
-        Func<int, double> primaryOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(banks, null));
+        Func<int, double> primaryOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(banks, null), p);
         Assert.DoesNotContain(CamHandoffCode.Notices(p, null, null, program, primaryOf, NoOffsets), x => x.Kind == HandoffNoticeKind.ToolDiameter);
-        Assert.DoesNotContain(CamHandoffCode.Notices(p, null, null, program, CamHandoffCode.BankDiameterOf(null), NoOffsets), x => x.Kind == HandoffNoticeKind.ToolDiameter);
+        Assert.DoesNotContain(CamHandoffCode.Notices(p, null, null, program, CamHandoffCode.BankDiameterOf(null, p), NoOffsets), x => x.Kind == HandoffNoticeKind.ToolDiameter);
 
         // vale o Ø do CAM no programa; o banco segue com Ø 12
         Assert.Equal(10, CamHandoffCode.ApplyDiameters(new MachineSettings { ToolDiameterOf = bankOf }, p).ToolDiameterOf!(1));

@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>Bolsão circular: anéis concêntricos do centro para a parede (G03, concordante), por camadas. Macro B: <c>O9015</c>.</summary>
@@ -43,14 +41,19 @@ public sealed class CircularPocketGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
-        var sb = new StringBuilder();
-        Header(sb, "BOLSAO CIRCULAR", 1015, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Num(v["D"]).TrimEnd('.')}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("BOLSAO CIRCULAR", 1015, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("BOLSAO CIRCULAR", "06_BOLSAO_CIRCULAR_R.mpf", v, $"FRESA DE TOPO D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            return MacroProgram(sb, 9015, "06_BOLSAO_CIRCULAR_macro.nc",
+            return MacroProgram(nc, 9015, "06_BOLSAO_CIRCULAR_macro.nc",
                 ('X', v["X"]), ('Y', v["Y"]), ('W', v["W"]), ('B', v["B"]), ('D', v["D"]), ('U', v["U"]), ('E', v["E"]),
                 ('Z', v["Z"]), ('Q', v["Q"]), ('F', v["F"]), ('S', v["S"]));
         }
@@ -59,26 +62,24 @@ public sealed class CircularPocketGenerator : ProgramGenerator
         double step = v["D"] * v["E"] / 100;
         int rings = (int)Math.Ceiling(maxRadius / step - 1e-9);
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Line(sb, "G00", ('X', v["X"]), ('Y', v["Y"]));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('X', v["X"]), ('Y', v["Y"]));
         double z = v["W"];
         while (z > v["Z"] + 1e-9)
         {
             z = Math.Max(z - v["Q"], v["Z"]);
-            Line(sb, "G01", ('Z', z), ('F', v["F"]));
+            nc.Line("G01", ('Z', z), ('F', v["F"]));
             for (int ring = 1; ring <= rings; ring++)
             {
                 double r = Math.Min(ring * step, maxRadius);
-                Line(sb, "G01", ('X', v["X"] + r), ('Y', v["Y"]), ('F', v["F"]));
-                Line(sb, "G03", ('X', v["X"] + r), ('Y', v["Y"]), ('I', -r), ('J', 0), ('F', v["F"]));
+                nc.Line("G01", ('X', v["X"] + r), ('Y', v["Y"]), ('F', v["F"]));
+                nc.Line("G03", ('X', v["X"] + r), ('Y', v["Y"]), ('I', -r), ('J', 0), ('F', v["F"]));
             }
 
-            Line(sb, "G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
+            nc.Line("G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
         }
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }

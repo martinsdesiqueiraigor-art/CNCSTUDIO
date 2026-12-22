@@ -12,6 +12,32 @@ namespace CncStudio.App.Modules;
 /// </summary>
 public static class CamShell
 {
+    /// <summary>Linha do Validar (torno e fresa): ✓, ! ou ✗, o texto e, quando não está certo e há destino, "Ir ao campo".</summary>
+    public static Control CheckRow(Core.Cam.LatheCheckItem item, Action? go)
+    {
+        (string mark, string kind) = item.State switch
+        {
+            Core.Cam.LatheCheckState.Ok => ("✓", "ok"),
+            Core.Cam.LatheCheckState.Warning => ("!", "pending"),
+            _ => ("✗", "bad"),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
+        var badge = new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top };
+        var body = new StackPanel { Spacing = 2 };
+        body.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+        if (item.State != Core.Cam.LatheCheckState.Ok && go is not null)
+        {
+            var link = new Button { Content = "Ir ao campo", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+            link.Click += (_, _) => go();
+            body.Children.Add(link);
+        }
+
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(badge);
+        grid.Children.Add(body);
+        return grid;
+    }
+
     /// <summary>Abas Preparação, Operações e Código NC; <paramref name="pick"/> recebe 0, 1 ou 2.</summary>
     public static StackPanel BuildTabs(Button[] tabs, Action<int> pick)
     {
@@ -91,13 +117,14 @@ public static class CamShell
                 ? new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("*,*"), ColumnSpacing = 3, RowSpacing = 3, Height = PaletteButtonHeight }
                 : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
             int n = 0;
+            bool stacked = group.Id == "conferir"; // CAM-FOLHA-01: Folha de setup embaixo do Validar, com o nome inteiro
             foreach (CamPaletteItem item in group.Items)
             {
-                Button button = fileGroup ? FileButton(item) : item.Soon ? SoonButton(item) : OpButton(item, minButtonWidth);
+                Button button = fileGroup ? FileButton(item, stacked ? 112 : 84) : item.Soon ? SoonButton(item) : OpButton(item, minButtonWidth);
                 if (fileGroup)
                 {
-                    Grid.SetColumn(button, n % 2);
-                    Grid.SetRow(button, n / 2);
+                    Grid.SetColumn(button, stacked ? 0 : n % 2);
+                    Grid.SetRow(button, stacked ? n : n / 2);
                 }
 
                 n++;
@@ -216,12 +243,12 @@ public static class CamShell
     }
 
     /// <summary>Botão de arquivo da grade 2 × 2: ícone pequeno e nome na mesma linha.</summary>
-    private static Button FileButton(CamPaletteItem item)
+    private static Button FileButton(CamPaletteItem item, double width)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Left };
         row.Children.Add(UiKit.Icon2(item.Icon, CamColors.Text, CamColors.Select, 16));
         row.Children.Add(new TextBlock { Text = item.Name, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-        Button b = PaletteButton(row, 84, (PaletteButtonHeight - 3) / 2);
+        Button b = PaletteButton(row, width, (PaletteButtonHeight - 3) / 2);
         b.HorizontalContentAlignment = HorizontalAlignment.Left;
         b.Padding = new Thickness(6, 0);
         return b;

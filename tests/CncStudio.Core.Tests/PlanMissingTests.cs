@@ -8,7 +8,7 @@ public class PlanMissingTests
 {
     private static PlanInput Input() => new(
         [Contour.Rectangle(0, 0, 100, 60), Contour.Circle(new Point2(15, 15), 4), Contour.Rectangle(30, 20, 40, 20)],
-        10, AssistLibrary.Defaults().Materials[3], [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]);
+        10, AssistLibrary.Defaults().Materials[3], PlanBank.Basic);
 
     [Fact]
     public void Sem_nada_revisado_lista_fixacao_alturas_e_cada_profundidade()
@@ -28,8 +28,8 @@ public class PlanMissingTests
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
         var h = new PlanHeights(50, 2, 0);
-        Assert.Empty(PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h));
-        Assert.True(PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h).Ok);
+        Assert.Empty(PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h, exit: 1));
+        Assert.True(PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, h, exit: 1).Ok);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class PlanMissingTests
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
-        IReadOnlyList<string> m = PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(1, 5, 0));
+        IReadOnlyList<string> m = PlanReview.Missing(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(1, 5, 0), exit: 1);
         Assert.Single(m);
     }
 }

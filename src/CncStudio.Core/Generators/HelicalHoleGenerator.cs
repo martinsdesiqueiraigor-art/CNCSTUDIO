@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -48,14 +46,19 @@ public sealed class HelicalHoleGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
-        var sb = new StringBuilder();
-        Header(sb, "FURO HELICOIDAL", 1016, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Num(v["D"]).TrimEnd('.')}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("FURO HELICOIDAL", 1016, (int)Math.Round(v["T"]), v["S"], $"FRESA DE TOPO D{Whole(v["D"])}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("FURO HELICOIDAL", "07_FURO_HELICOIDAL_R.mpf", v, $"FRESA DE TOPO D{Whole(v["D"])}");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            return MacroProgram(sb, 9016, "07_FURO_HELICOIDAL_macro.nc",
+            return MacroProgram(nc, 9016, "07_FURO_HELICOIDAL_macro.nc",
                 ('X', v["X"]), ('Y', v["Y"]), ('W', v["W"]), ('B', v["B"]), ('D', v["D"]), ('Z', v["Z"]), ('Q', v["Q"]), ('F', v["F"]), ('S', v["S"]));
         }
 
@@ -64,22 +67,20 @@ public sealed class HelicalHoleGenerator : ProgramGenerator
         int turns = (int)Math.Ceiling((top - v["Z"]) / v["Q"] - 1e-9);
         double xs = v["X"] + radius;
 
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Line(sb, "G00", ('X', v["X"]), ('Y', v["Y"]));
-        Line(sb, "G00", ('Z', top + 1));
-        Line(sb, "G01", ('Z', top), ('F', v["F"]));
-        Line(sb, "G01", ('X', xs), ('F', v["F"]));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        nc.Line("G00", ('X', v["X"]), ('Y', v["Y"]));
+        nc.Line("G00", ('Z', top + 1));
+        nc.Line("G01", ('Z', top), ('F', v["F"]));
+        nc.Line("G01", ('X', xs), ('F', v["F"]));
         for (int turn = 1; turn <= turns; turn++)
         {
             double z = Math.Max(top - turn * v["Q"], v["Z"]);
-            Line(sb, "G03", ('X', xs), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('Z', z), ('F', v["F"]));
+            nc.Line("G03", ('X', xs), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('Z', z), ('F', v["F"]));
         }
 
-        Line(sb, "G03", ('X', xs), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('F', v["F"]));
-        Line(sb, "G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
-        Line(sb, "G00", ('Z', Math.Max(5, v["W"] + 5)));
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Line("G03", ('X', xs), ('Y', v["Y"]), ('I', -radius), ('J', 0), ('F', v["F"]));
+        nc.Line("G01", ('X', v["X"]), ('Y', v["Y"]), ('F', v["F"]));
+        nc.Line("G00", ('Z', Math.Max(5, v["W"] + 5)));
+        return Finish(nc);
     }
 }

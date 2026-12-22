@@ -139,7 +139,8 @@
         "rpm": 5000,
         "feedXY": 400,
         "feedZ": 400,
-        "name": "Broca D6"
+        "name": "Broca D6",
+        "f": 7
       },
       "levels": {
         "safe": 25,
@@ -174,7 +175,8 @@
         "rpm": 6000,
         "feedXY": 600,
         "feedZ": 300,
-        "name": "Centro D6 90"
+        "name": "Centro D6 90",
+        "f": 5
       },
       "levels": {
         "safe": 25,

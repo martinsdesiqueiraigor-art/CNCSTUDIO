@@ -40,10 +40,11 @@ public sealed class ToolBankView : UserControl
         new("MATERIAL DA FERRAMENTA", 0, t => t.ToolMaterial, (t, v) => t with { ToolMaterial = v }, (_, _) => true),
         new("Ø (mm)", 1, t => Fmt(t.Diameter), (t, v) => t with { Diameter = Num(v) }, (_, _) => true),
         new("ARESTAS", 1, t => t.Flutes?.ToString(), (t, v) => t with { Flutes = Num(v) is { } f ? (f == Math.Floor(f) && f < 1000 ? (int)f : throw new FormatException()) : null }, Mill),
-        new("COMPR. DE CORTE", 1, t => Fmt(t.CuttingLength), (t, v) => t with { CuttingLength = Num(v) }, Mill),
+        new("COMPR. DE CORTE", 1, t => Fmt(t.CuttingLength), (t, v) => t with { CuttingLength = Num(v) }, (m, y) => m == ToolBankMachine.Mill || y is BankToolType.Drill or BankToolType.Tap),
         new("COMPR. TOTAL", 1, t => Fmt(t.OverallLength), (t, v) => t with { OverallLength = Num(v) }, (_, _) => true),
         new("SUPORTE Ø", 1, t => Fmt(t.HolderDiameter), (t, v) => t with { HolderDiameter = Num(v) }, Mill),
         new("SUPORTE COMPR.", 1, t => Fmt(t.HolderLength), (t, v) => t with { HolderLength = Num(v) }, Mill),
+        new("BALANÇO (FORA DO PORTA)", 1, t => Fmt(t.StickOut), (t, v) => t with { StickOut = Num(v) }, Mill),
         new("RAIO DE CANTO", 1, t => Fmt(t.CornerRadius), (t, v) => t with { CornerRadius = Num(v) }, Mill),
         new("ÂNGULO DA PONTA (°)", 1, t => Fmt(t.TipAngle), (t, v) => t with { TipAngle = Num(v) }, (_, y) => y is BankToolType.Drill or BankToolType.CenterDrill),
         new("LARGURA DO INSERTO", 1, t => Fmt(t.InsertWidth), (t, v) => t with { InsertWidth = Num(v) }, (_, y) => BankToolTypes.IsParting(y)),
@@ -101,7 +102,7 @@ public sealed class ToolBankView : UserControl
         leftTop.Children.AddRange([Label("BANCOS"), _bankList, newBank]);
         // O pé ocupa só o que sobra abaixo da lista de bancos, alinhado embaixo: com poucos avisos fica onde estava; com muitos, a lista rola
         var leftBottom = new DockPanel { Margin = new Thickness(10), VerticalAlignment = VerticalAlignment.Bottom };
-        var limits = Muted11("Fresa: T de 1 a 9999.\nTorno: T de 1 a 99.\nO T é único dentro de cada banco.");
+        var limits = Muted11("Fresa: F de 1 a 9999 (armário).\nTorno: F de 1 a 99.\nO número não se repete no banco.");
         DockPanel.SetDock(limits, Dock.Top);
         leftBottom.Children.AddRange([limits, _notesPanel]);
         DockPanel.SetDock(leftTop, Dock.Top);
@@ -109,7 +110,7 @@ public sealed class ToolBankView : UserControl
 
         var center = new DockPanel();
         var tabsBorder = new Border { Child = _tabs, Background = Brush.Parse("#0f141b"), Padding = new Thickness(8, 0) };
-        var header = Row(["T", "Nome", "Tipo", "Ø (mm)", "Compr. corte", "Estado"], Muted);
+        var header = Row([Letter, "Nome", "Tipo", "Ø (mm)", "Compr. corte", "Estado"], Muted);
         header.Background = Brush.Parse("#121821");
         var foot = Muted11("\"Incompleta\" = falta algo para escolher a ferramenta na operação (o tipo, o Ø ou a largura do inserto). Salvar nunca é bloqueado por campo vazio.");
         foot.Margin = new Thickness(12, 8);
@@ -223,8 +224,12 @@ public sealed class ToolBankView : UserControl
         BuildDetail();
     }
 
+    /// <summary>BANCO-T-01: F no banco da fresa (armário), T no do torno.</summary>
+    private string Letter => ToolBank.Letter(Current?.Bank.Machine ?? ToolBankMachine.Mill);
+
     private void BuildList()
     {
+        _search.Watermark = $"Buscar por {Letter}, nome ou Ø";
         _tabs.Children.Clear();
         _rows.Children.Clear();
         if (Current is not { } stored)
@@ -259,7 +264,7 @@ public sealed class ToolBankView : UserControl
         Tab("inactive", $"Inativas ({tools.Count(t => !t.Active)})");
         foreach (BankTool t in tools.OrderBy(t => t.Number).Where(Visible))
         {
-            Grid row = Row([$"T{t.Number}", t.Name, t.Type is { } y ? Names[y] : null, Fmt(t.Diameter), Fmt(t.CuttingLength), null], "#e6edf3");
+            Grid row = Row([$"{Letter}{t.Number}", t.Name, t.Type is { } y ? Names[y] : null, Fmt(t.Diameter), Fmt(t.CuttingLength), null], "#e6edf3");
             var state = t.Status switch
             {
                 BankToolStatus.ToCheck => new Border { BorderBrush = Brush.Parse("#ff8a1f"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left, Child = new TextBlock { Text = "a conferir", FontSize = 10, Foreground = Brush.Parse(Orange) } },
@@ -290,7 +295,7 @@ public sealed class ToolBankView : UserControl
             return tab;
         }
 
-        string digits = q.StartsWith('T') || q.StartsWith('t') ? q[1..] : q;
+        string digits = q.StartsWith(Letter, StringComparison.OrdinalIgnoreCase) ? q[1..] : q;
         return (int.TryParse(digits, out int n) && n == t.Number)
             || (double.TryParse(q.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && t.Diameter == d)
             || (t.Name ?? "").Contains(q, StringComparison.CurrentCultureIgnoreCase);
@@ -327,7 +332,7 @@ public sealed class ToolBankView : UserControl
         var title = new DockPanel();
         var kindName = Muted11(d.Type is { } y ? Names[y] : "sem tipo", 12);
         DockPanel.SetDock(kindName, Dock.Right);
-        title.Children.AddRange([kindName, new TextBlock { Text = _isNew ? "Nova ferramenta" : $"T{d.Number} · {d.Name ?? "sem nome"}", FontWeight = FontWeight.SemiBold, FontSize = 14 }]);
+        title.Children.AddRange([kindName, new TextBlock { Text = _isNew ? "Nova ferramenta" : $"{Letter}{d.Number} · {d.Name ?? "sem nome"}", FontWeight = FontWeight.SemiBold, FontSize = 14 }]);
         var drawing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         drawing.Children.AddRange([Drawing(d.Type, machine), Muted11("Desenho genérico\ndo tipo, sem medidas.\nNão é a ferramenta\nreal cadastrada.")]);
         var tabs = new StackPanel { Orientation = Orientation.Horizontal };
@@ -348,7 +353,7 @@ public sealed class ToolBankView : UserControl
         var grid = new UniformGrid { Columns = 2 };
         if (_detailTab == 0)
         {
-            grid.Children.Add(Input("NÚMERO T", "T"));
+            grid.Children.Add(Input(machine == ToolBankMachine.Mill ? "NÚMERO F (ARMÁRIO)" : "NÚMERO F (BANCO)", "T"));
             var type = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = Editable };
             var choices = new List<BankToolType?> { null };
             choices.AddRange(Enum.GetValues<BankToolType>().Where(t => BankToolTypes.Accepts(machine, t)).Select(t => (BankToolType?)t));
@@ -373,7 +378,14 @@ public sealed class ToolBankView : UserControl
 
         foreach (Field f in Fields.Where(f => f.Tab == _detailTab && f.Show(machine, d.Type)))
         {
-            grid.Children.Add(Input(f.Label, f.Label, tCode is null ? null : () => tCode.Text = TCodeText()));
+            Control cell = Input(f.Label, f.Label, tCode is null ? null : () => tCode.Text = TCodeText());
+            // TORNO-BANCO-01: comprimento de corte da broca pelo Ø, junto do campo (2×D na broca de centro); nada vem marcado
+            if (f.Label == "COMPR. DE CORTE" && d.Type is BankToolType.Drill or BankToolType.CenterDrill)
+            {
+                cell = new StackPanel { Children = { cell, CutLengthButtons(d.Type == BankToolType.CenterDrill ? [2] : [2, 10, 15, 20]) } };
+            }
+
+            grid.Children.Add(cell);
         }
 
         _detail.Children.Add(grid);
@@ -389,7 +401,7 @@ public sealed class ToolBankView : UserControl
             row.Children.AddRange([Label("SITUAÇÃO"), active.On, active.Off]);
             var check = new CheckBox { Content = "A conferir (veio da tabela antiga ou de importação)", IsChecked = d.ToCheck, IsEnabled = Editable, FontSize = 12 };
             check.IsCheckedChanged += (_, _) => _draft = _draft! with { ToCheck = check.IsChecked == true };
-            _detail.Children.AddRange([row, Muted11("Inativa = fora de uso (quebrou, aguarda reposição). Continua no banco com o T reservado, mas não aparece para escolher na operação."), check]);
+            _detail.Children.AddRange([row, Muted11("Inativa = fora de uso (quebrou, aguarda reposição). Continua no banco com o número reservado, mas não aparece para escolher na operação."), check]);
         }
 
         _detail.Children.Add(Muted11("Cinza = ainda não cadastrado. Nada é preenchido sozinho. Rotação e avanços só existem se você os cadastrar (aba Corte)."));
@@ -415,6 +427,44 @@ public sealed class ToolBankView : UserControl
     }
 
     /// <summary>TORNO-FERR-01: Lado e Referência como listas (ausente primeiro; a referência só com as do tipo: aresta no bedame, ponta nos outros).</summary>
+    private Control CutLengthButtons(int[] times)
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (int n in times)
+        {
+            Button button = Btn($"{n}×D");
+            button.Margin = new Thickness(0, 0, 3, 3);
+            button.Padding = new Thickness(5, 2);
+            button.FontSize = 11;
+            ToolTip.SetTip(button, $"Comprimento de corte = {n} × Ø");
+            button.IsEnabled = Editable;
+            button.Click += (_, _) =>
+            {
+                double? d = null;
+                try
+                {
+                    d = Num(_texts.GetValueOrDefault("Ø (mm)"));
+                }
+                catch (FormatException)
+                {
+                    // Ø digitado não é número: o aviso de baixo cobre
+                }
+
+                if (d is not > 0)
+                {
+                    Say("✕ Digite o Ø antes de calcular o comprimento de corte.", true);
+                    return;
+                }
+
+                _texts["COMPR. DE CORTE"] = Fmt(n * d.Value);
+                BuildDetail();
+            };
+            row.Children.Add(button);
+        }
+
+        return row;
+    }
+
     private void LatheChoices(UniformGrid grid, BankTool d)
     {
         var hands = new List<LatheToolHand?> { null, LatheToolHand.Right, LatheToolHand.Left };
@@ -451,9 +501,9 @@ public sealed class ToolBankView : UserControl
         BankTool tool;
         try
         {
-            if (!int.TryParse(_texts.GetValueOrDefault("T")?.Trim().TrimStart('T', 't'), out int number))
+            if (!int.TryParse(_texts.GetValueOrDefault("T")?.Trim().TrimStart('T', 't', 'F', 'f'), out int number))
             {
-                throw new FormatException("NÚMERO T");
+                throw new FormatException("NÚMERO " + Letter);
             }
 
             tool = d with { Number = number };
@@ -486,7 +536,7 @@ public sealed class ToolBankView : UserControl
         ToolBank bank = (_isNew || _selected is not { } old ? stored.Bank : stored.Bank.Without(old)).With(tool);
         if (Commit(bank))
         {
-            Say($"T{tool.Number} gravada.", false);
+            Say($"{Letter}{tool.Number} gravada.", false);
             Select(_bank, tool.Number);
         }
     }
@@ -551,7 +601,7 @@ public sealed class ToolBankView : UserControl
     {
         if (Current is not { } stored || stored.Bank.NextFreeNumber(stored.Bank.Tools.Select(t => t.Number).DefaultIfEmpty(0).Max()) is not { } n)
         {
-            Say("✕ Não há T livre neste banco.", true);
+            Say($"✕ Não há {Letter} livre neste banco.", true);
             return;
         }
 
@@ -574,7 +624,7 @@ public sealed class ToolBankView : UserControl
         }
         else if (Commit(bank!))
         {
-            Say($"Cópia gravada em T{copy!.Number}.", false);
+            Say($"Cópia gravada em {Letter}{copy!.Number}.", false);
             Select(_bank, copy.Number);
         }
     }
@@ -586,13 +636,13 @@ public sealed class ToolBankView : UserControl
             return;
         }
 
-        var yes = Btn($"Sim, excluir T{n}");
+        var yes = Btn($"Sim, excluir {Letter}{n}");
         var no = Btn("Cancelar");
         yes.Click += (_, _) =>
         {
             if (Commit(stored.Bank.Without(n)))
             {
-                Say($"T{n} excluída.", false);
+                Say($"{Letter}{n} excluída.", false);
                 Select(_bank, null);
             }
         };
@@ -600,7 +650,7 @@ public sealed class ToolBankView : UserControl
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         row.Children.AddRange([yes, no]);
         _detail.Children.Insert(0, row);
-        _detail.Children.Insert(0, UiKit.StatusNote($"Excluir T{n} do banco \"{stored.Bank.Name}\"? Não dá para desfazer. Para tirar de uso sem perder, use Inativa.", "bad"));
+        _detail.Children.Insert(0, UiKit.StatusNote($"Excluir {Letter}{n} do banco \"{stored.Bank.Name}\"? Não dá para desfazer. Para tirar de uso sem perder, use Inativa.", "bad"));
     }
 
     private void NewBankForm()

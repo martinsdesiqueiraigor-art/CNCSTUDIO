@@ -69,7 +69,7 @@ public sealed record PlanHeights(double SafeZ, double ClearanceZ, double TopZ)
 }
 
 /// <summary>Ferramenta do plano cuja rotação calculada passa do limite do fuso do perfil da máquina.</summary>
-public sealed record PlanRpmIssue(int ToolNumber, string Name, double Diameter, double Calculated, double Max);
+public sealed record PlanRpmIssue(int F, string Name, double Diameter, double Calculated, double Max);
 
 /// <summary>Resultado da revisão: operações com as profundidades confirmadas, ou o motivo de não poder aplicar.</summary>
 public sealed record PlanReviewResult(IReadOnlyList<CamOperationSpec>? Operations, string? Error)
@@ -110,14 +110,14 @@ public static class PlanReview
     }
 
     /// <summary>
-    /// Ferramentas do plano (por número) cuja rotação calculada passa do limite do fuso informado no perfil da máquina.
+    /// Ferramentas do plano (por F, o número no armário) cuja rotação calculada passa do limite do fuso informado no perfil da máquina.
     /// Sem limite informado, não há como dizer: devolve vazio e a rotação fica "não verificada". Nenhum limite é inventado.
     /// </summary>
     public static IReadOnlyList<PlanRpmIssue> RpmIssues(PlanResult plan, PlanInput current) =>
         current.MaxSpindleRpm is not { } max
             ? []
-            : plan.Operations.Select(o => o.Tool).Where(t => t.SpindleRpm > max + 1e-9).DistinctBy(t => t.Number).OrderBy(t => t.Number)
-                .Select(t => new PlanRpmIssue(t.Number, t.Name, t.Diameter, t.SpindleRpm, max)).ToList();
+            : plan.Operations.Select(o => o.Tool).Where(t => t.SpindleRpm > max + 1e-9).DistinctBy(t => t.F).OrderBy(t => t.F)
+                .Select(t => new PlanRpmIssue(t.F ?? 0, t.Name, t.Diameter, t.SpindleRpm, max)).ToList();
 
     /// <summary>
     /// Nota da fixação lida do Trabalho fresa (fonte única; o Assist não guarda cópia). Só informa: não trava o Aplicar e
@@ -131,25 +131,35 @@ public static class PlanReview
     public static string? FirstPending(PlanResult plan, IReadOnlyDictionary<int, double> depths) =>
         DepthsOf(plan).FirstOrDefault(d => !depths.ContainsKey(d.Key))?.Label;
 
+    /// <summary>ASSIST-FURO-01: nome do campo da saída, um só para todos os furos passantes do plano.</summary>
+    public const string ExitField = "Saída dos furos passantes";
+
+    /// <summary>Algum furo do plano é passante, com a profundidade digitada ou, sem ela, a do plano: a revisão pede a saída.</summary>
+    public static bool NeedsExit(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, double> depths) =>
+        DepthsOf(plan).Any(d => d.Kind == JobOpKind.Drilling && AssistPlanner.IsThrough(depths.TryGetValue(d.Key, out double v) ? v : d.Presumed, current));
+
+    private static bool ValidExit(double? exit) => exit is { } e && double.IsFinite(e) && e >= 0;
+
     /// <summary>
     /// Tudo o que ainda falta para aplicar (lista vazia = pode aplicar). Diferente de <see cref="Review"/>, que para no primeiro
-    /// problema, aqui entram todos: rotação, fixação, alturas Z e cada profundidade.
+    /// problema, aqui entram todos: T no magazine, rotação, fixação, alturas Z e cada profundidade.
     /// </summary>
-    public static IReadOnlyList<string> Missing(PlanResult plan, PlanInput current, IReadOnlySet<int>? confirmedNewTools, IReadOnlyDictionary<int, double> depths,
-        ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null, IReadOnlyDictionary<int, double>? rpmAdjust = null)
+    public static IReadOnlyList<string> Missing(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
+        ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null, IReadOnlyDictionary<int, double>? rpmAdjust = null, double? exit = null)
     {
         var list = new List<string>();
-        if (PlanValidity.CheckApply(plan, current, confirmedNewTools) is { } stale)
+        if (PlanValidity.CheckApply(plan, current) is { } stale)
         {
             list.Add(stale);
             return list;
         }
 
+        list.AddRange(PlanMagazine.Messages(plan, current, positions));
         foreach (PlanRpmIssue issue in RpmIssues(plan, current))
         {
-            if (rpmAdjust is null || !rpmAdjust.TryGetValue(issue.ToolNumber, out double r) || !double.IsFinite(r) || r <= 0 || r > issue.Max + 1e-9)
+            if (rpmAdjust is null || !rpmAdjust.TryGetValue(issue.F, out double r) || !double.IsFinite(r) || r <= 0 || r > issue.Max + 1e-9)
             {
-                list.Add($"Rotação de T{issue.ToolNumber} (até {issue.Max:0} rpm)");
+                list.Add($"Rotação de F{issue.F} (até {issue.Max:0} rpm)");
             }
         }
 
@@ -170,6 +180,11 @@ public static class PlanReview
             }
         }
 
+        if (NeedsExit(plan, current, depths) && !ValidExit(exit))
+        {
+            list.Add($"{ExitField} (mm)");
+        }
+
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double v) || !double.IsFinite(v) || v <= 0)
@@ -178,7 +193,7 @@ public static class PlanReview
             }
         }
 
-        if (list.Count == 0 && Review(plan, current, confirmedNewTools, depths, release, heights, rpmAdjust) is { Ok: false } r2)
+        if (list.Count == 0 && Review(plan, current, positions, depths, release, heights, rpmAdjust, exit: exit) is { Ok: false } r2)
         {
             list.Add(r2.Error ?? "Revisão incompleta");
         }
@@ -187,33 +202,38 @@ public static class PlanReview
     }
 
     /// <summary>
-    /// Confere o plano (desatualização, ferramentas novas) e as profundidades digitadas e devolve as operações a aplicar, com
-    /// as profundidades confirmadas no lugar das presumidas. O plano em si não é alterado.
+    /// Confere o plano (desatualização) e as profundidades digitadas e devolve as operações a aplicar, com
+    /// as profundidades confirmadas no lugar das presumidas. <paramref name="exit"/>: quanto o Ø cheio passa do fundo nos furos passantes (mm). <paramref name="positions"/>: T digitado por ferramenta (F → T); sem ele, o sugerido. O plano em si não é alterado.
     /// </summary>
-    public static PlanReviewResult Review(PlanResult plan, PlanInput current, IReadOnlySet<int>? confirmedNewTools, IReadOnlyDictionary<int, double> depths,
+    public static PlanReviewResult Review(PlanResult plan, PlanInput current, IReadOnlyDictionary<int, int>? positions, IReadOnlyDictionary<int, double> depths,
         ReleaseStrategy release = ReleaseStrategy.NotReviewed, PlanHeights? heights = null,
-        IReadOnlyDictionary<int, double>? rpmAdjust = null, JobFixture? fixture = null, IReadOnlySet<int>? modelDepthKeys = null)
+        IReadOnlyDictionary<int, double>? rpmAdjust = null, JobFixture? fixture = null, IReadOnlySet<int>? modelDepthKeys = null, double? exit = null)
     {
-        if (PlanValidity.CheckApply(plan, current, confirmedNewTools) is { } stale)
+        if (PlanValidity.CheckApply(plan, current) is { } stale)
         {
             return new PlanReviewResult(null, stale);
+        }
+
+        if (PlanMagazine.Messages(plan, current, positions) is [{ } badT, ..])
+        {
+            return new PlanReviewResult(null, badT);
         }
 
         // Rotação acima do limite do fuso (perfil da máquina): bloqueia até o usuário digitar uma rotação dentro do limite
         var rpmFor = new Dictionary<int, double>();
         foreach (PlanRpmIssue issue in RpmIssues(plan, current))
         {
-            if (rpmAdjust is null || !rpmAdjust.TryGetValue(issue.ToolNumber, out double newRpm))
+            if (rpmAdjust is null || !rpmAdjust.TryGetValue(issue.F, out double newRpm))
             {
-                return new PlanReviewResult(null, $"T{issue.ToolNumber} ({issue.Name}): a rotação calculada ({issue.Calculated:0} rpm) passa do limite do fuso do perfil da máquina ({issue.Max:0} rpm). Digite uma rotação até {issue.Max:0}.");
+                return new PlanReviewResult(null, $"F{issue.F} ({issue.Name}): a rotação ({issue.Calculated:0} rpm) passa do limite do fuso do perfil da máquina ({issue.Max:0} rpm). Digite uma rotação até {issue.Max:0}.");
             }
 
             if (!double.IsFinite(newRpm) || newRpm <= 0 || newRpm > issue.Max + 1e-9)
             {
-                return new PlanReviewResult(null, $"T{issue.ToolNumber}: a rotação precisa ser maior que zero e no máximo {issue.Max:0} rpm (limite do perfil da máquina).");
+                return new PlanReviewResult(null, $"F{issue.F}: a rotação precisa ser maior que zero e no máximo {issue.Max:0} rpm (limite do perfil da máquina).");
             }
 
-            rpmFor[issue.ToolNumber] = newRpm;
+            rpmFor[issue.F] = newRpm;
         }
 
         int releaseIndex = ReleaseOperationIndex(plan);
@@ -235,7 +255,8 @@ public static class PlanReview
             }
         }
 
-        var ops = new List<CamOperationSpec>(plan.Operations);
+        IReadOnlyDictionary<int, int> ts = PlanMagazine.Of(plan, positions);
+        List<CamOperationSpec> ops = plan.Operations.Select(o => o.Tool.F is { } f && ts.TryGetValue(f, out int t) ? o with { Tool = o.Tool with { Number = t } } : o).ToList();
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double value))
@@ -253,9 +274,30 @@ public static class PlanReview
                 return new PlanReviewResult(null, $"Bolsão \"{d.Label}\": a profundidade ({value:0.##} mm) passa da espessura do bruto ({current.Thickness:0.##} mm).");
             }
 
+            bool through = d.Kind == JobOpKind.Drilling && AssistPlanner.IsThrough(value, current);
+            if (through && !ValidExit(exit))
+            {
+                return new PlanReviewResult(null, $"{ExitField}: digite quantos milímetros o Ø cheio passa do fundo (zero ou mais).");
+            }
+
             foreach (int i in d.OperationIndexes)
             {
                 CamOperationSpec op = ops[i];
+                if (op.Drill is { } hole)
+                {
+                    // a profundidade digitada decide de novo se o furo é passante
+                    hole = hole with { TipThrough = through, Exit = through ? exit!.Value : 0 };
+                    op = CamJobInfo.SetMissing(op with { Drill = hole }, CamJobInfo.DrillExitField, false);
+                }
+
+                double below = op.Drill?.BelowBottom(op.Tool.Diameter) ?? 0;
+                // ASSIST-STEP-01: a profundidade digitada também precisa caber no comprimento de corte da ferramenta escolhida
+                if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F)?.CuttingLength is { } cutting
+                    && value + below - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
+                {
+                    return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {(below > 0 ? $"{value:0.##} mm mais {below:0.##} mm de ponta e saída" : $"{value:0.##} mm")} passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");
+                }
+
                 CamLevels levels = new(heights!.SafeZ, heights.ClearanceZ, heights.TopZ, heights.TopZ - value, Math.Min(op.Levels.StepDown, value));
                 if (levels.Validate() is { } invalid)
                 {
@@ -266,18 +308,18 @@ public static class PlanReview
                 if (op.Kind == JobOpKind.Drilling && op.Drill is { } drill)
                 {
                     // Mesma regra do planejador: bicada só se o furo for mais fundo que 3 diâmetros
-                    ops[i] = ops[i] with { Drill = value > 3 * op.Tool.Diameter ? new DrillSpec(DrillCycleKind.Peck, Math.Round(op.Tool.Diameter, 1), drill.DwellSeconds) : new DrillSpec(DrillCycleKind.Drill, 0, drill.DwellSeconds) };
+                    ops[i] = ops[i] with { Drill = value > 3 * op.Tool.Diameter ? drill with { Cycle = DrillCycleKind.Peck, Peck = Math.Round(op.Tool.Diameter, 1) } : drill with { Cycle = DrillCycleKind.Drill, Peck = 0 } };
                 }
             }
         }
 
         // Rotação ajustada pelo usuário: o avanço acompanha na mesma proporção (mesmo avanço por dente)
-        foreach ((int toolNumber, double newRpm) in rpmFor)
+        foreach ((int f, double newRpm) in rpmFor)
         {
             for (int i = 0; i < ops.Count; i++)
             {
                 CamTool t = ops[i].Tool;
-                if (t.Number != toolNumber)
+                if (t.F != f)
                 {
                     continue;
                 }
@@ -286,7 +328,7 @@ public static class PlanReview
                 CamTool adjusted = t with { SpindleRpm = newRpm, FeedXY = Math.Max(1, Math.Round(t.FeedXY * k)), FeedZ = Math.Max(1, Math.Round(t.FeedZ * k)) };
                 if (adjusted.Validate() is { } toolError)
                 {
-                    return new PlanReviewResult(null, $"T{toolNumber}: {toolError}");
+                    return new PlanReviewResult(null, $"F{f}: {toolError}");
                 }
 
                 ops[i] = ops[i] with { Tool = adjusted };
@@ -311,13 +353,13 @@ public static class PlanReview
                 typed.Add("heights");
             }
 
-            bool rpmTyped = rpmFor.ContainsKey(ops[i].Tool.Number);
+            bool rpmTyped = ops[i].Tool.F is { } toolF && rpmFor.ContainsKey(toolF);
             if (rpmTyped)
             {
                 typed.Add("rpm");
             }
 
-            ops[i] = ops[i] with { Origin = new OpOrigin(OpOrigin.Assist, rpmTyped ? null : cut, []).WithTyped([.. typed]) };
+            ops[i] = ops[i] with { Origin = new OpOrigin(OpOrigin.Assist, rpmTyped || AssistPlanner.CutFromCabinet(plan.Operations[i], current.Tools) ? null : cut, []).WithTyped([.. typed]) };
         }
 
         var notes = new List<string>();
@@ -325,7 +367,7 @@ public static class PlanReview
         {
             notes.Add(current.MaxSpindleRpm is { } limit
                 ? (rpmFor.Count > 0
-                    ? $"Rotação de {string.Join(", ", rpmFor.Keys.Select(n => "T" + n))} ajustada por você ao limite do fuso do perfil ({limit:0} rpm); avanço reduzido na mesma proporção. Confira no catálogo da ferramenta."
+                    ? $"Rotação de {string.Join(", ", rpmFor.Keys.Select(n => "F" + n))} ajustada por você ao limite do fuso do perfil ({limit:0} rpm); avanço reduzido na mesma proporção. Confira no catálogo da ferramenta."
                     : $"Rotações dentro do limite do fuso do perfil da máquina ({limit:0} rpm). É só o limite do fuso, não prova que a ferramenta ou o corte aguentam.")
                 : "Limite de rotação do fuso não informado no perfil da máquina: rotação NÃO VERIFICADA. Informe a rotação máxima em CAM › Máquina.");
         }

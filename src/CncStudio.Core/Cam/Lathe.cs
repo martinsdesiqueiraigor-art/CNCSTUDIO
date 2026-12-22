@@ -9,6 +9,15 @@ public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed
     // TORNO-FERR-01: cópia do que veio do banco ao escolher a ferramenta (null = não informado; nada suposto). Mudar o banco depois
     // não muda o trabalho: só escolher de novo atualiza (ToolBankPick.ApplyLathe).
 
+    /// <summary>
+    /// TORNO-BANCO-01: número da ferramenta no banco do torno (F). Null = digitada ou trabalho antigo. O <see cref="Number"/> é só a
+    /// posição na torre (T), definida em cada trabalho.
+    /// </summary>
+    public int? F { get; init; }
+
+    /// <summary>Comprimento de corte (mm) da broca ou do macho: o Code pede para simular.</summary>
+    public double? CuttingLength { get; init; }
+
     /// <summary>Tipo do banco (desbaste, bedame, broca...).</summary>
     public BankToolType? Type { get; init; }
 
@@ -43,7 +52,8 @@ public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed
     /// <summary>Algum dado copiado do banco (tipo, medidas, lado, referência, suporte, ângulo de posição ou corretor)?</summary>
     public bool HasBankData =>
         Type is not null || IsoCode is not null || NoseRadius is not null || InsertWidth is not null || Diameter is not null || TipAngle is not null
-        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null;
+        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null
+        || F is not null || CuttingLength is not null;
 
     public string? Validate()
     {
@@ -118,6 +128,33 @@ public sealed record LatheProfile(IReadOnlyList<Segment2> Segments)
         return new LatheProfile(segments);
     }
 
+    /// <summary>TORNO-VINCULOS-01: o perfil com uma reta tangente antes do início e outra depois do fim (mm).</summary>
+    public LatheProfile Extended(double before, double after)
+    {
+        var list = Segments.ToList();
+        if (before > 0)
+        {
+            Point2 p = Start;
+            list.Insert(0, Segment2.Line(p - (Heading(Segments[0], p) * before), p));
+        }
+
+        if (after > 0)
+        {
+            Point2 p = End;
+            list.Add(Segment2.Line(p, p + (Heading(Segments[^1], p) * after)));
+        }
+
+        return new LatheProfile(list);
+    }
+
+    /// <summary>Direção (unitária) do percurso no ponto <paramref name="at"/> do trecho.</summary>
+    private static Point2 Heading(Segment2 s, Point2 at)
+    {
+        Point2 r = at - s.Center;
+        Point2 d = !s.IsArc ? s.End - s.Start : s.Ccw ? new Point2(-r.Y, r.X) : new Point2(r.Y, -r.X);
+        return d * (1 / Math.Sqrt((d.X * d.X) + (d.Y * d.Y)));
+    }
+
     /// <summary>Raio mínimo e máximo ao longo do perfil.</summary>
     public (double Min, double Max) RadiusRange()
     {
@@ -141,11 +178,19 @@ public sealed record LatheCycle(
     public bool ControllerCompensation { get; init; }
 }
 
+/// <summary>TORNO-VINCULOS-01: X e Z juntos (como sempre saiu), primeiro Z e depois X, ou primeiro X e depois Z.</summary>
+public enum LatheRapidOrder { Together, ZThenX, XThenZ }
+
 /// <summary>Operação de torno: movimentos simples (faceamento, furação) ou um ciclo de perfil.</summary>
 public sealed record LatheOperation(string Name, LatheTool Tool, double SafeZ, double SafeR, IReadOnlyList<LatheMove> Moves, LatheCycle? Cycle, IReadOnlyList<string> Warnings)
 {
     /// <summary>Rosca (G76 no Fanuc, CYCLE97 no Siemens). Preenchido só nas operações de rosca.</summary>
     public LatheThread? Thread { get; init; }
+
+    /// <summary>TORNO-VINCULOS-01: ordem do rápido que chega à operação e do que volta ao ponto seguro.</summary>
+    public LatheRapidOrder ApproachOrder { get; init; }
+
+    public LatheRapidOrder ExitOrder { get; init; }
 }
 
 /// <summary>
@@ -192,6 +237,12 @@ public sealed record TurningParams(
     /// a operação nova da tela nasce <see cref="NoseCompensation.Computer"/> (decisão 5a do Igor).
     /// </summary>
     public NoseCompensation Compensation { get; init; }
+
+    /// <summary>TORNO-VINCULOS-01: quanto o corte começa antes do perfil, em linha com o primeiro trecho (mm; 0 = sem).</summary>
+    public double LeadIn { get; init; }
+
+    /// <summary>TORNO-VINCULOS-01: quanto o corte passa do fim do perfil, em linha com o último trecho (mm; 0 = sem).</summary>
+    public double LeadOut { get; init; }
 
     /// <summary>TORNO-PERFIL-01: trechos e limites de Z do contorno (null = perfil completo, como antes).</summary>
     public LatheRegion? Region { get; init; }
@@ -389,7 +440,30 @@ public static class LatheOperations
             warnings.Add("Ferramenta esquerda num percurso rumo à placa: confira o lado da ferramenta e a direção da ponta.");
         }
 
-        double startZ = profile.Start.X + p.Clearance;
+        // TORNO-VINCULOS-01: prolongamentos, depois da compensação (a reta tangente deslocada é a mesma reta)
+        if (p.LeadIn != 0 || p.LeadOut != 0)
+        {
+            if (!(double.IsFinite(p.LeadIn) && double.IsFinite(p.LeadOut) && p.LeadIn >= 0 && p.LeadOut >= 0))
+            {
+                return Fail("O prolongamento precisa ser zero ou mais (ou deixe em branco).");
+            }
+
+            programmed = programmed.Extended(p.LeadIn, p.LeadOut);
+            (double low, double high) = programmed.RadiusRange();
+            if (low < -1e-9)
+            {
+                return Fail("O prolongamento passa da linha de centro: diminua o valor.");
+            }
+
+            // passando do bruto, o ponto de partida do ciclo se afasta junto
+            startR = p.Internal ? Math.Min(stockR, low) - p.Clearance : Math.Max(stockR, high) + p.Clearance;
+            if (startR <= 0)
+            {
+                return Fail("A folga de aproximação não cabe dentro do pré-furo.");
+            }
+        }
+
+        double startZ = (p.LeadIn > 0 ? programmed.Start.X : profile.Start.X) + p.Clearance;
         var cycle = new LatheCycle(programmed, p.Internal, p.Rough, p.Finish, startZ, startR, p.DepthOfCut, p.Retract, p.AllowanceR, undercut ? 0 : p.AllowanceZ, p.RoughFeed, p.FinishFeed) { HasUndercut = undercut, ControllerCompensation = p.Compensation == NoseCompensation.Controller && p.Finish };
         string name = (p.Internal ? "Torneamento interno" : "Torneamento externo") + (p.Rough && p.Finish ? " (desbaste e acabamento)" : p.Rough ? " (desbaste)" : " (acabamento)");
         return new LatheResult(new LatheOperation(name, tool, safeZ, safeR, [], cycle, warnings), null);

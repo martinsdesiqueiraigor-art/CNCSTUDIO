@@ -22,4 +22,6 @@ A última linha é sugestão do Claude, por causa do PR 254.
 | `CAM-operacoes-faltam.md` | operações novas |
 | `LIC-01-licencas.md` | antes de vender o `.exe` |
 
+O estado por produto está em `docs/produtos/` (22/12); `CAM-estado.md` só aponta para lá. A ficha, o plano, o estudo e as referências do torno são histórico: as etapas foram feitas.
+
 São **versões enxutas**, escritas a partir dos documentos do projeto "Casillas CNC — Plataforma". Os originais completos continuam lá.

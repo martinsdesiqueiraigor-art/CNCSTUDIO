@@ -59,6 +59,19 @@ public partial class CamView : UserControl
     /// <summary>Contornos de desenho para o Assist por DXF (sem os guardados pelas operações do 3D).</summary>
     public IReadOnlyList<Contour> JobPlanContours => JobPanel.PlanContours;
 
+    /// <summary>Operações do Trabalho fresa, só para ler (T ocupados, para o Assist).</summary>
+    public IReadOnlyList<CamOperationSpec> JobPlanOperations => JobPanel.PlanOperations;
+
+    /// <summary>ASSIST-ORCAR-01: programa gerado no Trabalho fresa, ou o que falta para ele sair (para o orçamento do Assist).</summary>
+    public MillJobProgram JobProgramForQuote => JobPanel.ProgramForQuote();
+
+    /// <summary>O programa do Trabalho fresa foi refeito.</summary>
+    public event Action? JobProgramChanged
+    {
+        add => JobPanel.ProgramChanged += value;
+        remove => JobPanel.ProgramChanged -= value;
+    }
+
     public JobStock? JobStockInfo => JobPanel.Stock;
 
     /// <summary>STEP-OPS S4: a peça STEP lida no Trabalho como desenho do Assist; null = sem peça STEP lida.</summary>
@@ -73,6 +86,12 @@ public partial class CamView : UserControl
 
     /// <summary>Fixação do Trabalho fresa (fonte única; o Assist lê daqui).</summary>
     public JobFixture? JobFixtureInfo => JobPanel.Fixture;
+
+    /// <summary>Bruto do Trabalho fresa resolvido (para o Assist conferir a morsa).</summary>
+    public StockSolid? JobStockSolid => JobPanel.StockSolidInfo;
+
+    /// <summary>Escreve a fixação no Trabalho fresa se ela está vazia.</summary>
+    public void SetJobFixtureIfEmpty(JobFixture fixture) => JobPanel.SetFixtureIfEmpty(fixture);
 
     /// <summary>Põe as operações sugeridas no Trabalho de fresa e mostra essa aba.</summary>
     public void ApplyPlan(IEnumerable<CamOperationSpec> operations)
@@ -455,6 +474,9 @@ public partial class CamView : UserControl
 
     /// <summary>Trabalho do torno (UX-04h D1: banco ativo do torno).</summary>
     public LatheJobView LatheJob => LatheJobPanel;
+
+    /// <summary>ASSIST-TORNO-01: mostra o Trabalho torno depois de aplicar o plano.</summary>
+    public void ShowLatheJob() => ShowMachine(latheJob: true);
 
     /// <summary>Trabalho fresa (para ligar o banco ativo, UX-04h B2).</summary>
     public JobView MillJob => JobPanel;

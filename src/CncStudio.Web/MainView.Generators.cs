@@ -31,7 +31,7 @@ public partial class MainView
             if (text.Length == 0) return;
 
             Store(GeneratorsKey, GeneratorsJson.RememberLast(Stored(GeneratorsKey), id, mode, result["values"]));
-            string name = FileNameOf(CncStudio.Core.Generators.Generators.ById(id)?.Title ?? "Gerado") + ".nc";
+            string name = FileNameOf(CncStudio.Core.Generators.Generators.ById(id)?.Title ?? "Gerado") + GeneratorsJson.Extension(GeneratorsJson.ParseMode(mode).Control);
             LoadProgram(name, text.Replace("\r\n", "\n"));
             _dirty = true;
             UpdateTitle();

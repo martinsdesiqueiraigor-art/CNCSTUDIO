@@ -1,4 +1,6 @@
 # Plano TORNO-PERFIL-02 (versão enxuta do de 02/12; não foi aprovado)
+> Histórico: a tarefa foi feita no PR 266 (10/12). Valem `docs/tarefas/TORNO-PERFIL-02.md` e a Volta dela.
+
 
 ## O que a leitura do código mostrou (em `c753ddb`; reconferir)
 1. O tubo já existe no Code (`HandoffStock.CommentText`, pacote). Faltam `LatheStockNote`, `LatheStockInProgram`, `LatheStockRegex`.

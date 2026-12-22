@@ -143,7 +143,7 @@ public partial class MainWindow : Window
         Graphics.FromCam = ToolFromCam; // UX-04h D5: etiqueta "do CAM" na linha "Ferr." do desenho
         Graphics.ToolSettingsRequested += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
         Statistics.DiameterOf = EffectiveDiameter;
-        Statistics.NameOf = tool => CncStudio.Core.Cam.ToolBankLookup.ToolsFor(CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe ? MachineKind.Lathe : MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId).TryGetValue(tool, out var bt) ? bt.Name : null;
+        Statistics.NameOf = ToolNameOf;
         Statistics.LineRequested += (_, line) => GoToLine(line);
         CloseMenusOnChoice(); // DESK-3D-01 S0
         WireProblemsCard(); // DESK-AVISOS-01
@@ -867,7 +867,7 @@ public partial class MainWindow : Window
         string fileName = filePath is null ? "sem título" : Path.GetFileName(filePath);
         MachineSettings machine = _active.Setup.ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath))) with { PartFrame = ActivePartFrame() };
         // DESK-01: só o banco ativo da máquina do programa (o T1 da fresa não entra na folha do torno)
-        Dictionary<int, CncStudio.Core.Cam.BankTool> tools = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId); // UX-04h C2/D1: os bancos ativos da fresa e do torno, como o simulador (sem escolha ou apagado: o principal)
+        Func<int, (double, string)?> sheetTools = SheetToolOf(CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill);
         string? stock = CurrentStockDescription;
         AnalysisStatus.Text = "Gerando a folha de setup…";
 
@@ -885,7 +885,7 @@ public partial class MainWindow : Window
                     : figures;
 
                 SetupSheet sheet = SetupSheetBuilder.Build(text, analysis, fileName, filePath,
-                    t => tools.TryGetValue(t, out var e) && e.Diameter is { } d ? (d, e.Name ?? "") : null, stock);
+                    t => sheetTools(t), stock);
                 string html = SetupSheetHtml.Render(sheet, drawing);
 
                 string folder = Path.Combine(Path.GetTempPath(), "CncStudio");
@@ -902,6 +902,41 @@ public partial class MainWindow : Window
         {
             AnalysisStatus.Text = $"Não foi possível gerar a folha de setup: {ex.Message}";
         }
+    }
+
+    /// <summary>
+    /// BANCO-T-01: Ø e nome de cada T na folha de setup. Torno: o banco do torno (lá o número é o T). Fresa: o setup do programa e o
+    /// pacote do CAM; o número do armário não é o T. Sem Ø informado, nada.
+    /// </summary>
+    private Func<int, (double, string)?> SheetToolOf(MachineKind machine)
+    {
+        if (machine == MachineKind.Lathe)
+        {
+            var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
+            return t => bank.TryGetValue(t, out var e) && e.Diameter is { } d ? (d, e.Name ?? "") : null;
+        }
+
+        // cópias: a folha é montada em outra thread
+        var own = _active.Setup.Tools.Where(t => !t.IsLathe && t.Diameter > 0).GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.Last().Diameter);
+        var cam = (_active.CamPackage?.Tools ?? []).GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.First());
+        return t =>
+        {
+            cam.TryGetValue(t, out var c);
+            double d = own.TryGetValue(t, out double set) ? set : c?.Diameter ?? 0;
+            return d > 0 ? (d, c?.Name ?? "") : null;
+        };
+    }
+
+    /// <summary>Nome da ferramenta T nas estatísticas: torno pelo banco; fresa pelo pacote do CAM (o armário não é o T).</summary>
+    private string? ToolNameOf(int tool)
+    {
+        if (CurrentAnalysis?.ToolPath.Machine == MachineKind.Lathe)
+        {
+            return CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId)
+                .TryGetValue(tool, out var bt) ? bt.Name : null;
+        }
+
+        return _active.CamPackage?.Tools.FirstOrDefault(t => t.Number == tool)?.Name is { Length: > 0 } name ? name : null;
     }
 
     /// <summary>Descrição do bruto para a folha de setup (null = não informado).</summary>

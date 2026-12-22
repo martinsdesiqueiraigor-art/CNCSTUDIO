@@ -47,6 +47,11 @@ public static partial class CamHandoffProgram
             parts.Add("CORTE" + N(cut));
         }
 
+        if (t.F is { } f)
+        {
+            parts.Add("F" + f.ToString(Inv)); // BANCO-T-01: no fim, só quando há F (programa sem F sai como antes)
+        }
+
         return string.Join(' ', parts);
     }
 
@@ -73,6 +78,12 @@ public static partial class CamHandoffProgram
         if (t.Diameter is > 0 and var d)
         {
             parts.Add("D" + N(d));
+        }
+
+        // TORNO-BANCO-01: logo depois do Ø, onde a linha é lida como a da fresa
+        if (t.CuttingLength is > 0 and var cut)
+        {
+            parts.Add("CORTE" + N(cut));
         }
 
         if (t.NoseRadius is { } r)
@@ -103,6 +114,11 @@ public static partial class CamHandoffProgram
         if (Word(t.HolderCode) is { } holder)
         {
             parts.Add("SUP " + holder);
+        }
+
+        if (t.F is { } f)
+        {
+            parts.Add("F" + f.ToString(Inv));
         }
 
         return parts.Count > 2 ? string.Join(' ', parts) : null;
@@ -167,6 +183,7 @@ public static partial class CamHandoffProgram
                     CornerRadius = Num(m, "rc"),
                     TipAngle = Num(m, "ang"),
                     CutLength = Num(m, "corte"),
+                    F = Num(m, "f") is { } f ? (int)f : null,
                 };
                 tools.Add(WithLatheWords(tool, line[(m.Index + m.Length)..]));
             }
@@ -246,6 +263,10 @@ public static partial class CamHandoffProgram
                 tool = up == "SUP" ? tool with { Holder = next }
                     : LatheToolCodes.ReferenceFromNote(next) is { } r ? tool with { Reference = LatheToolCodes.Code(r) } : tool;
             }
+            else if (up.Length > 1 && up[0] == 'F' && int.TryParse(up.AsSpan(1), NumberStyles.None, Inv, out int armario))
+            {
+                tool = tool with { F = armario };
+            }
             else if (LatheToolCodes.HandFromNote(up) is { } h)
             {
                 tool = tool with { Hand = LatheToolCodes.Code(h) };
@@ -279,7 +300,7 @@ public static partial class CamHandoffProgram
 
     private const string Number = @"-?\d+(?:\.\d+)?";
 
-    [GeneratedRegex(@"FERRAMENTA\s+T(?<t>\d+)(?:\s+(?<type>[A-Za-z][A-Za-z\-]*)(?![\w.]))?(?:\s+D(?<d>" + Number + @"))?(?:\s+RC(?<rc>" + Number + @"))?(?:\s+ANG(?<ang>" + Number + @"))?(?:\s+CORTE(?<corte>" + Number + @"))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"FERRAMENTA\s+T(?<t>\d+)(?:\s+(?<type>[A-Za-z][A-Za-z\-]*)(?![\w.]))?(?:\s+D(?<d>" + Number + @"))?(?:\s+RC(?<rc>" + Number + @"))?(?:\s+ANG(?<ang>" + Number + @"))?(?:\s+CORTE(?<corte>" + Number + @"))?(?:\s+F(?<f>\d+)\b)?", RegexOptions.IgnoreCase)]
     private static partial Regex ToolRegex();
 
     [GeneratedRegex(@"BRUTO\s+(?:D(?<od>" + Number + @")\s+X\s+(?:D(?<id>" + Number + @")\s+X\s+)?(?<h>" + Number + @")|(?<w>" + Number + @")\s+X\s+(?<dp>" + Number + @")\s+X\s+(?<ph>" + Number + @"))\s+EM\s+X(?<x>" + Number + @")\s+Y(?<y>" + Number + @")\s+Z(?<z>" + Number + @")", RegexOptions.IgnoreCase)]

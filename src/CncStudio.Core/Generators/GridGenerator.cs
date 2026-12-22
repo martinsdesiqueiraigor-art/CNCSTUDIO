@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>Furação em grade: colunas × linhas de furos, com ângulo, percorrendo em serpentina. Macro B: <c>O9012</c>.</summary>
@@ -55,12 +53,17 @@ public sealed class GridGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
         int columns = (int)Math.Round(v["I"]), rows = (int)Math.Round(v["J"]);
         bool peck = v["Q"] > 0;
-        var sb = new StringBuilder();
-        Header(sb, "FURACAO EM GRADE", 1012, (int)Math.Round(v["T"]), v["S"], $"BROCA - GRADE {columns} X {rows}");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("FURACAO EM GRADE", 1012, (int)Math.Round(v["T"]), v["S"], $"BROCA - GRADE {columns} X {rows}");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("FURACAO EM GRADE", "03_GRADE_R.mpf", v, "BROCA");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
@@ -75,39 +78,20 @@ public sealed class GridGenerator : ProgramGenerator
             }
 
             words.Add(('F', v["F"]));
-            return MacroProgram(sb, 9012, "03_GRADE_macro.nc", [.. words]);
+            return MacroProgram(nc, 9012, "03_GRADE_macro.nc", [.. words]);
         }
 
-        bool first = true;
+        List<(double X, double Y)> holes = [];
         for (int row = 0; row < rows; row++)
         {
             for (int k = 0; k < columns; k++)
             {
                 int column = row % 2 == 0 ? k : columns - 1 - k;
-                (double x, double y) = Rotate(v["X"], v["Y"], column * v["U"], row * v["V"], v["A"]);
-                if (first)
-                {
-                    Line(sb, "G00", ('X', x), ('Y', y));
-                    List<(char, double)> cycle = [('X', x), ('Y', y), ('Z', v["Z"]), ('R', v["W"] + v["R"])];
-                    if (peck)
-                    {
-                        cycle.Add(('Q', v["Q"]));
-                    }
-
-                    cycle.Add(('F', v["F"]));
-                    Line(sb, peck ? "G83" : "G81", [.. cycle]);
-                    first = false;
-                }
-                else
-                {
-                    Line(sb, "", ('X', x), ('Y', y));
-                }
+                holes.Add(Rotate(v["X"], v["Y"], column * v["U"], row * v["V"], v["A"]));
             }
         }
 
-        sb.Append("G80\n");
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        nc.Drill(holes, v["W"], v["R"], v["Z"], v["Q"], v["F"], indentPositions: true);
+        return Finish(nc);
     }
 }

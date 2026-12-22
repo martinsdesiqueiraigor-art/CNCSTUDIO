@@ -16,11 +16,10 @@ public class PlanStampTests
         Contour.Rectangle(30, 20, 40, 20),
     ];
 
-    /// <summary>CheckApply com todas as ferramentas novas já confirmadas: os testes de validade do desenho não tratam de confirmação.</summary>
-    private static string? Check(PlanResult plan, PlanInput current) => PlanValidity.CheckApply(plan, current, PlanValidity.NewToolNumbers(plan, current));
+    private static string? Check(PlanResult plan, PlanInput current) => PlanValidity.CheckApply(plan, current);
 
-    private static PlanInput Input(IReadOnlyList<Contour>? contours = null, double thickness = 10, MaterialEntry? material = null, IReadOnlyList<PlanTool>? tools = null) =>
-        new(contours ?? Plate(), thickness, material ?? Steel, tools ?? []);
+    private static PlanInput Input(IReadOnlyList<Contour>? contours = null, double thickness = 10, MaterialEntry? material = null, IReadOnlyList<BankTool>? tools = null) =>
+        new(contours ?? Plate(), thickness, material ?? Steel, tools ?? PlanBank.Basic);
 
     [Fact]
     public void O_plano_leva_o_registro_dos_dados_de_origem()
@@ -61,18 +60,27 @@ public class PlanStampTests
     public void Mudar_ou_tirar_o_material_invalida_o_plano()
     {
         PlanResult plan = AssistPlanner.Plan(Input());
-        Assert.NotNull(Check(plan, new PlanInput(Plate(), 10, null, [])));
+        Assert.NotNull(Check(plan, new PlanInput(Plate(), 10, null, PlanBank.Basic)));
     }
 
     [Fact]
     public void Ferramenta_nova_ou_alterada_no_banco_invalida_o_plano()
     {
-        PlanTool mill = new(1, 10, false, "Fresa 10", 4);
+        BankTool mill = PlanBank.Mill(1, 10);
         PlanResult plan = AssistPlanner.Plan(Input(tools: [mill]));
         Assert.Null(Check(plan, Input(tools: [mill])));
-        Assert.Contains("ferramentas", Check(plan, Input(tools: [mill, new PlanTool(2, 6, false, "Fresa 6", 4)])));
+        Assert.Contains("ferramentas", Check(plan, Input(tools: [mill, PlanBank.Mill(2, 6)])));
         Assert.Contains("ferramentas", Check(plan, Input(tools: [mill with { Diameter = 8 }])));
         Assert.Contains("ferramentas", Check(plan, Input(tools: [])));
+        // ASSIST-BANCO-01: todo dado do cadastro que entra na escolha ou no corte conta
+        foreach (BankTool other in new[]
+        {
+            mill with { Flutes = 2 }, mill with { Type = BankToolType.BallEndMill }, mill with { CuttingLength = 31 }, mill with { TipAngle = 90 }, mill with { CornerRadius = 1 },
+            mill with { Rpm = 1000 }, mill with { FeedXY = 100 }, mill with { FeedZ = 50 }, mill with { Active = false }, mill with { Name = "outra" },
+        })
+        {
+            Assert.Contains("ferramentas", Check(plan, Input(tools: [other])));
+        }
     }
 
     [Fact]
@@ -230,6 +238,7 @@ public class PlanStampTests
         { "Islands", o => o with { Islands = false } },
         { "FacingStepOver", o => o with { FacingStepOverPercent = 56 } },
         { "Tool.Number", o => o with { Tool = o.Tool with { Number = 4 } } },
+        { "Tool.F", o => o with { Tool = o.Tool with { F = 9 } } },
         { "Tool.Diameter", o => o with { Tool = o.Tool with { Diameter = 6.001 } } },
         { "Tool.Rpm", o => o with { Tool = o.Tool with { SpindleRpm = 8001 } } },
         { "Tool.FeedXY", o => o with { Tool = o.Tool with { FeedXY = 801 } } },

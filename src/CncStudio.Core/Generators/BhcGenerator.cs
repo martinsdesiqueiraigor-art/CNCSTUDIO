@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -45,57 +43,42 @@ public sealed class BhcGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output)
+    protected override string Build(IReadOnlyDictionary<string, double> v, GeneratorOutput output, GeneratorControl control)
     {
         int count = (int)Math.Round(v["N"]);
         bool peck = v["Q"] > 0;
-        var sb = new StringBuilder();
-        Header(sb, "BHC - FURACAO EM CIRCULO", 1010, (int)Math.Round(v["T"]), v["S"], $"BROCA - {count} FUROS");
+        ProgramWriter nc = ProgramWriter.For(control);
+        nc.Header("BHC - FURACAO EM CIRCULO", 1010, (int)Math.Round(v["T"]), v["S"], $"BROCA - {count} FUROS");
+
+        if (output == GeneratorOutput.MacroCall && control == GeneratorControl.Siemens)
+        {
+            return SiemensParametric("BHC - FURACAO EM CIRCULO", "01_BHC_R.mpf", v, "BROCA");
+        }
 
         if (output == GeneratorOutput.MacroCall)
         {
-            sb.Append("G65 P9010 ")
-              .Append(Word('X', v["X"])).Append(' ').Append(Word('Y', v["Y"])).Append(' ')
-              .Append(Word('D', v["D"])).Append(' ').Append(Word('H', count)).Append(' ')
-              .Append(Word('A', v["A"])).Append(' ').Append(Word('Z', v["Z"])).Append(' ')
-              .Append(Word('R', v["W"] + v["R"]));
+            List<(char, double)> words =
+            [
+                ('X', v["X"]), ('Y', v["Y"]), ('D', v["D"]), ('H', count), ('A', v["A"]), ('Z', v["Z"]), ('R', v["W"] + v["R"]),
+            ];
             if (peck)
             {
-                sb.Append(' ').Append(Word('Q', v["Q"]));
+                words.Add(('Q', v["Q"]));
             }
 
-            sb.Append(' ').Append(Word('F', v["F"])).Append('\n');
-            Footer(sb);
-            sb.Append('\n').Append(MacroText("01_BHC_macro.nc").Trim('%').Trim()).Append('\n').Append('%').Append('\n');
-            return sb.ToString();
+            words.Add(('F', v["F"]));
+            return MacroProgram(nc, 9010, "01_BHC_macro.nc", [.. words]);
         }
 
         double radius = v["D"] / 2;
+        List<(double X, double Y)> holes = [];
         for (int i = 0; i < count; i++)
         {
             double angle = (v["A"] + i * 360.0 / count) * Math.PI / 180;
-            string x = Word('X', v["X"] + radius * Math.Cos(angle)), y = Word('Y', v["Y"] + radius * Math.Sin(angle));
-            if (i == 0)
-            {
-                sb.Append("G00 ").Append(x).Append(' ').Append(y).Append('\n');
-                sb.Append(peck ? "G83 " : "G81 ").Append(x).Append(' ').Append(y).Append(' ')
-                  .Append(Word('Z', v["Z"])).Append(' ').Append(Word('R', v["W"] + v["R"]));
-                if (peck)
-                {
-                    sb.Append(' ').Append(Word('Q', v["Q"]));
-                }
-
-                sb.Append(' ').Append(Word('F', v["F"])).Append('\n');
-            }
-            else
-            {
-                sb.Append(x).Append(' ').Append(y).Append('\n');
-            }
+            holes.Add((v["X"] + radius * Math.Cos(angle), v["Y"] + radius * Math.Sin(angle)));
         }
 
-        sb.Append("G80\n");
-        Footer(sb);
-        sb.Append('%').Append('\n');
-        return sb.ToString();
+        nc.Drill(holes, v["W"], v["R"], v["Z"], v["Q"], v["F"]);
+        return Finish(nc);
     }
 }

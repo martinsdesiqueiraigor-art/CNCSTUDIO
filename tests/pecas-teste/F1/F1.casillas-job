@@ -1805,7 +1805,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -1828,7 +1829,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -1856,7 +1858,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -1884,7 +1887,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -1945,7 +1949,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -1976,7 +1981,8 @@
         "rpm": 12000,
         "feedXY": 1500,
         "feedZ": 400,
-        "name": "Topo D6"
+        "name": "Topo D6",
+        "f": 2
       },
       "levels": {
         "safe": 25,
@@ -2031,7 +2037,8 @@
         "rpm": 8000,
         "feedXY": 2400,
         "feedZ": 600,
-        "name": "Topo D16"
+        "name": "Topo D16",
+        "f": 1
       },
       "levels": {
         "safe": 25,
@@ -2060,7 +2067,8 @@
         "rpm": 12000,
         "feedXY": 1500,
         "feedZ": 400,
-        "name": "Topo D6"
+        "name": "Topo D6",
+        "f": 2
       },
       "levels": {
         "safe": 25,
@@ -2123,7 +2131,8 @@
         "rpm": 12000,
         "feedXY": 1500,
         "feedZ": 400,
-        "name": "Topo D6"
+        "name": "Topo D6",
+        "f": 2
       },
       "levels": {
         "safe": 25,
@@ -2152,7 +2161,8 @@
         "rpm": 12000,
         "feedXY": 2000,
         "feedZ": 500,
-        "name": "Esferica D6"
+        "name": "Esferica D6",
+        "f": 6
       },
       "levels": {
         "safe": 25,
@@ -2181,7 +2191,8 @@
         "rpm": 6000,
         "feedXY": 600,
         "feedZ": 300,
-        "name": "Centro D6 90"
+        "name": "Centro D6 90",
+        "f": 5
       },
       "levels": {
         "safe": 25,
@@ -2209,7 +2220,8 @@
         "rpm": 3500,
         "feedXY": 350,
         "feedZ": 350,
-        "name": "Broca D9"
+        "name": "Broca D9",
+        "f": 3
       },
       "levels": {
         "safe": 25,
@@ -2244,7 +2256,8 @@
         "rpm": 4500,
         "feedXY": 400,
         "feedZ": 400,
-        "name": "Broca D6.8"
+        "name": "Broca D6.8",
+        "f": 4
       },
       "levels": {
         "safe": 25,

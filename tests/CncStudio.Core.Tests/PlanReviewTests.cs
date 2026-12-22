@@ -16,11 +16,11 @@ public class PlanReviewTests
         Contour.Rectangle(30, 20, 40, 20),
     ];
 
-    private static PlanInput Input() => new(Plate(), 10, Steel, [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")]);
+    private static PlanInput Input() => new(Plate(), 10, Steel, PlanBank.Basic);
 
     /// <summary>Review com a fixação já escolhida: os testes de profundidade não tratam da estratégia de fixação.</summary>
-    private static PlanReviewResult Rev(PlanResult plan, PlanInput input, IReadOnlySet<int>? tools, IReadOnlyDictionary<int, double> depths, ReleaseStrategy release = ReleaseStrategy.HeldBySetup, PlanHeights? heights = null) =>
-        PlanReview.Review(plan, input, tools, depths, release, heights ?? new PlanHeights(50, 2, 0));
+    private static PlanReviewResult Rev(PlanResult plan, PlanInput input, IReadOnlyDictionary<int, int>? tools, IReadOnlyDictionary<int, double> depths, ReleaseStrategy release = ReleaseStrategy.HeldBySetup, PlanHeights? heights = null) =>
+        PlanReview.Review(plan, input, tools, depths, release, heights ?? new PlanHeights(50, 2, 0), exit: 1);
 
     private static readonly PlanHeights Std = new(50, 2, 0);
 
@@ -145,16 +145,14 @@ public class PlanReviewTests
     }
 
     [Fact]
-    public void Plano_obsoleto_e_ferramenta_nova_sem_confirmar_continuam_bloqueando_a_revisao()
+    public void Plano_obsoleto_ou_armario_mudado_bloqueia_a_revisao()
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         PlanInput changed = new(Plate(), 12, Steel, input.Tools);
         Assert.Contains("desatualizado", Rev(plan, changed, null, All(plan)).Error);
-        PlanInput empty = new(Plate(), 10, Steel, []);
-        PlanResult withNew = AssistPlanner.Plan(empty);
-        Assert.Contains("ferramenta nova", Rev(withNew, empty, null, All(withNew)).Error);
-        Assert.True(Rev(withNew, empty, PlanValidity.NewToolNumbers(withNew, empty), All(withNew)).Ok);
+        PlanInput otherBank = new(Plate(), 10, Steel, [PlanBank.Mill(1, 10), PlanBank.Drill(3, 8)]);
+        Assert.Contains("ferramentas", Rev(plan, otherBank, null, All(plan)).Error);
     }
 
     [Fact]
@@ -171,11 +169,11 @@ public class PlanReviewTests
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         Assert.True(PlanReview.ReleaseOperationIndex(plan) >= 0);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std);
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std, exit: 1);
         Assert.False(r.Ok);
         Assert.Contains("Revise a fixação", r.Error);
         Assert.Contains("sem pontes", r.Error);
-        Assert.False(PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std).Ok);
+        Assert.False(PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std, exit: 1).Ok);
     }
 
     [Fact]
@@ -183,7 +181,7 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std);
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std, exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(plan.Operations.Count, r.Operations!.Count);
         Assert.Contains(r.Notes, n => n.Contains("não verificada"));
@@ -195,7 +193,7 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std, fixture: new JobFixture("morsa", "mordente liso"));
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std, exit: 1, fixture: new JobFixture("morsa", "mordente liso"));
         Assert.True(r.Ok, r.Error);
         Assert.Contains(r.Notes, n => n.Contains("Fixação: Morsa · mordente liso") && n.Contains("não verificada"));
         Assert.DoesNotContain(r.Notes, n => n.Contains("segura", StringComparison.OrdinalIgnoreCase));
@@ -206,10 +204,10 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std);
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std, exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.Contains(r.Notes, n => n.Contains("não definida"));
-        Assert.Empty(PlanReview.Missing(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std));
+        Assert.Empty(PlanReview.Missing(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, Std, exit: 1));
     }
 
     [Fact]
@@ -218,9 +216,9 @@ public class PlanReviewTests
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         var fx = new JobFixture("grampos");
-        Assert.False(PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std, fixture: fx).Ok);
+        Assert.False(PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.NotReviewed, Std, exit: 1, fixture: fx).Ok);
         Assert.False(PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, null, fixture: fx).Ok);
-        Assert.False(PlanReview.Review(plan, input, null, new Dictionary<int, double>(), ReleaseStrategy.HeldBySetup, Std, fixture: fx).Ok);
+        Assert.False(PlanReview.Review(plan, input, null, new Dictionary<int, double>(), ReleaseStrategy.HeldBySetup, Std, exit: 1, fixture: fx).Ok);
     }
 
     [Fact]
@@ -228,7 +226,7 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.AcceptRelease, Std);
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.AcceptRelease, Std, exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(plan.Operations.Count, r.Operations!.Count);
         Assert.Contains(r.Notes, n => n.Contains("solte") && n.Contains("não verificada"));
@@ -239,7 +237,7 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.OmitContour, Std);
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.OmitContour, Std, exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(plan.Operations.Count - 1, r.Operations!.Count);
         Assert.DoesNotContain(r.Operations!, o => o.Kind == JobOpKind.Contour);
@@ -290,7 +288,7 @@ public class PlanReviewTests
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Kind == JobOpKind.Pocket ? 4.0 : 10.0);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(120, 30, 25));
+        PlanReviewResult r = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(120, 30, 25), exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.All(r.Operations!, o => { Assert.Equal(120, o.Levels.SafeZ); Assert.Equal(30, o.Levels.ClearanceZ); Assert.Equal(25, o.Levels.TopZ); Assert.Null(o.Levels.Validate()); });
         Assert.Equal(15, r.Operations!.Single(o => o.Kind == JobOpKind.Contour).Levels.BottomZ);   // 25 - 10
@@ -304,7 +302,7 @@ public class PlanReviewTests
     {
         PlanInput input = Input();
         PlanResult plan = AssistPlanner.Plan(input);
-        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, new PlanHeights(10, -10, -20));
+        PlanReviewResult r = PlanReview.Review(plan, input, null, All(plan), ReleaseStrategy.HeldBySetup, new PlanHeights(10, -10, -20), exit: 1);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(-30, r.Operations!.Single(o => o.Kind == JobOpKind.Contour).Levels.BottomZ); // -20 - 10
     }

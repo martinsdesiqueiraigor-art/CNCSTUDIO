@@ -12,18 +12,25 @@ namespace CncStudio.App.Modules;
 public sealed partial class AssistView
 {
     private readonly ComboBox _planMaterial = new() { MinWidth = 220, PlaceholderText = "Escolha o material…" };
-    private readonly TextBox _planThickness = new() { Width = 80, Text = "10" };
+    private readonly TextBox _planThickness = new() { Width = 80 }; // vazia até o trabalho informar ou o usuário digitar
     private readonly TextBlock _planDrawing = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    /// <summary>O que o Assist sugeriu: armário, tabela das operações, o que ficou fora e as notas.</summary>
+    private readonly StackPanel _planSuggested = new() { Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
+
+    /// <summary>T digitado por ferramenta do armário (F → T); fora daqui, vale o sugerido.</summary>
+    private readonly Dictionary<int, int> _positions = [];
+    private readonly Dictionary<int, (TextBox Box, TextBlock Status)> _positionFields = [];
     private readonly TextBlock _planResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
     private readonly Button _planApply = new() { Content = "Aplicar ao Trabalho (CAM)", Padding = new Thickness(16, 6), IsEnabled = false };
     private PlanResult? _plan;
     private readonly StackPanel _planToolsPanel = new() { Spacing = 4 };
-    private readonly HashSet<int> _confirmedNewTools = [];
     private readonly StackPanel _planDepthsPanel = new() { Spacing = 4 };
     private readonly Dictionary<int, double> _reviewedDepths = [];
     /// <summary>Profundidades que vieram do modelo STEP e continuam com o valor lido (não contam como digitadas).</summary>
     private readonly HashSet<int> _modelDepthKeys = [];
     private ReleaseStrategy _release = ReleaseStrategy.NotReviewed;
+    private double? _drillExit; // saída dos furos passantes (ASSIST-FURO-01)
+    private readonly StackPanel _drillExitPanel = new() { Spacing = 4 };
     private readonly double?[] _zValues = new double?[3]; // seguro, aproximação, topo da peça
     private readonly Dictionary<int, double> _rpmAdjust = [];
 
@@ -42,7 +49,11 @@ public sealed partial class AssistView
     private readonly RadioButton _srcDrawing = new() { Content = "Desenho (DXF)", GroupName = "planSource", IsChecked = true };
     private readonly RadioButton _srcStep = new() { Content = "Peça STEP do Trabalho", GroupName = "planSource" };
 
-    public Func<IReadOnlyList<PlanTool>>? PlanTools { get; set; }
+    /// <summary>Armário ativo da fresa, o mesmo do CAM; null = não há.</summary>
+    public Func<ToolBank?>? PlanCabinet { get; set; }
+
+    /// <summary>Operações que o Trabalho fresa já tem (T ocupados no magazine).</summary>
+    public Func<IReadOnlyList<CamOperationSpec>>? PlanJobOperations { get; set; }
 
     /// <summary>Rotação máxima do fuso do perfil de máquina ativo (rpm); null = não informada.</summary>
     public Func<double?>? PlanMaxRpm { get; set; }
@@ -68,10 +79,10 @@ public sealed partial class AssistView
 
     private void AddPlanTab()
     {
-        var form = new StackPanel { Spacing = 8, MaxWidth = 700 };
+        var form = new StackPanel { Spacing = 8, MaxWidth = 1000 };
         form.Children.Add(new TextBlock
         {
-            Text = "Sugere furos, bolsões e o contorno da peça a partir do desenho aberto em CAM › Trabalho fresa. Só sugere o que o CAM sabe gerar; revise, simule e rode a primeira vez no ar.",
+            Text = "Sugere furos, bolsões e o contorno da peça a partir do desenho aberto em CAM › Trabalho fresa.",
             TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8,
         });
         _secPrepare.Children.Add(new TextBlock { Text = "1 · Preparar: desenho, material e espessura", FontWeight = FontWeight.SemiBold });
@@ -106,7 +117,18 @@ public sealed partial class AssistView
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         Button suggest = new() { Content = "Sugerir plano", Padding = new Thickness(16, 6) };
-        suggest.Click += (_, _) => SuggestPlan();
+        suggest.Click += async (_, _) =>
+        {
+            suggest.IsEnabled = false;
+            try
+            {
+                await SuggestPlan();
+            }
+            finally
+            {
+                suggest.IsEnabled = true;
+            }
+        };
         _planApply.Click += (_, _) =>
         {
             if (_plan is { Ok: true } plan && (_useStep ? ApplyStepPlan is not null : ApplyPlan is not null))
@@ -118,13 +140,19 @@ public sealed partial class AssistView
                     return;
                 }
 
-                // E as ferramentas novas (fora do banco) e as profundidades só entram revisadas, uma a uma
+                // E as profundidades só entram revisadas, uma a uma
                 PlanReviewResult review = ReviewNow();
                 if (!review.Ok)
                 {
-                    _planResult.Text += "\n⚠ " + review.Error;
-                    _planApply.IsEnabled = false;
+                    RefreshPlanApply();
+                    _planResult.Text = "⚠ " + review.Error;
                     return;
+                }
+
+                List<string> notes = [.. review.Notes, .. ViseNotes()];
+                if (ViseFixture() is { } fixture)
+                {
+                    SetPlanFixture?.Invoke(fixture);
                 }
 
                 if (_useStep && PlanStepDrawing?.Invoke() is { } stepDrawing)
@@ -136,11 +164,13 @@ public sealed partial class AssistView
                     ApplyPlan!(review.Operations!);
                 }
 
-                _planResult.Text += "\n(operações adicionadas ao Trabalho fresa)" + string.Concat(review.Notes.Select(n => "\n• " + n));
+                RememberLeftOut(plan, _useStep ? PlanStepDrawing?.Invoke() : null);
+                string applied = $"✓ {review.Operations!.Count} operações adicionadas ao Trabalho fresa." + string.Concat(notes.Select(n => "\n• " + n));
                 _planApply.IsEnabled = false;
                 _plan = null;
                 ClearPlanTools();
                 RefreshPlanApply();
+                _planResult.Text = applied;
             }
         };
         Button toReview = new() { Content = "Continuar: Revisar", Padding = new Thickness(16, 6) };
@@ -159,8 +189,8 @@ public sealed partial class AssistView
         buttons.Children.Add(suggest);
         buttons.Children.Add(toReview);
         _secSuggest.Children.Add(buttons);
-        _secReview.Children.Add(new TextBlock { Text = "3 · Revisar: ferramentas novas, profundidades, alturas Z e fixação", FontWeight = FontWeight.SemiBold });
-        _secReview.Children.Add(_planFixture);
+        _secSuggest.Children.Add(_planSuggested);
+        _secReview.Children.Add(new TextBlock { Text = "3 · Revisar: ferramentas, profundidades, alturas Z e fixação", FontWeight = FontWeight.SemiBold });
         _secReview.Children.Add(_planMissing);
         _secReview.Children.Add(_planToolsPanel);
         _secReview.Children.Add(_planDepthsPanel);
@@ -226,14 +256,19 @@ public sealed partial class AssistView
 
     private void ClearPlanTools()
     {
-        _confirmedNewTools.Clear();
         _planToolsPanel.Children.Clear();
+        _planSuggested.Children.Clear();
+        _positions.Clear();
+        _positionFields.Clear();
+        _planResult.Text = "";
         _reviewedDepths.Clear();
         _modelDepthKeys.Clear();
         _release = ReleaseStrategy.NotReviewed;
         Array.Clear(_zValues);
+        _drillExit = null;
         _rpmAdjust.Clear();
         _planDepthsPanel.Children.Clear();
+        ClearVise(); // como as alturas: plano novo, dados digitados de novo
     }
 
     private PlanReviewResult ReviewNow()
@@ -244,8 +279,8 @@ public sealed partial class AssistView
         }
 
         (PlanInput? input, string? error) = BuildPlanInput();
-        return input is null ? new PlanReviewResult(null, error) : PlanReview.Review(plan, input, _confirmedNewTools, _reviewedDepths, _release,
-            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke(), _modelDepthKeys);
+        return input is null ? new PlanReviewResult(null, error) : PlanReview.Review(plan, input, _positions, _reviewedDepths, _release,
+            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke() ?? ViseFixture(), _modelDepthKeys, _drillExit);
     }
 
     private readonly StackPanel _planMissing = new() { Spacing = 3 };
@@ -253,21 +288,39 @@ public sealed partial class AssistView
     private void RefreshPlanApply()
     {
         RefreshFixtureText();
+        RefreshVise();
         _planApply.IsEnabled = _plan is { Ok: true } && ReviewNow().Ok;
         _planMissing.Children.Clear();
         if (_plan is { Ok: true } plan && BuildPlanInput().Input is { } input)
         {
-            IReadOnlyList<string> missing = PlanReview.Missing(plan, input, _confirmedNewTools, _reviewedDepths, _release,
-                _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust);
-            _planMissing.Children.Add(new TextBlock
+            IReadOnlyList<string> missing = PlanReview.Missing(plan, input, _positions, _reviewedDepths, _release,
+                _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, _drillExit);
+            _drillExitPanel.IsVisible = PlanReview.NeedsExit(plan, input, _reviewedDepths);
+            // T repetido ou inválido em destaque; o resto na lista, com as profundidades numa linha só
+            IReadOnlyList<string> badT = PlanMagazine.Messages(plan, input, _positions);
+            foreach (string m in badT)
             {
-                Text = missing.Count == 0 ? "✓ Nada falta: pode aplicar ao Trabalho" : $"O que falta para aplicar ({missing.Count})",
-                FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status(missing.Count == 0 ? "ok" : "pending").Fg,
-            });
-            foreach (string m in missing)
+                _planMissing.Children.Add(UiKit.StatusNote(m, "bad"));
+            }
+
+            List<string> rest = missing.Except(badT).ToList();
+            if (missing.Count == 0 || rest.Count > 0)
+            {
+                _planMissing.Children.Add(new TextBlock
+                {
+                    Text = missing.Count == 0 ? "✓ Nada falta: pode aplicar ao Trabalho" : $"O que falta para aplicar ({rest.Count})",
+                    FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status(missing.Count == 0 ? "ok" : "pending").Fg,
+                });
+            }
+
+            const string depth = "Profundidade: ";
+            List<string> depths = rest.Where(m => m.StartsWith(depth, StringComparison.Ordinal)).Select(m => m[depth.Length..]).ToList();
+            foreach (string m in rest.Where(m => !m.StartsWith(depth, StringComparison.Ordinal)).Concat(depths.Count > 0 ? [depth + string.Join(" · ", depths)] : []))
             {
                 _planMissing.Children.Add(new TextBlock { Text = "• " + m, FontSize = 12, TextWrapping = TextWrapping.Wrap });
             }
+
+            RefreshPositionStatus(plan, input);
         }
         else
         {
@@ -317,7 +370,7 @@ public sealed partial class AssistView
             var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
             Mark(status, "pendente: acima do limite, digite o valor", "pending");
             var box = new TextBox { Width = 90, Watermark = issue.Calculated.ToString("0", Br) };
-            int number = issue.ToolNumber;
+            int number = issue.F;
             box.TextChanged += (_, _) =>
             {
                 if (double.TryParse((box.Text ?? "").Trim().Replace('.', ','), NumberStyles.Float, Br, out double v) && double.IsFinite(v) && v > 0 && v <= issue.Max + 1e-9)
@@ -341,7 +394,7 @@ public sealed partial class AssistView
                 RefreshPlanApply();
             };
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = $"T{issue.ToolNumber} · Ø{issue.Diameter.ToString("0.##", Br)} · calculada {issue.Calculated:0} rpm", Width = 260, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+            row.Children.Add(new TextBlock { Text = $"F{issue.F} · Ø{issue.Diameter.ToString("0.##", Br)} · rotação {issue.Calculated:0} rpm", Width = 260, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
             row.Children.Add(box);
             row.Children.Add(status);
             _planDepthsPanel.Children.Add(row);
@@ -351,45 +404,58 @@ public sealed partial class AssistView
     /// <summary>Alturas Z obrigatórias (sem valor padrão): Z seguro, aproximação e topo da peça, na coordenada do Trabalho.</summary>
     private void AddHeightsFields(PlanResult plan)
     {
-        _planDepthsPanel.Children.Add(new TextBlock
-        {
-            Text = "Alturas Z (mm, na coordenada do seu zero-peça, a mesma do programa): topo da peça = onde fica a face de cima; aproximação = acima do topo, onde o rápido termina e começa o avanço; Z seguro = altura de deslocamento entre operações, acima da aproximação. Estar acima da peça não garante estar livre de morsa, grampos ou castanhas: o Assist não verifica isso.",
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0),
-        });
-        PlanResult p = plan;
-        CamLevels sample = p.Operations[0].Levels;
-        (string Name, double Presumed)[] fields = [("Z seguro", sample.SafeZ), ("Aproximação", sample.ClearanceZ), ("Topo da peça (referência Z)", sample.TopZ)];
+        _planDepthsPanel.Children.Add(new TextBlock { Text = "Alturas Z (mm)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        _planDepthsPanel.Children.Add(Muted("Topo da peça, aproximação e Z seguro, na coordenada do seu zero-peça. Estas alturas não são conferidas contra morsa, grampos nem castanhas."));
+        CamLevels sample = plan.Operations[0].Levels;
+        (string Name, double Presumed)[] fields = [("Z seguro", sample.SafeZ), ("Aproximação", sample.ClearanceZ), ("Topo da peça", sample.TopZ)];
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        Mark(status, "pendente", "pending");
+        var boxes = new List<TextBox>();
         for (int i = 0; i < fields.Length; i++)
         {
             int index = i;
             row.Children.Add(new TextBlock { Text = fields[i].Name, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
             var box = new TextBox { Width = 80, Watermark = fields[i].Presumed.ToString("0.##", Br) };
-            var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(0, 0, 8, 0) };
-            Mark(status, "pendente", "pending");
+            boxes.Add(box);
             box.TextChanged += (_, _) =>
             {
                 _zValues[index] = double.TryParse((box.Text ?? "").Trim().Replace('.', ','), NumberStyles.Float, Br, out double v) && double.IsFinite(v) ? v : null;
-                if (_zValues[index] is not null)
-                {
-                    Mark(status, "digitado", "ok");
-                }
-                else if (string.IsNullOrWhiteSpace(box.Text))
-                {
-                    Mark(status, "pendente", "pending");
-                }
-                else
-                {
-                    Mark(status, "✕ inválido", "bad");
-                }
-
+                bool invalid = boxes.Where((b, k) => _zValues[k] is null && !string.IsNullOrWhiteSpace(b.Text)).Any();
+                (string text, string kind) = invalid ? ("✕ inválido", "bad") : _zValues.All(z => z is not null) ? ("digitado", "ok") : ("pendente", "pending");
+                Mark(status, text, kind);
                 RefreshPlanApply();
             };
             row.Children.Add(box);
-            row.Children.Add(status);
         }
 
+        row.Children.Add(status);
         _planDepthsPanel.Children.Add(row);
+    }
+
+    /// <summary>ASSIST-FURO-01: saída obrigatória (sem valor padrão), uma só para todos os furos passantes; some quando não há nenhum.</summary>
+    private void AddDrillExitField(PlanResult plan, PlanInput input)
+    {
+        _drillExitPanel.Children.Clear();
+        _drillExitPanel.Children.Add(new TextBlock { Text = PlanReview.ExitField, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+        _drillExitPanel.Children.Add(Muted("Quanto o Ø cheio passa do fundo da peça. A ponta da broca é somada pelo ângulo do armário. Vale para todos os furos passantes; confira a mesa e o calço por baixo."));
+        var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        Mark(status, "pendente", "pending");
+        var box = new TextBox { Width = 80 };
+        box.TextChanged += (_, _) =>
+        {
+            _drillExit = double.TryParse((box.Text ?? "").Trim().Replace('.', ','), NumberStyles.Float, Br, out double v) && double.IsFinite(v) && v >= 0 ? v : null;
+            (string text, string kind) = _drillExit is not null ? ("digitado", "ok") : string.IsNullOrWhiteSpace(box.Text) ? ("pendente", "pending") : ("✕ inválido", "bad");
+            Mark(status, text, kind);
+            RefreshPlanApply();
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new TextBlock { Text = "Saída (mm)", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        row.Children.Add(box);
+        row.Children.Add(status);
+        _drillExitPanel.Children.Add(row);
+        _drillExitPanel.IsVisible = PlanReview.NeedsExit(plan, input, _reviewedDepths);
+        _planDepthsPanel.Children.Add(_drillExitPanel);
     }
 
     /// <summary>Escolha obrigatória (sem valor padrão) de como a peça fica presa quando o contorno externo a libera.</summary>
@@ -429,13 +495,16 @@ public sealed partial class AssistView
             return;
         }
 
-        AddRpmFields(plan, input);
         AddHeightsFields(plan);
+        AddDrillExitField(plan, input);
+        _planDepthsPanel.Children.Add(_planFixture);
+        _planDepthsPanel.Children.Add(VisePanel());
         if (PlanReview.ReleaseOperationIndex(plan) >= 0)
         {
             AddReleaseChoice();
         }
 
+        AddRpmFields(plan, input);
         _planDepthsPanel.Children.Add(new TextBlock
         {
             Text = _useStep
@@ -498,42 +567,6 @@ public sealed partial class AssistView
         }
     }
 
-    /// <summary>Uma caixa por ferramenta nova: o botão Aplicar só liga quando todas estiverem marcadas.</summary>
-    private void ShowPlanTools(PlanResult plan, PlanInput input)
-    {
-        ClearPlanTools();
-        List<PlannedTool> news = PlanValidity.ToolsOf(plan, input).Where(t => t.Origin == ToolOrigin.New).ToList();
-        if (news.Count == 0)
-        {
-            return;
-        }
-
-        _planToolsPanel.Children.Add(new TextBlock
-        {
-            Text = "Ferramentas novas: não estão no banco de ferramentas. O programa usaria estes números e diâmetros inventados pelo plano. Confira na máquina e confirme cada uma (ou cadastre no banco e sugira de novo).",
-            TextWrapping = TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeight.SemiBold,
-        });
-        foreach (PlannedTool t in news)
-        {
-            var box = new CheckBox { Content = $"Confirmo T{t.Number} · Ø{t.Diameter.ToString("0.##", Br)} mm · {t.Name}" };
-            int number = t.Number;
-            box.IsCheckedChanged += (_, _) =>
-            {
-                if (box.IsChecked == true)
-                {
-                    _confirmedNewTools.Add(number);
-                }
-                else
-                {
-                    _confirmedNewTools.Remove(number);
-                }
-
-                RefreshPlanApply();
-            };
-            _planToolsPanel.Children.Add(box);
-        }
-    }
-
     /// <summary>Mensagem do motivo se o plano guardado não vale mais; null se vale (ou se não há plano).</summary>
     private string? CheckPlanStillValid()
     {
@@ -542,9 +575,8 @@ public sealed partial class AssistView
             return null;
         }
 
-        // Só desatualização: a falta de confirmação das ferramentas novas não descarta o plano (por isso conta todas como confirmadas aqui)
         (PlanInput? input, string? error) = BuildPlanInput();
-        return input is null ? error : PlanValidity.CheckApply(plan, input, PlanValidity.NewToolNumbers(plan, input));
+        return input is null ? error : PlanValidity.CheckApply(plan, input);
     }
 
     /// <summary>Monta os dados do plano com o que está na tela agora (desenho do Trabalho, espessura, material e ferramentas).</summary>
@@ -564,11 +596,11 @@ public sealed partial class AssistView
 
         if (!double.TryParse((_planThickness.Text ?? "").Trim().Replace('.', ','), NumberStyles.Float, Br, out double thick) || !(thick > 0))
         {
-            return (null, "Confira a espessura do bruto.");
+            return (null, string.IsNullOrWhiteSpace(_planThickness.Text) ? "Digite a espessura do bruto na etapa 1 Preparar." : "Confira a espessura do bruto.");
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, PlanTools?.Invoke() ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths }, null);
+        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
     }
 
     private void LoadPlan()
@@ -668,8 +700,11 @@ public sealed partial class AssistView
         RefreshDrawingText();
     }
 
-    private void SuggestPlan()
+    private int _suggestRun;
+
+    private async Task SuggestPlan()
     {
+        int run = ++_suggestRun;
         _plan = null;
         _planApply.IsEnabled = false;
         ClearPlanTools();
@@ -688,25 +723,35 @@ public sealed partial class AssistView
             return;
         }
 
-        PlanResult plan = AssistPlanner.Plan(input);
-        var lines = new List<string>();
-        for (int i = 0; i < plan.Operations.Count; i++)
+        // ASSIST-STEP-01: o desbaste adaptativo leva segundos para testar; a conta é feita fora da tela, sobre uma cópia das listas
+        PlanInput frozen = input with { Contours = [.. input.Contours], Tools = [.. input.Tools] };
+        _planResult.Text = "Calculando o plano…";
+        PlanResult plan;
+        try
         {
-            CamOperationSpec op = plan.Operations[i];
-            string origin = PlanValidity.ToolsOf(plan, input).First(t => t.Number == op.Tool.Number && t.Diameter == op.Tool.Diameter).Origin == ToolOrigin.New ? "NOVA, fora do banco" : "banco";
-            // de onde vêm rotação e avanço (sem material, a sugestão já parou acima)
-            string cutSource = input.Material.Draft ? " · dados de corte: rascunho" : "";
-            lines.Add(CamJobInfo.OpTitle(i, op) + $" · T{op.Tool.Number} ({origin}) · {op.Tool.SpindleRpm:0} rpm · F{op.Tool.FeedXY:0}{cutSource}");
+            plan = await Task.Run(() => AssistPlanner.Plan(frozen));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _planResult.Text = "⚠ Não consegui calcular o plano: " + e.Message;
+            RefreshPlanApply();
+            return;
         }
 
-        if (plan.Ok)
+        if (run != _suggestRun)
         {
-            lines.Insert(0, "Operações sugeridas:");
+            return; // outra sugestão começou depois desta
         }
 
-        lines.AddRange(plan.Notes.Select(n => "• " + n));
-        _planResult.Text = string.Join("\n", lines);
+        ClearPlanTools();
         _plan = plan;
+        if (CheckPlanStillValid() is { } stale)
+        {
+            InvalidatePlan(stale); // algo mudou enquanto calculava
+            return;
+        }
+
+        ShowSuggestion(plan, input);
         ShowPlanTools(plan, input);
         ShowPlanDepths(plan, input);
         RefreshPlanApply();

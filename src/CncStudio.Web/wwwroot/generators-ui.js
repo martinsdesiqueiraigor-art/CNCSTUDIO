@@ -1,7 +1,7 @@
 // Casillas Code: geradores de programa (formulário em HTML, igual ao editor de setup).
 // O cálculo e a validação são do Core (C#): esta tela só mostra o formulário e pede o programa a cada mudança.
 // catalogJson: [{id,title,description,params:[{...}], texts:[{id,label,def,max,hint}], macro:bool}]
-// generate(id, valuesJson, mode) -> JSON {ok, program, errors[]}; mode = "plain" | "macro"
+// generate(id, valuesJson, mode) -> JSON {ok, program, errors[]}; mode = "plain" | "macro" (Fanuc) | "siemens-plain" | "siemens-macro"
 // Resolve com JSON {id, mode, text, view3d} ou null se cancelar.
 export function openGenerators(catalogJson, generate, lastJson) {
   return new Promise(resolve => {
@@ -42,8 +42,23 @@ export function openGenerators(catalogJson, generate, lastJson) {
     });
     showTab('params');
 
+    const caption = text => make('div', text, 'color:#9baab9;font-size:12px;margin:0 0 4px');
+    const controls = make('div', null, 'display:flex;gap:8px;margin-bottom:10px');
+    let control = String(last.mode || '').startsWith('siemens-') ? 'siemens' : 'fanuc';
+    const controlButtons = {};
+    [['fanuc', 'Fanuc'], ['siemens', 'Siemens']].forEach(([key, label]) => {
+      const b = make('button', label, 'flex:1;min-height:44px;border-radius:8px;border:1px solid #4a5665;color:white;font-weight:700;font-size:14px');
+      b.type = 'button';
+      b.addEventListener('click', () => { control = key; refreshModes(); refreshHelp(); update(); });
+      controlButtons[key] = b; controls.append(b);
+    });
+
     const modes = make('div', null, 'display:flex;gap:8px;margin-bottom:6px');
-    let mode = last.mode === 'macro' ? 'macro' : 'plain';
+    const modesCaption = caption('Saída');
+    let mode = /(^|-)macro$/.test(last.mode || '') ? 'macro' : 'plain';
+    // Modo que vai para o Core: controle + saída (gerador sem macro só tem programa pronto)
+    const fullMode = () => (control === 'siemens' ? 'siemens-' : '') + (current.macro === false ? 'plain' : mode);
+    const helpOf = (item, key) => (control === 'siemens' ? item[key + 'Siemens'] : null) || item[key];
     const modeButtons = {};
     const modeHelp = make('p', '', 'color:#9baab9;font-size:12px;margin:0 0 12px');
     [['plain', 'Programa pronto'], ['macro', 'G65 + macro']].forEach(([key, label]) => {
@@ -54,9 +69,21 @@ export function openGenerators(catalogJson, generate, lastJson) {
     });
     const refreshModes = () => {
       for (const k of Object.keys(modeButtons)) modeButtons[k].style.background = k === mode ? '#b45b1f' : '#21262d';
-      modeHelp.textContent = mode === 'plain'
-        ? 'Cada posição e passe escritos: roda em qualquer controle Fanuc, sem macro instalada.'
-        : 'Chamada G65 com a macro no mesmo arquivo: precisa de macro B no controle.';
+      for (const k of Object.keys(controlButtons)) controlButtons[k].style.background = k === control ? '#7c5cff' : '#21262d';
+      modeButtons.macro.textContent = control === 'siemens' ? 'Com parâmetros R' : 'G65 + macro';
+      modeHelp.textContent = control === 'siemens'
+        ? (mode === 'plain'
+          ? 'Cada posição e passe escritos, com CYCLE81/CYCLE83 na furação.'
+          : 'Dados em R1, R2… no começo do programa: mude o valor no próprio comando. Não precisa de subprograma.')
+        : (mode === 'plain'
+          ? 'Cada posição e passe escritos: roda em qualquer controle Fanuc, sem macro instalada.'
+          : 'Chamada G65 com a macro no mesmo arquivo: precisa de macro B no controle.');
+    };
+    // Ajuda dos campos conforme o controle (ciclos e corretor têm outro nome no Siemens)
+    let hints = [];
+    const refreshHelp = () => {
+      desc.textContent = helpOf(current, 'description');
+      for (const [el, p] of hints) el.textContent = helpOf(p, 'hint');
     };
 
     const errors = make('div', '', 'color:#ff9a83;font-size:13px;line-height:1.5;margin-bottom:8px;white-space:pre-wrap');
@@ -69,7 +96,7 @@ export function openGenerators(catalogJson, generate, lastJson) {
     const openBtn = button('Gerar programa', '#7c5cff', 2);
     const open3d = button('Ver em 3D', '#b45b1f', 2);
 
-    paneParams.append(modes, modeHelp, form);
+    paneParams.append(caption('Controle'), controls, modesCaption, modes, modeHelp, form);
     paneCode.append(preview);
     wrap.append(heading, sub, pick, desc, tabs, paneParams, paneCode, errors, actions);
     root.append(wrap);
@@ -93,7 +120,7 @@ export function openGenerators(catalogJson, generate, lastJson) {
 
     const update = () => {
       let result;
-      try { result = JSON.parse(generate(current.id, JSON.stringify(values()), current.macro === false ? 'plain' : mode)); }
+      try { result = JSON.parse(generate(current.id, JSON.stringify(values()), fullMode())); }
       catch (e) { result = { ok: false, program: '', errors: ['Não foi possível gerar: ' + e] }; }
       lastText = result.ok ? result.program : '';
       errors.textContent = result.ok ? '' : result.errors.join('\n');
@@ -107,8 +134,9 @@ export function openGenerators(catalogJson, generate, lastJson) {
       inputs = {};
       textInputs = {};
       const hasMacro = current.macro !== false;
-      modes.style.display = modeHelp.style.display = hasMacro ? '' : 'none';
-      desc.textContent = current.description;
+      modes.style.display = hasMacro ? 'flex' : 'none';
+      modesCaption.style.display = modeHelp.style.display = hasMacro ? '' : 'none';
+      hints = [];
       const saved = reset ? {} : (last.values && last.values[current.id]) || {};
       for (const t of current.texts || []) {
         const row = make('label', null, 'display:flex;flex-direction:column;gap:6px;margin-bottom:4px');
@@ -152,9 +180,10 @@ export function openGenerators(catalogJson, generate, lastJson) {
         inputs[p.id] = input;
         row.append(text, input);
         host.append(row);
-        if (p.hint) host.append(make('div', p.hint, 'color:#8b9aa9;font-size:12px;margin:-4px 0 4px'));
+        if (p.hint) { const el = make('div', '', 'color:#8b9aa9;font-size:12px;margin:-4px 0 4px'); hints.push([el, p]); host.append(el); }
       }
       for (const [key] of SECTIONS) if (cards[key].children.length > 1) form.append(cards[key]);
+      refreshHelp();
       update();
     };
 
@@ -173,7 +202,7 @@ export function openGenerators(catalogJson, generate, lastJson) {
     clear.addEventListener('click', () => build(true));
     const done = view3d => {
       if (!lastText) return;
-      finish(JSON.stringify({ id: current.id, mode: current.macro === false ? 'plain' : mode, text: lastText, view3d, values: values() }));
+      finish(JSON.stringify({ id: current.id, mode: fullMode(), text: lastText, view3d, values: values() }));
     };
     openBtn.addEventListener('click', () => done(false));
     open3d.addEventListener('click', () => done(true));

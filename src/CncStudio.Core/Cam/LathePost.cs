@@ -54,14 +54,45 @@ public static class LathePost
         // ferramenta (o corretor muda a referência) e dos ciclos (G71/G70/G76/CYCLE). Rápido e G1 até onde a ferramenta já está
         // não saem: o movimento da máquina é o mesmo, só somem linhas.
         string? at = null;
+        // TORNO-VINCULOS-01: a operação em curso, para a ordem do rápido. Um bloco por eixo dispensa saber de onde se parte.
+        LatheOperation? running = null;
+        bool approached = false;
         void Move(double z, double r)
         {
             string target = $"X{N(2 * r)} Z{N(z)}";
-            if (target != at)
+            if (target == at)
+            {
+                return;
+            }
+
+            LatheRapidOrder order = LatheRapidOrder.Together;
+            if (running is not null)
+            {
+                bool safe = z == running.SafeZ && r == running.SafeR;
+                if (safe)
+                {
+                    order = running.ExitOrder;
+                }
+                else if (!approached)
+                {
+                    order = running.ApproachOrder;
+                    approached = true;
+                }
+            }
+
+            if (order == LatheRapidOrder.Together)
             {
                 Line(Rapid(z, r));
-                at = target;
             }
+            else
+            {
+                string g = fanuc ? "G00" : "G0";
+                string zOnly = $"{g} Z{N(z)}", xOnly = $"{g} X{N(2 * r)}";
+                Line(order == LatheRapidOrder.ZThenX ? zOnly : xOnly);
+                Line(order == LatheRapidOrder.ZThenX ? xOnly : zOnly);
+            }
+
+            at = target;
         }
 
         if (fanuc)
@@ -96,6 +127,7 @@ public static class LathePost
 
         foreach (LatheOperation op in operations)
         {
+            running = null; // a ida ao ponto seguro da troca é da operação anterior
             Line(Comment(op.Name));
             string spindle = op.Tool.Rpm > 0 ? $"RPM{(int)Math.Round(op.Tool.Rpm)}" : "CSS";
             if (op.Tool.Number != tool)
@@ -132,6 +164,8 @@ public static class LathePost
 
             lastSafeZ = op.SafeZ;
             lastSafeR = op.SafeR;
+            running = op;
+            approached = false;
             if (op.Thread is { } thread)
             {
                 Thread(op, thread);
@@ -145,7 +179,15 @@ public static class LathePost
             {
                 Moves(op);
             }
+
+            // saída escolhida: volta ao ponto seguro no fim da operação (sem ela, a volta fica para a troca, como antes)
+            if (op.ExitOrder != LatheRapidOrder.Together)
+            {
+                Move(op.SafeZ, op.SafeR);
+            }
         }
+
+        running = null;
 
         if (o.Coolant)
         {

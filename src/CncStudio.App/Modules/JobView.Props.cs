@@ -36,6 +36,12 @@ public partial class JobView
         _opTabs = null;
         _fieldBoxes.Clear();
         _fixtureKind = null;
+        if (_validarOpen)
+        {
+            ValidarProps();
+            return;
+        }
+
         if (_holePanelOpen && _holeReport is not null)
         {
             HolePanel();
@@ -131,9 +137,10 @@ public partial class JobView
 
         In("ferramenta");
         BankPicker(i);
-        Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Fresa topo Z4", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
-        Num(i, CamJobInfo.ToolNumberField, "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } }, check: CamJobInfo.ToolNumberError);
-        Num(i, CamJobInfo.DiameterField, "mm", s.Tool.Diameter, (x, v) => x with { Tool = x.Tool with { Diameter = v } });
+        // BANCO-T-01: nome e Ø vêm do armário (só leitura); T, rotação e avanços são da operação
+        FromCabinet("Nome da ferramenta", s.Tool.Name);
+        Num(i, CamJobInfo.ToolNumberField, "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } }, check: CamJobInfo.ToolNumberError, caption: "T no magazine");
+        FromCabinet(CamJobInfo.DiameterField, s.Tool.Diameter > 0 && !CamJobInfo.Unknown(s, CamJobInfo.DiameterField) ? Fmt(s.Tool.Diameter) + " mm" : "");
         In("corte");
         Num(i, "Rotação", "rpm", s.Tool.SpindleRpm, (x, v) => x with { Tool = x.Tool with { SpindleRpm = v } }, rebuild: true);
         if (CamJobInfo.SpindleWarning(s.Tool.SpindleRpm, MachineSource?.Invoke()?.MaxSpindleRpm) is { } spindle)
@@ -487,10 +494,10 @@ public partial class JobView
         CamOperationSpec old = _job.Operations[i];
         _job.Operations[i] = OpOrigin.Track(old, change(old));
         CamTool after = _job.Operations[i].Tool;
-        if (after.Number == before.Number && (after.Diameter != before.Diameter || after.Name != before.Name))
+        if (after.Number == before.Number && after.F == before.F && (after.Diameter != before.Diameter || after.Name != before.Name))
         {
-            // Geometria da ferramenta vale para todo o mesmo T; rotação e avanços ficam em cada operação
-            _job.ApplyToolGeometry(after.Number, after.Diameter, after.Name);
+            // Geometria vale para a mesma ferramenta (mesmo F; sem F, mesmo T); rotação e avanços ficam em cada operação
+            _job.ApplyToolGeometry(after);
         }
 
         Refresh(op: i, props: rebuild);
@@ -508,7 +515,7 @@ public partial class JobView
     /// (<see cref="CamJobInfo.SetMissing"/>): ela fica Incompleta, não gera e o número antigo não é usado nem mostrado (CAM-12).
     /// Um valor válido grava e tira a marca.
     /// </summary>
-    private void Num(int i, string label, string unit, double value, Func<CamOperationSpec, double, CamOperationSpec> apply, bool rebuild = false, Func<double, string?>? check = null)
+    private void Num(int i, string label, string unit, double value, Func<CamOperationSpec, double, CamOperationSpec> apply, bool rebuild = false, Func<double, string?>? check = null, string? caption = null)
     {
         CamOperationSpec? spec = i < _job.Operations.Count ? _job.Operations[i] : null;
         bool missing = spec?.MissingFields.Contains(label) == true;
@@ -582,7 +589,14 @@ public partial class JobView
                 Commit();
             }
         };
-        PropsPanel.Children.Add(Row(label, field, unit));
+        PropsPanel.Children.Add(Row(caption ?? label, field, unit));
+    }
+
+    /// <summary>Valor que a operação copia do armário: mostrado, não digitado.</summary>
+    private void FromCabinet(string label, string value)
+    {
+        var box = new TextBox { Text = value, IsReadOnly = true, Watermark = "vem do armário", MinHeight = 26, Opacity = 0.75 };
+        PropsPanel.Children.Add(Row(label, box));
     }
 
     private void Text(int i, string label, string value, string hint, Func<CamOperationSpec, string, CamOperationSpec> apply)
@@ -999,8 +1013,8 @@ public partial class JobView
         }
         else
         {
-            var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolher do banco ativo…" };
-            Avalonia.Automation.AutomationProperties.SetName(combo, "Escolher a ferramenta do banco");
+            var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolher do armário…" };
+            Avalonia.Automation.AutomationProperties.SetName(combo, "Escolher a ferramenta do armário");
             foreach (BankToolChoice c in choices)
             {
                 combo.Items.Add(new ComboBoxItem { Content = c.Label });
@@ -1011,17 +1025,17 @@ public partial class JobView
                 if (combo.SelectedIndex >= 0)
                 {
                     BankTool t = choices[combo.SelectedIndex].Tool;
-                    Edit(i, x => ToolBankPick.Apply(x, t), rebuild: true);
+                    Edit(i, x => ToolBankPick.Apply(x, t, ToolBankPick.SuggestT(_job, i, t.Number)), rebuild: true);
                 }
             };
             PropsPanel.Children.Add(combo);
         }
 
-        bool knownT = !CamJobInfo.Unknown(s, CamJobInfo.ToolNumberField);
-        if (knownT && bank.Tools.FirstOrDefault(t => t.Number == s.Tool.Number) is { } inBank && BankInfo(inBank) is { } info)
+        BankTool? inBank = ToolBankPick.Find(s.Tool, bank);
+        if (inBank is not null && BankInfo(inBank) is { } info)
         {
-            // tipo e medidas do banco: só leitura (o trabalho guarda T, Ø, nome, rotação e avanços)
-            PropsPanel.Children.Add(new TextBlock { Text = "No banco: " + info, Opacity = 0.75, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            // tipo e medidas do armário: só leitura (o trabalho guarda F, T, Ø, nome, rotação e avanços)
+            PropsPanel.Children.Add(new TextBlock { Text = $"F{inBank.Number} no armário: {info}", Opacity = 0.75, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         }
 
         string? conflict = ToolBankPick.Conflict(s, bank);
@@ -1030,15 +1044,16 @@ public partial class JobView
             PropsPanel.Children.Add(UiKit.StatusNote(conflict, "pending"));
         }
 
-        // BANCO-01: T no banco com Ø ou nome diferente: resolver com um clique (usar a do banco ou atualizar o banco)
-        if (knownT && conflict is not null && bank.Tools.FirstOrDefault(t => t.Number == s.Tool.Number) is { } same)
+        // BANCO-01: ferramenta do armário com Ø ou nome diferente: resolver com um clique (usar a do banco ou atualizar o banco)
+        if (conflict is not null && inBank is not null)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Avalonia.Thickness(0, 4, 0, 0) };
-            var useBank = new Button { Content = "Usar a do banco", Padding = new Avalonia.Thickness(10, 4), FontSize = 12 };
-            ToolTip.SetTip(useBank, "A operação passa a usar T, Ø, nome, rotação e avanços da ferramenta do banco (os que o banco tem).");
-            useBank.Click += (_, _) => Edit(i, x => ToolBankPick.Apply(x, same), rebuild: true);
-            var update = new Button { Content = "Atualizar o banco com esta", Padding = new Avalonia.Thickness(10, 4), FontSize = 12 };
-            ToolTip.SetTip(update, "O banco ativo passa a ter o Ø e o nome desta operação neste T, marcado \"a conferir\". O resto do cadastro fica.");
+            var row = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Avalonia.Thickness(0, 4, 0, 0) };
+            var useBank = new Button { Content = "Usar a do banco", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 0, 6, 4), FontSize = 12 };
+            ToolTip.SetTip(useBank, "A operação passa a usar Ø, nome, rotação e avanços da ferramenta do armário (os que o banco tem). O T não muda.");
+            useBank.Click += (_, _) => Edit(i, x => ToolBankPick.Apply(x, inBank,
+                CamJobInfo.Unknown(x, CamJobInfo.ToolNumberField) ? ToolBankPick.SuggestT(_job, i, inBank.Number) : x.Tool.Number), rebuild: true);
+            var update = new Button { Content = "Atualizar o banco com esta", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 0, 0, 4), FontSize = 12 };
+            ToolTip.SetTip(update, "O banco ativo passa a ter o Ø e o nome desta operação nesta ferramenta, marcada \"a conferir\". O resto do cadastro fica.");
             var message = new ContentControl();
             update.Click += (_, _) =>
             {
@@ -1056,13 +1071,17 @@ public partial class JobView
                 BuildProps();
             };
             row.Children.Add(useBank);
-            row.Children.Add(update);
+            if (s.Tool.F is not null)
+            {
+                row.Children.Add(update);
+            }
+
             PropsPanel.Children.Add(row);
             PropsPanel.Children.Add(message);
         }
-        else if (knownT && conflict is not null)
+        else if (conflict is not null)
         {
-            // ferramenta digitada à mão e T fora do banco: adicionar
+            // ferramenta digitada à mão e fora do armário: adicionar
             AddToBankButton(i, bank);
         }
     }
@@ -1114,7 +1133,7 @@ public partial class JobView
         return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 
-    /// <summary>"Adicionar ao banco": cria no banco ativo com "a conferir". T repetido: recusa e oferece o próximo T livre.</summary>
+    /// <summary>"Adicionar ao banco": cria no banco ativo com "a conferir". O número do armário (F) é o menor livre; a operação passa a ter esse F.</summary>
     private void AddToBankButton(int i, ToolBank bank)
     {
         var message = new ContentControl();
@@ -1130,8 +1149,8 @@ public partial class JobView
                 panel.Children.Add(UiKit.StatusNote("✕ " + r.Error, "bad"));
                 if (r.NextFree is { } free)
                 {
-                    var use = new Button { Content = $"Adicionar como T{free}", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 6, 0, 0), FontSize = 12 };
-                    ToolTip.SetTip(use, $"Cria T{free} no banco \"{bank.Name}\" e a operação passa a usar T{free}.");
+                    var use = new Button { Content = $"Adicionar como F{free}", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 6, 0, 0), FontSize = 12 };
+                    ToolTip.SetTip(use, $"Cria F{free} no banco \"{bank.Name}\" e a operação passa a usar essa ferramenta.");
                     use.Click += (_, _) => Run(free);
                     panel.Children.Add(use);
                 }
@@ -1146,14 +1165,8 @@ public partial class JobView
                 return;
             }
 
-            if (number is { } n && n != s.Tool.Number)
-            {
-                Edit(i, x => CamJobInfo.SetFieldState(x with { Tool = x.Tool with { Number = n } }, CamJobInfo.ToolNumberField, false, false), rebuild: true);
-            }
-            else
-            {
-                BuildProps();
-            }
+            int f = r.Tool!.Number;
+            Edit(i, x => x with { Tool = x.Tool with { F = f } }, rebuild: true);
         }
 
         add.Click += (_, _) => Run(null);

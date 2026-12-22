@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Setup;
@@ -56,12 +57,12 @@ public sealed class SetupPanel : UserControl
 
     public SetupPanel(MachiningSetup setup, MachineKind machine, Bounds3 cutting, string programText, string dialectName, bool fromCam, string? camNote,
         IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder, IReadOnlyList<Move> moves,
-        IReadOnlyList<WorkOffsetEntry> workOffsets)
+        IReadOnlyList<WorkOffsetEntry> workOffsets, IReadOnlyList<BankTool>? cabinet = null, double defaultDiameter = 10)
     {
         _offsets = new OffsetsBlock(workOffsets);
         _lathe = machine == MachineKind.Lathe;
         _moves = moves;
-        _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder);
+        _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder, cabinet, defaultDiameter);
         _tools.Changed += Redraw;
         _stock = new StockStep(setup.Stock, machine, cutting, programText, fromCam, camNote);
         _fixture = new FixtureStep(setup.Fixtures.FirstOrDefault(), _lathe);

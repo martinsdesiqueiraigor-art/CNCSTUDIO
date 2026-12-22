@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using CncStudio.App.Modules;
 using CncStudio.Core.Assist;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App;
@@ -213,6 +214,7 @@ public partial class MainWindow
             return (files[0].Name, await reader.ReadToEndAsync());
         };
         Assist.PlanDrawing = () => (Cam.JobPlanContours, Cam.JobStockInfo?.Thickness);
+        Assist.PlanJobOperations = () => Cam.JobPlanOperations;
         Assist.PlanStepDrawing = () => Cam.JobStepPlan;
         Assist.ApplyStepPlan = (contours, operations) =>
         {
@@ -220,17 +222,37 @@ public partial class MainWindow
             ShowModule("cam");
         };
         Assist.PlanFixture = () => Cam.JobFixtureInfo;
+        Assist.PlanStock = () => Cam.JobStockSolid;
+        Assist.SetPlanFixture = Cam.SetJobFixtureIfEmpty;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
-        Assist.PlanTools = () => _settings.Tools.Select(t => new PlanTool(
-            t.Number, t.Diameter, Enum.TryParse(t.Kind, out ToolKind kind) && kind == ToolKind.Drill, t.Description)).ToList();
+        // ASSIST-BANCO-01: o mesmo armário ativo da fresa que o CAM usa
+        Assist.PlanCabinet = () => ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId);
         Assist.ApplyPlan = operations =>
         {
             Cam.ApplyPlan(operations);
             ShowModule("cam");
         };
+        // ASSIST-TORNO-01: o Trabalho torno aberto e o mesmo banco ativo que o CAM usa
+        Assist.LatheJobSource = () => Cam.LatheJob.Job;
+        Assist.LatheBank = () => ToolBankPick.ActiveLatheBank(_settings.Banks, _settings.ActiveLatheBankId);
+        Assist.ApplyLathePlan = async operations =>
+        {
+            if (!await Cam.LatheJob.ReplaceOperationsAsync(operations))
+            {
+                return false;
+            }
+
+            Cam.ShowLatheJob();
+            ShowModule("cam");
+            return true;
+        };
         Assist.QuoteSource = () => _settings.Quote;
         Assist.SaveQuote = () => _settings.Save();
         Assist.ProgramSource = () => CurrentAnalysis is { } a ? (a.Statistics.TotalTime, a.Statistics.ToolChanges, _active.DisplayName) : null;
+        // ASSIST-ORCAR-01: tempo do Trabalho fresa, com as mesmas configurações da simulação do Code
+        Assist.MillJobSource = () => Cam.JobProgramForQuote;
+        Assist.QuoteMachine = () => _settings.ToMachineSettings(null);
+        Cam.JobProgramChanged += Assist.MillJobChanged;
         Assist.CopyText = async text =>
         {
             if (Clipboard is { } clipboard)

@@ -4,11 +4,49 @@ namespace CncStudio.Core.Assist;
 public enum MaterialGroup { Steel, Stainless, Aluminum, Brass, CastIron, Titanium, Plastic }
 
 /// <summary>
+/// ASSIST-TORNO-01: dados de corte de torno de um material, digitados pelo usuário (velocidade em m/min, avanço em mm por volta, passe e
+/// sobremetal em mm no raio). Null = não informado: o plano do torno mostra "Falta"; nada é suposto.
+/// </summary>
+public sealed record TurningData
+{
+    public double? RoughSpeed { get; init; }
+
+    public double? FinishSpeed { get; init; }
+
+    /// <summary>Canal e sangramento.</summary>
+    public double? GrooveSpeed { get; init; }
+
+    public double? RoughFeed { get; init; }
+
+    public double? FinishFeed { get; init; }
+
+    /// <summary>Canal e sangramento.</summary>
+    public double? GrooveFeed { get; init; }
+
+    public double? DepthOfCut { get; init; }
+
+    /// <summary>Sobremetal de acabamento no raio (0 = sem).</summary>
+    public double? AllowanceR { get; init; }
+
+    /// <summary>Sobremetal de acabamento em Z (0 = sem).</summary>
+    public double? AllowanceZ { get; init; }
+
+    public bool IsEmpty => this == new TurningData();
+
+    internal bool IsValid =>
+        new[] { RoughSpeed, FinishSpeed, GrooveSpeed, RoughFeed, FinishFeed, GrooveFeed, DepthOfCut }.All(v => v is not { } x || (double.IsFinite(x) && x > 0))
+        && new[] { AllowanceR, AllowanceZ }.All(v => v is not { } x || (double.IsFinite(x) && x >= 0));
+}
+
+/// <summary>
 /// Material com dados de corte de partida para fresa (metal duro). <see cref="Draft"/>: valor ainda não revisado pelo dono do produto;
 /// são pontos de partida, nunca garantia: o usinador confere com o catálogo da ferramenta.
 /// </summary>
 public sealed record MaterialEntry(string Name, MaterialGroup Group, double SurfaceSpeed, double FeedPerTooth, double DepthFactor, bool Draft = true)
 {
+    /// <summary>ASSIST-TORNO-01: dados de torno (vazios até o usuário preencher).</summary>
+    public TurningData Turning { get; init; } = new();
+
     /// <summary>Rotação (rpm) e avanço (mm/min) para uma fresa de diâmetro <paramref name="diameter"/> com <paramref name="teeth"/> dentes. Null se os dados não servem.</summary>
     public (double Rpm, double Feed)? SuggestMill(double diameter, int teeth)
     {
@@ -29,6 +67,7 @@ public sealed record MaterialEntry(string Name, MaterialGroup Group, double Surf
         : !Enum.IsDefined(Group) ? $"Grupo desconhecido em \"{Name}\"."
         : !(double.IsFinite(SurfaceSpeed) && SurfaceSpeed > 0 && double.IsFinite(FeedPerTooth) && FeedPerTooth > 0 && double.IsFinite(DepthFactor) && DepthFactor > 0)
             ? $"Números do material \"{Name}\" precisam ser positivos."
+        : !Turning.IsValid ? $"Números de torno do material \"{Name}\" precisam ser positivos (sobremetal pode ser 0)."
         : null;
 }
 

@@ -28,6 +28,14 @@ public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool)
     /// <summary>Folga de aproximação (mm).</summary>
     public double Clearance { get; init; } = 2;
 
+    /// <summary>TORNO-VINCULOS-01: ordem do rápido na chegada e na saída.</summary>
+    public LatheRapidOrder ApproachOrder { get; init; }
+
+    public LatheRapidOrder ExitOrder { get; init; }
+
+    /// <summary>A ordem do rápido vale nesta operação? Canal, canal de face e sangramento têm caminho fixo.</summary>
+    public bool AllowsRapidOrder => Kind is LatheOpKind.Turning or LatheOpKind.Facing or LatheOpKind.Drilling or LatheOpKind.Threading;
+
     public TurningParams? Turning { get; init; }
 
     public FacingSpec? Facing { get; init; }
@@ -332,6 +340,7 @@ public static class LatheJobBuilder
         // Programa nº, G5x e refrigeração vazios travam o programa (TORNO-T1); as operações seguem calculadas para a árvore
         List<string> errors = [.. LatheJobProgram.Problems(job), .. LatheZero.Problems(job)];
         errors.AddRange(items.Where(x => !x.Ok).Select(x => $"Operação {x.Index + 1}: {x.Error}"));
+        errors.AddRange(SharedPosition(job));
         List<LatheOperation> ops = items.Where(x => !x.Skipped && x.Ok).Select(x => x.Result!.Operation!).ToList();
         if (errors.Count == 0 && ops.Count == 0)
         {
@@ -366,6 +375,12 @@ public static class LatheJobBuilder
             .Select(o => $"T{o.Tool.Number} COMPENSACAO NO COMANDO: "
                 + (o.Tool.NoseRadius is { } r ? "R" + r.ToString("0.###", CultureInfo.InvariantCulture) : "RAIO")
                 + $" NO CORRETOR, PONTA {NoseCompensations.TipDirection(o.Turning!.Internal)}");
+
+    /// <summary>TORNO-BANCO-01: duas ferramentas do banco (F diferentes) na mesma posição da torre.</summary>
+    private static IEnumerable<string> SharedPosition(LatheJob job) =>
+        job.Operations.Where(o => o.Enabled && o.Tool.F is not null).GroupBy(o => o.Tool.Number)
+            .Where(g => g.Select(o => o.Tool.F).Distinct().Count() > 1).OrderBy(g => g.Key)
+            .Select(g => $"T{g.Key}: {string.Join(" e ", g.Select(o => "F" + o.Tool.F).Distinct())} na mesma posição da torre. Troque o T de uma delas.");
 
     /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
     public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
@@ -434,6 +449,11 @@ public static class LatheJobBuilder
             default:
                 result = LatheOperations.Grooving(s.Tool, s.SafeZ, safeR, s.Groove! with { Clearance = s.Clearance });
                 break;
+        }
+
+        if (result.Ok && s.AllowsRapidOrder)
+        {
+            result = new LatheResult(result.Operation! with { ApproachOrder = s.ApproachOrder, ExitOrder = s.ExitOrder }, null);
         }
 
         if (!result.Ok || s.Label.Length == 0)

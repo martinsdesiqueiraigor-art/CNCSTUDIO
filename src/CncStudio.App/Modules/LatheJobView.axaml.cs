@@ -115,7 +115,7 @@ public partial class LatheJobView : UserControl
                 return;
             }
 
-            if (_build.Ok && _build.Program.Length > 0)
+            if (_build.Ok && _build.Program.Length > 0 && !BankBlocked)
             {
                 // UX-04h D1: não grava mais na tabela antiga (a ferramenta vem do banco ativo do torno)
                 // TORNO-T7: vai com o pacote do CAM (bruto, fixação, ferramentas); Siemens com .mpf, como na fresa
@@ -151,7 +151,7 @@ public partial class LatheJobView : UserControl
                 return;
             }
 
-            if (_build.Ok && _build.Program.Length > 0 && CopyText is not null)
+            if (_build.Ok && _build.Program.Length > 0 && !BankBlocked && CopyText is not null)
             {
                 await CopyText(_build.Program);
             }
@@ -171,7 +171,7 @@ public partial class LatheJobView : UserControl
                 return;
             }
 
-            if (_build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
+            if (_build.Ok && _build.Program.Length > 0 && !BankBlocked && SaveProgram is { } save)
             {
                 string program = _build.Program;
                 string? saved = await save(CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect), program, CamHandoff.CreateLathe(_job, program, MachineSource?.Invoke(), ActiveBank));
@@ -209,6 +209,9 @@ public partial class LatheJobView : UserControl
 
     /// <summary>Banco ativo do torno agora (null = não há banco de torno).</summary>
     private ToolBank? ActiveBank => ToolBankPick.ActiveLatheBank(BanksSource?.Invoke() ?? [], ActiveBankId?.Invoke());
+
+    /// <summary>TORNO-BANCO-01: alguma operação sem ferramenta completa do banco: o programa não sai.</summary>
+    private bool BankBlocked => ToolBankPick.LatheOutsideBank(_job, ActiveBank).Count > 0;
 
     /// <summary>Perfil da máquina ativa (o mesmo da fresa), para o limite do fuso.</summary>
     public Func<MachineProfile?>? MachineSource { get; set; }
@@ -283,6 +286,9 @@ public partial class LatheJobView : UserControl
                 return;
             case "validar":
                 OpenValidar();
+                return;
+            case CamSheetFile.ActionId:
+                await OpenSetupSheet();
                 return;
         }
 
@@ -556,6 +562,32 @@ public partial class LatheJobView : UserControl
         UndoButton.IsEnabled = true;
     }
 
+    /// <summary>Trabalho aberto (o Assist só lê).</summary>
+    public LatheJob Job => _job;
+
+    /// <summary>
+    /// ASSIST-TORNO-01: troca as operações pelas do plano sugerido. Com operações no trabalho, pergunta antes; Desfazer volta as de antes.
+    /// False = o usuário cancelou.
+    /// </summary>
+    public async Task<bool> ReplaceOperationsAsync(IReadOnlyList<LatheOperationSpec> operations)
+    {
+        if (_job.Operations.Count > 0 && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            var dialog = new ConfirmDialog($"O Trabalho torno já tem {_job.Operations.Count} operações. Trocar pelas {operations.Count} do plano sugerido?", ["Trocar", "Cancelar"], defaultButton: 1, cancelButton: 1);
+            if (await dialog.ShowDialog<int?>(owner) != 0)
+            {
+                return false;
+            }
+        }
+
+        Snap();
+        _job.Operations.Clear();
+        _job.Operations.AddRange(operations);
+        Errors.Text = "";
+        Refresh();
+        return true;
+    }
+
     private void Undo()
     {
         IReadOnlyList<LatheOperationSpec>? back = _undo.Pop();
@@ -598,12 +630,14 @@ public partial class LatheJobView : UserControl
 
         Errors.Text = ""; // os erros de geração ficam no rodapé (clicáveis); aqui só os avisos ao abrir arquivo
         ShowWarnings();
-        Output.Text = _build.Ok ? _build.Program : "";
+        bool blocked = BankBlocked;
+        Output.Text = _build.Ok && !blocked ? _build.Program : "";
         StartTimes();
-        bool gcode = _build.Ok && _build.Program.Length > 0;
+        bool gcode = _build.Ok && _build.Program.Length > 0 && !blocked;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
-        CodeTitle.Text = gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
-        Bar.Update(PendingItems(), ready, gcode && ready > 0, gcode);
+        CodeTitle.Text = gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : blocked ? "Código CNC: não gerado (operação sem ferramenta completa do banco; veja a barra)" : "Código CNC: não gerado";
+        List<JobBarItem> items = [.. ToolBankPick.LatheOutsideBank(_job, ActiveBank).Select(e => new JobBarItem("pending", e.Error, () => GoToOp(e.Index))), .. PendingItems()];
+        Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = gcode;
         UpdateStatus();
         UpdatePalette();

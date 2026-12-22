@@ -42,38 +42,57 @@ public sealed partial class AssistView : UserControl
             return;
         }
 
-        bool planOk = _plan is { Ok: true };
+        bool lathe = IsLathe;
+        bool planOk = lathe ? _lathePlan is { Operations.Count: > 0 } : _plan is { Ok: true };
         _stepButtons[1].Content = (planOk ? "✓ " : "") + "2 Sugerir";
         _stepButtons[2].IsEnabled = planOk;
-        _stepButtons[2].Content = (_planApply.IsEnabled ? "✓ " : "") + "3 Revisar";
-        // O orçamento usa o tempo do programa analisado no Code (não o plano): ✓ quando há programa com corte
-        _stepButtons[3].Content = (ProgramSource?.Invoke() is { } p && p.Time > TimeSpan.Zero ? "✓ " : "") + "4 Orçar";
+        _stepButtons[2].Content = ((lathe ? _latheApply : _planApply).IsEnabled ? "✓ " : "") + "3 Revisar";
+        // O orçamento usa o programa da origem escolhida (Trabalho fresa ou Code): ✓ quando ele tem corte
+        _stepButtons[3].Content = (CurrentQuoteProgram() is { } p && p.Time > TimeSpan.Zero ? "✓ " : "") + "4 Orçar";
     }
 
     /// <summary>Mostra uma etapa: 0 Preparar, 1 Sugerir, 2 Revisar (plano 2D), 3 Orçar, 4 Bibliotecas.</summary>
     private void ShowStep(int step)
     {
-        if (step == 2 && _plan is not { Ok: true })
+        bool lathe = IsLathe;
+        if (lathe && step <= 2)
+        {
+            _latheResult.Text = "";
+            RefreshLathe();
+            step = step == 2 && _lathePlan is not { Operations.Count: > 0 } ? 1 : step;
+        }
+        else if (step == 2 && _plan is not { Ok: true })
         {
             step = 1;
             _planResult.Text = "Sugira um plano primeiro.";
         }
 
-        bool wasPlan = _step is >= 0 and <= 2;
+        bool wasPlan = _step is >= 0 and <= 2 && _planPage.IsVisible; // na troca de Torno para Fresa o plano da fresa também carrega
         _step = step;
         for (int i = 0; i < _stepButtons.Count; i++)
         {
             _stepButtons[i].IsChecked = i == step;
         }
 
-        _planPage.IsVisible = step <= 2;
+        _planPage.IsVisible = step <= 2 && !lathe;
+        _lathePage.IsVisible = step <= 2 && lathe;
+        for (int i = 0; i < _latheSteps.Length; i++)
+        {
+            _latheSteps[i].IsVisible = step == i;
+        }
+
         _secPrepare.IsVisible = step == 0;
         _secSuggest.IsVisible = step == 1;
         _secReview.IsVisible = step == 2;
         _quotePage.IsVisible = step == 3;
         _libPage.IsVisible = step == 4;
         UpdateSteps();
-        if (step <= 2 && !wasPlan)
+        if (step == 2 && !lathe)
+        {
+            FillVises();
+        }
+
+        if (step <= 2 && !wasPlan && !lathe)
         {
             LoadPlan();
         }
@@ -157,8 +176,11 @@ public sealed partial class AssistView : UserControl
             bar.Children.Add(b);
         }
 
+        stack.Children.Add(MachineRow());
         stack.Children.Add(bar);
+        BuildLathePage();
         stack.Children.Add(_planPage);
+        stack.Children.Add(_lathePage);
         stack.Children.Add(_quotePage);
         stack.Children.Add(_libPage);
         ShowStep(0);
@@ -179,7 +201,22 @@ public sealed partial class AssistView : UserControl
 
         Redraw();
         RefreshDrawingText(); // ao abrir o módulo: o Trabalho fresa pode ter aberto um DXF ou um trabalho salvo desde a última vez
-        SyncThickness(fill: false); // espessura que veio do trabalho anterior não sobra (o valor inicial e o digitado ficam)
+        SyncThickness(fill: false); // espessura que veio do trabalho anterior não sobra (o digitado fica)
+        if (CheckPlanStillValid() is { } stale)
+        {
+            InvalidatePlan(stale); // o armário também pode ter mudado
+        }
+        else if (_plan is not null)
+        {
+            RefreshPlanApply(); // o trabalho pode ter ocupado um T do plano
+        }
+
+        if (IsLathe && _step <= 2)
+        {
+            RefreshLathe(); // o Trabalho torno ou o banco pode ter mudado
+        }
+
+        RefreshMillJobQuote(); // o Trabalho fresa ou o programa do Code pode ter mudado
     }
 
     // ---------------------------------------------------------------- campos
@@ -202,7 +239,31 @@ public sealed partial class AssistView : UserControl
         N("Velocidade de corte", "m/min", i => _lib.Materials[i].SurfaceSpeed, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { SurfaceSpeed = v }),
         N("Avanço por dente", "mm", i => _lib.Materials[i].FeedPerTooth, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { FeedPerTooth = v }),
         N("Passe (fração do Ø)", "×Ø", i => _lib.Materials[i].DepthFactor, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { DepthFactor = v }),
+        Opt("Torno: velocidade de desbaste", "m/min", t => t.RoughSpeed, (t, v) => t with { RoughSpeed = v }),
+        Opt("Torno: velocidade de acabamento", "m/min", t => t.FinishSpeed, (t, v) => t with { FinishSpeed = v }),
+        Opt("Torno: velocidade de canal e sangramento", "m/min", t => t.GrooveSpeed, (t, v) => t with { GrooveSpeed = v }),
+        Opt("Torno: avanço de desbaste", "mm/v", t => t.RoughFeed, (t, v) => t with { RoughFeed = v }),
+        Opt("Torno: avanço de acabamento", "mm/v", t => t.FinishFeed, (t, v) => t with { FinishFeed = v }),
+        Opt("Torno: avanço de canal e sangramento", "mm/v", t => t.GrooveFeed, (t, v) => t with { GrooveFeed = v }),
+        Opt("Torno: profundidade de passe (raio)", "mm", t => t.DepthOfCut, (t, v) => t with { DepthOfCut = v }),
+        Opt("Torno: sobremetal no raio (0 = sem)", "mm", t => t.AllowanceR, (t, v) => t with { AllowanceR = v }),
+        Opt("Torno: sobremetal em Z (0 = sem)", "mm", t => t.AllowanceZ, (t, v) => t with { AllowanceZ = v }),
     ];
+
+    /// <summary>ASSIST-TORNO-01: dado de torno do material; vazio = não informado.</summary>
+    private Field Opt(string label, string unit, Func<TurningData, double?> get, Func<TurningData, double?, TurningData> set) =>
+        new(label, unit, i => get(_lib.Materials[i].Turning) is { } v ? v.ToString("0.###", Br) : "", (i, text) =>
+        {
+            double? value = ReadNumber(text);
+            if (value is null && !string.IsNullOrWhiteSpace(text))
+            {
+                _message.Text = $"Valor inválido em \"{label}\".";
+                return false;
+            }
+
+            _lib.Materials[i] = _lib.Materials[i] with { Turning = set(_lib.Materials[i].Turning, value) };
+            return true;
+        });
 
     private List<Field> ViseFields() =>
     [
@@ -345,7 +406,7 @@ public sealed partial class AssistView : UserControl
                     Commit();
                 }
             };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("230,*,44") };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("250,*,44") };
             var label = new TextBlock { Text = f.Label, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
             var unit = new TextBlock { Text = f.Unit, Opacity = 0.65, FontSize = 11, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(box, 1);

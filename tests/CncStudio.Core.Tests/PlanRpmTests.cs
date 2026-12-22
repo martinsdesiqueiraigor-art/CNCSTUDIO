@@ -19,12 +19,12 @@ public class PlanRpmTests
 
     // Material de teste (Vc 300 m/min): fresa Ø10 → 9549 rpm; broca Ø8 → 11937 rpm
     private static PlanInput Input(double? maxRpm) =>
-        new(Plate(), 10, Steel, [new PlanTool(1, 10, false, "Fresa 10"), new PlanTool(2, 8, true, "Broca 8")], MaxSpindleRpm: maxRpm);
+        new(Plate(), 10, Steel, PlanBank.Basic, MaxSpindleRpm: maxRpm);
 
     private static Dictionary<int, double> Depths(PlanResult plan) => PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
 
     private static PlanReviewResult Review(PlanResult plan, PlanInput input, Dictionary<int, double>? rpm = null) =>
-        PlanReview.Review(plan, input, null, Depths(plan), ReleaseStrategy.HeldBySetup, Z, rpm);
+        PlanReview.Review(plan, input, null, Depths(plan), ReleaseStrategy.HeldBySetup, Z, rpm, exit: 1);
 
     [Fact]
     public void Perfil_novo_nao_tem_limite_e_perfil_antigo_sem_o_campo_continua_valido()
@@ -85,11 +85,11 @@ public class PlanRpmTests
         PlanResult plan = AssistPlanner.Plan(input);
         IReadOnlyList<PlanRpmIssue> issues = PlanReview.RpmIssues(plan, input);
         PlanRpmIssue issue = Assert.Single(issues);
-        Assert.Equal(2, issue.ToolNumber);
+        Assert.Equal(2, issue.F);
         Assert.Equal(11937, issue.Calculated);
         PlanReviewResult blocked = Review(plan, input);
         Assert.False(blocked.Ok);
-        Assert.Contains("T2", blocked.Error);
+        Assert.Contains("F2", blocked.Error);
         Assert.Contains("10000", blocked.Error);
     }
 
@@ -98,19 +98,19 @@ public class PlanRpmTests
     {
         PlanInput input = Input(10000);
         PlanResult plan = AssistPlanner.Plan(input);
-        CamTool before = plan.Operations.First(o => o.Tool.Number == 2).Tool;
+        CamTool before = plan.Operations.First(o => o.Tool.F == 2).Tool;
         PlanReviewResult r = Review(plan, input, new Dictionary<int, double> { [2] = 8000 });
         Assert.True(r.Ok, r.Error);
-        Assert.All(r.Operations!.Where(o => o.Tool.Number == 2), o =>
+        Assert.All(r.Operations!.Where(o => o.Tool.F == 2), o =>
         {
             Assert.Equal(8000, o.Tool.SpindleRpm);
             Assert.Equal(Math.Round(before.FeedXY * 8000 / 11937), o.Tool.FeedXY);
             Assert.Equal(Math.Round(before.FeedZ * 8000 / 11937), o.Tool.FeedZ);
             Assert.Null(o.Tool.Validate());
         });
-        Assert.All(r.Operations!.Where(o => o.Tool.Number != 2), o => Assert.Equal(9549, o.Tool.SpindleRpm)); // as outras não mudam
-        Assert.Contains(r.Notes, n => n.Contains("T2") && n.Contains("ajustada por você"));
-        Assert.Equal(11937, plan.Operations.First(o => o.Tool.Number == 2).Tool.SpindleRpm); // o plano sugerido não muda
+        Assert.All(r.Operations!.Where(o => o.Tool.F != 2), o => Assert.Equal(9549, o.Tool.SpindleRpm)); // as outras não mudam
+        Assert.Contains(r.Notes, n => n.Contains("F2") && n.Contains("ajustada por você"));
+        Assert.Equal(11937, plan.Operations.First(o => o.Tool.F == 2).Tool.SpindleRpm); // o plano sugerido não muda
     }
 
     [Theory]
@@ -141,12 +141,12 @@ public class PlanRpmTests
     {
         PlanInput input = Input(5000);
         PlanResult plan = AssistPlanner.Plan(input);
-        Assert.Equal([1, 2], PlanReview.RpmIssues(plan, input).Select(i => i.ToolNumber).ToArray());
-        Assert.Contains("T1", Review(plan, input).Error);
-        Assert.Contains("T2", Review(plan, input, new Dictionary<int, double> { [1] = 5000 }).Error);
+        Assert.Equal([1, 2], PlanReview.RpmIssues(plan, input).Select(i => i.F).ToArray());
+        Assert.Contains("F1", Review(plan, input).Error);
+        Assert.Contains("F2", Review(plan, input, new Dictionary<int, double> { [1] = 5000 }).Error);
         PlanReviewResult ok = Review(plan, input, new Dictionary<int, double> { [1] = 2500, [2] = 4000 });
         Assert.True(ok.Ok, ok.Error);
-        Assert.All(ok.Operations!.Where(o => o.Tool.Number == 1), o => Assert.Equal(2500, o.Tool.SpindleRpm));
+        Assert.All(ok.Operations!.Where(o => o.Tool.F == 1), o => Assert.Equal(2500, o.Tool.SpindleRpm));
     }
 
     [Fact]

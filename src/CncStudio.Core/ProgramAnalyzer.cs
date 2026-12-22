@@ -34,6 +34,12 @@ public sealed record ProgramAnalysis(
     /// </summary>
     public Func<int, double> ToolDiameterOf { get; init; } = _ => DefaultToolDiameter;
 
+    /// <summary>
+    /// BANCO-T-01: T chamados pelo programa da fresa sem Ø informado (setup, CAM, tabela nem comentário): neles vale o Ø padrão, e a
+    /// tela avisa para não parecer medida real.
+    /// </summary>
+    public IReadOnlyList<int> ToolsWithoutDiameter { get; init; } = [];
+
     public int ErrorCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
     public int WarningCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
 
@@ -89,6 +95,8 @@ public static class ProgramAnalyzer
         return new ProgramAnalysis(dialect, toolPath, diagnostics, parse.Blocks.Count, stopwatch.Elapsed, statistics)
         {
             ToolDiameterOf = tool => diameterOf?.Invoke(tool) is > 0 and var d ? d : fallback,
+            ToolsWithoutDiameter = toolPath.Machine == MachineKind.Lathe ? []
+                : [.. toolPath.ToolChanges.Select(c => c.Tool).Where(t => t > 0 && !(diameterOf?.Invoke(t) > 0)).Distinct().Order()],
         };
     }
 

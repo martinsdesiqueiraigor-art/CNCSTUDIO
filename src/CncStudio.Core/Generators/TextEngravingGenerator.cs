@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace CncStudio.Core.Generators;
 
 /// <summary>
@@ -83,10 +81,10 @@ public sealed class TextEngravingGenerator : ProgramGenerator
         }
     }
 
-    protected override string Build(IReadOnlyDictionary<string, double> values, GeneratorOutput output) =>
-        BuildWithTexts(values, new Dictionary<string, string>(), output);
+    protected override string Build(IReadOnlyDictionary<string, double> values, GeneratorOutput output, GeneratorControl control) =>
+        BuildWithTexts(values, new Dictionary<string, string>(), output, control);
 
-    protected override string BuildWithTexts(IReadOnlyDictionary<string, double> v, IReadOnlyDictionary<string, string> texts, GeneratorOutput output)
+    protected override string BuildWithTexts(IReadOnlyDictionary<string, double> v, IReadOnlyDictionary<string, string> texts, GeneratorOutput output, GeneratorControl control)
     {
         texts.TryGetValue("TX", out string? raw);
         string text = StrokeFont.Normalize(raw ?? "").Trim();
@@ -114,20 +112,18 @@ public sealed class TextEngravingGenerator : ProgramGenerator
         double clear = v["W"] + 2;
         double tolerance = 0.01;
 
-        var sb = new StringBuilder();
+        ProgramWriter nc = ProgramWriter.For(control);
         string note = "GRAVACAO T" + ((int)Math.Round(v["T"])).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Header(sb, "GRAVACAO DE TEXTO", 1020, (int)Math.Round(v["T"]), v["S"], note);
-        sb.Append("(TEXTO: ").Append(text.Replace('(', ' ').Replace(')', ' ')).Append(")\n");
-        Line(sb, "G00", ('Z', clear));
+        nc.Header("GRAVACAO DE TEXTO", 1020, (int)Math.Round(v["T"]), v["S"], note);
+        nc.Comment("TEXTO: " + text.Replace('(', ' ').Replace(')', ' '));
+        nc.Line("G00", ('Z', clear));
 
         double lastFeed = double.NaN;
-        void Feed(StringBuilder b, double f)
+        void Cut(double feed, params (char, double)[] words)
         {
-            if (f != lastFeed)
-            {
-                b.Append(' ').Append(Word('F', f));
-                lastFeed = f;
-            }
+            // o avanço só é escrito quando muda
+            nc.Line("G01", feed == lastFeed ? words : [.. words, ('F', feed)]);
+            lastFeed = feed;
         }
 
         (double X, double Y) At(double uu, double vv)
@@ -160,15 +156,13 @@ public sealed class TextEngravingGenerator : ProgramGenerator
 
                 var path = pts.Select(p => At(gu + p.X, p.Y)).ToList();
                 var first = path[0];
-                Line(sb, "G00", ('X', first.X), ('Y', first.Y));
+                nc.Line("G00", ('X', first.X), ('Y', first.Y));
                 bool forward = true;
                 int strokePasses = path.Count == 1 ? 1 : passes; // ponto: uma só descida, até o fundo
                 for (int pass = 1; pass <= strokePasses; pass++)
                 {
                     double z = v["W"] - depth * pass / strokePasses;
-                    sb.Append("G01 ").Append(Word('Z', z));
-                    Feed(sb, v["R"]);
-                    sb.Append('\n');
+                    Cut(v["R"], ('Z', z));
                     if (path.Count == 1)
                     {
                         break;
@@ -177,21 +171,17 @@ public sealed class TextEngravingGenerator : ProgramGenerator
                     for (int i = 1; i < path.Count; i++)
                     {
                         var p = path[forward ? i : path.Count - 1 - i];
-                        sb.Append("G01 ").Append(Word('X', p.X)).Append(' ').Append(Word('Y', p.Y));
-                        Feed(sb, v["F"]);
-                        sb.Append('\n');
+                        Cut(v["F"], ('X', p.X), ('Y', p.Y));
                     }
 
                     forward = !forward;
                 }
 
-                Line(sb, "G00", ('Z', clear));
+                nc.Line("G00", ('Z', clear));
             }
         }
 
-        Footer(sb);
-        sb.Append("%\n");
-        return sb.ToString();
+        return Finish(nc);
     }
 
     /// <summary>Divide os trechos retos em passos curtos (no arco, uma reta vira curva).</summary>

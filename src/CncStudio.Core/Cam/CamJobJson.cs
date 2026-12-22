@@ -341,6 +341,11 @@ public static class CamJobJson
                 ["stepDown"] = s.Levels.StepDown,
             },
         };
+        if (s.Tool.F is { } armario)
+        {
+            o["tool"]!["f"] = armario; // BANCO-T-01: só quando há; sem F o arquivo sai como antes
+        }
+
         if (s.ContourParams is { } c)
         {
             o["contourParams"] = new JsonObject { ["side"] = c.Side.ToString(), ["climb"] = c.Climb, ["comp"] = c.ControllerComp, ["allowance"] = c.Allowance, ["lead"] = c.LeadRadius };
@@ -762,7 +767,7 @@ public static class CamJobJson
         JsonObject t = Obj(o, "tool"), l = Obj(o, "levels");
         var spec = new CamOperationSpec(
             Enum<JobOpKind>(Str(o, "kind"), "operação"),
-            new CamTool((int)Num(t, "number"), Num(t, "diameter"), Num(t, "rpm"), Num(t, "feedXY"), Num(t, "feedZ"), Str(t, "name")),
+            new CamTool((int)Num(t, "number"), Num(t, "diameter"), Num(t, "rpm"), Num(t, "feedXY"), Num(t, "feedZ"), Str(t, "name")) { F = t["f"] is null ? null : (int)Num(t, "f") },
             new CamLevels(Num(l, "safe"), Num(l, "clearance"), Num(l, "top"), Num(l, "bottom"), Num(l, "stepDown")))
         {
             Enabled = Bool(o, "enabled"),

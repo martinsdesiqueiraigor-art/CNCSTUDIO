@@ -69,7 +69,7 @@ public class StepPlanSourceTests
     {
         TriangleMesh m = Block();
         StepPlanDrawing d = Read(m);
-        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], []) { Depths = d.Depths };
+        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], PlanBank.Full) { Depths = d.Depths };
         PlanResult plan = AssistPlanner.Plan(input);
         Assert.True(plan.Ok, string.Join("; ", plan.Notes));
         CamOperationSpec pocket = Assert.Single(plan.Operations, o => o.Kind == JobOpKind.Pocket);
@@ -93,8 +93,8 @@ public class StepPlanSourceTests
     public void Sem_o_mapa_de_profundidades_o_DXF_continua_igual()
     {
         List<Contour> plate = [Contour.Rectangle(0, 0, 100, 60), Contour.Rectangle(30, 20, 40, 20)];
-        PlanResult a = AssistPlanner.Plan(new PlanInput(plate, 10, AssistLibrary.Defaults().Materials[3], []));
-        PlanResult b = AssistPlanner.Plan(new PlanInput(plate, 10, AssistLibrary.Defaults().Materials[3], []) { Depths = null });
+        PlanResult a = AssistPlanner.Plan(new PlanInput(plate, 10, AssistLibrary.Defaults().Materials[3], PlanBank.Full));
+        PlanResult b = AssistPlanner.Plan(new PlanInput(plate, 10, AssistLibrary.Defaults().Materials[3], PlanBank.Full) { Depths = null });
         Assert.Equal(a.OperationsStamp, b.OperationsStamp);
         Assert.Equal(-5, Assert.Single(a.Operations, o => o.Kind == JobOpKind.Pocket).Levels.BottomZ);
     }
@@ -138,7 +138,7 @@ public class StepPlanSourceTests
         Assert.Equal(8, d.Thickness, 6);
         Assert.Equal(2, d.Contours.Count); // contorno externo + o furo
         Assert.Equal(8, d.Depths[1], 3);
-        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], []) { Depths = d.Depths };
+        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], PlanBank.Full) { Depths = d.Depths };
         PlanResult plan = AssistPlanner.Plan(input);
         CamOperationSpec hole = Assert.Single(plan.Operations, o => o.Kind == JobOpKind.Drilling);
         Assert.Equal(10, hole.Tool.Diameter, 2);
@@ -150,7 +150,7 @@ public class StepPlanSourceTests
     {
         TriangleMesh m = Block();
         StepPlanDrawing d = Read(m);
-        PlanResult plan = AssistPlanner.Plan(new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], []) { Depths = d.Depths });
+        PlanResult plan = AssistPlanner.Plan(new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], PlanBank.Full) { Depths = d.Depths });
         var job = new CamJob { Name = "STEP", ProgramNumber = 1001, WorkOffset = 54, Zero = JobZero.Legacy };
         job.Contours.Add(Contour.Rectangle(500, 500, 10, 10)); // contorno que já estava no trabalho
         int offset = job.Contours.Count;
@@ -209,19 +209,19 @@ public class StepPlanSourceTests
     {
         TriangleMesh m = Block();
         StepPlanDrawing d = Read(m);
-        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], []) { Depths = d.Depths };
+        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], PlanBank.Full) { Depths = d.Depths };
         PlanResult plan = AssistPlanner.Plan(input);
         Assert.True(plan.Ok, string.Join("; ", plan.Notes));
         var depths = PlanReview.DepthsOf(plan).ToDictionary(x => x.Key, x => x.Presumed);
         var heights = new PlanHeights(50, 2, 0);
 
-        PlanReviewResult fromModel = PlanReview.Review(plan, input, new HashSet<int> { 3, 4 }, depths, ReleaseStrategy.HeldBySetup, heights, null, null, depths.Keys.ToHashSet());
+        PlanReviewResult fromModel = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, heights, null, null, depths.Keys.ToHashSet());
         Assert.True(fromModel.Operations is not null, fromModel.Error);
         CamOperationSpec pocket = Assert.Single(fromModel.Operations!, o => o.Kind == JobOpKind.Pocket);
         Assert.DoesNotContain("depth", pocket.Origin!.Typed);
         Assert.Contains("heights", pocket.Origin.Typed);
 
-        PlanReviewResult typed = PlanReview.Review(plan, input, new HashSet<int> { 3, 4 }, depths, ReleaseStrategy.HeldBySetup, heights, null, null, new HashSet<int>());
+        PlanReviewResult typed = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, heights, null, null, new HashSet<int>());
         Assert.Contains("depth", Assert.Single(typed.Operations!, o => o.Kind == JobOpKind.Pocket).Origin!.Typed);
     }
 

@@ -177,7 +177,7 @@ public class SetupReviewTests
         // mudou só o raio da T1: só a linha dela é trocada
         setup.Tools[0].CornerRadius = 0.4;
         string changed = ProgramSetupHeader.Write(program, setup, MachineKind.Lathe, siemens: false);
-        Assert.Equal(["(FERRAMENTA T1 DESBASTE-EXTERNO DCMT11T308 R0.8 DIR REF PONTA SUP SDJCR2525M11)"], program.Split('\n').Except(changed.Split('\n')));
+        Assert.Equal(["(FERRAMENTA T1 DESBASTE-EXTERNO DCMT11T308 R0.8 DIR REF PONTA SUP SDJCR2525M11 F1)"], program.Split('\n').Except(changed.Split('\n')));
         Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO DCMT11T308 R0.4 SUP SDJCR2525M11)", changed, StringComparison.Ordinal);
     }
 }

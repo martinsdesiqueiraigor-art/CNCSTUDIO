@@ -150,20 +150,21 @@ public static class CamHandoffCode
     }
 
     /// <summary>
-    /// BANCO-01: "Atualizar o banco": as ferramentas do banco com o mesmo T e outro Ø passam a ter o Ø que o CAM usou, marcadas
-    /// "a conferir" (o resto do cadastro fica). T fora do banco não entra (use o banco ou o CAM). Null = nada a mudar.
+    /// BANCO-01: "Atualizar o banco": as ferramentas do banco com o F das ferramentas do pacote e outro Ø passam a ter o Ø que o CAM
+    /// usou, marcadas "a conferir" (o resto do cadastro fica). Ferramenta sem F ou F fora do banco não entra. Null = nada a mudar.
     /// </summary>
     public static ToolBank? BankWithCamDiameters(ToolBank? bank, CamHandoff? p)
     {
-        if (bank is null)
+        if (bank is null || p?.Machine == CamHandoff.Lathe)
         {
             return null;
         }
 
         ToolBank result = bank;
-        foreach ((int t, double d) in Diameters(p))
+        foreach (HandoffTool t in (p?.Tools ?? []).Where(t => t.Diameter > 0 && t.F is not null))
         {
-            if (result.Tools.FirstOrDefault(x => x.Number == t) is { } b && (b.Diameter is not { } old || Math.Abs(old - d) > 1e-6))
+            double d = t.Diameter;
+            if (result.Tools.FirstOrDefault(x => x.Number == t.F) is { } b && (b.Diameter is not { } old || Math.Abs(old - d) > 1e-6))
             {
                 result = result.With(b with { Diameter = d, ToCheck = true });
             }
@@ -268,13 +269,21 @@ public static class CamHandoffCode
     }
 
     /// <summary>
-    /// Ø por T do banco ativo da fresa, para o aviso 3 (UX-04h C: compara com o banco ativo, não com a tabela antiga). 0 = T fora do
-    /// banco, sem Ø, ou sem banco (nada a avisar). Inativa conta.
+    /// Ø do banco ativo da fresa para cada T do programa, para o aviso 3: o T do pacote leva ao F e o F à ferramenta do banco
+    /// (BANCO-T-01: o número do armário não é o T). 0 = ferramenta sem F, F fora do banco, sem Ø ou sem banco (nada a avisar). Inativa conta.
     /// </summary>
-    public static Func<int, double> BankDiameterOf(ToolBank? activeMillBank)
+    public static Func<int, double> BankDiameterOf(ToolBank? activeMillBank, CamHandoff? p)
     {
-        Dictionary<int, double> d = (activeMillBank?.Tools ?? []).Where(t => t.Diameter is not null)
-            .GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.First().Diameter!.Value);
+        var d = new Dictionary<int, double>();
+        // TORNO-BANCO-01: o F do torno é do banco do torno, não do armário da fresa: nada a comparar
+        foreach (HandoffTool t in p is { Machine: not CamHandoff.Lathe } ? p.Tools : [])
+        {
+            if (t.F is { } f && activeMillBank?.Tools.FirstOrDefault(x => x.Number == f)?.Diameter is { } diameter)
+            {
+                d.TryAdd(t.Number, diameter);
+            }
+        }
+
         return t => d.TryGetValue(t, out double v) ? v : 0;
     }
 

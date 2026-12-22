@@ -91,6 +91,11 @@ public partial class JobView : UserControl
         Tree.SelectionChanged += (_, _) =>
         {
             _holePanelOpen = false;
+            if (!_busy)
+            {
+                _validarOpen = false; // escolher algo na árvore fecha o Validar
+            }
+
             ShowTimes();
             UpdateStockScene();
             // linha de Geometria (só leitura): a seleção volta para a operação dona
@@ -321,6 +326,9 @@ public partial class JobView : UserControl
     /// <summary>Contornos para o Assist por desenho, na ordem de <see cref="PlanContourMap"/>.</summary>
     public IReadOnlyList<Contour> PlanContours => [.. PlanContourMap.Select(i => _job.Contours[i])];
 
+    /// <summary>Operações do trabalho, só para ler (o Assist vê quais T do magazine já estão ocupados; ASSIST-BANCO-01).</summary>
+    public IReadOnlyList<CamOperationSpec> PlanOperations => _job.Operations;
+
     /// <summary>Caixa do bruto para o Assist (espessura): bloco absoluto ou bloco por sobra completo; cilindro e tubo, null.</summary>
     public JobStock? Stock => CamJobStock.BlockBox(_job);
 
@@ -528,6 +536,7 @@ public partial class JobView : UserControl
     /// <summary>Troca o trabalho da tela pelo dado (abrir ou novo).</summary>
     private void LoadJob(CamJob j)
     {
+        _jobId++;
         _job.Name = j.Name;
         _job.Dialect = j.Dialect;
         _job.ProgramNumber = j.ProgramNumber;
@@ -565,6 +574,19 @@ public partial class JobView : UserControl
 
     /// <summary>Fixação do Trabalho aberto: o Assist lê daqui (fonte única).</summary>
     public JobFixture? Fixture => _job.Fixture;
+
+    /// <summary>ASSIST-FIXAR-01: a morsa escolhida no Assist entra na fixação vazia; a que o usuário já definiu fica como está.</summary>
+    public void SetFixtureIfEmpty(JobFixture fixture)
+    {
+        if (_job.Fixture is null)
+        {
+            _job.Fixture = fixture;
+            Refresh(keep: true);
+        }
+    }
+
+    /// <summary>Bruto resolvido, para o Assist conferir a morsa; null = não definido ou incompleto.</summary>
+    public StockSolid? StockSolidInfo => CamJobStock.Check(_job).Solid;
 
     /// <summary>Salva o trabalho; true = gravou (CAM-NOVO-01: aí o trabalho deixa de contar como alterado).</summary>
     private async Task<bool> SaveJob()
@@ -609,7 +631,7 @@ public partial class JobView : UserControl
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups, PaletteClick, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick, opsMenu: true));
         BuildBankSelector();
         UpdatePalette();
     }
@@ -634,7 +656,14 @@ public partial class JobView : UserControl
                 await SaveJob();
                 return;
             case HolesActionId:
+                _validarOpen = false;
                 OpenHolePanel();
+                return;
+            case ValidarActionId:
+                OpenValidar();
+                return;
+            case CamSheetFile.ActionId:
+                await OpenSetupSheet();
                 return;
         }
 
@@ -730,12 +759,13 @@ public partial class JobView : UserControl
     // ---------------------------------------------------------------- tela
 
     /// <summary>Refaz a árvore, o programa e a vista. <paramref name="op"/>: operação a deixar selecionada; <paramref name="keep"/>: manter a seleção atual.</summary>
-    /// <summary>Ao abrir o módulo ou mudar um banco: refaz o seletor do banco ativo, os avisos e o painel (o programa não muda).</summary>
+    /// <summary>Ao abrir o módulo ou mudar um banco: refaz o seletor do banco ativo, os avisos, a barra e o painel.</summary>
     public void RefreshBank()
     {
         FillBankSelector();
-        ShowWarnings();
-        if (SelectedOp() is not null)
+        ShowBuildOutput();
+        CheckFresh();
+        if (_validarOpen || SelectedOp() is not null)
         {
             BuildProps();
         }
@@ -823,21 +853,35 @@ public partial class JobView : UserControl
     /// <summary>CAM-ADAPT-01c: algum desbaste adaptativo com passe em Z maior que o corte da fresa: o programa não sai.</summary>
     private bool DepthBlocked => AdaptiveDepths().Any(d => d.Error is not null);
 
+    /// <summary>BANCO-T-01: operações com ferramenta que não vem do armário: o programa não sai.</summary>
+    private IReadOnlyList<(int Index, string Error)> CabinetErrors() => ToolBankPick.OutsideCabinet(_job, ActiveBank);
+
+    private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
+
+    private IEnumerable<JobBarItem> CabinetItems() => CabinetErrors().Select(e => new JobBarItem("pending", e.Error, () =>
+    {
+        SetTab(1);
+        GoToTree(t => t.Kind == "op" && t.Index == e.Index);
+    }));
+
     private void ShowBuildOutput()
     {
         ShowWarnings();
-        bool blocked = DepthBlocked;
+        bool deep = DepthBlocked;
+        bool blocked = deep || CabinetErrors().Count > 0;
         bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
         Output.Text = gcode ? _build.Program : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
         CodeTitle.Text = _startPending ? StartPendingTitle
-            : blocked ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
+            : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
+            : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
         // CAM-ADAPT-01c (achado no .exe): o erro de passe em Z também tira o "Pronto para gerar" da barra
-        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. PendingItems()];
+        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
         Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = gcode;
+        ProgramChanged?.Invoke();
     }
 
     /// <summary>
@@ -903,6 +947,13 @@ public partial class JobView : UserControl
         {
             CopyButton.IsEnabled = false;
             CodeTitle.Text = "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)";
+            return true;
+        }
+
+        if (CabinetErrors().Count > 0)
+        {
+            CopyButton.IsEnabled = false;
+            CodeTitle.Text = CabinetBlockedTitle;
             return true;
         }
 
@@ -1201,7 +1252,7 @@ public partial class JobView : UserControl
                 Order: CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField) ? int.MaxValue : o.Tool.Number,
                 T: CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField) ? "T?" : "T" + o.Tool.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 D: CamJobInfo.Unknown(o, CamJobInfo.DiameterField) ? "Ø?" : "Ø" + o.Tool.Diameter.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
-                Name: o.Tool.Name ?? ""))
+                Name: (o.Tool.F is { } f ? $"F{f} " : "") + (o.Tool.Name ?? "")))
             .GroupBy(x => (x.T, x.D))
             .Select(g => g.First())
             .OrderBy(x => x.Order)

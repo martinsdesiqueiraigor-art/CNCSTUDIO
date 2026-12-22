@@ -122,7 +122,7 @@ public partial class MainWindow
     {
         MachineSettings table = _settings.ToMachineSettings(null);
         // aviso 3 (UX-04h C): o Ø do CAM contra o banco ativo da fresa (o mesmo do Trabalho); o banco não é alterado
-        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId));
+        Func<int, double> bankOf = CamHandoffCode.BankDiameterOf(ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId), _active.CamPackage);
         return CamHandoffCode.Notices(_active.CamPackage, _active.CamReadWarning, _active.Setup, Editor.Text, bankOf, table.WorkOffsets);
     }
 
@@ -169,6 +169,23 @@ public partial class MainWindow
                 row.Children.Add(text);
             }
 
+            CamNotes.Children.Add(note);
+        }
+
+        // BANCO-T-01: T sem Ø nenhum (a simulação usa o padrão); o Setup resolve, pelo armário ou digitando
+        if (CurrentAnalysis?.ToolsWithoutDiameter is { Count: > 0 } unknown)
+        {
+            Border note = UiKit.StatusNote($"Sem Ø no programa nem no Setup: {string.Join(", ", unknown.Select(t => "T" + t))}. "
+                + $"A simulação usa o Ø padrão de {_settings.DefaultToolDiameter.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} mm.", "pending");
+            note.Padding = new Thickness(8, 4);
+            var open = new Button { Content = "Abrir Setup", Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            open.Click += (_, _) => OpenSetupAt(Setup.SetupPanel.StepTools);
+            var row = new DockPanel();
+            DockPanel.SetDock(open, Dock.Right);
+            TextBlock text = (TextBlock)note.Child!;
+            note.Child = row;
+            row.Children.Add(open);
+            row.Children.Add(text);
             CamNotes.Children.Add(note);
         }
 

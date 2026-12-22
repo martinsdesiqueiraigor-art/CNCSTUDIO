@@ -1,0 +1,6 @@
+## Dependências (baixadas pelo gerenciador de componentes da Espressif na primeira compilação)
+dependencies:
+  idf: ">=5.5"
+  waveshare/esp32_p4_wifi6_touch_lcd_4_3: "==1.0.1"
+  lvgl/lvgl: "9.5.0"
+  espressif/usb_host_msc: "^1.1.3"

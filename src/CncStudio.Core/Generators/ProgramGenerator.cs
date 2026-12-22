@@ -6,10 +6,13 @@ namespace CncStudio.Core.Generators;
 /// <summary>Como o programa gerado chama o ciclo: tudo calculado (G-code simples) ou G65 com a macro junto.</summary>
 public enum GeneratorOutput
 {
-    /// <summary>Cada posição e passe escritos (G81/G83 ou G01); roda em qualquer controle Fanuc, sem macro instalada.</summary>
+    /// <summary>Cada posição e passe escritos (ciclo de furação ou G01); roda sem macro instalada no controle.</summary>
     Plain,
 
-    /// <summary>Chamada G65 P90xx com os argumentos, seguida da macro no mesmo arquivo (precisa de macro B no controle).</summary>
+    /// <summary>
+    /// O próprio controle calcula. Fanuc: chamada G65 P90xx seguida da macro no mesmo arquivo (precisa de macro B).
+    /// Siemens: dados em parâmetros R no começo do programa.
+    /// </summary>
     MacroCall,
 }
 
@@ -40,7 +43,7 @@ public sealed record GeneratorResult(string Program, IReadOnlyList<string> Error
 
 /// <summary>
 /// Gerador de programa a partir de um formulário. Cada gerador sabe validar os valores, escrever o programa
-/// pronto (<see cref="GeneratorOutput.Plain"/>) e escrever a chamada G65 com a macro (<see cref="GeneratorOutput.MacroCall"/>).
+/// pronto (<see cref="GeneratorOutput.Plain"/>) e a versão calculada no controle (<see cref="GeneratorOutput.MacroCall"/>).
 /// A prévia 3D é o próprio programa gerado passando pelo analisador e pelo simulador do editor.
 /// </summary>
 public abstract class ProgramGenerator
@@ -56,7 +59,7 @@ public abstract class ProgramGenerator
     /// <summary>Campos de texto do formulário (a maioria dos geradores não tem).</summary>
     public virtual IReadOnlyList<GeneratorTextParameter> TextParameters => [];
 
-    /// <summary>Se o gerador também sabe escrever a chamada G65 com a macro (senão a tela só oferece o programa pronto).</summary>
+    /// <summary>Se o gerador também sabe escrever a versão calculada no controle (senão a tela só oferece o programa pronto).</summary>
     public virtual bool SupportsMacro => true;
 
     /// <summary>Valores iniciais do formulário.</summary>
@@ -91,11 +94,11 @@ public abstract class ProgramGenerator
         return errors;
     }
 
-    public GeneratorResult Generate(IReadOnlyDictionary<string, double> values, GeneratorOutput output) =>
-        Generate(values, TextParameters.ToDictionary(t => t.Id, t => t.Default), output);
+    public GeneratorResult Generate(IReadOnlyDictionary<string, double> values, GeneratorOutput output, GeneratorControl control = GeneratorControl.Fanuc) =>
+        Generate(values, TextParameters.ToDictionary(t => t.Id, t => t.Default), output, control);
 
     /// <summary>Gera com os campos numéricos e os de texto.</summary>
-    public GeneratorResult Generate(IReadOnlyDictionary<string, double> values, IReadOnlyDictionary<string, string> texts, GeneratorOutput output)
+    public GeneratorResult Generate(IReadOnlyDictionary<string, double> values, IReadOnlyDictionary<string, string> texts, GeneratorOutput output, GeneratorControl control = GeneratorControl.Fanuc)
     {
         values = WithDefaultTop(values);
         List<string> errors = [.. Validate(values)];
@@ -104,15 +107,15 @@ public abstract class ProgramGenerator
             errors.AddRange(ValidateTexts(values, texts));
         }
 
-        return errors.Count > 0 ? new GeneratorResult("", errors) : new GeneratorResult(BuildWithTexts(values, texts, output), []);
+        return errors.Count > 0 ? new GeneratorResult("", errors) : new GeneratorResult(BuildWithTexts(values, texts, output, control), []);
     }
 
     /// <summary>Confere os campos de texto (só os geradores que têm texto usam).</summary>
     protected virtual IEnumerable<string> ValidateTexts(IReadOnlyDictionary<string, double> values, IReadOnlyDictionary<string, string> texts) => [];
 
     /// <summary>Escreve o programa com os textos; por padrão ignora os textos.</summary>
-    protected virtual string BuildWithTexts(IReadOnlyDictionary<string, double> values, IReadOnlyDictionary<string, string> texts, GeneratorOutput output) =>
-        Build(values, output);
+    protected virtual string BuildWithTexts(IReadOnlyDictionary<string, double> values, IReadOnlyDictionary<string, string> texts, GeneratorOutput output, GeneratorControl control) =>
+        Build(values, output, control);
 
     /// <summary>Valores salvos antes do Z inicial existir não trazem o "W": vale o padrão (topo em Z0).</summary>
     private IReadOnlyDictionary<string, double> WithDefaultTop(IReadOnlyDictionary<string, double> values)
@@ -129,7 +132,7 @@ public abstract class ProgramGenerator
     /// <summary>Regras entre campos (ex.: bolsão maior que a fresa); os campos já passaram pela faixa.</summary>
     protected abstract IEnumerable<string> ValidateRules(IReadOnlyDictionary<string, double> values);
 
-    protected abstract string Build(IReadOnlyDictionary<string, double> values, GeneratorOutput output);
+    protected abstract string Build(IReadOnlyDictionary<string, double> values, GeneratorOutput output, GeneratorControl control);
 
     /// <summary>Texto da macro B (mesmo arquivo de samples/macros/geradores, embutido no Core).</summary>
     protected static string MacroText(string fileName)
@@ -145,40 +148,65 @@ public abstract class ProgramGenerator
         return reader.ReadToEnd().Replace("\r\n", "\n").Trim();
     }
 
-    /// <summary>Número no formato Fanuc, com ponto decimal (50.), até 3 casas e sem zeros à direita.</summary>
-    protected static string Word(char letter, double value) => letter + Num(value);
+    /// <summary>Medida para o comentário da ferramenta ("10", "6.35").</summary>
+    protected static string Whole(double value) => Math.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);
 
-    protected static string Num(double value)
+    /// <summary>Rodapé, fecha o arquivo e devolve o texto.</summary>
+    private protected static string Finish(ProgramWriter nc)
     {
-        double rounded = Math.Round(value, 3);
-        if (rounded == 0)
+        nc.Footer();
+        if (nc is FanucProgramWriter)
         {
-            rounded = 0; // evita "-0."
+            nc.Raw("%");
         }
 
-        string s = rounded.ToString("0.###", CultureInfo.InvariantCulture);
-        return s.Contains('.') ? s : s + ".";
+        return nc.ToString();
     }
 
-    /// <summary>Uma linha de programa: comando seguido das palavras ("G01 X10. Y5. F100.").</summary>
-    protected static void Line(StringBuilder sb, string command, params (char Letter, double Value)[] words)
+    /// <summary>Fanuc: chamada G65 com as palavras na ordem dada, seguida do rodapé e da macro embutida (programa único).</summary>
+    private protected static string MacroProgram(ProgramWriter nc, int macro, string macroFile, params (char Letter, double Value)[] words)
     {
-        sb.Append(command);
-        foreach ((char letter, double value) in words)
+        nc.Line($"G65 P{macro}", words);
+        nc.Footer();
+        nc.Raw("");
+        nc.Raw(MacroText(macroFile).Trim('%').Trim());
+        nc.Raw("%");
+        return nc.ToString();
+    }
+
+    private const string ProgramMark = "; --- PROGRAMA ---";
+
+    /// <summary>
+    /// Siemens: dados em parâmetros R no começo, conferência e programa calculado no controle, num arquivo só. O modelo
+    /// (samples/macros/geradores/siemens) traz os dados com {Id} no lugar do valor; aqui entram os valores, o cabeçalho e a parada
+    /// por parâmetro inválido, que vem antes de qualquer movimento.
+    /// </summary>
+    private protected static string SiemensParametric(string title, string file, IReadOnlyDictionary<string, double> values, string toolNote)
+    {
+        string text = MacroText(file);
+        foreach ((string id, double value) in values)
         {
-            sb.Append(' ').Append(Word(letter, value));
+            text = text.Replace("{" + id + "}", Whole(value), StringComparison.Ordinal);
         }
 
-        sb.Append('\n');
-    }
-
-    /// <summary>Chamada G65 com as palavras na ordem dada, seguida do rodapé e da macro embutida (programa único).</summary>
-    protected static string MacroProgram(StringBuilder header, int macro, string macroFile, params (char Letter, double Value)[] words)
-    {
-        Line(header, $"G65 P{macro}", words);
-        Footer(header);
-        header.Append('\n').Append(MacroText(macroFile).Trim('%').Trim()).Append('\n').Append('%').Append('\n');
-        return header.ToString();
+        int program = text.IndexOf(ProgramMark, StringComparison.Ordinal);
+        var nc = new SiemensProgramWriter();
+        nc.Title(title);
+        nc.Raw(text[..program].Trim());
+        nc.Raw("GOTOF INICIO");
+        nc.Raw("ERRO:");
+        nc.Raw("MSG(\"PARAMETRO INVALIDO\")");
+        nc.Raw("M0");
+        nc.Raw("GOTOF FIM");
+        nc.Raw(ProgramMark);
+        nc.Raw("INICIO:");
+        nc.Start((int)Math.Round(values["T"]), values["S"], toolNote);
+        nc.Raw(text[(program + ProgramMark.Length)..].Trim());
+        nc.Raw("G0 Z50");
+        nc.Raw("M5");
+        nc.Raw("FIM:");
+        nc.Raw("M30");
+        return nc.ToString();
     }
 
     /// <summary>Gira o ponto (u, v) pelo ângulo (graus) e soma ao centro (cx, cy).</summary>
@@ -192,24 +220,4 @@ public abstract class ProgramGenerator
     protected static string Fmt(double value) => Math.Round(value, 3).ToString("0.###", CultureInfo.GetCultureInfo("pt-BR"));
 
     private static string Unit(GeneratorParameter p) => p.Unit.Length == 0 ? "" : " " + p.Unit;
-
-    /// <summary>Abre e fecha o arquivo: cabeçalho comum de um programa Fanuc de fresa.</summary>
-    protected static void Header(StringBuilder sb, string title, int program, int tool, double speed, string toolNote)
-    {
-        sb.Append('%').Append('\n');
-        sb.Append('O').Append(program.ToString(CultureInfo.InvariantCulture)).Append(" (").Append(title).Append(")\n");
-        sb.Append("(RASCUNHO GERADO PELO CASILLAS CODE - CONFIRA ANTES DE USAR NA MAQUINA)\n");
-        sb.Append("G21 G17 G40 G49 G80 G90 G94\n");
-        sb.Append("G54\n");
-        sb.Append('T').Append(tool.ToString(CultureInfo.InvariantCulture)).Append(" M06 (").Append(toolNote).Append(")\n");
-        sb.Append("G43 H").Append(tool.ToString(CultureInfo.InvariantCulture)).Append(" Z50.\n");
-        sb.Append(Word('S', speed).TrimEnd('.')).Append(" M03\n");
-    }
-
-    protected static void Footer(StringBuilder sb)
-    {
-        sb.Append("G00 Z50.\n");
-        sb.Append("M05\n");
-        sb.Append("M30\n");
-    }
 }

@@ -46,6 +46,7 @@ public sealed class DncPanel : UserControl
     internal readonly ComboBox ProfileBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Perfil: nenhum (crie um para a máquina)" };
     private readonly Button _editButton = new() { Content = "Editar perfil" };
     private readonly Button _newButton = new() { Content = "+ Novo" };
+    private readonly Button _exportButton = new() { Content = "Exportar para a caixa…" };
     private readonly Grid _summary = new() { ColumnDefinitions = new ColumnDefinitions("110,*,110,*"), Margin = new Thickness(0, 10, 0, 0) };
     private readonly StackPanel _editRows = new() { Spacing = 6, Margin = new Thickness(0, 10, 0, 0) };
     private readonly TextBlock _missing = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0) };
@@ -109,6 +110,7 @@ public sealed class DncPanel : UserControl
         };
         _editButton.Click += (_, _) => { _editing = !_editing; RefreshProfile(); };
         _newButton.Click += (_, _) => NewProfile();
+        _exportButton.Click += async (_, _) => await ExportProfilesAsync();
         SendButton.Click += async (_, _) => await SendAsync();
         StopButton.Click += (_, _) => _cancel?.Cancel();
         ReceiveButton.Click += async (_, _) =>
@@ -163,7 +165,7 @@ public sealed class DncPanel : UserControl
         portRow.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _portDot, PortBox } });
 
         var profileRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var profileRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 0, 0), Children = { _editButton, _newButton } };
+        var profileRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 0, 0), Children = { _editButton, _newButton, _exportButton } };
         DockPanel.SetDock(profileRight, Dock.Right);
         profileRow.Children.Add(profileRight);
         profileRow.Children.Add(ProfileBox);
@@ -388,6 +390,7 @@ public sealed class DncPanel : UserControl
             Summary(1, 2, "Início e fim", (p.Marker == DncMarker.Percent ? "%" : "nada") + $" · {p.LeaderNulls} nulos antes" + (p.SiemensHeader == true ? " · cabeçalho Siemens" : ""));
             Summary(2, 0, "Recepção", p.ReceiveEnd == DncReceiveEnd.Marker ? "termina no 2º %" : $"termina com {p.SilenceSeconds} s de silêncio");
             Summary(2, 2, "Bloco", $"{p.BlockSize} bytes · aviso de pausa {p.PauseWarningSeconds} s");
+            Summary(3, 0, "Gotejamento", DripText(p.DripFeed) ?? "a definir");
         }
 
         if (p is not null && editing)
@@ -413,6 +416,28 @@ public sealed class DncPanel : UserControl
             _ => "abre numa aba nova; nunca grava por cima.",
         };
         RefreshSend();
+    }
+
+    private static string? DripText(bool? drip) => drip switch { true => "sim (executa enquanto recebe)", false => "não (grava na memória)", _ => null };
+
+    /// <summary>Grava todos os perfis em casillas-dnc.json, para copiar na raiz do pendrive da caixa DNC.</summary>
+    private async Task ExportProfilesAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
+        Avalonia.Platform.Storage.IStorageFile? file = await storage.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Exportar perfis para a caixa DNC (raiz do pendrive)",
+            SuggestedFileName = "casillas-dnc.json",
+            DefaultExtension = "json",
+            FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("Perfis da caixa DNC") { Patterns = ["*.json"] }],
+        });
+        if (file is null) return;
+        await using System.IO.Stream stream = await file.OpenWriteAsync();
+        stream.SetLength(0);
+        await using var writer = new System.IO.StreamWriter(stream);
+        await writer.WriteAsync(DncProfileJson.Serialize(_profiles));
+        SetText(_portStatus, $"{_profiles.Profiles.Count} perfil(is) exportado(s) para {file.Name}. Copie na raiz do pendrive da caixa.", Res("ReadyBrush", "#3DBE6A"));
+        _portStatus.IsVisible = true;
     }
 
     private void Summary(int row, int column, string label, string value)
@@ -464,6 +489,9 @@ public sealed class DncPanel : UserControl
         {
             Number(p, "Silêncio (s)", p.SilenceSeconds, v => p.SilenceSeconds = v, "segundos sem nada que encerram");
         }
+
+        Choice(p, "Gotejamento", DripText(p.DripFeed),
+            [("não (grava na memória)", () => p.DripFeed = false), ("sim (executa enquanto recebe)", () => p.DripFeed = true)], "usado pela caixa DNC; o envio daqui é o mesmo");
 
         var delete = new Button { Content = "Excluir este perfil", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
         delete.Click += (_, _) =>

@@ -183,6 +183,9 @@ public sealed record BankTool(int Number)
     public double? OverallLength { get; init; }
     public double? HolderDiameter { get; init; }
     public double? HolderLength { get; init; }
+
+    /// <summary>CAM-SUPORTE-01: balanço, quanto a ferramenta fica para fora do porta (da ponta até a face do porta), em mm. Só fresa.</summary>
+    public double? StickOut { get; init; }
     public double? CornerRadius { get; init; }
     public double? TipAngle { get; init; }
 
@@ -250,6 +253,9 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
 
     public static int MaxNumber(ToolBankMachine machine) => machine == ToolBankMachine.Mill ? 9999 : 99;
 
+    /// <summary>BANCO-T-01: como o número aparece: F no banco da fresa (armário), T no do torno.</summary>
+    public static string Letter(ToolBankMachine machine) => "F";
+
     /// <summary>Id novo para um banco criado pelo usuário (só letras minúsculas e números, serve de nome de arquivo).</summary>
     public static string NewId() => Guid.NewGuid().ToString("N");
 
@@ -290,12 +296,12 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
     {
         if (Tools.FirstOrDefault(t => t.Number == number) is not { } source)
         {
-            return (null, null, $"T{number} não existe neste banco.");
+            return (null, null, $"{Letter(Machine)}{number} não existe neste banco.");
         }
 
         if (NextFreeNumber(number) is not { } free)
         {
-            return (null, null, $"Não há T livre neste banco (vai de 1 a {MaxNumber(Machine)}).");
+            return (null, null, $"Não há {Letter(Machine)} livre neste banco (vai de 1 a {MaxNumber(Machine)}).");
         }
 
         const string suffix = " (cópia)";
@@ -307,7 +313,7 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
     /// <summary>Motivo de não aceitar <paramref name="tool"/> no banco (null = aceita). <paramref name="replacing"/>: T que ela substitui.</summary>
     public string? CanAdd(BankTool tool, int? replacing = null) =>
         Tools.Any(t => t.Number == tool.Number && t.Number != replacing)
-            ? $"T{tool.Number} já existe neste banco."
+            ? $"{Letter(Machine)}{tool.Number} já existe neste banco."
             : ToolError(Machine, tool);
 
     /// <summary>Null quando o banco inteiro é válido; senão, o primeiro problema (em português).</summary>
@@ -328,7 +334,7 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
         {
             if (!seen.Add(tool.Number))
             {
-                return $"T{tool.Number} repetido no banco.";
+                return $"{Letter(Machine)}{tool.Number} repetido no banco.";
             }
 
             if (ToolError(Machine, tool) is { } error)
@@ -347,10 +353,10 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
         string where = machine == ToolBankMachine.Mill ? "fresa" : "torno";
         if (tool.Number < 1 || tool.Number > max)
         {
-            return $"T{tool.Number}: no banco de {where} o T vai de 1 a {max}.";
+            return $"{Letter(machine)}{tool.Number}: no banco de {where} o {Letter(machine)} vai de 1 a {max}.";
         }
 
-        string t = $"T{tool.Number}";
+        string t = $"{Letter(machine)}{tool.Number}";
         if (tool.Type is { } type && (!Enum.IsDefined(type) || !BankToolTypes.Accepts(machine, type)))
         {
             return $"{t}: este tipo não é de {where}.";
@@ -361,7 +367,7 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
             return $"{t}: texto longo demais.";
         }
 
-        if (!Positive(tool.Diameter, tool.CuttingLength, tool.OverallLength, tool.HolderDiameter, tool.HolderLength,
+        if (!Positive(tool.Diameter, tool.CuttingLength, tool.OverallLength, tool.HolderDiameter, tool.HolderLength, tool.StickOut,
                 tool.InsertWidth, tool.Rpm, tool.FeedXY, tool.FeedZ))
         {
             return $"{t}: as medidas e os dados de corte precisam ser maiores que zero.";

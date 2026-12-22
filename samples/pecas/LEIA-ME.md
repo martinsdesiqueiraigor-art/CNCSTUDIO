@@ -27,4 +27,4 @@ Torno: bruto Ø50 × 70, zero na face, X em diâmetro.
 ## Limites conhecidos
 - Furação frontal fora do centro e chanfro com ferramenta cônica ficaram de fora: o simulador só modela ferramenta de topo reto na fresa (sem setup) e não há ferramenta acionada no torno.
 - Nos ciclos de desbaste (G71, CYCLE95) o simulador pode marcar como "rápido no material" os afastamentos que o próprio ciclo gera; é artefato da ferramenta pontual, igual ao que acontece em `samples/exemplos`.
-- O canal do torno é simulado com largura de ponta (sem os 3 mm da pastilha).
+- Estes programas não trazem as ferramentas no cabeçalho: sem cadastro no Setup, o torno é simulado só pela ponta (canal sem os 3 mm da pastilha). Com a ferramenta cadastrada, vale a forma dela.

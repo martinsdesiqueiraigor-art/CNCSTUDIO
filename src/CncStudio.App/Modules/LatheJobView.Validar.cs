@@ -17,7 +17,8 @@ public partial class LatheJobView
 
     /// <summary>Grupo da faixa só do torno (fica na tela, não no Core: <c>LathePaletteMissingTests</c> fixa os grupos de operação).</summary>
     private static readonly CamPaletteGroup ConferirGroup = new("conferir", "Conferir", true,
-        [CamPaletteItem.File("validar", "Validar", "validar", "validar", "Confere o trabalho: bruto, castanha, folga, operações e G00 no material. Não trava nada.")]);
+        [CamPaletteItem.File("validar", "Validar", "validar", "validar", "Confere o trabalho: bruto, castanha, folga, operações e G00 no material. Não trava nada."),
+         CamPaletteItem.File(CamSheetFile.ActionId, "Folha de setup", "folha", CamSheetFile.ActionId, CamSheetFile.Hint)]);
 
     private void OpenValidar()
     {
@@ -29,14 +30,12 @@ public partial class LatheJobView
     private void ValidarProps()
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
-        // CODE-TORNO-01: G00 no material, suporte e aresta de trás pela simulação do programa gerado (forma das ferramentas do cabeçalho)
-        Core.Simulation.TurningCheckResult? shape = _build.Ok && _build.Program.Length > 0 ? LatheJobValidation.ShapeChecks(_build.Program, _job.Dialect) : null;
-        IReadOnlyList<LatheCheckItem> items = LatheJobValidation.Check(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank, shape?.Rapids, shape);
+        IReadOnlyList<LatheCheckItem> items = ValidarItems();
         bool clean = items.All(x => x.State == LatheCheckState.Ok);
         PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
         foreach (LatheCheckItem item in items)
         {
-            PropsPanel.Children.Add(CheckRow(item));
+            PropsPanel.Children.Add(CamShell.CheckRow(item, Go(item)));
         }
 
         PropsPanel.Children.Add(Note(LatheJobValidation.Legend));
@@ -49,29 +48,28 @@ public partial class LatheJobView
         PropsPanel.Children.Add(close);
     }
 
-    private Control CheckRow(LatheCheckItem item)
+    private IReadOnlyList<LatheCheckItem> ValidarItems()
     {
-        (string mark, string kind) = item.State switch
+        // CODE-TORNO-01: G00 no material, suporte e aresta de trás pela simulação do programa gerado (forma das ferramentas do cabeçalho)
+        Core.Simulation.TurningCheckResult? shape = _build.Ok && _build.Program.Length > 0 ? LatheJobValidation.ShapeChecks(_build.Program, _job.Dialect) : null;
+        return LatheJobValidation.Check(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank, shape?.Rapids, shape);
+    }
+
+    /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>
+    private async Task OpenSetupSheet()
+    {
+        if (!_build.Ok || _build.Program.Length == 0 || BankBlocked)
         {
-            LatheCheckState.Ok => ("✓", "ok"),
-            LatheCheckState.Warning => ("!", "pending"),
-            _ => ("✗", "bad"),
-        };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
-        var badge = new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top };
-        var body = new StackPanel { Spacing = 2 };
-        body.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-        if (item.State != LatheCheckState.Ok && Go(item) is { } go)
-        {
-            var link = new Button { Content = "Ir ao campo", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
-            link.Click += (_, _) => go();
-            body.Children.Add(link);
+            Errors.Text = "• Folha de setup: complete o trabalho primeiro (ela só sai quando o programa pode ser gerado).";
+            return;
         }
 
-        Grid.SetColumn(body, 1);
-        grid.Children.Add(badge);
-        grid.Children.Add(body);
-        return grid;
+        string program = _build.Program;
+        var ops = _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name)).ToList();
+        bool siemens = _job.Dialect == CamDialect.Siemens;
+        Errors.Text = "• Montando a folha de setup…";
+        Dictionary<int, TimeSpan?> times = await Task.Run(() => CamOpTimes.Estimate(program, ops, siemens, true));
+        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Lathe(_job, MachineSource?.Invoke()?.Name, times, ValidarItems(), DateTime.Now), _job.Name);
     }
 
     /// <summary>Aonde "Ir ao campo" leva: cartão da Preparação ou a operação na árvore.</summary>

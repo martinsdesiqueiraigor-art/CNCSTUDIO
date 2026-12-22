@@ -157,7 +157,7 @@ public class TornoFerr01Tests
     public void Cabecalho_escreve_pastilha_broca_e_bedame()
     {
         LatheTool pastilha = ToolBankPick.ApplyLathe(LatheJobInfo.NewOperation(LatheOpKind.Facing, false), T2() with { HolderCode = "MVJNR2525M16", Reference = null }).Tool;
-        Assert.Equal("FERRAMENTA T2 DESBASTE-EXTERNO VNMG160404 R0.4 DIR SUP MVJNR2525M16", CamHandoffProgram.LatheToolNote(pastilha));
+        Assert.Equal("FERRAMENTA T2 DESBASTE-EXTERNO VNMG160404 R0.4 DIR SUP MVJNR2525M16 F2", CamHandoffProgram.LatheToolNote(pastilha));
         var broca = new LatheTool(6) { Type = BankToolType.Drill, Diameter = 12, TipAngle = 118 };
         Assert.Equal("FERRAMENTA T6 BROCA D12 A118", CamHandoffProgram.LatheToolNote(broca));
         var bedame = new LatheTool(3) { Type = BankToolType.PartExternal, InsertWidth = 3, Reference = LatheToolReference.FrontEdge };
