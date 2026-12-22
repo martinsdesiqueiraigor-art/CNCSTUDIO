@@ -179,7 +179,15 @@ public sealed partial class AssistView : UserControl
 
         Redraw();
         RefreshDrawingText(); // ao abrir o módulo: o Trabalho fresa pode ter aberto um DXF ou um trabalho salvo desde a última vez
-        SyncThickness(fill: false); // espessura que veio do trabalho anterior não sobra (o valor inicial e o digitado ficam)
+        SyncThickness(fill: false); // espessura que veio do trabalho anterior não sobra (o digitado fica)
+        if (CheckPlanStillValid() is { } stale)
+        {
+            InvalidatePlan(stale); // o armário também pode ter mudado
+        }
+        else if (_plan is not null)
+        {
+            RefreshPlanApply(); // o trabalho pode ter ocupado um T do plano
+        }
     }
 
     // ---------------------------------------------------------------- campos
