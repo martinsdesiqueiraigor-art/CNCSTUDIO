@@ -232,6 +232,20 @@ public partial class MainWindow
             Cam.ApplyPlan(operations);
             ShowModule("cam");
         };
+        // ASSIST-TORNO-01: o Trabalho torno aberto e o mesmo banco ativo que o CAM usa
+        Assist.LatheJobSource = () => Cam.LatheJob.Job;
+        Assist.LatheBank = () => ToolBankPick.ActiveLatheBank(_settings.Banks, _settings.ActiveLatheBankId);
+        Assist.ApplyLathePlan = async operations =>
+        {
+            if (!await Cam.LatheJob.ReplaceOperationsAsync(operations))
+            {
+                return false;
+            }
+
+            Cam.ShowLatheJob();
+            ShowModule("cam");
+            return true;
+        };
         Assist.QuoteSource = () => _settings.Quote;
         Assist.SaveQuote = () => _settings.Save();
         Assist.ProgramSource = () => CurrentAnalysis is { } a ? (a.Statistics.TotalTime, a.Statistics.ToolChanges, _active.DisplayName) : null;
