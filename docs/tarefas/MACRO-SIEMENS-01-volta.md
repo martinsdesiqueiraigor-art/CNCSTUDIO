@@ -22,7 +22,7 @@
 - No CYCLE83 o simulador conta a primeira picada do topo da peça; no G83, do plano R. O fundo é o mesmo.
 - O desktop não lembra o último controle: abre em Fanuc, como já fazia com a Saída.
 - F1 não se aplica: esta ficha não mexe no CAM.
-- Achado para outra ficha: o CAM em Siemens escreve D igual ao T (`CamPost.cs`).
+- O achado do D igual ao T no CAM em Siemens já foi corrigido no `dev` (CAM-SIEMENS-D1).
 
 **Como validar:**
 1. No Macro, escolher Siemens e "Programa pronto", gerar e simular.
