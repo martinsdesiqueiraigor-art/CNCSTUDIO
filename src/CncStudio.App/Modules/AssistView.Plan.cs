@@ -149,6 +149,12 @@ public sealed partial class AssistView
                     return;
                 }
 
+                List<string> notes = [.. review.Notes, .. ViseNotes()];
+                if (ViseFixture() is { } fixture)
+                {
+                    SetPlanFixture?.Invoke(fixture);
+                }
+
                 if (_useStep && PlanStepDrawing?.Invoke() is { } stepDrawing)
                 {
                     ApplyStepPlan!(stepDrawing.Contours, review.Operations!);
@@ -159,7 +165,7 @@ public sealed partial class AssistView
                 }
 
                 RememberLeftOut(plan, _useStep ? PlanStepDrawing?.Invoke() : null);
-                string applied = $"✓ {review.Operations!.Count} operações adicionadas ao Trabalho fresa." + string.Concat(review.Notes.Select(n => "\n• " + n));
+                string applied = $"✓ {review.Operations!.Count} operações adicionadas ao Trabalho fresa." + string.Concat(notes.Select(n => "\n• " + n));
                 _planApply.IsEnabled = false;
                 _plan = null;
                 ClearPlanTools();
@@ -262,6 +268,7 @@ public sealed partial class AssistView
         _drillExit = null;
         _rpmAdjust.Clear();
         _planDepthsPanel.Children.Clear();
+        ClearVise(); // como as alturas: plano novo, dados digitados de novo
     }
 
     private PlanReviewResult ReviewNow()
@@ -273,7 +280,7 @@ public sealed partial class AssistView
 
         (PlanInput? input, string? error) = BuildPlanInput();
         return input is null ? new PlanReviewResult(null, error) : PlanReview.Review(plan, input, _positions, _reviewedDepths, _release,
-            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke(), _modelDepthKeys, _drillExit);
+            _zValues is [{ } safe, { } clearance, { } top] ? new PlanHeights(safe, clearance, top) : null, _rpmAdjust, PlanFixture?.Invoke() ?? ViseFixture(), _modelDepthKeys, _drillExit);
     }
 
     private readonly StackPanel _planMissing = new() { Spacing = 3 };
@@ -281,6 +288,7 @@ public sealed partial class AssistView
     private void RefreshPlanApply()
     {
         RefreshFixtureText();
+        RefreshVise();
         _planApply.IsEnabled = _plan is { Ok: true } && ReviewNow().Ok;
         _planMissing.Children.Clear();
         if (_plan is { Ok: true } plan && BuildPlanInput().Input is { } input)
@@ -397,7 +405,7 @@ public sealed partial class AssistView
     private void AddHeightsFields(PlanResult plan)
     {
         _planDepthsPanel.Children.Add(new TextBlock { Text = "Alturas Z (mm)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        _planDepthsPanel.Children.Add(Muted("Topo da peça, aproximação e Z seguro, na coordenada do seu zero-peça. O Assist não verifica morsa, grampos nem castanhas."));
+        _planDepthsPanel.Children.Add(Muted("Topo da peça, aproximação e Z seguro, na coordenada do seu zero-peça. Estas alturas não são conferidas contra morsa, grampos nem castanhas."));
         CamLevels sample = plan.Operations[0].Levels;
         (string Name, double Presumed)[] fields = [("Z seguro", sample.SafeZ), ("Aproximação", sample.ClearanceZ), ("Topo da peça", sample.TopZ)];
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -490,6 +498,7 @@ public sealed partial class AssistView
         AddHeightsFields(plan);
         AddDrillExitField(plan, input);
         _planDepthsPanel.Children.Add(_planFixture);
+        _planDepthsPanel.Children.Add(VisePanel());
         if (PlanReview.ReleaseOperationIndex(plan) >= 0)
         {
             AddReleaseChoice();

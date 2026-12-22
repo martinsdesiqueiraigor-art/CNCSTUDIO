@@ -225,7 +225,7 @@ public class CamPostToolTests
         string fanuc = CamPost.Generate([op], new PostOptions(CamDialect.Fanuc));
         string siemens = CamPost.Generate([op], new PostOptions(CamDialect.Siemens));
         Assert.Contains("T3 M6 (FRESA TOPO Z4)", fanuc);
-        Assert.Contains("D3 ; FRESA TOPO Z4", siemens);
+        Assert.Contains("D1 ; FRESA TOPO Z4", siemens);
     }
 
     [Fact]

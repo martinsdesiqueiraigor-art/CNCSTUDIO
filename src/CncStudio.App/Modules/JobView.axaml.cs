@@ -575,6 +575,19 @@ public partial class JobView : UserControl
     /// <summary>Fixação do Trabalho aberto: o Assist lê daqui (fonte única).</summary>
     public JobFixture? Fixture => _job.Fixture;
 
+    /// <summary>ASSIST-FIXAR-01: a morsa escolhida no Assist entra na fixação vazia; a que o usuário já definiu fica como está.</summary>
+    public void SetFixtureIfEmpty(JobFixture fixture)
+    {
+        if (_job.Fixture is null)
+        {
+            _job.Fixture = fixture;
+            Refresh(keep: true);
+        }
+    }
+
+    /// <summary>Bruto resolvido, para o Assist conferir a morsa; null = não definido ou incompleto.</summary>
+    public StockSolid? StockSolidInfo => CamJobStock.Check(_job).Solid;
+
     /// <summary>Salva o trabalho; true = gravou (CAM-NOVO-01: aí o trabalho deixa de contar como alterado).</summary>
     private async Task<bool> SaveJob()
     {
