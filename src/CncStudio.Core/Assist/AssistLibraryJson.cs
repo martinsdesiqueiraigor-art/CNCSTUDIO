@@ -19,7 +19,13 @@ public static class AssistLibraryJson
         var materials = new JsonArray();
         foreach (MaterialEntry m in lib.Materials)
         {
-            materials.Add(new JsonObject { ["name"] = m.Name, ["group"] = m.Group.ToString(), ["surfaceSpeed"] = m.SurfaceSpeed, ["feedPerTooth"] = m.FeedPerTooth, ["depthFactor"] = m.DepthFactor, ["draft"] = m.Draft });
+            var o = new JsonObject { ["name"] = m.Name, ["group"] = m.Group.ToString(), ["surfaceSpeed"] = m.SurfaceSpeed, ["feedPerTooth"] = m.FeedPerTooth, ["depthFactor"] = m.DepthFactor, ["draft"] = m.Draft };
+            if (!m.Turning.IsEmpty)
+            {
+                o["turning"] = Turning(m.Turning);
+            }
+
+            materials.Add(o);
         }
 
         var vises = new JsonArray();
@@ -67,7 +73,7 @@ public static class AssistLibraryJson
                     throw new FormatException($"Grupo de material desconhecido: \"{Str(o, "group")}\".");
                 }
 
-                lib.Materials.Add(new MaterialEntry(Str(o, "name"), group, Num(o, "surfaceSpeed"), Num(o, "feedPerTooth"), Num(o, "depthFactor"), Bool(o, "draft")));
+                lib.Materials.Add(new MaterialEntry(Str(o, "name"), group, Num(o, "surfaceSpeed"), Num(o, "feedPerTooth"), Num(o, "depthFactor"), Bool(o, "draft")) { Turning = Turning(o) });
             }
 
             foreach (JsonNode? n in Arr(root, "vises"))
@@ -93,6 +99,41 @@ public static class AssistLibraryJson
         {
             return new AssistLoadResult(null, ex.Message);
         }
+    }
+
+    /// <summary>Só os campos preenchidos vão para o arquivo.</summary>
+    private static JsonObject Turning(TurningData t)
+    {
+        var o = new JsonObject();
+        foreach ((string key, double? value) in new[]
+        {
+            ("roughSpeed", t.RoughSpeed), ("finishSpeed", t.FinishSpeed), ("grooveSpeed", t.GrooveSpeed), ("roughFeed", t.RoughFeed), ("finishFeed", t.FinishFeed),
+            ("grooveFeed", t.GrooveFeed), ("depthOfCut", t.DepthOfCut), ("allowanceR", t.AllowanceR), ("allowanceZ", t.AllowanceZ),
+        })
+        {
+            if (value is { } v)
+            {
+                o[key] = v;
+            }
+        }
+
+        return o;
+    }
+
+    private static TurningData Turning(JsonObject material)
+    {
+        if (material["turning"] is not { } node)
+        {
+            return new TurningData();
+        }
+
+        JsonObject o = node as JsonObject ?? throw new FormatException("Dados de torno do material inválidos.");
+        double? Opt(string key) => o.ContainsKey(key) ? Num(o, key) : null;
+        return new TurningData
+        {
+            RoughSpeed = Opt("roughSpeed"), FinishSpeed = Opt("finishSpeed"), GrooveSpeed = Opt("grooveSpeed"), RoughFeed = Opt("roughFeed"), FinishFeed = Opt("finishFeed"),
+            GrooveFeed = Opt("grooveFeed"), DepthOfCut = Opt("depthOfCut"), AllowanceR = Opt("allowanceR"), AllowanceZ = Opt("allowanceZ"),
+        };
     }
 
     private static JsonArray Arr(JsonObject o, string key) => o[key] as JsonArray ?? throw new FormatException($"Falta a lista \"{key}\" no arquivo.");
