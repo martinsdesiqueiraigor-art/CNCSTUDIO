@@ -18,13 +18,15 @@ Testes autorizados a mudar: nenhum
 
 ## Programa maior que a memória (gotejamento)
 O manual de operação do MCS série 500 (versão 2.2, 08/03) diz que o comando pode rodar "programas longos" guardados num computador pela porta serial, como **opção** do comando: capítulo 15 (transmissão serial) e capítulo 16 ("Protocolo de Comunicação DNC para Comandos MCS"). Só o índice está público; o texto dos capítulos não.
-Se o MCS do Igor tiver essa opção, a caixa vira a fonte do programa durante a usinagem, e muda isto:
+**Decisão do Igor (22/12): a primeira versão já inclui o gotejamento.**
+**Suposições (a confirmar na máquina):** o MCS do Igor tem a opção "execução de programas longos" ligada; o protocolo do capítulo 16 ainda não foi visto, e a fatia começa supondo texto com XON/XOFF (como o envio comum).
+A caixa vira a fonte do programa durante a usinagem, e muda isto:
 - Envio em fluxo direto do arquivo do pendrive, sem limite de tamanho; a caixa nunca carrega o programa inteiro na memória.
 - A pausa pedida pela máquina (XOFF) pode durar o tempo de um corte inteiro: a caixa espera sem cancelar e só mostra "máquina pausou há N min".
 - Tirar o pendrive ou desligar a caixa no meio para a máquina: a tela avisa para não mexer enquanto usina, e o firmware lê o próximo trecho antes de precisar dele.
 - Se o capítulo 16 for um protocolo próprio (com pedido e resposta, e não só texto com XON/XOFF), ele entra numa fatia nova e precisa do texto do manual.
 - Recomeçar do meio (escolher o bloco de partida) é pedido comum de quem usa gotejamento: só com decisão do Igor, porque mexe em segurança (posição, ferramenta e rotação no bloco escolhido).
-Falta saber (Igor): se o comando tem a opção "execução de programas longos" ligada, como ela é ativada na máquina, e o texto dos capítulos 15 e 16 (foto das páginas serve).
+Falta conferir (Igor, na máquina): se o comando tem a opção "execução de programas longos" ligada, como ela é ativada na máquina, e o texto dos capítulos 15 e 16 (foto das páginas serve).
 
 ## Como funciona
 1. No PC, o Igor copia os programas para o pendrive (como hoje para qualquer pendrive) e, uma vez por máquina, o arquivo de perfil `casillas-dnc.json`.
@@ -67,7 +69,7 @@ A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12
 **A2 · Firmware base.** Perfil (lê `casillas-dnc.json`), envio e recepção RS-232 com XON/XOFF ou RTS/CTS, Testar cabo, registro das transmissões no pendrive (`casillas-dnc-registro.txt`). Teste: jumper 2–3 e depois a máquina.
 **A3 · Pendrive e tela.** Lista de programas, escolher, confirmar, progresso, pausa, Parar, Receber gravando no pendrive, mensagens de problema com a linha.
 **A4 · Exportar perfil no Code.** Botão no web e no desktop (só grava o arquivo; não muda o DNC por cabo).
-**A4b · Gotejamento.** Só se o MCS tiver a opção: envio em fluxo do pendrive enquanto a máquina usina, pausa longa sem cancelar, aviso de não mexer. Se o capítulo 16 pedir protocolo próprio, ele entra aqui com o texto do manual.
+**A4b · Gotejamento (parte da 1ª versão).** Envio em fluxo do pendrive enquanto a máquina usina, pausa longa sem cancelar, aviso de não mexer. Se o capítulo 16 pedir protocolo próprio, ele entra aqui com o texto do manual.
 **A5 · Caixa e instalação.** Caixa (impressa ou comprada), passagem do cabo, fixação na máquina, roteiro de instalação e de uso em `docs/hardware/dnc-caixa/`.
 
 Pronto quando (o Igor, na oficina):
@@ -76,7 +78,7 @@ Pronto quando (o Igor, na oficina):
 3. Programa mandado do comando aparece no pendrive como RECEBIDO_….
 4. Programa com acento mostra a linha e não envia.
 5. Desligar e ligar a caixa não perde o perfil.
-6. (Se A4b) Um programa maior que a memória do MCS usina do começo ao fim vindo da caixa.
+6. Um programa maior que a memória do MCS usina do começo ao fim vindo da caixa.
 
 Fora do escopo: Wi-Fi, recomeçar do meio do programa, Ethernet do comando, venda do aparelho (produto, certificação e preço são outra conversa).
 
