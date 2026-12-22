@@ -45,6 +45,7 @@ public static class ToolBankJson
             Put(o, "overallLength", t.OverallLength);
             Put(o, "holderDiameter", t.HolderDiameter);
             Put(o, "holderLength", t.HolderLength);
+            Put(o, "stickOut", t.StickOut); // CAM-SUPORTE-01: só grava quando informado
             Put(o, "cornerRadius", t.CornerRadius);
             Put(o, "tipAngle", t.TipAngle);
             Put(o, "insertWidth", t.InsertWidth);
@@ -173,6 +174,7 @@ public static class ToolBankJson
             OverallLength = Opt(o, "overallLength"),
             HolderDiameter = Opt(o, "holderDiameter"),
             HolderLength = Opt(o, "holderLength"),
+            StickOut = Opt(o, "stickOut"),
             CornerRadius = Opt(o, "cornerRadius"),
             TipAngle = Opt(o, "tipAngle"),
             InsertWidth = Opt(o, "insertWidth"),

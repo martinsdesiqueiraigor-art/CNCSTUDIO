@@ -21,6 +21,9 @@ public partial class JobView
     /// <summary>Programa já simulado e os G00 achados: o painel é refeito várias vezes e a simulação não precisa repetir.</summary>
     private (string Program, IReadOnlyList<int>? Lines)? _rapids;
 
+    /// <summary>Último resultado do porta, do mesmo bruto e do mesmo banco.</summary>
+    private (CamStockTimeline Timeline, ToolBank? Bank, IReadOnlyList<CamHolderResult> Results)? _holder;
+
     private static readonly CamPaletteGroup ConferirGroup = new("conferir", "Conferir", true,
         [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e G00 no material. Não trava nada.")]);
 
@@ -36,7 +39,7 @@ public partial class JobView
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
         IReadOnlyList<LatheCheckItem> items = CamJobValidation.Check(_job, MachineSource?.Invoke(), ActiveBank, _build,
-            _compareOn && !_stockBusy ? _compareSummary : null, Rapids());
+            _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder());
         bool clean = items.All(x => x.State == LatheCheckState.Ok);
         PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
         foreach (LatheCheckItem item in items)
@@ -51,6 +54,23 @@ public partial class JobView
             BuildProps();
         };
         PropsPanel.Children.Add(close);
+    }
+
+    /// <summary>CAM-SUPORTE-01: sobre o bruto por operação que a tela já calculou; sem ele, "não conferido".</summary>
+    private IReadOnlyList<CamHolderResult>? Holder()
+    {
+        if (_stockBusy || _stockTimeline is not { } timeline)
+        {
+            return null;
+        }
+
+        ToolBank? bank = ActiveBank;
+        if (_holder is not { } done || !ReferenceEquals(done.Timeline, timeline) || !ReferenceEquals(done.Bank, bank))
+        {
+            _holder = done = (timeline, bank, timeline.CheckHolder(_job, bank));
+        }
+
+        return done.Results;
     }
 
     private IReadOnlyList<int>? Rapids()

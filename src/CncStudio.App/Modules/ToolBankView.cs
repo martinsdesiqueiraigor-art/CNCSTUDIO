@@ -44,6 +44,7 @@ public sealed class ToolBankView : UserControl
         new("COMPR. TOTAL", 1, t => Fmt(t.OverallLength), (t, v) => t with { OverallLength = Num(v) }, (_, _) => true),
         new("SUPORTE Ø", 1, t => Fmt(t.HolderDiameter), (t, v) => t with { HolderDiameter = Num(v) }, Mill),
         new("SUPORTE COMPR.", 1, t => Fmt(t.HolderLength), (t, v) => t with { HolderLength = Num(v) }, Mill),
+        new("BALANÇO (FORA DO PORTA)", 1, t => Fmt(t.StickOut), (t, v) => t with { StickOut = Num(v) }, Mill),
         new("RAIO DE CANTO", 1, t => Fmt(t.CornerRadius), (t, v) => t with { CornerRadius = Num(v) }, Mill),
         new("ÂNGULO DA PONTA (°)", 1, t => Fmt(t.TipAngle), (t, v) => t with { TipAngle = Num(v) }, (_, y) => y is BankToolType.Drill or BankToolType.CenterDrill),
         new("LARGURA DO INSERTO", 1, t => Fmt(t.InsertWidth), (t, v) => t with { InsertWidth = Num(v) }, (_, y) => BankToolTypes.IsParting(y)),
