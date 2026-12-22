@@ -165,12 +165,13 @@ public partial class LatheJobView
             PropsPanel.Children.Add(UiKit.StatusNote(faceNote, "pending"));
         }
 
-        Num(i, "Ferramenta (T)", "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } });
-        Text(i, "Nome da ferramenta", s.Tool.Name, "ex.: Desbaste CNMG", (x, v) => x with { Tool = x.Tool with { Name = v.Trim() } });
+        Num(i, LatheJobInfo.ToolNumberField, "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } }, caption: "T na torre");
+        // TORNO-BANCO-01: o nome vem do banco (só leitura); o T é a posição na torre
+        PropsPanel.Children.Add(Row("Nome da ferramenta", new TextBox { Text = s.Tool.Name, IsReadOnly = true, Watermark = "vem do banco", MinHeight = 26, Opacity = 0.75 }));
         // TORNO-FERR-01: o que veio do banco ao escolher, só para ler (é a cópia do trabalho: mudar o banco não muda; escolher de novo atualiza)
         PropsPanel.Children.Add(new TextBlock
         {
-            Text = s.Tool.HasBankData ? "Do banco: " + ToolBankPick.LatheCopySummary(s.Tool) : "Sem dados do banco: escolha a ferramenta no banco para trazer código ISO, raio, lado, referência e corretor.",
+            Text = s.Tool.F is { } armario ? $"F{armario} no banco: " + ToolBankPick.LatheCopySummary(s.Tool) : "Escolha a ferramenta no banco: sem ela o programa não é gerado.",
             Opacity = s.Tool.HasBankData ? 0.9 : 0.6, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         Section("Corte");
@@ -540,14 +541,7 @@ public partial class LatheJobView
         }
 
         Snap();
-        LatheTool before = _job.Operations[i].Tool;
         _job.Operations[i] = change(_job.Operations[i]);
-        LatheTool after = _job.Operations[i].Tool;
-        if (after.Number == before.Number && after.Name != before.Name)
-        {
-            _job.ApplyToolGeometry(after.Number, after.Name);
-        }
-
         Refresh(op: i, props: rebuild);
     }
 
@@ -556,7 +550,7 @@ public partial class LatheJobView
     /// (<see cref="LatheJobInfo.SetMissing"/>): ela fica Incompleta, não gera e o número antigo não é usado nem mostrado. O campo
     /// obrigatório vazio fica com borda tracejada laranja. Um valor válido grava e tira a marca.
     /// </summary>
-    private void Num(int i, string label, string unit, double value, Func<LatheOperationSpec, double, LatheOperationSpec> apply, bool rebuild = false)
+    private void Num(int i, string label, string unit, double value, Func<LatheOperationSpec, double, LatheOperationSpec> apply, bool rebuild = false, string? caption = null)
     {
         bool missing = i < _job.Operations.Count && _job.Operations[i].MissingFields.Contains(label);
         var box = new TextBox { Text = missing ? "" : Fmt(value), MinHeight = 26, Watermark = "sem valor" };
@@ -610,7 +604,7 @@ public partial class LatheJobView
                 Commit();
             }
         };
-        PropsPanel.Children.Add(Row(label, field, unit));
+        PropsPanel.Children.Add(Row(caption ?? label, field, unit));
     }
 
     private void Text(int i, string label, string value, string hint, Func<LatheOperationSpec, string, LatheOperationSpec> apply)
@@ -735,7 +729,7 @@ public partial class LatheJobView
     public void RefreshBank()
     {
         FillBankSelector();
-        ShowWarnings();
+        Refresh(keep: true, props: false);
         if (SelectedOp() is not null)
         {
             BuildProps();
@@ -766,7 +760,7 @@ public partial class LatheJobView
             return;
         }
 
-        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolher do banco ativo…" };
+        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolher do banco (F)…" };
         Avalonia.Automation.AutomationProperties.SetName(combo, "Escolher a ferramenta do banco");
         foreach (BankTool t in choices)
         {
@@ -778,7 +772,8 @@ public partial class LatheJobView
             if (combo.SelectedIndex >= 0)
             {
                 BankTool t = choices[combo.SelectedIndex];
-                Edit(i, x => ApplyBankWidth(ToolBankPick.ApplyLathe(x, t), t), rebuild: true);
+                int position = ToolBankPick.LatheSuggestT(_job, i, t.Number);
+                Edit(i, x => ApplyBankWidth(LatheJobInfo.SetMissing(ToolBankPick.ApplyLathe(x, t, position), LatheJobInfo.ToolNumberField, false), t), rebuild: true);
             }
         };
         PropsPanel.Children.Add(combo);

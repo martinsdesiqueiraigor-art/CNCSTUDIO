@@ -48,6 +48,7 @@
       "name": "Broca de centro D6",
       "type": "broca",
       "diameter": 6,
+      "cuttingLength": 12,
       "tipAngle": 90
     },
     {
@@ -55,6 +56,7 @@
       "name": "Broca D12",
       "type": "broca",
       "diameter": 12,
+      "cuttingLength": 120,
       "tipAngle": 118
     },
     {

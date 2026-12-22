@@ -155,7 +155,7 @@ public static class CamHandoffCode
     /// </summary>
     public static ToolBank? BankWithCamDiameters(ToolBank? bank, CamHandoff? p)
     {
-        if (bank is null)
+        if (bank is null || p?.Machine == CamHandoff.Lathe)
         {
             return null;
         }
@@ -275,7 +275,8 @@ public static class CamHandoffCode
     public static Func<int, double> BankDiameterOf(ToolBank? activeMillBank, CamHandoff? p)
     {
         var d = new Dictionary<int, double>();
-        foreach (HandoffTool t in p?.Tools ?? [])
+        // TORNO-BANCO-01: o F do torno é do banco do torno, não do armário da fresa: nada a comparar
+        foreach (HandoffTool t in p is { Machine: not CamHandoff.Lathe } ? p.Tools : [])
         {
             if (t.F is { } f && activeMillBank?.Tools.FirstOrDefault(x => x.Number == f)?.Diameter is { } diameter)
             {

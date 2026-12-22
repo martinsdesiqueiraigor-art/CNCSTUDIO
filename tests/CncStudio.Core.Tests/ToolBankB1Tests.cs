@@ -159,7 +159,7 @@ public sealed class ToolBankStoreTests : IDisposable
         Assert.NotNull(result);
         Assert.Empty(result.Value.SaveErrors);
         Assert.Equal(copy, table);
-        Assert.Contains(result.Value.Migration.Warnings, w => w.Contains("T300"));
+        Assert.Contains(result.Value.Migration.Warnings, w => w.Contains("F300"));
         ToolBankFolder folder = ToolBankStore.Load(_dir);
         Assert.Equal(["ferramentas-fresa", "ferramentas-torno"], folder.Banks.Select(b => b.Bank.Id));
         Assert.True(folder.Banks[0].Bank.Tools[0].ToCheck); // Ø 10

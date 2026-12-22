@@ -112,7 +112,7 @@ public class CodeCam01Tests
         int i = job.Operations.FindIndex(o => o.Tool.Number == 1);
         job.Operations[i] = ToolBankPick.ApplyLathe(job.Operations[i], bank.Tools[0]);
         string program = LatheJobBuilder.Build(job).Program;
-        Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO R0.4)", program);
+        Assert.Contains("(FERRAMENTA T1 DESBASTE-EXTERNO R0.4 F1)", program);
         CamHandoff p = CamHandoffProgram.Read(program)!;
         Assert.Equal(CamHandoff.Lathe, p.Machine);
         Assert.Equal(("desbaste-externo", 0.4), (p.Tools[0].Type, p.Tools[0].NoseRadius!.Value));

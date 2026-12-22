@@ -9,6 +9,15 @@ public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed
     // TORNO-FERR-01: cópia do que veio do banco ao escolher a ferramenta (null = não informado; nada suposto). Mudar o banco depois
     // não muda o trabalho: só escolher de novo atualiza (ToolBankPick.ApplyLathe).
 
+    /// <summary>
+    /// TORNO-BANCO-01: número da ferramenta no banco do torno (F). Null = digitada ou trabalho antigo. O <see cref="Number"/> é só a
+    /// posição na torre (T), definida em cada trabalho.
+    /// </summary>
+    public int? F { get; init; }
+
+    /// <summary>Comprimento de corte (mm) da broca ou do macho: o Code pede para simular.</summary>
+    public double? CuttingLength { get; init; }
+
     /// <summary>Tipo do banco (desbaste, bedame, broca...).</summary>
     public BankToolType? Type { get; init; }
 
@@ -43,7 +52,8 @@ public sealed record LatheTool(int Number, string Name = "", double SurfaceSpeed
     /// <summary>Algum dado copiado do banco (tipo, medidas, lado, referência, suporte, ângulo de posição ou corretor)?</summary>
     public bool HasBankData =>
         Type is not null || IsoCode is not null || NoseRadius is not null || InsertWidth is not null || Diameter is not null || TipAngle is not null
-        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null;
+        || Hand is not null || Reference is not null || HolderCode is not null || LeadAngle is not null || Offset is not null
+        || F is not null || CuttingLength is not null;
 
     public string? Validate()
     {

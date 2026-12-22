@@ -104,7 +104,7 @@ public static class ToolBankPick
     /// </summary>
     public static string LatheLabel(BankTool t)
     {
-        var parts = new List<string> { "T" + t.Number.ToString(CultureInfo.InvariantCulture) };
+        var parts = new List<string> { "F" + t.Number.ToString(CultureInfo.InvariantCulture) };
         if (!string.IsNullOrWhiteSpace(t.Name))
         {
             parts.Add(t.Name!);
@@ -133,12 +133,12 @@ public static class ToolBankPick
     /// TORNO-FERR-01: copia também tipo, código ISO, raio da ponta, largura, Ø, ângulo da ponta, lado, referência, suporte, ângulo de
     /// posição e corretor, como estão no banco (vazio no banco = vazio na operação). É uma cópia: mudar o banco depois não muda o trabalho.
     /// </summary>
-    public static LatheOperationSpec ApplyLathe(LatheOperationSpec s, BankTool t) =>
+    public static LatheOperationSpec ApplyLathe(LatheOperationSpec s, BankTool t, int? number = null) =>
         s with
         {
             Tool = s.Tool with
             {
-                Number = t.Number, Name = t.Name ?? "", Rpm = t.Rpm is { } rpm && rpm > 0 ? rpm : s.Tool.Rpm,
+                Number = number ?? t.Number, F = t.Number, CuttingLength = t.CuttingLength, Name = t.Name ?? "", Rpm = t.Rpm is { } rpm && rpm > 0 ? rpm : s.Tool.Rpm,
                 Type = t.Type, IsoCode = t.IsoCode, NoseRadius = t.NoseRadius, InsertWidth = t.InsertWidth, Diameter = t.Diameter,
                 TipAngle = t.TipAngle, Hand = t.Hand, Reference = t.Reference, HolderCode = t.HolderCode, LeadAngle = t.LeadAngle, Offset = t.Offset,
             },
@@ -189,6 +189,11 @@ public static class ToolBankPick
         if (!string.IsNullOrWhiteSpace(t.HolderCode))
         {
             parts.Add("suporte " + t.HolderCode);
+        }
+
+        if (t.CuttingLength is { } cut)
+        {
+            parts.Add("corte " + N(cut));
         }
 
         parts.Add(LatheTCode(t.Number, t.Offset));
@@ -324,19 +329,156 @@ public static class ToolBankPick
     /// não tem. Qualquer linha aqui impede o programa. Ø ou nome diferentes do cadastro continuam só avisando (<see cref="Conflict"/>).
     /// </summary>
     public static IReadOnlyList<(int Index, string Error)> OutsideCabinet(CamJob job, ToolBank? bank)
+    // TORNO-BANCO-01: com o F achado, o armário ainda precisa ter o que o Code pede para simular
     {
         ArgumentNullException.ThrowIfNull(job);
         var list = new List<(int, string)>();
         for (int i = 0; i < job.Operations.Count; i++)
         {
             CamOperationSpec s = job.Operations[i];
-            if (!s.Enabled || Find(s.Tool, bank) is not null && s.Tool.F is not null)
+            if (!s.Enabled)
             {
                 continue;
             }
 
-            string why = s.Tool.F is { } f ? $"F{f} não está no armário ativo" : "escolha a ferramenta no armário";
+            string why;
+            if (s.Tool.F is not { } f)
+            {
+                why = "escolha a ferramenta no armário";
+            }
+            else if (Find(s.Tool, bank) is not { } b)
+            {
+                why = $"F{f} não está no armário ativo";
+            }
+            else if (MissingForCode(b) is { Count: > 0 } missing)
+            {
+                why = $"F{f} não tem {string.Join(" nem ", missing)} no armário (o Code precisa para simular)";
+            }
+            else
+            {
+                continue;
+            }
+
             list.Add((i, $"{CamJobInfo.OpTitle(i, s)}: {why}."));
+        }
+
+        return list;
+    }
+
+    /// <summary>TORNO-BANCO-01: dados da ferramenta de fresa que o Setup do Code pede e o banco não tem.</summary>
+    public static IReadOnlyList<string> MissingForCode(BankTool t)
+    {
+        var missing = new List<string>();
+        if (t.Diameter is not > 0)
+        {
+            missing.Add("Ø");
+        }
+
+        if (t.CuttingLength is not > 0)
+        {
+            missing.Add("comprimento de corte");
+        }
+
+        if (t.Type is BankToolType.Drill or BankToolType.CenterDrill && t.TipAngle is not > 0)
+        {
+            missing.Add("ângulo da ponta");
+        }
+
+        if (t.Type == BankToolType.BullNoseEndMill && t.CornerRadius is not > 0)
+        {
+            missing.Add("raio de canto");
+        }
+
+        return missing;
+    }
+
+    /// <summary>
+    /// TORNO-BANCO-01: T sugerido ao escolher a ferramenta F numa operação do torno: o T que o mesmo F já usa; senão o T atual, se
+    /// nenhuma outra operação usa; senão o menor livre.
+    /// </summary>
+    public static int LatheSuggestT(LatheJob job, int index, int f)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        List<LatheTool> others = job.Operations.Where((o, i) => i != index && o.Enabled).Select(o => o.Tool).ToList();
+        if (others.FirstOrDefault(t => t.F == f && t.Number > 0) is { } same)
+        {
+            return same.Number;
+        }
+
+        int current = index >= 0 && index < job.Operations.Count ? job.Operations[index].Tool.Number : 0;
+        if (current is >= 1 and <= 99 && others.All(t => t.Number != current))
+        {
+            return current;
+        }
+
+        return Enumerable.Range(1, 99).FirstOrDefault(n => others.All(t => t.Number != n), 99);
+    }
+
+    /// <summary>
+    /// TORNO-BANCO-01: no CAM do torno toda ferramenta vem do banco ativo, com o que o Code pede. Uma linha por operação ligada; qualquer
+    /// linha impede o programa. Os dados conferidos são os da cópia na operação (os que vão para o programa).
+    /// </summary>
+    public static IReadOnlyList<(int Index, string Error)> LatheOutsideBank(LatheJob job, ToolBank? bank)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var list = new List<(int, string)>();
+        for (int i = 0; i < job.Operations.Count; i++)
+        {
+            LatheOperationSpec s = job.Operations[i];
+            if (!s.Enabled)
+            {
+                continue;
+            }
+
+            LatheTool t = s.Tool;
+            var missing = new List<string>();
+            if (t.Type is null)
+            {
+                missing.Add("tipo");
+            }
+
+            if (t.Type is BankToolType.Drill or BankToolType.Tap)
+            {
+                if (t.Diameter is not > 0)
+                {
+                    missing.Add("Ø");
+                }
+
+                if (t.CuttingLength is not > 0)
+                {
+                    missing.Add("comprimento de corte");
+                }
+
+                if (t.Type == BankToolType.Drill && t.TipAngle is not > 0)
+                {
+                    missing.Add("ângulo da ponta");
+                }
+            }
+
+            if (BankToolTypes.IsParting(t.Type) && t.InsertWidth is not > 0)
+            {
+                missing.Add("largura do inserto");
+            }
+
+            string why;
+            if (t.F is not { } f)
+            {
+                why = "escolha a ferramenta no banco";
+            }
+            else if (bank is null || bank.Tools.All(x => x.Number != f))
+            {
+                why = $"F{f} não está no banco ativo";
+            }
+            else if (missing.Count > 0)
+            {
+                why = $"F{f} sem {string.Join(" nem ", missing)} (complete no banco e escolha de novo)";
+            }
+            else
+            {
+                continue;
+            }
+
+            list.Add((i, $"Operação {i + 1} (T{t.Number}): {why}."));
         }
 
         return list;
@@ -388,6 +530,12 @@ public static class ToolBankPick
         if (bank is null || s.MissingFields.Contains(LatheJobInfo.ToolNumberField))
         {
             return null;
+        }
+
+        // TORNO-BANCO-01: com F, é o F que identifica a ferramenta no banco; o T é só a posição na torre
+        if (s.Tool.F is { } f)
+        {
+            return bank.Tools.Any(t => t.Number == f) ? null : $"F{f} não está no banco \"{bank.Name}\". O trabalho usa a cópia dele.";
         }
 
         return bank.Tools.Any(t => t.Number == s.Tool.Number)

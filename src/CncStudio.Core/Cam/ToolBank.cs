@@ -251,7 +251,7 @@ public sealed record ToolBank(string Id, string Name, ToolBankMachine Machine)
     public static int MaxNumber(ToolBankMachine machine) => machine == ToolBankMachine.Mill ? 9999 : 99;
 
     /// <summary>BANCO-T-01: como o número aparece: F no banco da fresa (armário), T no do torno.</summary>
-    public static string Letter(ToolBankMachine machine) => machine == ToolBankMachine.Mill ? "F" : "T";
+    public static string Letter(ToolBankMachine machine) => "F";
 
     /// <summary>Id novo para um banco criado pelo usuário (só letras minúsculas e números, serve de nome de arquivo).</summary>
     public static string NewId() => Guid.NewGuid().ToString("N");

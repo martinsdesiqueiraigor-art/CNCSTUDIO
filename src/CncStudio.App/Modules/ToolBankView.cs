@@ -40,7 +40,7 @@ public sealed class ToolBankView : UserControl
         new("MATERIAL DA FERRAMENTA", 0, t => t.ToolMaterial, (t, v) => t with { ToolMaterial = v }, (_, _) => true),
         new("Ø (mm)", 1, t => Fmt(t.Diameter), (t, v) => t with { Diameter = Num(v) }, (_, _) => true),
         new("ARESTAS", 1, t => t.Flutes?.ToString(), (t, v) => t with { Flutes = Num(v) is { } f ? (f == Math.Floor(f) && f < 1000 ? (int)f : throw new FormatException()) : null }, Mill),
-        new("COMPR. DE CORTE", 1, t => Fmt(t.CuttingLength), (t, v) => t with { CuttingLength = Num(v) }, Mill),
+        new("COMPR. DE CORTE", 1, t => Fmt(t.CuttingLength), (t, v) => t with { CuttingLength = Num(v) }, (m, y) => m == ToolBankMachine.Mill || y is BankToolType.Drill or BankToolType.Tap),
         new("COMPR. TOTAL", 1, t => Fmt(t.OverallLength), (t, v) => t with { OverallLength = Num(v) }, (_, _) => true),
         new("SUPORTE Ø", 1, t => Fmt(t.HolderDiameter), (t, v) => t with { HolderDiameter = Num(v) }, Mill),
         new("SUPORTE COMPR.", 1, t => Fmt(t.HolderLength), (t, v) => t with { HolderLength = Num(v) }, Mill),
@@ -101,7 +101,7 @@ public sealed class ToolBankView : UserControl
         leftTop.Children.AddRange([Label("BANCOS"), _bankList, newBank]);
         // O pé ocupa só o que sobra abaixo da lista de bancos, alinhado embaixo: com poucos avisos fica onde estava; com muitos, a lista rola
         var leftBottom = new DockPanel { Margin = new Thickness(10), VerticalAlignment = VerticalAlignment.Bottom };
-        var limits = Muted11("Fresa: F de 1 a 9999 (armário).\nTorno: T de 1 a 99.\nO número não se repete no banco.");
+        var limits = Muted11("Fresa: F de 1 a 9999 (armário).\nTorno: F de 1 a 99.\nO número não se repete no banco.");
         DockPanel.SetDock(limits, Dock.Top);
         leftBottom.Children.AddRange([limits, _notesPanel]);
         DockPanel.SetDock(leftTop, Dock.Top);
@@ -352,7 +352,7 @@ public sealed class ToolBankView : UserControl
         var grid = new UniformGrid { Columns = 2 };
         if (_detailTab == 0)
         {
-            grid.Children.Add(Input(machine == ToolBankMachine.Mill ? "NÚMERO F (ARMÁRIO)" : "NÚMERO T", "T"));
+            grid.Children.Add(Input(machine == ToolBankMachine.Mill ? "NÚMERO F (ARMÁRIO)" : "NÚMERO F (BANCO)", "T"));
             var type = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = Editable };
             var choices = new List<BankToolType?> { null };
             choices.AddRange(Enum.GetValues<BankToolType>().Where(t => BankToolTypes.Accepts(machine, t)).Select(t => (BankToolType?)t));
@@ -377,7 +377,14 @@ public sealed class ToolBankView : UserControl
 
         foreach (Field f in Fields.Where(f => f.Tab == _detailTab && f.Show(machine, d.Type)))
         {
-            grid.Children.Add(Input(f.Label, f.Label, tCode is null ? null : () => tCode.Text = TCodeText()));
+            Control cell = Input(f.Label, f.Label, tCode is null ? null : () => tCode.Text = TCodeText());
+            // TORNO-BANCO-01: comprimento de corte da broca pelo Ø, junto do campo (2×D na broca de centro); nada vem marcado
+            if (f.Label == "COMPR. DE CORTE" && d.Type is BankToolType.Drill or BankToolType.CenterDrill)
+            {
+                cell = new StackPanel { Children = { cell, CutLengthButtons(d.Type == BankToolType.CenterDrill ? [2] : [2, 10, 15, 20]) } };
+            }
+
+            grid.Children.Add(cell);
         }
 
         _detail.Children.Add(grid);
@@ -419,6 +426,44 @@ public sealed class ToolBankView : UserControl
     }
 
     /// <summary>TORNO-FERR-01: Lado e Referência como listas (ausente primeiro; a referência só com as do tipo: aresta no bedame, ponta nos outros).</summary>
+    private Control CutLengthButtons(int[] times)
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (int n in times)
+        {
+            Button button = Btn($"{n}×D");
+            button.Margin = new Thickness(0, 0, 3, 3);
+            button.Padding = new Thickness(5, 2);
+            button.FontSize = 11;
+            ToolTip.SetTip(button, $"Comprimento de corte = {n} × Ø");
+            button.IsEnabled = Editable;
+            button.Click += (_, _) =>
+            {
+                double? d = null;
+                try
+                {
+                    d = Num(_texts.GetValueOrDefault("Ø (mm)"));
+                }
+                catch (FormatException)
+                {
+                    // Ø digitado não é número: o aviso de baixo cobre
+                }
+
+                if (d is not > 0)
+                {
+                    Say("✕ Digite o Ø antes de calcular o comprimento de corte.", true);
+                    return;
+                }
+
+                _texts["COMPR. DE CORTE"] = Fmt(n * d.Value);
+                BuildDetail();
+            };
+            row.Children.Add(button);
+        }
+
+        return row;
+    }
+
     private void LatheChoices(UniformGrid grid, BankTool d)
     {
         var hands = new List<LatheToolHand?> { null, LatheToolHand.Right, LatheToolHand.Left };

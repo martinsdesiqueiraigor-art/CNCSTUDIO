@@ -1,6 +1,8 @@
 using CncStudio.Core.Cam;
 using CncStudio.Core.Dialects;
+using CncStudio.Core.Setup;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Trajectory;
 
 namespace CncStudio.Core.Tests;
 
@@ -154,5 +156,59 @@ public class BancoT01Tests
         Assert.EndsWith("escolha a ferramenta no armário.", errors[0].Error);
         Assert.EndsWith("F8 não está no armário ativo.", errors[1].Error);
         Assert.Equal(3, ToolBankPick.OutsideCabinet(job, null).Count);
+    }
+
+    [Fact]
+    public void Armario_sem_dado_que_o_Code_pede_nao_gera()
+    {
+        ToolBank bank = Bank(Rough with { CuttingLength = null });
+        CamJob job = Job((Rough, 1));
+        Assert.Contains("F1 não tem comprimento de corte no armário", Assert.Single(ToolBankPick.OutsideCabinet(job, bank)).Error);
+        Assert.Equal(["comprimento de corte", "ângulo da ponta"], ToolBankPick.MissingForCode(new BankTool(5) { Type = BankToolType.CenterDrill, Diameter = 6 }));
+    }
+
+    [Fact]
+    public void Torno_so_gera_com_ferramenta_do_banco_completa()
+    {
+        var bank = new ToolBank("t", "Torno", ToolBankMachine.Lathe) { Tools = [new BankTool(6) { Type = BankToolType.Drill, Diameter = 12, TipAngle = 118 }] };
+        var job = new LatheJob();
+        LatheOperationSpec spec = LatheJobInfo.NewOperation(LatheOpKind.Drilling, false);
+        job.Operations.Add(spec);
+        Assert.Contains("escolha a ferramenta no banco", ToolBankPick.LatheOutsideBank(job, bank)[0].Error);
+        job.Operations[0] = ToolBankPick.ApplyLathe(spec, bank.Tools[0], 2);
+        Assert.Equal("Operação 1 (T2): F6 sem comprimento de corte (complete no banco e escolha de novo).", ToolBankPick.LatheOutsideBank(job, bank)[0].Error);
+        job.Operations[0] = ToolBankPick.ApplyLathe(spec, bank.Tools[0] with { CuttingLength = 120 }, 2);
+        Assert.Empty(ToolBankPick.LatheOutsideBank(job, bank));
+        LatheTool tool = job.Operations[0].Tool;
+        Assert.Equal((2, 6), (tool.Number, tool.F!.Value));
+        string line = CamHandoffProgram.LatheToolNote(tool)!;
+        Assert.Equal("FERRAMENTA T2 BROCA D12 CORTE120 A118 F6", line);
+        HandoffTool read = CamHandoffProgram.Read("(" + ProgramSetupHeader.Marker + ")\n(" + line + ")\nG21 G18 G99\n")!.Tools[0];
+        Assert.Equal((12, 120, 118, 6), (read.Diameter, read.CutLength!.Value, read.TipAngle!.Value, read.F!.Value));
+        Assert.Equal(ToolKind.Drill, ProgramSetupHeader.FromHeader(read with { Type = "broca-centro" })!.Kind);
+    }
+
+    [Fact]
+    public void T_sugerido_no_torno_segue_o_F()
+    {
+        var job = new LatheJob();
+        LatheOperationSpec spec = LatheJobInfo.NewOperation(LatheOpKind.Facing, false);
+        job.Operations.Add(ToolBankPick.ApplyLathe(spec, new BankTool(7), 3));
+        job.Operations.Add(spec with { Tool = spec.Tool with { Number = 3 } });
+        Assert.Equal(3, ToolBankPick.LatheSuggestT(job, 1, 7)); // mesmo F: mesmo T
+        Assert.Equal(1, ToolBankPick.LatheSuggestT(job, 1, 8)); // T3 ocupado: o menor livre
+        job.Operations[1] = spec with { Tool = spec.Tool with { Number = 5 } };
+        Assert.Equal(5, ToolBankPick.LatheSuggestT(job, 1, 8)); // T atual livre: fica
+    }
+
+    [Fact]
+    public void F_do_torno_nao_compara_com_o_armario_da_fresa()
+    {
+        var tool = new HandoffTool(6, 12, "Broca D12", 0, 0, 0) { F = 6 };
+        var bank = new ToolBank("f", "F", ToolBankMachine.Mill) { Tools = [new BankTool(6) { Diameter = 6 }] };
+        CamHandoff mill = new("h", CamDialect.Fanuc) { Machine = CamHandoff.Mill, Tools = [tool] };
+        Assert.Equal(6, CamHandoffCode.BankDiameterOf(bank, mill)(6));
+        Assert.Equal(0, CamHandoffCode.BankDiameterOf(bank, mill with { Machine = CamHandoff.Lathe })(6));
+        Assert.Null(CamHandoffCode.BankWithCamDiameters(bank, mill with { Machine = CamHandoff.Lathe }));
     }
 }
