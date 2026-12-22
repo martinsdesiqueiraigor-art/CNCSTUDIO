@@ -130,6 +130,11 @@ public static partial class CamOperations
         {
             loops.Add(wall.Contour!);
         }
+        else if (p.AdaptiveStock is null)
+        {
+            // CAM-PAREDE-01: a volta que não sai deixa uma casca na parede; nunca em silêncio
+            AddOnce(warnings, "Sem volta na parede", $"Sem volta na parede: a fresa Ø{Br(tool.Diameter, "0.###")} não entra em algum canto ou passagem do bolsão{(p.FinishAllowance > 0 ? " com o sobremetal" : "")}. Sobra material na parede: confira na simulação e use fresa menor no resto.");
+        }
 
         foreach (Contour hole in holes)
         {
@@ -137,6 +142,10 @@ public static partial class CamOperations
             if (around.Ok)
             {
                 loops.Add(around.Contour!.Reversed());
+            }
+            else
+            {
+                AddOnce(warnings, "Sem volta na ilha", $"Sem volta na ilha: a fresa Ø{Br(tool.Diameter, "0.###")} não entra em alguma reentrância da ilha. Sobra material em volta dela: confira na simulação e use fresa menor no resto.");
             }
         }
 
