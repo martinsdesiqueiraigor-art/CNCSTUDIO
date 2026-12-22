@@ -1,6 +1,6 @@
 # Assist
 
-**O que é:** ajuda a planejar e orçar uma peça de fresa a partir do desenho.
+**O que é:** ajuda a planejar peças de fresa e de torno, e a orçar as de fresa.
 **Onde roda:** só no desktop. Na web o cartão avisa que ele está no Code para Windows.
 
 ## Pronto
@@ -11,19 +11,22 @@
 - **Furo passante:** a ponta da broca desce além do fundo, mais a saída que você digita na revisão (uma para todos os furos). Vale quando a profundidade é igual à espessura da peça; mais fundo que isso fica como digitado.
 - **Bolsão de canto pequeno e canal:** desbaste adaptativo, com a fresa maior no desbaste e a que entra no canto só no resto. Largura de corte sugerida: 15% do diâmetro.
 - **Morsa:** na revisão, você escolhe a morsa da biblioteca, o sentido do aperto e a pega. O Assist confere abertura, pega e comprimento, e avisa se alguma operação entra no mordente. Ao aplicar, a morsa vai para a Fixação do Trabalho se ela estiver vazia.
+- **Torno:** lê o perfil, a barra e a fixação do Trabalho torno do CAM e sugere facear, desbaste e acabamento externo, furo de centro, furo, interno, canal de face e sangramento, na ordem de máquina. As ferramentas vêm do banco ativo do torno e podem ser trocadas. O torneamento usa os dados de torno do material; a broca, os do cadastro. O que não foi informado aparece como "Falta" e impede aplicar.
 - **Orçamento:** usa o tempo simulado do Trabalho fresa do CAM ou do programa aberto no Code (o usuário escolhe) e os valores digitados pelo usinador, e gera a proposta. Avisa as partes que o plano aplicado deixou fora e quando o resultado ficou desatualizado.
 - **Bibliotecas:** materiais, morsas e castanhas de torno, com arquivo próprio para salvar e abrir.
 - **Teste rápido:** sugere o corte e a fixação pela medida da peça.
 
 ## Limites
-- O plano é só de fresa 2D; não há plano de torno.
+- O plano de fresa é só 2D.
+- O plano de torno não vê rosca nem canal de alívio: eles são acrescentados no CAM. Tubo, furo com rebaixo e segunda fixação ficam fora.
+- Os dados de torno dos materiais começam vazios.
 - O bolsão com resto só gera no CAM depois de definir o bruto.
 - Furo grande sem broca no armário fica fora; o Assist não abre furo com fresa em hélice.
 - Da fixação, só as medidas da morsa são conferidas, com bruto em bloco. Força, calço, corpo da morsa, grampos e vácuo não são verificados.
 - Os itens iniciais das bibliotecas são rascunho, sem revisão.
 
 ## Falta conferir
-- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) o plano da F1 em STEP (ASSIST-STEP-01), a saída dos furos passantes (ASSIST-FURO-01) e a morsa (ASSIST-FIXAR-01).
+- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01) o plano da F1 em STEP (ASSIST-STEP-01), a saída dos furos passantes (ASSIST-FURO-01) a morsa (ASSIST-FIXAR-01) e o plano do torno (ASSIST-TORNO-01).
 - Revisão dos dados de material, morsa e castanha pelo Igor.
 
 ## Próximos passos
