@@ -62,6 +62,16 @@ public partial class CamView : UserControl
     /// <summary>Operações do Trabalho fresa, só para ler (T ocupados, para o Assist).</summary>
     public IReadOnlyList<CamOperationSpec> JobPlanOperations => JobPanel.PlanOperations;
 
+    /// <summary>ASSIST-ORCAR-01: programa gerado no Trabalho fresa, ou o que falta para ele sair (para o orçamento do Assist).</summary>
+    public MillJobProgram JobProgramForQuote => JobPanel.ProgramForQuote();
+
+    /// <summary>O programa do Trabalho fresa foi refeito.</summary>
+    public event Action? JobProgramChanged
+    {
+        add => JobPanel.ProgramChanged += value;
+        remove => JobPanel.ProgramChanged -= value;
+    }
+
     public JobStock? JobStockInfo => JobPanel.Stock;
 
     /// <summary>STEP-OPS S4: a peça STEP lida no Trabalho como desenho do Assist; null = sem peça STEP lida.</summary>

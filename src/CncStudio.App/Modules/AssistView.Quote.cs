@@ -10,7 +10,7 @@ using CncStudio.Core.Statistics;
 
 namespace CncStudio.App.Modules;
 
-/// <summary>Aba Orçamento do Assist: tempo de ciclo do programa aberto no Code e preço por peça. Estimativa.</summary>
+/// <summary>Aba Orçamento do Assist: tempo de ciclo do Trabalho fresa ou do programa aberto no Code e preço por peça. Estimativa.</summary>
 public sealed partial class AssistView
 {
     private readonly Dictionary<string, TextBox> _quoteBoxes = [];
@@ -25,6 +25,7 @@ public sealed partial class AssistView
     private DataStamp? _quoteStamp;
     private readonly Dictionary<string, string> _quoteLabels = [];
     private readonly Border _quoteStale = new() { IsVisible = false };
+    private readonly Button _quoteCalc = new() { Content = "Calcular", Padding = new Thickness(20, 8), FontWeight = FontWeight.SemiBold, Foreground = Brushes.Black };
     private readonly Button _quoteCopy = new() { Content = "Copiar proposta", Padding = new Thickness(16, 8), IsEnabled = false };
     private readonly Button _quoteFile = new() { Content = "Salvar proposta (HTML)…", Padding = new Thickness(16, 8), IsEnabled = false };
 
@@ -50,7 +51,8 @@ public sealed partial class AssistView
         const string accent = "#FF9A3D";
         var form = new StackPanel { Spacing = 6 };
         form.Children.Add(new TextBlock { Text = "Calcule o custo da peça", FontSize = 16, FontWeight = FontWeight.SemiBold });
-        form.Children.Add(new TextBlock { Text = "O tempo vem do programa aberto no Code (simulação). Os valores em R$ são seus e ficam só neste computador.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+        form.Children.Add(new TextBlock { Text = "O tempo vem da simulação do programa. Os valores em R$ são seus e ficam só neste computador.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+        form.Children.Add(QuoteSourceRow());
         form.Children.Add(_quoteProgram);
         form.Children.Add(_partName);
         form.Children.Add(_company);
@@ -65,7 +67,8 @@ public sealed partial class AssistView
         Add(form, "margin", "margem", "Margem", "%", d => d.MarginPercent);
         Add(form, "tax", "imposto", "Impostos sobre a venda", "%", d => d.TaxPercent);
 
-        Button calc = new() { Content = "Calcular", Padding = new Thickness(20, 8), FontWeight = FontWeight.SemiBold, Background = new SolidColorBrush(Color.Parse(accent)), Foreground = Brushes.Black };
+        Button calc = _quoteCalc;
+        calc.Background = new SolidColorBrush(Color.Parse(accent));
         // O tema troca o fundo ao passar o mouse/clicar; mantém a cor de destaque nesses estados
         foreach (string state in new[] { "PointerOver", "Pressed", "Disabled" })
         {
@@ -101,6 +104,7 @@ public sealed partial class AssistView
         var result = new StackPanel { Spacing = 10 };
         result.Children.Add(new TextBlock { Text = "Resultado da estimativa", FontSize = 16, FontWeight = FontWeight.SemiBold });
         result.Children.Add(_quoteStale);
+        result.Children.Add(_quoteLeftOut);
         result.Children.Add(UiKit.ResultCard("Tempo de ciclo por peça", "relogio", accent, _cardTime));
         result.Children.Add(UiKit.ResultCard("Preço por peça", "moeda", "#F5C542", _cardPrice));
         result.Children.Add(UiKit.ResultCard("Total do lote", "lote", "#3DDC97", _cardTotal));
@@ -151,16 +155,7 @@ public sealed partial class AssistView
         }
 
         _company.Text = d.Company;
-        (TimeSpan Time, int ToolChanges, string Name)? p = ProgramSource?.Invoke();
-        _quoteProgram.Text = p is { } v
-            ? $"Programa: {v.Name} · tempo simulado {DurationFormat.Format(v.Time, Br)} · {v.ToolChanges} troca(s) de ferramenta"
-            : "Nenhum programa analisado no Code. Abra um programa no Code e volte aqui.";
-        if (p is { } prog && string.IsNullOrEmpty(_partName.Text))
-        {
-            _partName.Text = Path.GetFileNameWithoutExtension(prog.Name);
-        }
-
-        CheckQuoteFresh(); // o programa do Code pode ter mudado desde o cálculo
+        RefreshMillJobQuote(); // o Trabalho ou o programa do Code pode ter mudado desde o cálculo
     }
 
     private double Q(string key) =>
@@ -173,9 +168,10 @@ public sealed partial class AssistView
         _quoteStamp = null;
         CheckQuoteFresh();
         _cardTime.Text = _cardPrice.Text = _cardTotal.Text = "—";
-        if (ProgramSource?.Invoke() is not { } p || p.Time <= TimeSpan.Zero)
+        _originPicked = true;
+        if (CurrentQuoteProgram() is not { } p || p.Time <= TimeSpan.Zero)
         {
-            _quoteResult.Text = "Abra no Code um programa com movimentos de corte para calcular o tempo.";
+            _quoteResult.Text = NotCalculated;
             return;
         }
 
@@ -212,6 +208,7 @@ public sealed partial class AssistView
         _lastProposal = r.ToText(_partName.Text ?? "");
         _lastHtml = r.ToHtml(_partName.Text ?? "", _company.Text ?? "");
         _quoteStamp = QuoteNow();
+        _quoteOrigin = Origin;
         _cardTime.Text = DurationFormat.Format(r.CycleTime, Br);
         _cardPrice.Text = M(r.PricePerPart);
         _cardTotal.Text = M(r.Total);
@@ -221,19 +218,24 @@ public sealed partial class AssistView
             $"Custo por peça {M(r.CostPerPart)} · Margem {M(r.MarginPerPart)} · Impostos {M(r.TaxPerPart)}",
             $"Lote de {r.Quantity} peça(s).",
             "Estimativa: confira com a primeira peça cortada.");
+        CheckQuoteFresh(); // liga Copiar e Salvar proposta
     }
 
     private DataStamp QuoteNow() =>
-        DataStamp.OfQuote(ProgramSource?.Invoke(), _quoteLabels.Select(kv => (kv.Value, _quoteBoxes[kv.Key].Text ?? "")), _partName.Text ?? "", _company.Text ?? "");
+        DataStamp.OfQuote(Origin, CurrentQuoteProgram(), _quoteLabels.Select(kv => (kv.Value, _quoteBoxes[kv.Key].Text ?? "")), _partName.Text ?? "", _company.Text ?? "");
 
     /// <summary>
-    /// Confere se o programa do Code, um campo, o nome da peça ou o cabeçalho mudou depois do cálculo. Se mudou, os valores ficam à
+    /// Confere se o programa da origem escolhida, um campo, o nome da peça ou o cabeçalho mudou depois do cálculo. Se mudou, os valores ficam à
     /// vista, riscados, com o aviso "desatualizado: mudou X" em âmbar, e Copiar/Salvar proposta desligam até calcular de novo.
     /// Devolve true se está desatualizado.
     /// </summary>
     private bool CheckQuoteFresh()
     {
-        string? stale = DataStamp.StaleMessage(_quoteStamp, QuoteNow());
+        // com o tempo do Trabalho sendo recalculado ainda não dá para comparar: a proposta só espera
+        bool wait = Origin == QuoteOrigin.MillJob && _jobQuoteBusy;
+        string? stale = wait ? null : _quoteStamp is not null && _quoteOrigin != Origin
+            ? "Desatualizado: mudou a origem do tempo."
+            : DataStamp.StaleMessage(_quoteStamp, QuoteNow());
         TextDecorationCollection? strike = stale is null ? null : TextDecorations.Strikethrough;
         foreach (TextBlock card in new[] { _cardTime, _cardPrice, _cardTotal, _quoteResult })
         {
@@ -242,7 +244,7 @@ public sealed partial class AssistView
 
         _quoteStale.Child = stale is null ? null : UiKit.StatusNote(stale + " Os valores abaixo são do cálculo anterior: clique em Calcular.");
         _quoteStale.IsVisible = stale is not null;
-        _quoteCopy.IsEnabled = _quoteFile.IsEnabled = _quoteStamp is not null && stale is null;
-        return stale is not null;
+        _quoteCopy.IsEnabled = _quoteFile.IsEnabled = _quoteStamp is not null && stale is null && !wait;
+        return stale is not null || wait;
     }
 }

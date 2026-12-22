@@ -536,6 +536,7 @@ public partial class JobView : UserControl
     /// <summary>Troca o trabalho da tela pelo dado (abrir ou novo).</summary>
     private void LoadJob(CamJob j)
     {
+        _jobId++;
         _job.Name = j.Name;
         _job.Dialect = j.Dialect;
         _job.ProgramNumber = j.ProgramNumber;
@@ -864,6 +865,7 @@ public partial class JobView : UserControl
         List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
         Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = gcode;
+        ProgramChanged?.Invoke();
     }
 
     /// <summary>

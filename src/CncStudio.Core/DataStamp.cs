@@ -1,4 +1,5 @@
 using System.Globalization;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
 
 namespace CncStudio.Core;
@@ -58,9 +59,15 @@ public sealed class DataStamp
     /// </summary>
     public static DataStamp OfQuote((TimeSpan Time, int ToolChanges, string Name)? program, IEnumerable<(string Label, string Text)> fields, string partName, string company)
     {
+        return OfQuote(QuoteOrigin.CodeProgram, program is { } p ? new QuoteProgram(QuoteOrigin.CodeProgram, p.Name, p.Time, p.ToolChanges) : null, fields, partName, company);
+    }
+
+    /// <summary>O mesmo, com a origem do tempo escolhida (ASSIST-ORCAR-01): do Trabalho fresa, qualquer mudança no G-code gerado conta.</summary>
+    public static DataStamp OfQuote(QuoteOrigin origin, QuoteProgram? program, IEnumerable<(string Label, string Text)> fields, string partName, string company)
+    {
         var parts = new List<(string Name, string Value)>
         {
-            ("o programa do Code", program is { } p ? string.Join('|', p.Name, p.Time.Ticks.ToString(CultureInfo.InvariantCulture), p.ToolChanges.ToString(CultureInfo.InvariantCulture)) : "(nenhum)"),
+            (QuoteProgram.OriginName(origin), program is { } p ? string.Join('|', p.Name, p.Time.Ticks.ToString(CultureInfo.InvariantCulture), p.ToolChanges.ToString(CultureInfo.InvariantCulture), p.Text) : "(nenhum)"),
         };
         parts.AddRange(fields.Select(f => (f.Label.ToLowerInvariant(), f.Text.Trim())));
         parts.Add(("o nome da peça", partName.Trim()));
