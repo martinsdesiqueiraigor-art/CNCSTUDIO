@@ -19,6 +19,7 @@
 - **Merge na `main` publica a web na hora.**
 - CNCSTUDIO está **público** (10/12): nada de preço, estratégia ou SQL de licença.
 - A Prévia só roda em `dev`, `ajuste-*`, `fase-*` e `ext-*`. Em ramo `claude/*`, os testes ficam com o Claude até o merge no `dev`.
+- Licença do repositório: todos os direitos reservados (22/12).
 - Documentação por produto em `docs/produtos/` (22/12). CNCSTUDIO é o repositório principal; Calculadoras, site e Fábrica continuam nos deles, com link.
 
 ## Técnicas

@@ -37,7 +37,6 @@ O estado completo, os limites e o que falta conferir estão no arquivo de cada u
 - Testar o DNC com cabo e máquina.
 - Escolher a próxima ficha do CAM.
 - Itens "a confirmar" das licenças de terceiros: `docs/transicao/LIC-01-licencas.md`.
-- Definir a licença do repositório.
 
 ## Ponteiros
 - Decisões: `docs/transicao/decisoes.md`. Fichas e relatórios: `docs/tarefas/` (modelo `_MODELO.md`).
