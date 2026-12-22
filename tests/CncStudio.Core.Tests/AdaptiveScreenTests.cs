@@ -7,13 +7,13 @@ namespace CncStudio.Core.Tests;
 public class AdaptiveScreenTests
 {
     private static CamOperationSpec Adaptive(double stepDown, int tool = 3) =>
-        new CamOperationSpec(JobOpKind.Pocket, new CamTool(tool, 10, 8000, 1500, 300), new CamLevels(20, 2, 0, -12, stepDown))
+        new CamOperationSpec(JobOpKind.Pocket, new CamTool(tool, 10, 8000, 1500, 300) { F = tool }, new CamLevels(20, 2, 0, -12, stepDown))
         {
             PocketParams = new PocketParams(10, 0.3) { Strategy = PocketStrategy.Adaptive, Entry = PocketEntry.Helix, OptimalLoad = 1, HelixDiameter = 6, HelixPitch = 1 },
         };
 
     private static ToolBank Bank(double? length) =>
-        new("b", "Banco", ToolBankMachine.Mill) { Tools = [new BankTool(3) { CuttingLength = length }] };
+        new("b", "Banco", ToolBankMachine.Mill) { Tools = [new BankTool(3) { Diameter = 10, CuttingLength = length }] };
 
     [Fact]
     public void PaletteItemMakesAdaptivePocketWithEmptyLoadAndHelix()

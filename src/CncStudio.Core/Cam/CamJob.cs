@@ -244,13 +244,23 @@ public sealed class CamJob
     /// Propaga a geometria da ferramenta (diâmetro e nome) para todas as operações com o mesmo T.
     /// Rotação e avanços ficam em cada operação (condição de corte). Devolve quantas operações mudaram.
     /// </summary>
-    public int ApplyToolGeometry(int number, double diameter, string name)
+    public int ApplyToolGeometry(int number, double diameter, string name) =>
+        ApplyGeometry(t => t.Number == number, diameter, name);
+
+    /// <summary>
+    /// BANCO-T-01: a geometria de <paramref name="tool"/> vale para as operações com a mesma ferramenta: o mesmo F; sem F, o mesmo T
+    /// entre as que também não têm F.
+    /// </summary>
+    public int ApplyToolGeometry(CamTool tool) =>
+        ApplyGeometry(t => tool.F is { } f ? t.F == f : t.F is null && t.Number == tool.Number, tool.Diameter, tool.Name);
+
+    private int ApplyGeometry(Func<CamTool, bool> same, double diameter, string name)
     {
         int changed = 0;
         for (int i = 0; i < Operations.Count; i++)
         {
             CamTool t = Operations[i].Tool;
-            if (t.Number == number && (t.Diameter != diameter || t.Name != name))
+            if (same(t) && (t.Diameter != diameter || t.Name != name))
             {
                 Operations[i] = Operations[i] with { Tool = t with { Diameter = diameter, Name = name } };
                 changed++;
@@ -423,10 +433,19 @@ public static class CamJobBuilder
         return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
     }
 
+    /// <summary>BANCO-T-01: duas ferramentas diferentes do armário na mesma posição T não cabem no magazine.</summary>
+    private static IEnumerable<string> SharedPosition(CamJob job) =>
+        job.Operations.Where(o => o.Enabled && o.Tool.F is not null && !CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField))
+            .GroupBy(o => o.Tool.Number).OrderBy(g => g.Key)
+            .Select(g => (g.Key, Fs: g.Select(o => o.Tool.F!.Value).Distinct().Order().ToArray()))
+            .Where(x => x.Fs.Length > 1)
+            .Select(x => $"T{x.Key}: {string.Join(" e ", x.Fs.Select(f => "F" + f))} na mesma posição do magazine. Troque o T de uma delas.");
+
     private static JobBuild Assemble(CamJob job, MachineProfile? machine, (IReadOnlyList<JobOpResult> Items, IReadOnlyList<string> Notes) built, ToolBank? bank)
     {
         (IReadOnlyList<JobOpResult> items, IReadOnlyList<string> startNotes) = built;
         var errors = items.Where(x => !x.Ok).Select(x => $"Operação {x.Index + 1}: {x.Error}").ToList();
+        errors.AddRange(SharedPosition(job));
         List<CamOperation> ops = items.Where(x => !x.Skipped && x.Ok).Select(x => x.Result!.Operation!).ToList();
         if (errors.Count == 0 && ops.Count == 0)
         {

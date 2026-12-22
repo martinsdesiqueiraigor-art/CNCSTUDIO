@@ -122,7 +122,7 @@ public class ToolBankTests
     public void T_repetido_no_mesmo_banco_e_recusado_e_em_outro_banco_e_permitido()
     {
         ToolBank a = Mill(new BankTool(5));
-        Assert.Equal("T5 já existe neste banco.", a.CanAdd(new BankTool(5) { Diameter = 6 }));
+        Assert.Equal("F5 já existe neste banco.", a.CanAdd(new BankTool(5) { Diameter = 6 }));
         Assert.Null(a.CanAdd(new BankTool(5) { Diameter = 6 }, replacing: 5));
         Assert.Null(new ToolBank("banco-b", "Banco B", ToolBankMachine.Mill).CanAdd(new BankTool(5)));
         Assert.Contains("repetido", (a with { Tools = [new BankTool(5), new BankTool(5)] }).Validate());

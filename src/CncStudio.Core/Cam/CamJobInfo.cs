@@ -245,7 +245,7 @@ public static class CamJobInfo
         }
 
         string who = $"Operação {index + 1} (Desbaste adaptativo)";
-        BankTool? t = bank?.Tools.FirstOrDefault(b => b.Number == s.Tool.Number);
+        BankTool? t = ToolBankPick.Find(s.Tool, bank) is { } found && ToolBankPick.SameTool(s.Tool, found) ? found : null;
         if (t?.CuttingLength is not { } length || length <= 0)
         {
             return (null, $"{who}: a T{s.Tool.Number} não tem comprimento de corte no banco. Conferir: o passe em Z de {s.Levels.StepDown:0.###} mm precisa caber no corte da fresa.");
