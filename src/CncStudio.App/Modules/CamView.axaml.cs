@@ -87,6 +87,12 @@ public partial class CamView : UserControl
     /// <summary>Fixação do Trabalho fresa (fonte única; o Assist lê daqui).</summary>
     public JobFixture? JobFixtureInfo => JobPanel.Fixture;
 
+    /// <summary>Bruto do Trabalho fresa resolvido (para o Assist conferir a morsa).</summary>
+    public StockSolid? JobStockSolid => JobPanel.StockSolidInfo;
+
+    /// <summary>Escreve a fixação no Trabalho fresa se ela está vazia.</summary>
+    public void SetJobFixtureIfEmpty(JobFixture fixture) => JobPanel.SetFixtureIfEmpty(fixture);
+
     /// <summary>Põe as operações sugeridas no Trabalho de fresa e mostra essa aba.</summary>
     public void ApplyPlan(IEnumerable<CamOperationSpec> operations)
     {

@@ -73,6 +73,11 @@ public sealed partial class AssistView : UserControl
         _quotePage.IsVisible = step == 3;
         _libPage.IsVisible = step == 4;
         UpdateSteps();
+        if (step == 2)
+        {
+            FillVises();
+        }
+
         if (step <= 2 && !wasPlan)
         {
             LoadPlan();
