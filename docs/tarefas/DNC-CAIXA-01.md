@@ -15,6 +15,8 @@ Testes autorizados a mudar: nenhum
 - A caixa também **recebe** programas da máquina e grava no pendrive.
 - Máquina: o torno com comando **MCS** (confirmado 22/12). Os ajustes de porta vêm do parâmetro dessa máquina (tabela do CIMCO de 13/12: XON/XOFF, 9600, 8N1 ou 7E2).
 - Motivo do aparelho (22/12): o MCS tem **pouca memória**.
+- **Placa (22/12):** a tela de 1,3" da ESP32-S3-USB-OTG ficou pequena. Igor escolheu a **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3** (tela de 4,3" em pé, 480×800, com toque). O pendrive entra pela USB OTG (Type-C) da placa, com adaptador OTG. A placa da versão anterior sai da lista.
+- **Pastas pela tela (22/12):** criar pasta (teclado na tela para o nome), abrir as pastas do pendrive e escolher em qual pasta gravar o que vem da máquina. **Pergunta ao Igor:** renomear, mover e apagar pela tela também? Por enquanto não.
 
 ## Programa maior que a memória (gotejamento)
 O manual de operação do MCS série 500 (versão 2.2, 08/03) diz que o comando pode rodar "programas longos" guardados num computador pela porta serial, como **opção** do comando: capítulo 15 (transmissão serial) e capítulo 16 ("Protocolo de Comunicação DNC para Comandos MCS"). Só o índice está público; o texto dos capítulos não.
@@ -32,10 +34,10 @@ Falta conferir (Igor, na máquina): se o comando tem a opção "execução de pr
 
 ## Como funciona
 1. No PC, o Igor copia os programas para o pendrive (como hoje para qualquer pendrive) e, uma vez por máquina, o arquivo de perfil `casillas-dnc.json`.
-2. Espeta o pendrive na caixa. A tela lista os programas (`.nc`, `.txt`, `.mpf`, `.spf` e sem extensão).
-3. ▲ ▼ escolhe, OK mostra o nome, as linhas e "Enviar?"; OK de novo envia. A tela mostra "linha N de M", a pausa pedida pela máquina (XOFF) e Parar (botão Menu).
-4. **Receber:** Menu › Receber; manda do comando; a caixa grava `RECEBIDO_AAMMDD_HHMM.NC` no pendrive (nunca por cima de outro).
-5. **Testar cabo:** Menu › Testar cabo, com jumper 2–3 no conector (o mesmo teste do Code).
+2. Espeta o pendrive na caixa. A tela lista as pastas e os programas (`.nc`, `.txt`, `.mpf`, `.spf` e sem extensão); toque na pasta abre.
+3. Toque no programa: a tela mostra as linhas e "Enviar?". Enviar começa; a tela mostra "linha N de M", a pausa pedida pela máquina (XOFF) e Parar.
+4. **Receber:** escolhe a pasta (ou cria uma), toca em Receber nesta pasta e manda do comando; a caixa grava `RECEBIDO_001.NC`, `RECEBIDO_002.NC`… na pasta (nunca por cima de outro). A placa não tem relógio, por isso o número em vez de data e hora.
+5. **Testar cabo:** com jumper 2–3 no conector (o mesmo teste do Code).
 6. Problema no programa (acento, linha fora do ASCII) aparece na tela com o número da linha, e o envio não sai. É a mesma regra do Code.
 
 ## Perfil da máquina
@@ -46,9 +48,10 @@ Falta conferir (Igor, na máquina): se o comando tem a opção "execução de pr
 ## Hardware (pesquisado em 22/12)
 | Peça | Por que | Onde, preço |
 |---|---|---|
-| Placa Espressif **ESP32-S3-USB-OTG** | Já tem entrada USB-A que alimenta o pendrive (5 V, até 500 mA), tela de 1,3", botões OK/▲/▼/Menu e encaixe de microSD. Monta sem solda na parte do pendrive. | DigiKey US$ 35 + frete e imposto de importação; há anúncio no Mercado Livre (preço não conferido) |
-| Conversor RS-232 MAX3232 com DB9 fêmea | Nível RS-232 para a máquina; 4 fios (3,3 V, GND, TX, RX) nos pinos livres GPIO47/48 da placa | Usinainfo R$ 11,61 (chegada 04/01) |
-| Carregador USB 5 V comum | Alimenta a caixa; carregador de celular já é isolado da rede | qualquer |
+| Placa **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3** (escolha do Igor, 22/12) | Tela de 4,3" com toque, USB OTG para o pendrive, conector de 40 pinos com 3,3 V e GPIO livres para a RS-232, Wi-Fi para depois | Waveshare US$ 35 a 44 + importação; não achei à venda no Brasil |
+| Conversor RS-232 MAX3232 com DB9 fêmea | Nível RS-232 para a máquina; 4 fios (3,3 V, GND, TX, RX) nos pinos GPIO21/22 do conector de 40 pinos | Usinainfo R$ 11,61 (chegada 04/01) |
+| Fonte USB-C 5 V, 2 A | Alimenta a placa pela USB-C "USB TO UART"; carregador de celular já é isolado da rede | qualquer |
+| Adaptador OTG USB-C macho ↔ USB-A fêmea | Para espetar o pendrive na USB OTG da placa | qualquer |
 | Cabo DB9 macho ↔ DB25 macho, blindado, até 10 m | Liga o conversor da caixa (DB9 fêmea) à máquina (DB25 fêmea); pinagem abaixo | montar ou mandar fazer |
 | Caixa e pendrive | | a definir |
 
@@ -69,13 +72,13 @@ A caixa faz o papel do PC. Pinagem da tabela do CIMCO para o MCS com DB25 (13/12
 - Conferir antes de ligar: alguns módulos MAX3232 com DB9 fêmea vêm com 2 e 3 trocados. Com o Testar cabo e o jumper 2–3 no próprio módulo, e depois medindo qual pino tem tensão negativa parado (é o TX), se confirma.
 - Se a máquina esperar os sinais de controle, no lado da máquina fecham-se 4–5 (RTS–CTS) e 6–8–20 (DSR–DCD–DTR). Conferir no manual do MCS; com XON/XOFF normalmente não precisa.
 
-**Por que essa placa e não a DevKitC-1 da versão anterior:** a ESP32-S3 continua sendo o chip certo (USB host nativo, a Espressif tem o exemplo de pendrive `usb_host_msc`). A DevKitC-1 (R$ 135,79, Baú da Eletrônica) não alimenta o pendrive sozinha e não tem tela nem botões: seria preciso soldar a alimentação do USB, um display e botões. A placa USB-OTG já traz tudo isso.
+**Histórico (antes da troca pela P4):** a ESP32-S3 continua sendo o chip certo (USB host nativo, a Espressif tem o exemplo de pendrive `usb_host_msc`). A DevKitC-1 (R$ 135,79, Baú da Eletrônica) não alimenta o pendrive sozinha e não tem tela nem botões: seria preciso soldar a alimentação do USB, um display e botões. A placa USB-OTG já traz tudo isso.
 **Isolação:** não achei módulo RS-232 isolado pronto no Brasil. Como a caixa não liga no PC, a alimentação por carregador isolado evita o laço de terra entre PC e máquina. Um RS-232 isolado (ADM3251E) fica para uma placa própria, se a caixa virar produto.
 
 ## Fatias
-**A1 · Montagem de bancada.** Lista de peças, ligação MAX3232 ↔ placa, foto, roteiro de gravação do firmware pelo USB. Igor compra e monta. Feita em 22/12: `docs/hardware/dnc-caixa/montagem.md`.
-**A2 · Firmware base.** Perfil (lê `casillas-dnc.json`), envio e recepção RS-232 com XON/XOFF ou RTS/CTS, Testar cabo, registro das transmissões no pendrive (`casillas-dnc-registro.txt`). Teste: jumper 2–3 e depois a máquina.
-**A3 · Pendrive e tela.** Lista de programas, escolher, confirmar, progresso, pausa, Parar, Receber gravando no pendrive, mensagens de problema com a linha.
+**A1 · Montagem de bancada.** Lista de peças, ligação MAX3232 ↔ placa, foto, roteiro de gravação do firmware pelo USB. Igor compra e monta. Feita em 22/12 e refeita para a P4: `docs/hardware/dnc-caixa/montagem.md`.
+**A2 · Firmware base.** Perfil (lê `casillas-dnc.json`), envio e recepção RS-232 com XON/XOFF (RTS/CTS não: o módulo só tem TX e RX), Testar cabo, registro das transmissões no pendrive (`casillas-dnc-registro.txt`), telas básicas com toque, pastas (abrir, criar, receber na escolhida). Envio em fluxo (base do gotejamento). Teste: jumper 2–3 e depois a máquina. Volta: `docs/tarefas/DNC-CAIXA-01-A2-volta.md`.
+**A3 · Acabamento da tela.** Começa por imagem de referência aprovada pelo Igor (as telas básicas da A2 servem de ponto de partida), tamanho das letras e botões para uso na oficina, rolagem de pastas grandes, mensagens de problema com a linha.
 **A4 · Exportar perfil no Code.** Campo Gotejamento no perfil (Core, com teste) e botão Exportar no web e no desktop (só grava o arquivo; não muda o envio por cabo).
 **A4b · Gotejamento (parte da 1ª versão; vale para o perfil com Gotejamento = sim).** Envio em fluxo do pendrive enquanto a máquina usina, pausa longa sem cancelar, aviso de não mexer. Se o capítulo 16 pedir protocolo próprio, ele entra aqui com o texto do manual.
 **A5 · Caixa e instalação.** Caixa (impressa ou comprada), passagem do cabo, fixação na máquina, roteiro de instalação e de uso em `docs/hardware/dnc-caixa/`.
