@@ -104,7 +104,7 @@ public static class ToolBankPick
     /// </summary>
     public static string LatheLabel(BankTool t)
     {
-        var parts = new List<string> { "T" + t.Number.ToString(CultureInfo.InvariantCulture) };
+        var parts = new List<string> { "F" + t.Number.ToString(CultureInfo.InvariantCulture) };
         if (!string.IsNullOrWhiteSpace(t.Name))
         {
             parts.Add(t.Name!);
@@ -390,6 +390,28 @@ public static class ToolBankPick
         }
 
         return missing;
+    }
+
+    /// <summary>
+    /// TORNO-BANCO-01: T sugerido ao escolher a ferramenta F numa operação do torno: o T que o mesmo F já usa; senão o T atual, se
+    /// nenhuma outra operação usa; senão o menor livre.
+    /// </summary>
+    public static int LatheSuggestT(LatheJob job, int index, int f)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        List<LatheTool> others = job.Operations.Where((o, i) => i != index && o.Enabled).Select(o => o.Tool).ToList();
+        if (others.FirstOrDefault(t => t.F == f && t.Number > 0) is { } same)
+        {
+            return same.Number;
+        }
+
+        int current = index >= 0 && index < job.Operations.Count ? job.Operations[index].Tool.Number : 0;
+        if (current is >= 1 and <= 99 && others.All(t => t.Number != current))
+        {
+            return current;
+        }
+
+        return Enumerable.Range(1, 99).FirstOrDefault(n => others.All(t => t.Number != n), 99);
     }
 
     /// <summary>

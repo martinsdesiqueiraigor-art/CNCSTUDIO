@@ -187,4 +187,17 @@ public class BancoT01Tests
         Assert.Equal((12, 120, 118, 6), (read.Diameter, read.CutLength!.Value, read.TipAngle!.Value, read.F!.Value));
         Assert.Equal(ToolKind.Drill, ProgramSetupHeader.FromHeader(read with { Type = "broca-centro" })!.Kind);
     }
+
+    [Fact]
+    public void T_sugerido_no_torno_segue_o_F()
+    {
+        var job = new LatheJob();
+        LatheOperationSpec spec = LatheJobInfo.NewOperation(LatheOpKind.Facing, false);
+        job.Operations.Add(ToolBankPick.ApplyLathe(spec, new BankTool(7), 3));
+        job.Operations.Add(spec with { Tool = spec.Tool with { Number = 3 } });
+        Assert.Equal(3, ToolBankPick.LatheSuggestT(job, 1, 7)); // mesmo F: mesmo T
+        Assert.Equal(1, ToolBankPick.LatheSuggestT(job, 1, 8)); // T3 ocupado: o menor livre
+        job.Operations[1] = spec with { Tool = spec.Tool with { Number = 5 } };
+        Assert.Equal(5, ToolBankPick.LatheSuggestT(job, 1, 8)); // T atual livre: fica
+    }
 }

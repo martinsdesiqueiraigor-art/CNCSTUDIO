@@ -273,8 +273,8 @@ public class ToolBankLatheMigrationTests
     [Fact]
     public void Texto_da_escolha_do_torno()
     {
-        Assert.Equal("T3 · Bedame externo · inserto 2,5 · a conferir",
+        Assert.Equal("F3 · Bedame externo · inserto 2,5 · a conferir",
             ToolBankPick.LatheLabel(new BankTool(3) { Type = BankToolType.PartExternal, InsertWidth = 2.5, Diameter = 10, ToCheck = true }));
-        Assert.Equal("T4 · Desbaste CNMG", ToolBankPick.LatheLabel(new BankTool(4) { Name = "Desbaste CNMG", Type = BankToolType.TurnExternal }));
+        Assert.Equal("F4 · Desbaste CNMG", ToolBankPick.LatheLabel(new BankTool(4) { Name = "Desbaste CNMG", Type = BankToolType.TurnExternal }));
     }
 }
