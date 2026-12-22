@@ -150,7 +150,7 @@ public static class StepPlanSource
                     continue;
                 }
 
-                contours.Add(pocket);
+                contours.Add(StepCorners.Restore(pocket));
                 depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
             }
 

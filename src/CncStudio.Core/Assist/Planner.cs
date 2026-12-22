@@ -47,7 +47,8 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
 /// <summary>
 /// Plano automático 2D a partir do desenho: contorno maior = peça; círculos pequenos dentro = furos; outros contornos
 /// dentro = bolsões; contornos dentro de um bolsão viram ilhas. Só sugere o que o CAM sabe gerar (cada operação é testada).
-/// Profundidades são suposições (o 2D não diz): furos e bolsões até a espessura/metade, contorno até a espessura.
+/// Profundidades são suposições (o 2D não diz): furos e bolsões até a espessura/metade, contorno até a espessura. Ferramenta só entra se o
+/// comprimento de corte alcança o fundo (ASSIST-STEP-01).
 /// </summary>
 public static class AssistPlanner
 {
@@ -278,7 +279,11 @@ public static class AssistPlanner
             GeoSource? source = input.Pockets?.GetValueOrDefault(all.IndexOf(c));
             (double x0, double y0, double x1, double y1) = c.BoundsXY();
             double limit = Math.Min(Math.Min(x1 - x0, y1 - y0) / 2, 20);
-            CamOperationSpec? chosen = null;
+            var chosen = new List<CamOperationSpec>();
+            var baseSpec = new CamOperationSpec(JobOpKind.Pocket, new CamTool(0, 1, 1, 1, 1), new CamLevels(50, 2, 0, -depthPocket, depthPocket))
+            {
+                ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = $"Bolsão {pocketNo}",
+            };
             string? failure = null;
             List<BankTool> reaching = mills.Where(t => Reaches(t, depthPocket)).ToList();
             foreach (BankTool t in Fitting(reaching, limit))
@@ -290,16 +295,41 @@ public static class AssistPlanner
                 if (r.Ok)
                 {
                     tool = Use(t, () => tool, MillNote(t, limit));
-                    chosen = new CamOperationSpec(JobOpKind.Pocket, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(c), PocketParams = p, Islands = islands.Count > 0, Geometry = source, Label = $"Bolsão {pocketNo}" };
+                    chosen.Add(baseSpec with { Tool = tool, Levels = levels, PocketParams = p });
                     break;
                 }
 
                 failure = r.Error ?? failure;
             }
 
-            if (chosen is null)
+            // ASSIST-STEP-01: os anéis não couberam (canto pequeno ou canal): desbaste adaptativo, com o resto numa fresa menor se precisar
+            if (chosen.Count == 0)
+            {
+                IReadOnlyList<PocketStep> steps = PlanPocket.Choose(input, baseSpec, islands, reaching, MillTool, LevelsFor);
+                foreach (PocketStep s in steps)
+                {
+                    CamTool tool = Use(s.Tool, () => MillTool(s.Tool), $"Fresa {NameOf(s.Tool)} Ø{N(s.Tool.Diameter!.Value)}: escolhida pelo bolsão {pocketNo}. Critério só de geometria: não avalia material, balanço nem rigidez.");
+                    chosen.Add(baseSpec with { Tool = tool, Levels = s.Levels, PocketParams = s.Params });
+                }
+
+                if (steps.Count > 0)
+                {
+                    notes.Add($"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)}): desbaste adaptativo, "
+                        + string.Join("; depois ", steps.Select(s => $"F{s.Tool.Number} {(s.Params.Rest ? "limpa só o resto" : "desbasta")} com largura de corte {N(s.Params.OptimalLoad)} mm"))
+                        + $". Largura sugerida: {N(PlanPocket.LoadFactor * 100)}% do Ø, entrada em hélice. Confira no Trabalho e simule."
+                        + (steps.Any(s => s.Params.Rest) ? " O resto precisa do bruto definido no Trabalho." : ""));
+                }
+            }
+
+            if (chosen.Count == 0)
             {
                 string size = $"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)})";
+                failure = failure?.TrimEnd('.');
+                if (failure is not null && PlanPocket.CornerRadius(c, islands) is { } r && reaching.All(t => t.Diameter / 2 > r + PlanPocket.CornerSlack))
+                {
+                    failure = $"os cantos R{N(r)} pedem fresa até Ø{N(Math.Floor(r * 20) / 10)}";
+                }
+
                 leftOut.Add(failure is null && Fitting(mills, limit).ToList() is { Count: > 0 } tooShort
                     ? $"{size}: {ShortBy(tooShort, depthPocket, "uma fresa de topo")}"
                     : failure is null
@@ -308,7 +338,7 @@ public static class AssistPlanner
             }
             else
             {
-                ops.Add(chosen);
+                ops.AddRange(chosen);
             }
         }
 

@@ -115,7 +115,18 @@ public sealed partial class AssistView
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         Button suggest = new() { Content = "Sugerir plano", Padding = new Thickness(16, 6) };
-        suggest.Click += (_, _) => SuggestPlan();
+        suggest.Click += async (_, _) =>
+        {
+            suggest.IsEnabled = false;
+            try
+            {
+                await SuggestPlan();
+            }
+            finally
+            {
+                suggest.IsEnabled = true;
+            }
+        };
         _planApply.Click += (_, _) =>
         {
             if (_plan is { Ok: true } plan && (_useStep ? ApplyStepPlan is not null : ApplyPlan is not null))
@@ -649,8 +660,11 @@ public sealed partial class AssistView
         RefreshDrawingText();
     }
 
-    private void SuggestPlan()
+    private int _suggestRun;
+
+    private async Task SuggestPlan()
     {
+        int run = ++_suggestRun;
         _plan = null;
         _planApply.IsEnabled = false;
         ClearPlanTools();
@@ -669,8 +683,34 @@ public sealed partial class AssistView
             return;
         }
 
-        PlanResult plan = AssistPlanner.Plan(input);
+        // ASSIST-STEP-01: o desbaste adaptativo leva segundos para testar; a conta é feita fora da tela, sobre uma cópia das listas
+        PlanInput frozen = input with { Contours = [.. input.Contours], Tools = [.. input.Tools] };
+        _planResult.Text = "Calculando o plano…";
+        PlanResult plan;
+        try
+        {
+            plan = await Task.Run(() => AssistPlanner.Plan(frozen));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _planResult.Text = "⚠ Não consegui calcular o plano: " + e.Message;
+            RefreshPlanApply();
+            return;
+        }
+
+        if (run != _suggestRun)
+        {
+            return; // outra sugestão começou depois desta
+        }
+
+        ClearPlanTools();
         _plan = plan;
+        if (CheckPlanStillValid() is { } stale)
+        {
+            InvalidatePlan(stale); // algo mudou enquanto calculava
+            return;
+        }
+
         ShowSuggestion(plan, input);
         ShowPlanTools(plan, input);
         ShowPlanDepths(plan, input);
