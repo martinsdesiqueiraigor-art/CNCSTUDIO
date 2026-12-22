@@ -87,3 +87,24 @@ public class CamSuporte01CheckTests
         Assert.All(results, r => Assert.NotEqual(CamHolderState.Hit, r.State)); // 60 mm de balanço passam dos 42 mm do bruto
     }
 }
+
+/// <summary>CAM-SUPORTE-01 S3: a linha do porta no Validar.</summary>
+public class CamSuporte01ValidarTests
+{
+    private static string[] Lines(params CamHolderResult[] results)
+    {
+        var job = new CamJob();
+        return [.. CamJobValidation.Check(job, null, null, CamJobBuilder.Build(job, null), null, null, results)
+            .Select(i => i.Text).Where(t => t.StartsWith("Porta-ferramenta", StringComparison.Ordinal))];
+    }
+
+    [Fact]
+    public void Linhas_do_porta()
+    {
+        Assert.Equal(["Porta-ferramenta não conferido"], Lines());
+        Assert.Equal(["Porta-ferramenta não encosta no material (simulação)"], Lines(new CamHolderResult(0, CamHolderState.Clear)));
+        Assert.Equal(
+            ["Porta-ferramenta encosta no material: op. 2", "Porta-ferramenta não conferido: falta no armário balanço (F6)"],
+            Lines(new(1, CamHolderState.Hit), new(2, CamHolderState.NoData, "F6: balanço"), new(3, CamHolderState.NoData, "F6: balanço")));
+    }
+}
