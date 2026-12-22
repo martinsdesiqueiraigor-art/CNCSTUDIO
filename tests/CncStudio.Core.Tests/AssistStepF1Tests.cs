@@ -122,20 +122,48 @@ public class AssistStepF1PlanTests
     }
 
     [Fact]
+    public void Furo_passante_sai_com_o_diametro_cheio_e_o_cego_para_no_fundo()
+    {
+        (PlanInput input, PlanResult plan) = F1.Value;
+        PlanReviewResult review = PlanReview.Review(plan, input, null, PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed),
+            ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0), exit: 1);
+        Assert.True(review.Ok, review.Error);
+        double[] Tips(int f) => [.. review.Operations!.Where(o => o.Kind == JobOpKind.Drilling && o.Tool.F == f)
+            .Select(o => Math.Round(o.Levels.BottomZ - o.Drill!.BelowBottom(o.Tool.Diameter), 3))];
+        Assert.Equal([-43.704, -43.704, -43.704, -43.704], Tips(3)); // Ø9: 40 + 2,704 de ponta + 1 de saída, como no F1.nc
+        Assert.Equal([-15, -15], Tips(4)); // Ø6,8 cego
+
+        Bounds3 box = F1Part.Mesh.Bounds;
+        var job = new CamJob
+        {
+            Name = "F1", ProgramNumber = 1001, WorkOffset = 54, Zero = JobZero.Legacy,
+            Stock = new JobStock(box.Min.X - 2, box.Min.Y - 2, 124, 94, 40),
+        };
+        job.Contours.AddRange(input.Contours);
+        job.Operations.AddRange(review.Operations!);
+        ToolBank bank = F1Part.Bank();
+        CamStockTimeline material = CamStockTimeline.Compute(job, null, bank);
+        JobBuild build = CamJobBuilder.BuildFrom(job, null, material, bank);
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        Assert.Empty(material.RapidNotes);
+        Assert.Contains("Z-43.704", build.Program);
+    }
+
+    [Fact]
     public void Furo_dentro_do_bolsao_entra_depois_dele_quando_ha_broca()
     {
         PlanInput input = F1.Value.Input;
-        BankTool drill = new(8) { Name = "Broca D20", Type = BankToolType.Drill, Diameter = 20, TipAngle = 118, CuttingLength = 30, Rpm = 1500, FeedXY = 200 };
+        BankTool drill = new(8) { Name = "Broca D20", Type = BankToolType.Drill, Diameter = 20, TipAngle = 118, CuttingLength = 36, Rpm = 1500, FeedXY = 200 };
         PlanInput with20 = input with { Tools = [.. input.Tools, drill] };
         PlanResult plan = AssistPlanner.Plan(with20);
         List<string> labels = [.. plan.Operations.Select(o => o.Label)];
         int hole = labels.IndexOf("Furo Ø20");
-        // 40 de fundo com 12 já abertos pelo bolsão: a broca de 30 alcança
+        // 40 de fundo com 12 já abertos pelo bolsão: a broca de 36 alcança, com 6 de ponta e 1 de saída
         Assert.True(hole > labels.LastIndexOf("Bolsão 3"), string.Join(", ", labels) + " | " + string.Join("; ", plan.LeftOut));
         Assert.Equal("Contorno da peça", labels[^1]);
 
         var depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
-        PlanReviewResult review = PlanReview.Review(plan, with20, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0));
+        PlanReviewResult review = PlanReview.Review(plan, with20, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0), exit: 1);
         Assert.True(review.Ok, review.Error);
     }
 

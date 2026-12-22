@@ -24,7 +24,7 @@ public class PlanRpmTests
     private static Dictionary<int, double> Depths(PlanResult plan) => PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
 
     private static PlanReviewResult Review(PlanResult plan, PlanInput input, Dictionary<int, double>? rpm = null) =>
-        PlanReview.Review(plan, input, null, Depths(plan), ReleaseStrategy.HeldBySetup, Z, rpm);
+        PlanReview.Review(plan, input, null, Depths(plan), ReleaseStrategy.HeldBySetup, Z, rpm, exit: 1);
 
     [Fact]
     public void Perfil_novo_nao_tem_limite_e_perfil_antigo_sem_o_campo_continua_valido()
