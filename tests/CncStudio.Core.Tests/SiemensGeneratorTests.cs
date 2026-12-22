@@ -220,4 +220,66 @@ public class SiemensGeneratorTests
         v["Q"] = 0;
         Assert.Contains("MCALL CYCLE81(2,0,2,-12)\n", Program(g, v, GeneratorOutput.Plain, GeneratorControl.Siemens));
     }
+
+    [Theory]
+    [MemberData(nameof(Cases), true)]
+    public void Parametros_R_fazem_os_mesmos_movimentos_do_programa_pronto(string id, int number)
+    {
+        ProgramGenerator g = Generators.Generators.ById(id)!;
+        var v = Case(g, number);
+        string program = Program(g, v, GeneratorOutput.MacroCall, GeneratorControl.Siemens);
+        Assert.DoesNotContain("{", program);
+        SameMoves(Run(Program(g, v, GeneratorOutput.Plain, GeneratorControl.Siemens), Dialect.Siemens), Run(program, Dialect.Siemens));
+    }
+
+    /// <summary>O operador muda um R direto no programa: vale igual a gerar de novo com o valor.</summary>
+    [Fact]
+    public void Mudar_um_R_no_programa_equivale_a_gerar_com_o_valor()
+    {
+        ProgramGenerator g = Generators.Generators.ById("circpocket")!;
+        var v = Case(g, 0);
+        string edited = Program(g, v, GeneratorOutput.MacroCall, GeneratorControl.Siemens).Replace("R3=40 ;", "R3=61.5 ;", StringComparison.Ordinal);
+        v["B"] = 61.5;
+        SameMoves(Run(Program(g, v, GeneratorOutput.Plain, GeneratorControl.Siemens), Dialect.Siemens), Run(edited, Dialect.Siemens));
+    }
+
+    [Theory]
+    [InlineData("bhc", "R4=6 ", "R4=6.5 ")]
+    [InlineData("grid", "R5=20 ", "R5=0 ")]
+    [InlineData("pocket", "R3=30 ", "R3=10 ")]
+    [InlineData("facing", "R8=-1 ", "R8=0 ")]
+    [InlineData("slot", "R9=10 ", "R9=11 ")]
+    [InlineData("circpocket", "R9=1 ", "R9=0 ")]
+    [InlineData("helixhole", "R3=14 ", "R3=21 ")]
+    [InlineData("threadmill", "R4=10 ", "R4=14 ")]
+    [InlineData("threadmill", "R8=0 ", "R8=2 ")]
+    public void Parametro_invalido_para_sem_mover(string id, string from, string to)
+    {
+        ProgramGenerator g = Generators.Generators.ById(id)!;
+        string program = Program(g, Case(g, 0), GeneratorOutput.MacroCall, GeneratorControl.Siemens);
+        Assert.Contains(from, program);
+        Assert.Empty(Run(program.Replace(from, to, StringComparison.Ordinal), Dialect.Siemens));
+    }
+
+    /// <summary>Rótulo com 2 a 8 caracteres e destino existente na direção do salto: aceito também nos comandos Siemens mais simples.</summary>
+    [Theory]
+    [MemberData(nameof(Cases), true)]
+    public void Saltos_tem_rotulo_curto_e_na_direcao_certa(string id, int number)
+    {
+        ProgramGenerator g = Generators.Generators.ById(id)!;
+        string[] lines = Program(g, Case(g, number), GeneratorOutput.MacroCall, GeneratorControl.Siemens).Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var jump = System.Text.RegularExpressions.Regex.Match(lines[i], @"GOTO([FB]) (\w+)$");
+            if (!jump.Success)
+            {
+                continue;
+            }
+
+            string label = jump.Groups[2].Value;
+            int target = Array.IndexOf(lines, label + ":");
+            Assert.InRange(label.Length, 2, 8);
+            Assert.True(jump.Groups[1].Value == "F" ? target > i : target >= 0 && target < i, lines[i]);
+        }
+    }
 }
