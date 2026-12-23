@@ -107,7 +107,8 @@ public class LatheT1PrepTests
             LatheOperationSpec s = LatheJobInfo.NewBlank(kind, isInternal);
             Assert.Equal(LatheJobInfo.NumericFields(s), s.MissingFields);
             Assert.Contains(LatheJobInfo.ToolNumberField, s.MissingFields);
-            Assert.Contains(LatheJobInfo.MaxRpmField, s.MissingFields);
+            // CAM-ROSCA-ROTACAO-01: a rosca usa só a rotação dela
+            Assert.Equal(kind != LatheOpKind.Threading, s.MissingFields.Contains(LatheJobInfo.MaxRpmField));
             Assert.StartsWith("Falta ", LatheJobInfo.MissingError(s));
             // nenhum número de fábrica guardado (nem Ø 40, nem 3000 rpm)
             Assert.Equal(0, s.Tool.MaxRpm);

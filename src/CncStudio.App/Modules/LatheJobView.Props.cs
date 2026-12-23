@@ -187,11 +187,7 @@ public partial class LatheJobView
         if (cutSpeed)
         {
             Num(i, LatheJobInfo.SurfaceSpeedField, "m/min", s.Tool.SurfaceSpeed, (x, v) => x with { Tool = x.Tool with { SurfaceSpeed = v } });
-        }
-
-        Num(i, "Rotação máxima", "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
-        if (cutSpeed)
-        {
+            Num(i, LatheJobInfo.MaxRpmField, "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
             Num(i, LatheJobInfo.FixedRpmField, "rpm", s.Tool.Rpm, (x, v) => x with { Tool = x.Tool with { Rpm = v } });
         }
 
