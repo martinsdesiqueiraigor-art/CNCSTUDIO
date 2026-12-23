@@ -536,6 +536,8 @@ public static class LatheJobJson
         if (o["missing"] is JsonArray missing)
         {
             spec = spec with { MissingFields = [.. missing.Select(m => m is JsonValue v && v.TryGetValue(out string? name) ? name : throw new CamJobJson.FormatException("Campo vazio inválido na operação."))] };
+            // CAM-ROSCA-ROTACAO-01: rosca salva antes, com campo que não vale mais para ela
+            spec = spec with { MissingFields = [.. spec.MissingFields.Where(f => !LatheJobInfo.IsUnusedField(spec.Kind, f))] };
         }
 
         if (o["turning"] is JsonObject tu)
