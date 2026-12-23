@@ -281,7 +281,8 @@ public partial class JobView
                 RenameGroup(id, box.Text ?? "");
             }
         };
-        PropsPanel.Children.Add(Row("Nome", box, ""));
+        PropsPanel.Children.Add(new TextBlock { Text = "Nome", FontSize = 12, Foreground = CamColors.MutedBrush });
+        PropsPanel.Children.Add(box); // largura toda: o nome do grupo é longo
         PropsPanel.Children.Add(new TextBlock
         {
             Text = "O grupo só organiza a árvore. A ordem do programa é a ordem das operações, de cima para baixo.",
