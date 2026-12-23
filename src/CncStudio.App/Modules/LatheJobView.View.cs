@@ -83,6 +83,11 @@ public partial class LatheJobView
     /// <summary>Pinta a operação escolhida e mostra a trajetória dela na vista que está aberta.</summary>
     private void ShowOperations()
     {
+        foreach ((int index, Avalonia.Controls.Button eye) in _pathEyes)
+        {
+            CamShell.StylePathEye(eye, _pinnedPaths.Contains(index), SelectedOp() == index);
+        }
+
         ShowOperationsInProfile();
         ShowOperationsIn3D();
     }

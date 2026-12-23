@@ -313,6 +313,7 @@ public sealed class LatheStockTimeline
         cutFace.UseExplicitEdges();
         paint.UseExplicitEdges();
         volume.UseExplicitEdges();
+        var edges = new List<(Point3 A, Point3 B)>();
         LatheSolidRenderer.EmitQuads(bar, section, (a, b, c, d, n, surface, id) =>
         {
             int owner = Owner(id);
@@ -320,11 +321,22 @@ public sealed class LatheStockTimeline
             SolidMesh mesh = surface == LatheSurface.Section ? cutFace : isPainted ? paint : material;
             uint color = surface == LatheSurface.Section ? sectionColor : isPainted ? ColorOf(owner) : partColor;
             mesh.AddQuad(SceneMeshes.LatheToWorld(a), SceneMeshes.LatheToWorld(b), SceneMeshes.LatheToWorld(c), SceneMeshes.LatheToWorld(d), SceneMeshes.LatheToWorld(n), color);
-        }, LatheSolidRenderer.NormalSegments, DrawTolerance, (a, b) =>
+        }, LatheSolidRenderer.NormalSegments, DrawTolerance, (a, b) => edges.Add((a, b)));
+
+        // rosca, chanfro e raio saem em degraus de uma fatia: as arestas deles, uma ao lado da outra, cobririam a cor
+        double close = Math.Max(0.15, bar.SliceLength * 1.5);
+        double[] rings = [.. edges.Where(e => e.A.Z == e.B.Z).Select(e => e.A.Z).Distinct().Order()];
+        HashSet<double> dense = [.. rings.Where((z, i) => (i > 0 && z - rings[i - 1] < close) || (i + 1 < rings.Length && rings[i + 1] - z < close))];
+        foreach ((Point3 a, Point3 b) in edges)
         {
+            if (a.Z == b.Z && dense.Contains(a.Z))
+            {
+                continue;
+            }
+
             Point3 wa = SceneMeshes.LatheToWorld(a), wb = SceneMeshes.LatheToWorld(b);
             material.AddEdge(wa.X, wa.Y, wa.Z, wb.X, wb.Y, wb.Z);
-        });
+        }
 
         if (options.RemovedVolume && painted != -1)
         {

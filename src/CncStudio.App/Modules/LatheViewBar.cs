@@ -21,12 +21,17 @@ public sealed class LatheViewBar : WrapPanel
     public LatheViewBar()
     {
         Orientation = Orientation.Horizontal;
-        ItemSpacing = 6;
+        ItemSpacing = 4;
         LineSpacing = 4;
         Children.Add(_partChip);
         Children.Add(_paintChip);
         Children.Add(_pathChip);
         Children.Add(_rapidsChip);
+        foreach (TemplatedControl chip in Children.OfType<TemplatedControl>())
+        {
+            chip.Padding = new Avalonia.Thickness(7, 3); // em 1280 a faixa cabe numa linha só, ao lado das abas
+        }
+
         _partChip.IsVisible = false;
         _partChip.Flyout = MillJobSceneView.Menu(
             ("Em corte", () => Set(_options with { Part = LathePartDisplay.Section }), () => _options.Part == LathePartDisplay.Section, null),
@@ -86,7 +91,7 @@ public sealed class LatheViewBar : WrapPanel
     private void Sync()
     {
         _syncing = true;
-        _partChip.Content = "Peça: " + _options.Part switch { LathePartDisplay.Whole => "Inteira", LathePartDisplay.Transparent => "Transparente", _ => "Em corte" } + " ▾";
+        _partChip.Content = _options.Part switch { LathePartDisplay.Whole => "Peça inteira", LathePartDisplay.Transparent => "Transparente", _ => "Em corte" } + " ▾";
         _paintChip.Content = "Pintar: " + (_options.PaintAll ? _options.RemovedVolume ? "Todas (vol.)" : "Todas" : _options.RemovedVolume ? "Volume" : "Superfície") + " ▾";
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;

@@ -79,6 +79,18 @@ public class LatheTreeTests
     }
 
     [Fact]
+    public void Grupo_novo_fica_antes_do_sangramento_e_recebe_operacoes()
+    {
+        LatheJob job = Load();
+        int g = job.AddGroup();
+        Assert.NotNull(job.Reorder(j => CamOperationGroups.MoveToGroup(j, 0, g), out string? error));
+        Assert.Null(error);
+        Assert.Equal(g, job.Operations[Parting - 1].Group);
+        Assert.Equal(LatheOpKind.Parting, job.Operations[^1].Kind);
+        Assert.Null(job.Operations[^1].Group);
+    }
+
+    [Fact]
     public void Seta_da_Sequencia_troca_a_ordem_mesmo_no_limite_do_grupo()
     {
         LatheJob job = Load();
@@ -139,6 +151,7 @@ public class LatheTreeTests
         Assert.All(lines, s => Assert.Equal(Bore, s.Operation));
         double outer = t.Surfaces(1).Max(s => s.A.Y);
         Assert.All(lines, s => Assert.True(Math.Max(s.A.Y, s.B.Y) < outer, "pintou por fora"));
+        Assert.All(lines, s => Assert.True(Math.Min(s.A.Y, s.B.Y) > 5, "tampou a boca do furo")); // furo Ø12 antes dela
         Assert.NotEmpty(t.Areas(Bore));
         Assert.True(t.Surfaces(null).Select(s => s.Operation).Distinct().Count() > 5);
         Assert.Empty(t.Surfaces(99));

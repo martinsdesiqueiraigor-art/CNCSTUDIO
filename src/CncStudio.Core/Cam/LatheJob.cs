@@ -189,6 +189,23 @@ public sealed class LatheJob : ICamTreeJob<LatheOperationSpec>
     /// <summary>CAM-TORNO-PADRAO-01: grupos da árvore, como na fresa. Vazio = operações soltas. O CAM nunca cria grupo sozinho.</summary>
     public List<CamOperationGroup> Groups { get; } = [];
 
+    /// <summary>CAM-TORNO-PADRAO-01: cria um grupo no fim; com sangramento por último, antes dele, para o grupo poder receber operações.</summary>
+    public int AddGroup()
+    {
+        int id = CamOperationGroups.Add(this);
+        if (Operations.Count > 0 && Operations[^1].Kind == LatheOpKind.Parting)
+        {
+            // passa também pelos grupos vazios que já estavam depois dele
+            int parting = Operations.Count - 1;
+            while (CamOperationGroups.Blocks(this).TakeWhile(b => b.Group?.Id != id).Any(b => b.Operations.Contains(parting))
+                && CamOperationGroups.StepGroup(this, id, -1) is not null)
+            {
+            }
+        }
+
+        return id;
+    }
+
     /// <summary>
     /// CAM-TORNO-PADRAO-01: faz uma mudança de lugar de <see cref="CamOperationGroups"/>, mas só se o sangramento continuar por último
     /// (TORNO-T3): senão volta tudo e <paramref name="error"/> diz o motivo. Devolve a nova ordem, ou null se nada mudou.
