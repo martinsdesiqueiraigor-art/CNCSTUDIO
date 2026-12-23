@@ -92,9 +92,12 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Configuração da análise: tabela geral com o Ø do CAM na frente (só para este programa). O setup entra depois, por cima.</summary>
+    /// <summary>
+    /// Configuração da análise: tabela geral com o Ø do CAM na frente (só para este programa). O setup entra depois, por cima.
+    /// DESK-INICIO-01: como na web, a ferramenta começa no primeiro ponto do programa, não no zero da peça (no torno, o centro da face).
+    /// </summary>
     private MachineSettings MachineForProgram(string? folder) =>
-        CamHandoffCode.ApplyDiameters(_settings.ToMachineSettings(folder), _active.CamPackage);
+        CamHandoffCode.ApplyDiameters(_settings.ToMachineSettings(folder), _active.CamPackage) with { StartUnknown = true };
 
     /// <summary>T cujo Ø neste programa veio do CAM (etiqueta "do CAM" nas estatísticas): o setup do programa não o redefine.</summary>
     private bool ToolFromCam(int tool) =>
