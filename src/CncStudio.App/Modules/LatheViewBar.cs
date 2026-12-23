@@ -11,6 +11,7 @@ namespace CncStudio.App.Modules;
 /// </summary>
 public sealed class LatheViewBar : WrapPanel
 {
+    private readonly Button _partChip = MillJobSceneView.Chip();
     private readonly Button _paintChip = MillJobSceneView.Chip();
     private readonly ToggleButton _pathChip = MillJobSceneView.Toggle("Trajetória", "Mostra a trajetória da operação escolhida e das que estão com o olho aceso.");
     private readonly ToggleButton _rapidsChip = MillJobSceneView.Toggle("Rápidos", "");
@@ -22,9 +23,16 @@ public sealed class LatheViewBar : WrapPanel
         Orientation = Orientation.Horizontal;
         ItemSpacing = 6;
         LineSpacing = 4;
+        Children.Add(_partChip);
         Children.Add(_paintChip);
         Children.Add(_pathChip);
         Children.Add(_rapidsChip);
+        _partChip.IsVisible = false;
+        _partChip.Flyout = MillJobSceneView.Menu(
+            ("Em corte", () => Set(_options with { Part = LathePartDisplay.Section }), () => _options.Part == LathePartDisplay.Section, null),
+            ("Inteira", () => Set(_options with { Part = LathePartDisplay.Whole }), () => _options.Part == LathePartDisplay.Whole, null),
+            ("Transparente", () => Set(_options with { Part = LathePartDisplay.Transparent }), () => _options.Part == LathePartDisplay.Transparent, null));
+        ToolTip.SetTip(_partChip, "Como a peça aparece no 3D. Em corte, um quarto fica aberto para ver o furo.");
         var paint = MillJobSceneView.Menu(
             ("Superfície", () => Set(_options with { RemovedVolume = false }), () => !_options.RemovedVolume, null),
             ("Volume", () => Set(_options with { RemovedVolume = true }), () => _options.RemovedVolume, null),
@@ -47,6 +55,12 @@ public sealed class LatheViewBar : WrapPanel
             _options = value;
             Sync();
         }
+    }
+
+    /// <summary>No 3D aparece também o botão Peça.</summary>
+    public bool Show3D
+    {
+        set => _partChip.IsVisible = value;
     }
 
     /// <summary>Avisa quando o usuário muda um botão.</summary>
@@ -72,6 +86,7 @@ public sealed class LatheViewBar : WrapPanel
     private void Sync()
     {
         _syncing = true;
+        _partChip.Content = "Peça: " + _options.Part switch { LathePartDisplay.Whole => "Inteira", LathePartDisplay.Transparent => "Transparente", _ => "Em corte" } + " ▾";
         _paintChip.Content = "Pintar: " + (_options.PaintAll ? _options.RemovedVolume ? "Todas (vol.)" : "Todas" : _options.RemovedVolume ? "Volume" : "Superfície") + " ▾";
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;

@@ -92,7 +92,7 @@
       <!-- UI-05: linha do tempo das operações (só na aba Operações) -->
       <modules:CamTimeline x:Name="Timeline" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
       <Grid>
-        <!-- Aba Operações: perfil 2D e o 3D de antes (sem chips) -->
+        <!-- Aba Operações: perfil 2D e 3D, com os mesmos botões -->
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
           <!-- TORNO-PERFIL-02 F4: abas Perfil e Sequência no centro das Operações -->

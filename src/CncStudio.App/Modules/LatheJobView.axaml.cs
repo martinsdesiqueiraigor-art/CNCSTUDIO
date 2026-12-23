@@ -5,9 +5,6 @@ using Avalonia.Input;
 using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core.Cam;
-using CncStudio.Core.Dialects;
-using CncStudio.Core.Execution;
-using CncStudio.Core.Parsing;
 
 namespace CncStudio.App.Modules;
 
@@ -649,7 +646,6 @@ public partial class LatheJobView : UserControl
             BuildPrep();
         }
 
-        UpdatePreview();
         Update3D();
         BuildSequence();
     }
@@ -783,22 +779,15 @@ public partial class LatheJobView : UserControl
         AvisosBox.SetWarnings(_build.Warnings, conflicts);
     }
 
-    /// <summary>Alterna 2D/3D e, no 3D, simula o programa atual (o 3D de antes, sem chips).</summary>
+    /// <summary>Alterna o Perfil (2D) e o 3D; os dois mostram a operação escolhida (CAM-TORNO-PADRAO-01).</summary>
     private void Update3D()
     {
         bool on = View3DButton.IsChecked == true;
         Scene3D.IsVisible = on;
         Cube.IsVisible = on;
         Preview.IsVisible = !on;
-        if (on)
-        {
-            PreviewHint.IsVisible = false;
-            Scene3D.Render(_build.Ok ? _build.Program : "", _job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc);
-        }
-        else
-        {
-            UpdatePreview();
-        }
+        ViewBar.Show3D = on;
+        UpdatePreview();
     }
 
     /// <summary>Estado da operação na árvore como Pronta/Incompleta (o mesmo da fresa); a cor e o motivo vêm do Core.</summary>

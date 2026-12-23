@@ -386,7 +386,7 @@ public partial class LatheJobView
         IReadOnlyList<LatheRestArea> restAreas = TurningSelected() is { } ri && LatheRest.ForOperation(_job, ri) is { } reachInfo
             ? (reachInfo.Plan is { Error: null } p2 ? p2.Rest : reachInfo.Left) : [];
         Preview.SetRest(restAreas);
-        ShowOperationsInProfile();
+        ShowOperations();
         // TORNO-PERFIL-02 F3: castanha, folga, faixa do sangramento e cotas de comprimento
         (double, double)? parting = _job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Parting && o.Parting is not null)
             .Select(o => ((double, double)?)(o.Parting!.CutZ, o.Parting.CutZ - o.Parting.ToolWidth)).LastOrDefault();

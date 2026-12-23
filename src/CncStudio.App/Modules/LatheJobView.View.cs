@@ -11,6 +11,7 @@ public partial class LatheJobView
     // operações com o olho aceso (posição na lista). Só tela: não vai para o arquivo nem para o programa.
     private HashSet<int> _pinnedPaths = [];
     private LatheStockTimeline? _timeline;
+    private bool _timelineBusy;
     private CancellationTokenSource? _timelineCancel;
 
     /// <summary>Botões do Perfil e do 3D guardados no config do app.</summary>
@@ -43,11 +44,13 @@ public partial class LatheJobView
     {
         _timelineCancel?.Cancel();
         _timeline = null;
+        _timelineBusy = false;
         if (!_build.Ok || _build.Program.Length == 0)
         {
             return;
         }
 
+        _timelineBusy = true;
         CancellationTokenSource source = _timelineCancel = new CancellationTokenSource();
         CancellationToken cancel = source.Token;
         LatheBuild build = _build;
@@ -58,6 +61,7 @@ public partial class LatheJobView
             if (!cancel.IsCancellationRequested)
             {
                 _timeline = timeline;
+                _timelineBusy = false;
                 ShowOperations();
             }
         }
@@ -69,16 +73,50 @@ public partial class LatheJobView
         {
             if (!cancel.IsCancellationRequested)
             {
+                _timelineBusy = false;
+                ShowOperations();
                 Errors.Text = "• Trajetória por operação indisponível: " + e.Message;
             }
         }
     }
 
     /// <summary>Pinta a operação escolhida e mostra a trajetória dela na vista que está aberta.</summary>
-    private void ShowOperations() => ShowOperationsInProfile();
+    private void ShowOperations()
+    {
+        ShowOperationsInProfile();
+        ShowOperationsIn3D();
+    }
+
+    private void ShowOperationsIn3D()
+    {
+        if (View3DButton.IsChecked != true)
+        {
+            return;
+        }
+
+        if (_timeline is not { } t)
+        {
+            bool busy = _timelineBusy;
+            Scene3D.ShowStatus(busy ? "Calculando…" : "Sem programa para mostrar. Corrija os avisos da árvore.", keep: busy);
+            return;
+        }
+
+        LatheViewOptions options = ViewBar.Options;
+        HashSet<int> shown = ShownPaths();
+        uint[] colors = [.. Enumerable.Range(0, _job.Operations.Count).Select(i => MillJobSceneView.Linear(OpColor(i)))];
+        uint part = MillJobSceneView.Linear(CamColors.PartBase);
+        string? hint = !options.Path ? "" : shown.Count == 0 ? "Escolha uma operação para ver a trajetória dela."
+            : t.Paths.Any(p => shown.Contains(p.Operation)) ? null : "Sem trajetória: operação fora do programa ou que não gerou.";
+        Scene3D.Show(t.Scene(SelectedOp(), shown, options, colors, part, MillJobSceneView.Linear(CamColors.PartSection)), hint);
+    }
 
     private void ShowOperationsInProfile()
     {
+        if (View3DButton.IsChecked == true)
+        {
+            return;
+        }
+
         int? selected = SelectedOp();
         uint? color = selected is { } s ? OpColor(s) : null;
         if (_timeline is not { } t)
