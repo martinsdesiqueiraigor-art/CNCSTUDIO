@@ -59,7 +59,7 @@ public sealed partial record Stock(MachineKind Machine, double MinX, double MaxX
         Match bar = BarRegex().Match(comment);
         if (machine == MachineKind.Lathe)
         {
-            return bar.Success ? Bar(Number(bar.Groups[1].Value), Number(bar.Groups[2].Value)) : null;
+            return bar.Success ? Bar(Number(bar.Groups[1].Value), Number(bar.Groups[2].Value), Setup.ProgramStock.FaceOf(comment) ?? 0) : null;
         }
 
         Match block = BlockRegex().Match(comment);

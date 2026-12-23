@@ -44,4 +44,13 @@ public enum SceneRole
 
     /// <summary>Peça pronta (STEP) no Trabalho fresa: sólida, transparente sobre o material ou quase invisível (aramado). Opacidade em <see cref="SceneSnapshot.PartOpacity"/>.</summary>
     Part,
+
+    /// <summary>Entrada da ferramenta no material (rampa, hélice ou mergulho em avanço), separada do corte na vista 3D do Trabalho.</summary>
+    EntryPath,
+
+    /// <summary>Faces da operação escolhida ou da seleção: opacas e desenhadas depois dos transparentes, para o véu do bruto e da peça não apagar a cor.</summary>
+    PaintedFace,
+
+    /// <summary>Volume que a operação escolhida tirou: translúcido, desenhado depois dos transparentes.</summary>
+    RemovedVolume,
 }

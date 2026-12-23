@@ -149,6 +149,7 @@ public static class LatheJobJson
             root["fixation"] = o;
         }
 
+        CamJobJson.WriteGroups(root, job); // CAM-TORNO-PADRAO-01: só quando existem
         var ops = new JsonArray();
         foreach (LatheOperationSpec s in job.Operations)
         {
@@ -178,6 +179,7 @@ public static class LatheJobJson
                 ["rpm"] = s.Tool.Rpm,
             },
         };
+        CamJobJson.WriteTree(o, s); // CAM-TORNO-PADRAO-01
         // TORNO-VINCULOS-01: só grava a ordem escolhida (trabalho antigo grava igual)
         if (s.ApproachOrder != LatheRapidOrder.Together)
         {
@@ -473,6 +475,11 @@ public static class LatheJobJson
                 job.Operations.Add(OpFrom(on as JsonObject ?? throw new CamJobJson.FormatException("Operação inválida.")));
             }
 
+            if (CamJobJson.ReadGroups(root, job) is { } groupNote)
+            {
+                warnings.Add(groupNote);
+            }
+
             IReadOnlyList<string> problems = job.Validate();
             return problems.Count > 0 ? new LatheLoadResult(null, problems[0]) : new LatheLoadResult(job, null) { Warnings = warnings };
         }
@@ -513,6 +520,8 @@ public static class LatheJobJson
             SafeZ = CamJobJson.Num(o, "safeZ"),
             SafeDiameter = CamJobJson.Num(o, "safeDiameter"),
             Clearance = CamJobJson.Num(o, "clearance"),
+            Group = CamJobJson.TreeInt(o, "grupo"),
+            Color = CamJobJson.TreeInt(o, "cor"),
         };
         if (o["approachOrder"] is not null)
         {
@@ -527,6 +536,8 @@ public static class LatheJobJson
         if (o["missing"] is JsonArray missing)
         {
             spec = spec with { MissingFields = [.. missing.Select(m => m is JsonValue v && v.TryGetValue(out string? name) ? name : throw new CamJobJson.FormatException("Campo vazio inválido na operação."))] };
+            // CAM-ROSCA-ROTACAO-01: rosca salva antes, com campo que não vale mais para ela
+            spec = spec with { MissingFields = [.. spec.MissingFields.Where(f => !LatheJobInfo.IsUnusedField(spec.Kind, f))] };
         }
 
         if (o["turning"] is JsonObject tu)

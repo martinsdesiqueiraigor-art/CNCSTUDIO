@@ -73,6 +73,15 @@ public sealed class CamStockState
     public string? RapidNote => RapidHits == 0 || RapidPoint is not { } p ? null
         : $"Operação {Index + 1}: {RapidHits} {(RapidHits == 1 ? "rápido (G0) entra" : "rápidos (G0) entram")} no material que as operações anteriores ainda não tiraram (ex.: X{p.X:0.###} Y{p.Y:0.###} Z{p.Z:0.###}). Colisão provável: confira a ordem das operações ou as alturas (verificação, nunca garantia).";
 
+    /// <summary>
+    /// FLANGE-AVISOS-01: altura (mm) da parede que encosta na ferramenta acima do comprimento de corte dela; null = não passa, ou falta o
+    /// comprimento no armário.
+    /// </summary>
+    public double? Wall { get; internal set; }
+
+    /// <summary>FLANGE-AVISOS-01: texto do aviso da operação (null sem parede acima do corte).</summary>
+    public string? WallNote { get; internal set; }
+
     internal string? Key { get; set; }
 
     internal HeightMap.Snapshot? MapSnapshot { get; set; }
@@ -289,14 +298,17 @@ public sealed partial class CamStockTimeline
             cutBy.Add(job.Operations[i].Tool.Number);
             IReadOnlyList<CamOperation> placed = CamJobZero.Translate([item.Result!.Operation!], zero);
             string text = CamPost.Generate(placed, options);
-            CamStockState? before = reuse && Same(previous!, i, text) ? previous!.States[i] : null;
+            // FLANGE-AVISOS-01: o comprimento de corte não está no programa; mudou no armário, a operação é conferida de novo
+            double? cuttingLength = CuttingLengthOf(job.Operations[i], bank);
+            string key = text + FormattableString.Invariant($"|corte {cuttingLength}");
+            CamStockState? before = reuse && Same(previous!, i, key) ? previous!.States[i] : null;
             if (before is not null)
             {
                 var again = new CamStockState(i, CamStockStatus.Ready, null)
                 {
-                    Key = text, MapSnapshot = before.MapSnapshot, VoxelSnapshot = before.VoxelSnapshot, Path = before.Path,
+                    Key = key, MapSnapshot = before.MapSnapshot, VoxelSnapshot = before.VoxelSnapshot, Path = before.Path,
                     RemovedVolume = before.RemovedVolume, Volume = before.Volume, Reused = true, Start = startOf.Start, StartNote = startOf.Note,
-                    RapidHits = before.RapidHits, RapidPoint = before.RapidPoint,
+                    RapidHits = before.RapidHits, RapidPoint = before.RapidPoint, Wall = before.Wall, WallNote = before.WallNote,
                 };
                 volume = before.Volume;
                 states.Add(again);
@@ -332,11 +344,21 @@ public sealed partial class CamStockTimeline
             IReadOnlyList<int> rapids = simulation.RapidCollisions;
             Point3? rapidPoint = rapids.Count > 0 && rapids[0] < path.Moves.Count
                 ? path.Moves[rapids[0]].End : null;
+            HeightMap.Snapshot? after = map?.TakeSnapshot();
+            double? wall = null;
+            if (map is not null && cuttingLength is { } cut)
+            {
+                map.Restore(last?.MapSnapshot ?? initialMap!);
+                wall = WallAboveCut(map, path, profiles(job.Operations[i].Tool.Number), cut, cancellationToken);
+                map.Restore(after!);
+            }
+
             states.Add(new CamStockState(i, CamStockStatus.Ready, null)
             {
-                Key = text, Path = path, MapSnapshot = map?.TakeSnapshot(), VoxelSnapshot = stock?.TakeSnapshot(),
+                Key = key, Path = path, MapSnapshot = after, VoxelSnapshot = stock?.TakeSnapshot(),
                 RemovedVolume = Math.Max(0, volume - now), Volume = now, Elapsed = watch.Elapsed, Start = startOf.Start, StartNote = startOf.Note,
-                RapidHits = rapids.Count, RapidPoint = rapidPoint,
+                RapidHits = rapids.Count, RapidPoint = rapidPoint, Wall = wall,
+                WallNote = wall is { } w ? CamJobValidation.WallText(job.Operations[i], w, cuttingLength!.Value) : null,
             });
             volume = now;
         }

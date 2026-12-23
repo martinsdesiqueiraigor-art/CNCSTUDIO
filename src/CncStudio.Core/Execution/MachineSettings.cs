@@ -89,6 +89,12 @@ public sealed record MachineSettings
     public Func<int, double>? ToolDiameterOf { get; init; }
 
     /// <summary>
+    /// FLANGE-AVISOS-01: forma de corte das ferramentas do setup (T → perfil); valor null = o setup tem o T, mas a forma do corte não é
+    /// certa. Só para conferir se um G00 abaixo de Z0 passa por onde o material já saiu.
+    /// </summary>
+    public IReadOnlyDictionary<int, Simulation.ToolProfile?>? SetupToolProfiles { get; init; }
+
+    /// <summary>
     /// Diâmetro usado quando a ferramenta não está em <see cref="ToolDiameterOf"/> nem tem o
     /// diâmetro escrito no comentário da troca ("FRESA D10"). 0 = não compensa.
     /// </summary>

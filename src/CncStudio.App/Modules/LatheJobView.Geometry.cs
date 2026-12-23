@@ -2,9 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using CncStudio.Core.Cam;
-using CncStudio.Core.Dialects;
-using CncStudio.Core.Execution;
-using CncStudio.Core.Parsing;
 
 namespace CncStudio.App.Modules;
 
@@ -362,45 +359,9 @@ public partial class LatheJobView
 
     private int? TurningSelected() => SelectedOp() is { } i && i < _job.Operations.Count && _job.Operations[i] is { Kind: LatheOpKind.Turning, Turning: not null } ? i : null;
 
-    /// <summary>Desenho: os três contornos, o bruto, os percursos (a operação escolhida em destaque) e o pedaço dela.</summary>
+    /// <summary>Desenho: os três contornos, o bruto, o pedaço da operação escolhida e o que ela cortou, com a trajetória.</summary>
     private void UpdateProfileView()
     {
-        var faded = new List<List<Point2>>();
-        var active = new List<List<Point2>>();
-        int? selected = SelectedOp();
-        if (_build.Ok && _build.Program.Length > 0)
-        {
-            try
-            {
-                faded.AddRange(Paths(_build.Program));
-                if (selected is { } si && si < _job.Operations.Count && _job.Operations[si].Enabled)
-                {
-                    // só a operação escolhida: o mesmo trabalho com as outras desligadas
-                    LatheJob only = LatheJobJson.FromJson(LatheJobJson.ToJson(_job)).Job!;
-                    for (int k = 0; k < only.Operations.Count; k++)
-                    {
-                        only.Operations[k] = only.Operations[k] with { Enabled = k == si };
-                    }
-
-                    // TORNO-RESTO-01: "Só o resto" sozinha não tem as anteriores: vai com a faixa e o Ø calculados no trabalho inteiro
-                    if (LatheRest.ForOperation(_job, si)?.Plan is { Error: null, Region: { } restRegion } restPlan)
-                    {
-                        only.Operations[si] = only.Operations[si] with { Turning = only.Operations[si].Turning! with { RestOnly = false, Region = restRegion, StockDiameter = restPlan.StockDiameter } };
-                    }
-
-                    LatheBuild b = LatheJobBuilder.Build(only, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank);
-                    if (b.Ok && b.Program.Length > 0)
-                    {
-                        active.AddRange(Paths(b.Program));
-                    }
-                }
-            }
-            catch (Exception e)
-            {
-                Errors.Text = "• Prévia do percurso indisponível: " + e.Message;
-            }
-        }
-
         LatheProfileSelection? sel = null;
         bool turning = TurningSelected() is not null;
         ChainBox.IsVisible = turning;
@@ -420,26 +381,15 @@ public partial class LatheJobView
             }
         }
 
-        Preview.Set(_job.Profile, _job.Bore, _job.FaceProfile, _job.Stock, faded, active, sel);
+        Preview.Set(_job.Profile, _job.Bore, _job.FaceProfile, _job.Stock, sel);
         // TORNO-RESTO-01: resto que a operação escolhida deixa (na "Só o resto", a faixa que ela corta) e a reta do alcance
         IReadOnlyList<LatheRestArea> restAreas = TurningSelected() is { } ri && LatheRest.ForOperation(_job, ri) is { } reachInfo
             ? (reachInfo.Plan is { Error: null } p2 ? p2.Rest : reachInfo.Left) : [];
         Preview.SetRest(restAreas);
+        ShowOperations();
         // TORNO-PERFIL-02 F3: castanha, folga, faixa do sangramento e cotas de comprimento
         (double, double)? parting = _job.Operations.Where(o => o.Enabled && o.Kind == LatheOpKind.Parting && o.Parting is not null)
             .Select(o => ((double, double)?)(o.Parting!.CutZ, o.Parting.CutZ - o.Parting.ToolWidth)).LastOrDefault();
         Preview.SetSetup(_job.Fixation, LatheSetupDims.Of(_job), parting);
-    }
-
-    private IEnumerable<List<Point2>> Paths(string program)
-    {
-        var path = MachineExecutor.Execute(GCodeParser.Parse(program, _job.Dialect == CamDialect.Fanuc ? Dialect.Fanuc : Dialect.Siemens), new MachineSettings { Machine = MachineKind.Lathe });
-        foreach (var m in path.Moves.Where(m => !m.IsRapid))
-        {
-            var pts = new List<Core.Geometry.Point3> { m.Start };
-            m.AppendPolyline(pts, 0.02);
-            pts.Add(m.End);
-            yield return [.. pts.Select(p => new Point2(p.Z, p.X))];
-        }
     }
 }

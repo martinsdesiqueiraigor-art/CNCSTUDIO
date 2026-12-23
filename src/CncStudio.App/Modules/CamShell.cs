@@ -429,6 +429,39 @@ public static class CamShell
         return (field, Mark);
     }
 
+    /// <summary>CAM-VISTA3D-01: caixa da operação: põe ou tira do programa.</summary>
+    public static CheckBox ProgramCheck(bool enabled, Action<bool> toggle)
+    {
+        var check = new CheckBox { IsChecked = enabled, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        string text = enabled ? "No programa. Desmarque para tirar a operação." : "Fora do programa. Marque para incluir a operação.";
+        ToolTip.SetTip(check, text);
+        Avalonia.Automation.AutomationProperties.SetName(check, text);
+        check.IsCheckedChanged += (_, _) => toggle(check.IsChecked == true);
+        return check;
+    }
+
+    /// <summary>
+    /// CAM-VISTA3D-01: olho da trajetória: só mostra ou esconde, nunca mexe no programa. Laranja = fica visível junto com a operação
+    /// escolhida; aceso = é a escolhida; apagado = escondida.
+    /// </summary>
+    public static Button PathEye(bool pinned, bool selected, Action toggle)
+    {
+        var eye = new Button { Padding = new Thickness(3), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        eye.ZIndex = 1; // na árvore estreita os selos da linha não podem cobrir o olho
+        StylePathEye(eye, pinned, selected);
+        eye.Click += (_, _) => toggle();
+        return eye;
+    }
+
+    /// <summary>Atualiza o desenho e a dica do <see cref="PathEye"/> sem refazer a árvore.</summary>
+    public static void StylePathEye(Button eye, bool pinned, bool selected)
+    {
+        eye.Content = UiKit.Icon(pinned || selected ? "olho" : "olho-fechado", pinned ? CamColors.Accent : selected ? CamColors.Text : CamColors.Faint, 15);
+        string text = pinned ? "Trajetória sempre visível. Clique para mostrar só com a operação escolhida." : "Manter a trajetória visível no 3D (não muda o programa).";
+        ToolTip.SetTip(eye, text);
+        Avalonia.Automation.AutomationProperties.SetName(eye, text);
+    }
+
     /// <summary>Olho da operação: liga e desliga (o mesmo Enabled de antes).</summary>
     public static Button Eye(bool enabled, Action toggle)
     {
@@ -447,25 +480,27 @@ public static class CamShell
 }
 
 /// <summary>
-/// Divisórias arrastáveis árvore | centro | painel (UX-04c): árvore 200–420 (padrão 240), painel 260–520 (padrão 290), centro
+/// Divisórias arrastáveis árvore | centro | painel (UX-04c): árvore 200–420 (padrão 240 no torno e 340 na fresa, CAM-ARVORE-01), painel 260–520 (padrão 290), centro
 /// ≥ 480. Duplo clique volta ao padrão. As larguras ficam nas preferências do app (config.json), nunca no .casillas-job.
 /// </summary>
 public sealed class CamPanes
 {
-    private const double TreeDefault = 240, TreeMin = 200, TreeMax = 420;
+    private const double TreeMin = 200, TreeMax = 420;
     private const double PropsDefault = 290, PropsMin = 260, PropsMax = 520;
     private const double CenterMin = 480, SplitterWidth = 5;
 
+    private readonly double _treeDefault;
     private readonly Grid _panes;
     private readonly GridSplitter _propsSplitter;
     private readonly Func<bool> _propsVisible;
 
     /// <summary>Larguras escolhidas (arrastadas ou guardadas); a tela pode mostrar menos se a janela for estreita.</summary>
-    private double _treeWidth = TreeDefault, _propsWidth = PropsDefault;
+    private double _treeWidth, _propsWidth = PropsDefault;
 
     /// <summary>Grade com 5 colunas: árvore, divisória, centro, divisória, painel.</summary>
-    public CamPanes(Grid panes, GridSplitter treeSplitter, GridSplitter propsSplitter, Func<bool> propsVisible)
+    public CamPanes(Grid panes, GridSplitter treeSplitter, GridSplitter propsSplitter, Func<bool> propsVisible, double treeDefault = 240)
     {
+        _treeDefault = _treeWidth = treeDefault;
         _panes = panes;
         _propsSplitter = propsSplitter;
         _propsVisible = propsVisible;
@@ -482,7 +517,7 @@ public sealed class CamPanes
     /// <summary>Larguras guardadas (0 = padrão); fora dos limites, volta ao limite.</summary>
     public void Set(double tree, double props)
     {
-        _treeWidth = tree > 0 ? Math.Clamp(tree, TreeMin, TreeMax) : TreeDefault;
+        _treeWidth = tree > 0 ? Math.Clamp(tree, TreeMin, TreeMax) : _treeDefault;
         _propsWidth = props > 0 ? Math.Clamp(props, PropsMin, PropsMax) : PropsDefault;
         Fit();
     }
@@ -501,7 +536,7 @@ public sealed class CamPanes
 
     private void Reset()
     {
-        _treeWidth = TreeDefault;
+        _treeWidth = _treeDefault;
         _propsWidth = PropsDefault;
         Save?.Invoke(0, 0);
         Fit();

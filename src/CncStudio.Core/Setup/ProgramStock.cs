@@ -13,7 +13,7 @@ namespace CncStudio.Core.Setup;
 /// "(BRUTO S60 X 100)" (chave 60; também "SEXT60"). Na fresa, cilindro, tubo e sextavado ficam em pé (eixo Z).
 /// Posição: a linha "ZERO G54: CENTRO DA PECA, Z0 NO TOPO" (escrita pelo CAM) manda; sem ela, cada eixo é deduzido do corte
 /// (corte dos dois lados do zero → bruto centrado no zero; só no positivo → canto no zero; só no negativo → canto oposto no zero;
-/// corte todo acima de Z0 → Z0 na base). Torno: a barra no eixo Z com a face em Z0, como antes.
+/// corte todo acima de Z0 → Z0 na base). Torno: a barra no eixo Z com a face no "EM Z..." do comentário; sem ele, em Z0.
 /// O tamanho vem do texto; a posição é a do programa, nunca um valor escondido: sem comentário de bruto, null.
 /// </summary>
 public static partial class ProgramStock
@@ -30,7 +30,8 @@ public static partial class ProgramStock
                 {
                     bar.X = 0;
                     bar.Y = 0;
-                    bar.Z = -bar.Height; // face em Z0
+                    // SIM-TORNO-01: "EM Z1" diz onde está a face do bruto (sobremetal para facear); sem ele, face em Z0
+                    bar.Z = (FaceOf(line) ?? 0) - bar.Height;
                     return bar;
                 }
             }
@@ -86,6 +87,13 @@ public static partial class ProgramStock
 
         return null;
     }
+
+    /// <summary>SIM-TORNO-01: Z da face escrito no comentário da barra ("BRUTO D50 X 90 EM Z1"); null se a linha não diz.</summary>
+    public static double? FaceOf(string line) => FaceRegex().Match(line ?? "") is { Success: true } m ? Number(m.Groups[1].Value) : null;
+
+    /// <summary>SIM-TORNO-01: o comentário que vale para a barra do torno diz onde fica a face?</summary>
+    public static bool GivesLatheFace(string programText) =>
+        (programText ?? "").Split('\n').FirstOrDefault(l => Shape(l) is not null) is { } line && FaceOf(line) is not null;
 
     private static double Clean(double v) => Math.Abs(v) < 1e-9 ? 0 : v;
 
@@ -176,6 +184,10 @@ public static partial class ProgramStock
     // BRUTO ... D50 X 30 | REDONDO Ø50 X 30
     [GeneratedRegex(@"(?:BRUTO|STOCK|BLANK)\b[^0-9\n)]*?(?:\bDIAM\.?|\bD|Ø)\s*(\d+(?:[.,]\d+)?)\s*(?:X|×|\*)\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase)]
     private static partial Regex RoundRegex();
+
+    // BRUTO ... EM Z1 | EM Z-2,5 (torno: Z da face)
+    [GeneratedRegex(@"(?:BRUTO|STOCK|BLANK)\b[^\n)]*\bEM\s+Z\s*([+-]?\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase)]
+    private static partial Regex FaceRegex();
 
     // ZERO G54: CENTRO DA PECA, Z0 NO TOPO (linha do CAM; também aceita "(ZERO NO CENTRO, Z0 NA BASE)" escrito à mão)
     [GeneratedRegex(@"\bZERO\b[^\n)]*?(CENTRO|CANTO (?:INFERIOR|SUPERIOR) (?:ESQUERDO|DIREITO)|MEIO DA ARESTA (?:INFERIOR|SUPERIOR|ESQUERDA|DIREITA)|ORIGEM DO DESENHO)(?:[^\n)]*?Z0\s+(NO TOPO|NA BASE))?", RegexOptions.IgnoreCase)]

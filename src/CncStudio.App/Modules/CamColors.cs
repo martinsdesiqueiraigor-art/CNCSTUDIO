@@ -47,6 +47,22 @@ public static class CamColors
     public const string Error = "#E05555";
     public const string ErrorText = "#FF8A80";
 
+    /// <summary>
+    /// Cores das operações na árvore e no 3D: as dez do exemplo do Igor (23/12), na ordem de tipos que o Core usa
+    /// (<see cref="Core.Cam.CamOperationGroups.AssignColors"/>). A partir da décima primeira operação elas se repetem.
+    /// </summary>
+    public static readonly IReadOnlyList<uint> OperationColors =
+        [0x10B981, 0x2563EB, 0x06B6D4, 0xF59E0B, 0xEF4444, 0x8B5CF6, 0xEAB308, 0xEC4899, 0x0D9488, 0x84CC16];
+
+    /// <summary>Cor da peça no 3D do Trabalho fresa, por baixo das cores das operações (exemplo do Igor, 23/12).</summary>
+    public const uint PartBase = 0x8E99A8;
+
+    /// <summary>Corte da peça aberta no 3D do Trabalho torno: a mesma cor, mais escura.</summary>
+    public const uint PartSection = 0x5B6472;
+
+    /// <summary>Cor número <paramref name="index"/> (CAM-ARVORE-01: o número fica na operação e não muda quando ela troca de lugar).</summary>
+    public static uint OperationColor(int index) => OperationColors[index % OperationColors.Count];
+
     /// <summary>Fonte da interface do CAM (Inter embutida; cai na fonte do sistema se faltar).</summary>
     public static readonly FontFamily UiFont = new("fonts:Inter#Inter, $Default");
 
@@ -70,10 +86,13 @@ public static class CamColors
     public static readonly IBrush PendingBrush = Brush.Parse(Pending);
     public static readonly IBrush PendingTextBrush = Brush.Parse(PendingText);
     public static readonly IBrush PendingBgBrush = Brush.Parse(PendingBg);
+    public static readonly IBrush OkBrush = Brush.Parse(Ok);
     public static readonly IBrush ErrorTextBrush = Brush.Parse(ErrorText);
 
     public static readonly Color SelectBgColor = Color.Parse(SelectBg);
     public static readonly Color SelectHoverColor = Color.Parse(SelectHover);
+    public static readonly Color AccentColor = Color.Parse(Accent);
+    public static readonly Color AccentBgColor = Color.Parse(AccentBg);
     public static readonly Color SelectColor = Color.Parse(Select);
     public static readonly Color PanelColor = Color.Parse(Panel);
     public static readonly Color BgColor = Color.Parse(Bg);

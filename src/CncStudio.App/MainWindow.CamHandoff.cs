@@ -92,9 +92,12 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Configuração da análise: tabela geral com o Ø do CAM na frente (só para este programa). O setup entra depois, por cima.</summary>
+    /// <summary>
+    /// Configuração da análise: tabela geral com o Ø do CAM na frente (só para este programa). O setup entra depois, por cima.
+    /// DESK-INICIO-01: como na web, a ferramenta começa no primeiro ponto do programa, não no zero da peça (no torno, o centro da face).
+    /// </summary>
     private MachineSettings MachineForProgram(string? folder) =>
-        CamHandoffCode.ApplyDiameters(_settings.ToMachineSettings(folder), _active.CamPackage);
+        CamHandoffCode.ApplyDiameters(_settings.ToMachineSettings(folder), _active.CamPackage) with { StartUnknown = true };
 
     /// <summary>T cujo Ø neste programa veio do CAM (etiqueta "do CAM" nas estatísticas): o setup do programa não o redefine.</summary>
     private bool ToolFromCam(int tool) =>
@@ -172,6 +175,24 @@ public partial class MainWindow
             CamNotes.Children.Add(note);
         }
 
+        // SIM-TORNO-01: Setup salvo com ferramenta diferente da do cabeçalho: o salvo manda, e o botão troca sem abrir o Setup
+        if (Core.Setup.ProgramTools.Differences(_active.Setup, Editor.Text) is { Count: > 0 } different)
+        {
+            Border note = UiKit.StatusNote(Core.Setup.ProgramTools.Notice(different), "pending");
+            note.Padding = new Thickness(8, 4);
+            var use = new Button { Content = "Usar ferramentas do programa", Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            ToolTip.SetTip(use, "Troca no Setup salvo só as ferramentas diferentes das do cabeçalho do programa. Bruto e fixação não mudam.");
+            use.Click += (_, _) => UseProgramTools();
+            var row = new DockPanel();
+            DockPanel.SetDock(use, Dock.Right);
+            TextBlock text = (TextBlock)note.Child!;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            note.Child = row;
+            row.Children.Add(use);
+            row.Children.Add(text);
+            CamNotes.Children.Add(note);
+        }
+
         // BANCO-T-01: T sem Ø nenhum (a simulação usa o padrão); o Setup resolve, pelo armário ou digitando
         if (CurrentAnalysis?.ToolsWithoutDiameter is { Count: > 0 } unknown)
         {
@@ -207,6 +228,16 @@ public partial class MainWindow
             return;
         }
 
+        StartAnalysis();
+    }
+
+    /// <summary>SIM-TORNO-01: "Usar ferramentas do programa": as do cabeçalho entram no Setup salvo no lugar das diferentes.</summary>
+    private void UseProgramTools()
+    {
+        Core.Setup.MachiningSetup setup = Core.Setup.ProgramTools.WithProgram(_active.Setup, Editor.Text, autoFilled: true);
+        _active.Setup = setup;
+        _settings.SetSetup(SetupKey, setup);
+        _settings.Save();
         StartAnalysis();
     }
 

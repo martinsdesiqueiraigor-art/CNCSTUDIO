@@ -68,6 +68,10 @@ public partial class JobView
     // UI-PRO-P3a-2: geometria da operação na árvore (só leitura). Passar o mouse numa linha acende no 3D só aquela parte.
     private GeoSource? _hoverGeometry;
     private readonly HashSet<int> _geoExpanded = [];
+    private readonly Dictionary<TreeViewItem, GeoSource> _geoRows = [];
+
+    /// <summary>CAM-VISTA3D-01: geometria da linha escolhida na árvore (a inteira ou só uma face ou aresta); null com a operação escolhida.</summary>
+    private GeoSource? SelectedGeometry() => Tree.SelectedItem is TreeViewItem item && _geoRows.TryGetValue(item, out GeoSource? geo) ? geo : null;
 
     /// <summary>Nó "Geometria" da operação feita no 3D, com uma linha por face ou aresta (só leitura; o mouse acende no 3D).</summary>
     private TreeViewItem? GeometryNode(int opIndex, CamOperationSpec spec)
@@ -83,7 +87,9 @@ public partial class JobView
             Grid row = TreeRow(text, bad ? ("pending", "não achada no STEP") : null, null, null, hover is null ? "Todas as faces e arestas desta operação" : "Passe o mouse para acender no 3D");
             row.PointerEntered += (_, _) => HoverGeometry(hover ?? geo);
             row.PointerExited += (_, _) => HoverGeometry(null);
-            return UiKit.StateItem(row, new TreeTag("geo", opIndex));
+            TreeViewItem item = UiKit.StateItem(row, new TreeTag("geo", opIndex));
+            _geoRows[item] = hover ?? geo;
+            return item;
         }
 
         TreeViewItem node = Line($"Geometria ({geo.Refs.Count})", null);
@@ -141,17 +147,30 @@ public partial class JobView
         return (faces.SelectMany(f => f.Triangles), edges.Select(e => e.Points));
     }
 
-    /// <summary>Pontos das arestas a acender: as escolhidas no 3D e as da operação escolhida na árvore.</summary>
+    /// <summary>Pontos das arestas a acender em laranja: as escolhidas no 3D e a da linha sob o mouse.</summary>
     private IReadOnlyList<IReadOnlyList<Point3>> HighlightedEdges()
     {
         var chains = new List<IReadOnlyList<Point3>>(SelectedEdges().Select(e => e.Points));
-        if (_partFeatures is { } features && SelectedOp() is { } i && i < _job.Operations.Count && _job.Operations[i].Geometry is { } geo)
-        {
-            chains.AddRange(JobGeometry.Resolve(features, geo).Edges.Select(e => e.Points));
-        }
-
         chains.AddRange(HoverParts().Edges);
         return chains;
+    }
+
+    /// <summary>CAM-VISTA3D-01: linhas da operação escolhida, na cor dela: as arestas do 3D ou, se ela veio do desenho, os contornos que usa.</summary>
+    private IEnumerable<IReadOnlyList<Point3>> SelectedOpLines()
+    {
+        if (SelectedOp() is not { } i || i >= _job.Operations.Count)
+        {
+            return [];
+        }
+
+        CamOperationSpec s = _job.Operations[i];
+        if (_partFeatures is { } features && (SelectedGeometry() ?? s.Geometry) is { } geo)
+        {
+            return JobGeometry.Resolve(features, geo).Edges.Select(e => e.Points);
+        }
+
+        IEnumerable<int> used = s.ContourIndices ?? (s.ContourIndex >= 0 ? [s.ContourIndex] : []);
+        return used.Where(c => c < _job.Contours.Count).Select(c => (IReadOnlyList<Point3>)[.. _job.Contours[c].Sample(0.05).Select(p => new Point3(p.X, p.Y, 0))]);
     }
 
     private IReadOnlyList<MeshEdge> SelectedEdges() =>
@@ -228,14 +247,9 @@ public partial class JobView
     /// <summary>Faces (triângulos) da operação escolhida na árvore, achadas na peça lida: acendem no 3D.</summary>
     private IEnumerable<int> SelectedOpTriangles()
     {
-        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || _job.Operations[i].Geometry is not { } geo)
+        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || (SelectedGeometry() ?? _job.Operations[i].Geometry) is not { } geo)
         {
             return [];
-        }
-
-        if (AutoLoops(i).Count > 0)
-        {
-            return []; // CAM-ILHAS-02: no Automático os laços coloridos mostram a face; o laranja por cima esconderia a borda aberta
         }
 
         (IReadOnlyList<MeshFace> faces, _, _) = JobGeometry.Resolve(features, geo);

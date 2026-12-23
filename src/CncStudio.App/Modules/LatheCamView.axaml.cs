@@ -111,6 +111,12 @@ public partial class LatheCamView : UserControl
         OpFields.Children.Clear();
         _fields.Clear();
         _rough = _finish = null;
+        foreach (string id in (string[])["VC", "MAX", "RPM"])
+        {
+            // CAM-ROSCA-ROTACAO-01: a rosca (G97) usa só a "Rotação (fixa)" dela
+            ((Control)_tool[id].Parent!).IsVisible = OpCombo.SelectedIndex is not (4 or 5);
+        }
+
         switch (Math.Max(0, OpCombo.SelectedIndex))
         {
             case 0:

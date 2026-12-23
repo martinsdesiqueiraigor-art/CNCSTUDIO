@@ -28,7 +28,7 @@ public partial class LatheJobView
             int index = k;
             var tab = new Button
             {
-                Content = names[k], Padding = new Thickness(14, 5), FontSize = 12, CornerRadius = new CornerRadius(6, 6, 0, 0),
+                Content = names[k], Padding = new Thickness(10, 5), FontSize = 12, CornerRadius = new CornerRadius(6, 6, 0, 0),
                 BorderThickness = new Thickness(0, 0, 0, 2), Background = Brushes.Transparent,
             };
             tab.Click += (_, _) => SetCenterTab(index);
@@ -45,6 +45,7 @@ public partial class LatheJobView
         CamShell.StyleTabs(_centerTabs, tab);
         ProfileArea.IsVisible = tab == 0;
         SequenceView.IsVisible = tab == 1;
+        ViewBar.IsVisible = tab == 0;
         if (tab == 1)
         {
             BuildSequence();
@@ -146,18 +147,15 @@ public partial class LatheJobView
 
     private void MoveInSequence(int from, int to)
     {
-        List<LatheOperationSpec> before = [.. _job.Operations];
-        if (!_job.TryMoveOperation(from, to, out string? error))
+        Snap();
+        if (_job.StepInOrder(from, to - from, out string? error) is { } order)
         {
-            Errors.Text = "• " + error;
-            return;
+            Moved(order, from);
         }
-
-        // a pilha do Desfazer guarda a lista de antes da mudança
-        _undo.Push(before);
-        UndoButton.IsEnabled = true;
-        Errors.Text = "";
-        Refresh(op: to);
+        else
+        {
+            NotMoved(error);
+        }
     }
 
     private Control SpeedCell(LatheSequenceRow row) =>

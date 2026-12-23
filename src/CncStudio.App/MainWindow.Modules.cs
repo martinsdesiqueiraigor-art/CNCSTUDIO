@@ -110,6 +110,13 @@ public partial class MainWindow
             _settings.CamView3D = text;
             _settings.Save();
         };
+        // CAM-TORNO-PADRAO-01: os botões do Perfil e do 3D do torno (preferência local)
+        Cam.LatheViewOptions = _settings.CamLatheView;
+        Cam.SaveLatheViewOptions = text =>
+        {
+            _settings.CamLatheView = text;
+            _settings.Save();
+        };
         // CAM-STOCK-02: bruto por operação (preferência local)
         Cam.JobStockSteps = _settings.CamStockSteps;
         Cam.SaveJobStockSteps = on =>

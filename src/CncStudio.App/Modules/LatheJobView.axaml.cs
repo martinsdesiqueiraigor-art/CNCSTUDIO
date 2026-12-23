@@ -5,15 +5,12 @@ using Avalonia.Input;
 using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core.Cam;
-using CncStudio.Core.Dialects;
-using CncStudio.Core.Execution;
-using CncStudio.Core.Parsing;
 
 namespace CncStudio.App.Modules;
 
 /// <summary>
 /// Tela de trabalho do CAM de torno. UX-04e: a mesma casca do Trabalho fresa (abas Preparação, Operações e Código NC, faixa de
-/// ícones, árvore de 240 px, painel de 290 px, divisórias, rodapé e status numa linha). O cálculo é do Core (<c>LatheJob</c>).
+/// ícones, árvore de 340 px, painel de 290 px, divisórias, rodapé e status numa linha). O cálculo é do Core (<c>LatheJob</c>).
 /// </summary>
 public partial class LatheJobView : UserControl
 {
@@ -21,7 +18,7 @@ public partial class LatheJobView : UserControl
     private readonly LatheJob _job = LatheJob.Blank("TORNO");
     private LatheBuild _build = new("", [], [], [], []);
     private bool _busy;
-    private readonly UndoStack<LatheOperationSpec> _undo = new();
+    private readonly CamJobUndo<LatheOperationSpec, HashSet<int>> _undo = new();
     private readonly CamPanes _panes;
 
     /// <summary>Botões da faixa, na ordem de <see cref="CamPalette.LatheVisibleGroups"/>.</summary>
@@ -35,7 +32,8 @@ public partial class LatheJobView : UserControl
         _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick, minButtonWidth: 58, opsMenu: true));
         BuildBankSelector();
         BuildCenterTabs();
-        _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
+        InitView();
+        _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1, treeDefault: 340);
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
         WireModel();
@@ -44,31 +42,9 @@ public partial class LatheJobView : UserControl
         UndoButton.Click += (_, _) => Undo();
         UpButton.Click += (_, _) => MoveSelected(-1);
         DownButton.Click += (_, _) => MoveSelected(1);
-        DuplicateButton.Click += (_, _) =>
-        {
-            if (SelectedOp() is { } i && i < _job.Operations.Count)
-            {
-                // TORNO-T3: a cópia do sangramento ficaria depois dele
-                if (_job.Operations[i].Kind == LatheOpKind.Parting)
-                {
-                    Errors.Text = "• " + LatheParting.LastOperation;
-                    return;
-                }
-
-                Snap();
-                int at = _job.DuplicateOperation(i);
-                Refresh(op: at);
-            }
-        };
-        RemoveButton.Click += (_, _) =>
-        {
-            if (SelectedOp() is { } i)
-            {
-                Snap();
-                _job.Operations.RemoveAt(i);
-                Refresh(op: Math.Min(i, _job.Operations.Count - 1));
-            }
-        };
+        DuplicateButton.Click += (_, _) => DuplicateSelected();
+        RemoveButton.Click += (_, _) => RemoveSelected();
+        InitTree();
         View3DButton.IsCheckedChanged += (_, _) => Update3D();
         NameBox.LostFocus += (_, _) =>
         {
@@ -90,6 +66,7 @@ public partial class LatheJobView : UserControl
         Tree.SelectionChanged += (_, _) =>
         {
             ShowTimes();
+            OpenSelectedOp();
             if (_busy)
             {
                 return;
@@ -446,7 +423,7 @@ public partial class LatheJobView : UserControl
         }
 
         var dialog = new ConfirmDialog(JobSavedText.Question(_job.Name, opening), ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
-        int? answer = await dialog.ShowDialog<int?>(owner);
+        int? answer = await dialog.AskAsync(owner);
         return answer switch
         {
             0 => await SaveJob(),
@@ -487,6 +464,9 @@ public partial class LatheJobView : UserControl
         _job.Fixation = j.Fixation;
         _job.Operations.Clear();
         _job.Operations.AddRange(j.Operations);
+        _job.Groups.Clear();
+        _job.Groups.AddRange(j.Groups);
+        _pinnedPaths = [];
         _undo.Clear();
         UndoButton.IsEnabled = false;
         Refresh();
@@ -518,32 +498,13 @@ public partial class LatheJobView : UserControl
 
     private sealed record TreeTag(string Kind, int Index);
 
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" } t ? t.Index : null;
-
-    private void MoveSelected(int delta)
-    {
-        if (SelectedOp() is { } i && i + delta >= 0 && i + delta < _job.Operations.Count)
-        {
-            // TORNO-T3: nada desce para depois do sangramento, e ele não sobe
-            List<LatheOperationSpec> after = [.. _job.Operations];
-            (after[i], after[i + delta]) = (after[i + delta], after[i]);
-            if (LatheParting.FirstAfterParting(after) is not null && LatheParting.FirstAfterParting(_job.Operations) is null)
-            {
-                Errors.Text = "• " + LatheParting.LastOperation;
-                return;
-            }
-
-            Snap();
-            _job.MoveOperation(i, i + delta);
-            Refresh(op: i + delta);
-        }
-    }
+    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
     private void SetEnabled(int index, bool enabled)
     {
         Snap();
         _job.Operations[index] = _job.Operations[index] with { Enabled = enabled };
-        Refresh(op: index, props: false);
+        Refresh(op: index); // a árvore passa para esta operação: Propriedades também
     }
 
     private static string OpIcon(LatheOperationSpec s) => s.Kind switch
@@ -555,10 +516,10 @@ public partial class LatheJobView : UserControl
         _ => "canal",   // canal radial, canal de face e sangramento
     };
 
-    /// <summary>Guarda o estado das operações antes de uma alteração (para Desfazer).</summary>
+    /// <summary>Guarda o estado das operações e dos grupos antes de uma alteração (para Desfazer).</summary>
     private void Snap()
     {
-        _undo.Push(_job.Operations);
+        _undo.Push(_job, [.. _pinnedPaths]);
         UndoButton.IsEnabled = true;
     }
 
@@ -574,7 +535,7 @@ public partial class LatheJobView : UserControl
         if (_job.Operations.Count > 0 && TopLevel.GetTopLevel(this) is Window owner)
         {
             var dialog = new ConfirmDialog($"O Trabalho torno já tem {_job.Operations.Count} operações. Trocar pelas {operations.Count} do plano sugerido?", ["Trocar", "Cancelar"], defaultButton: 1, cancelButton: 1);
-            if (await dialog.ShowDialog<int?>(owner) != 0)
+            if (await dialog.AskAsync(owner) != 0)
             {
                 return false;
             }
@@ -582,6 +543,8 @@ public partial class LatheJobView : UserControl
 
         Snap();
         _job.Operations.Clear();
+        _job.Groups.Clear();
+        _pinnedPaths = [];
         _job.Operations.AddRange(operations);
         Errors.Text = "";
         Refresh();
@@ -590,33 +553,33 @@ public partial class LatheJobView : UserControl
 
     private void Undo()
     {
-        IReadOnlyList<LatheOperationSpec>? back = _undo.Pop();
-        UndoButton.IsEnabled = _undo.CanUndo;
-        if (back is null)
+        int? keep = SelectedOp();
+        if (!_undo.Undo(_job, out HashSet<int>? pins))
         {
             return;
         }
 
-        int? keep = SelectedOp();
-        _job.Operations.Clear();
-        _job.Operations.AddRange(back);
+        UndoButton.IsEnabled = _undo.CanUndo;
+        _pinnedPaths = [.. pins!.Where(p => p < _job.Operations.Count)];
         Errors.Text = "";
         Refresh(op: keep is { } k ? Math.Min(k, _job.Operations.Count - 1) : null);
     }
 
     // ---------------------------------------------------------------- tela
 
-    private void Refresh(int? op = null, bool keep = false, bool props = true)
+    private void Refresh(int? op = null, bool keep = false, bool props = true, int? group = null)
     {
+        int? keepGroup = keep ? SelectedGroup() : group;
         int? keepOp = keep ? SelectedOp() : op;
-        string? keepTag = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: not "op" } t ? t.Kind : null;
+        string? keepTag = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: not ("op" or "geo" or "group") } t ? t.Kind : null;
         _busy = true;
+        CamOperationGroups.AssignColors(_job); // CAM-TORNO-PADRAO-01: a cor fica na operação
         try
         {
             NameBox.Text = _job.Name;
             DialectCombo.SelectedIndex = _job.Dialect == CamDialect.Siemens ? 1 : 0;
             _build = LatheJobBuilder.Build(_job, MachineSource?.Invoke()?.MaxSpindleRpm, ActiveBank);
-            BuildTree(keepOp, keepTag);
+            BuildTree(keepOp, keepTag, keepGroup);
         }
         finally
         {
@@ -630,9 +593,11 @@ public partial class LatheJobView : UserControl
 
         Errors.Text = ""; // os erros de geração ficam no rodapé (clicáveis); aqui só os avisos ao abrir arquivo
         ShowWarnings();
+        ShowOpNotes();
         bool blocked = BankBlocked;
         Output.Text = _build.Ok && !blocked ? _build.Program : "";
         StartTimes();
+        StartTimeline();
         bool gcode = _build.Ok && _build.Program.Length > 0 && !blocked;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.Text = gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : blocked ? "Código CNC: não gerado (operação sem ferramenta completa do banco; veja a barra)" : "Código CNC: não gerado";
@@ -646,7 +611,6 @@ public partial class LatheJobView : UserControl
             BuildPrep();
         }
 
-        UpdatePreview();
         Update3D();
         BuildSequence();
     }
@@ -759,9 +723,13 @@ public partial class LatheJobView : UserControl
     private void GoToOp(int index)
     {
         SetTab(1);
-        IEnumerable<TreeViewItem> All(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => All(x).Prepend(x));
-        if (All(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == index) is { } item)
+        if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == index) is { } item)
         {
+            for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem node; up = node.Parent)
+            {
+                node.IsExpanded = true; // dentro de um grupo fechado
+            }
+
             Tree.SelectedItem = item;
             item.BringIntoView();
             item.Focus(NavigationMethod.Tab);
@@ -780,22 +748,15 @@ public partial class LatheJobView : UserControl
         AvisosBox.SetWarnings(_build.Warnings, conflicts);
     }
 
-    /// <summary>Alterna 2D/3D e, no 3D, simula o programa atual (o 3D de antes, sem chips).</summary>
+    /// <summary>Alterna o Perfil (2D) e o 3D; os dois mostram a operação escolhida (CAM-TORNO-PADRAO-01).</summary>
     private void Update3D()
     {
         bool on = View3DButton.IsChecked == true;
         Scene3D.IsVisible = on;
         Cube.IsVisible = on;
         Preview.IsVisible = !on;
-        if (on)
-        {
-            PreviewHint.IsVisible = false;
-            Scene3D.Render(_build.Ok ? _build.Program : "", _job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc);
-        }
-        else
-        {
-            UpdatePreview();
-        }
+        ViewBar.Show3D = on;
+        UpdatePreview();
     }
 
     /// <summary>Estado da operação na árvore como Pronta/Incompleta (o mesmo da fresa); a cor e o motivo vêm do Core.</summary>
@@ -805,80 +766,6 @@ public partial class LatheJobView : UserControl
         "bad" => ("bad", "Incompleta: " + (st.Text.StartsWith("erro: ", StringComparison.Ordinal) ? st.Text[6..] : st.Text)),
         _ => st,
     };
-
-    private void BuildTree(int? selectOp, string? selectTag = null)
-    {
-        _timeLabels.Clear();
-        Tree.Items.Clear();
-        TreeViewItem? select = null;
-        TreeViewItem Node(string text, object? tag = null, string? icon = null) =>
-            UiKit.StateItem(CamShell.TreeRow(text, null, icon is null ? null : UiKit.Icon(icon, CamColors.Muted, 15)), tag);
-
-        TreeViewItem NodeState(string text, (string Kind, string Text) st, string icon, TreeTag? tag = null)
-        {
-            TreeViewItem item = UiKit.StateItem(CamShell.TreeRow(text, st, UiKit.Icon(icon, CamColors.Muted, 15)), tag);
-            if (tag is not null && tag.Kind == selectTag)
-            {
-                select = item;
-            }
-
-            return item;
-        }
-
-        TreeViewItem Soon(string text, string icon, string tip)
-        {
-            TreeViewItem item = Node(text, null, icon);
-            item.Opacity = 0.6;
-            ToolTip.SetTip(item, tip);
-            return item;
-        }
-
-        MachineProfile? machine = MachineSource?.Invoke();
-        Tree.Items.Add(NodeState(CamJobInfo.MachineTitle(machine), CamJobInfo.MachineState(machine), "ferramenta", new TreeTag("machine", 0)));
-        // material ainda não existe no CAM: aparece apagado, sem valor suposto
-        Tree.Items.Add(Soon("Material: não definido", "material", "Em breve: o material entra numa próxima etapa."));
-        // perfil ausente é pendência (âmbar, como no rodapé)
-        TreeViewItem part = NodeState("Peça · " + LatheJobInfo.ProfileTitle(_job.Profile), _job.Profile is null ? ("pending", "falta definir") : ("ok", "OK"), "perfil", new TreeTag("part", 0));
-        // TORNO-PERFIL-01: os contornos da peça, com a cor do desenho
-        foreach ((LatheContourKind kind, LatheProfile? p, string color) in new[] { (LatheContourKind.Outside, _job.Profile, "#4C9BE8"), (LatheContourKind.Bore, _job.Bore, "#6CC28A"), (LatheContourKind.Face, _job.FaceProfile, "#C792EA") })
-        {
-            if (p is not null)
-            {
-                part.Items.Add(UiKit.StateItem(CamShell.TreeRow(LatheContours.TitleOf(kind, p), ("ok", "OK"), Square(color)), new TreeTag("part", 0)));
-            }
-        }
-
-        part.IsExpanded = true;
-        Tree.Items.Add(part);
-        // bruto do trabalho (TORNO-T1), digitado na Preparação; sem ele, a linha mostra o Ø digitado nas operações
-        Tree.Items.Add(LatheJobInfo.JobStockTitle(_job.Stock) is { } stockTitle
-            ? NodeState(stockTitle, ("neutral", "digitado"), "bruto", new TreeTag("stock", 0))
-            : NodeState(LatheJobInfo.StockTitle(_job), ("neutral", "das operações"), "bruto", new TreeTag("stock", 0)));
-        Tree.Items.Add(Soon("Banco de ferramentas", "ferramentas", "Em breve. Hoje a ferramenta vem da tabela do Code, nas propriedades de cada operação."));
-
-        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o zero e as operações
-        string fixationName = LatheFixation.Title(_job.Fixation)["Fixação: ".Length..];
-        TreeViewItem setup = NodeState($"Fixação 1 · {LatheJobInfo.WorkOffsetName(_job.WorkOffset)} · {fixationName}", LatheFixation.State(_job.Fixation), "fixacao", new TreeTag("fixation", 0));
-        setup.IsExpanded = true;
-        setup.Items.Add(NodeState("Zero: " + LatheJobInfo.OriginTitle(_job), CamJobInfo.OriginState(), "zero", new TreeTag("zero", 0)));
-        for (int i = 0; i < _job.Operations.Count; i++)
-        {
-            TreeViewItem item = OpNode(i, machine);
-            setup.Items.Add(item);
-            if (selectOp == i)
-            {
-                select = item;
-            }
-        }
-
-        Tree.Items.Add(setup);
-        Tree.Items.Add(Soon("Fixação 2 · em breve", "fixacao", "Em breve: segunda fixação (ex.: virar a peça) com zero próprio."));
-        Library.Update(ToolLibraryRows());
-        if (select is not null)
-        {
-            Tree.SelectedItem = select;
-        }
-    }
 
     /// <summary>Ferramentas de torno que as operações usam, uma vez cada T; o torno não tem Ø de ferramenta no trabalho ("—").</summary>
     private IReadOnlyList<ToolLibraryRow> ToolLibraryRows() =>
@@ -892,54 +779,6 @@ public partial class LatheJobView : UserControl
             .OrderBy(x => x.Unknown ? int.MaxValue : x.Number)
             .Select(x => new ToolLibraryRow(x.Unknown ? "T?" : "T" + x.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), "—", x.Name))];
 
-    /// <summary>Linha da operação: selo ✓ (pronta) ou ! (incompleta), ícone, título e olho (o mesmo Enabled de antes).</summary>
-    private TreeViewItem OpNode(int i, MachineProfile? machine)
-    {
-        int index = i;
-        LatheOperationSpec spec = _job.Operations[i];
-        (string Kind, string Text) st = TreeState(LatheJobInfo.OpState(i < _build.Items.Count ? _build.Items[i] : null, spec, machine?.MaxSpindleRpm));
-        bool incomplete = OpIncomplete(i);
-        (string mark, string kind) = !spec.Enabled ? ("–", "neutral") : incomplete ? ("!", "pending") : st.Kind == "ok" ? ("✓", "ok") : ("!", "pending");
-        Button eye = CamShell.Eye(spec.Enabled, () =>
-        {
-            if (!_busy)
-            {
-                SetEnabled(index, !spec.Enabled);
-            }
-        });
-        var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-        lead.Children.Add(CamShell.Badge(mark, kind));
-        lead.Children.Add(Square(OpColor(spec)));
-        lead.Children.Add(UiKit.Icon(OpIcon(spec), CamColors.Muted, 15));
-        string tip = LatheJobInfo.OpTitle(i, spec) + "\n" + st.Text;
-        // o T da ferramenta já vem no título ("2 · DESBASTE EXTERNO — T1 ..."); a linha de baixo é a do tempo estimado
-        Grid row = CamShell.TreeRow(LatheJobInfo.OpTitle(i, spec), ("neutral", " "), lead, eye, tip);
-        KeepTimeLabel(i, row);
-        row.Opacity = spec.Enabled ? 1 : 0.55;
-        return UiKit.StateItem(row, new TreeTag("op", i));
-    }
-
-    /// <summary>Quadradinho da cor (tipo da operação ou contorno), como a árvore do quadro.</summary>
-    private static Avalonia.Controls.Border Square(string color) => new()
-    {
-        Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(2), Background = Avalonia.Media.Brush.Parse(color),
-        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-    };
-
-    /// <summary>Cor do tipo da operação (paleta das telas do torno no quadro).</summary>
-    private static string OpColor(LatheOperationSpec s) => s.Kind switch
-    {
-        LatheOpKind.Facing => "#3BC97C",
-        LatheOpKind.Turning when s.IsInternal => "#FF7B72",
-        LatheOpKind.Turning when s.Turning is { Rough: false } => "#36A7FF",
-        LatheOpKind.Turning => "#F28A22",
-        LatheOpKind.Grooving => "#F5B749",
-        LatheOpKind.Threading => "#E066FF",
-        LatheOpKind.Drilling => "#56D4DD",
-        LatheOpKind.FaceGrooving => "#C792EA",
-        _ => "#9AA3AE",
-    };
-
     private void UpdatePreview()
     {
         // TORNO-PERFIL-01: os três contornos, o bruto e a operação escolhida em destaque
@@ -950,7 +789,6 @@ public partial class LatheJobView : UserControl
     // ---------------------------------------------------------------- linha do tempo (UI-05)
 
     private Dictionary<int, TimeSpan?> _opTimes = [];
-    private readonly Dictionary<int, TextBlock> _timeLabels = [];
     private int _timesVersion;
 
     /// <summary>Calcula, fora da tela, o tempo estimado de cada operação pelo G-code gerado e depois mostra na árvore e na linha do tempo.</summary>
@@ -979,41 +817,6 @@ public partial class LatheJobView : UserControl
                 _opTimes = [];
                 ShowTimes();
             }
-        }
-    }
-
-    /// <summary>Tempo na segunda linha de cada operação da árvore e as faixas da linha do tempo (operações ligadas).</summary>
-    private void ShowTimes()
-    {
-        var items = new List<CamTimelineItem>();
-        for (int i = 0; i < _job.Operations.Count; i++)
-        {
-            bool known = _opTimes.TryGetValue(i, out TimeSpan? t);
-            if (_timeLabels.TryGetValue(i, out TextBlock? label))
-            {
-                label.Text = !_job.Operations[i].Enabled ? "desligada" : known ? CamOpTimes.Text(t) + (t is null ? "" : " estimado") : "";
-            }
-
-            if (!_job.Operations[i].Enabled)
-            {
-                continue;
-            }
-
-            string? error = i < _build.Items.Count ? _build.Items[i].Error : null;
-            string kind = error is not null ? "bad" : OpIncomplete(i) || i >= _build.Items.Count || !_build.Items[i].Ok ? "pending" : "ok";
-            items.Add(new CamTimelineItem(i, LatheJobInfo.OpTitle(i, _job.Operations[i]), kind, known ? t : null));
-        }
-
-        Timeline.Show(items, SelectedOp());
-    }
-
-    /// <summary>Segunda linha (pequena) da operação na árvore, onde vai o tempo estimado.</summary>
-    private void KeepTimeLabel(int index, Grid row)
-    {
-        if (row.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == 1) is { } label)
-        {
-            label.Foreground = CamColors.MutedBrush;
-            _timeLabels[index] = label;
         }
     }
 }

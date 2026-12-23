@@ -15,9 +15,31 @@ public sealed record LatheDrillSpec(double TopZ, double BottomZ, double Peck, do
 /// Operação do Trabalho de torno: só os <b>parâmetros</b>. O percurso e o programa são gerados de novo por <see cref="LatheJobBuilder"/>.
 /// Só o campo do <see cref="Kind"/> escolhido é usado. <see cref="SafeDiameter"/>: Ø seguro para a troca de ferramenta.
 /// </summary>
-public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool)
+public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool) : ICamTreeOperation<LatheOperationSpec>
 {
     public bool Enabled { get; init; } = true;
+
+    /// <summary>CAM-TORNO-PADRAO-01: grupo da árvore (<see cref="CamOperationGroup.Id"/>); null = solta. Só organiza.</summary>
+    public int? Group { get; init; }
+
+    /// <summary>CAM-TORNO-PADRAO-01: cor da operação na árvore, no Perfil e no 3D; null = ainda sem cor.</summary>
+    public int? Color { get; init; }
+
+    /// <summary>
+    /// Cor de cada tipo, na mesma lista da fresa: faceamento, externo (contorno), interno (mandrilamento), furação, rosca, canais (ranhura)
+    /// e sangramento (gravação, que o torno não tem).
+    /// </summary>
+    int ICamTreeOperation<LatheOperationSpec>.KindColor => Kind switch
+    {
+        LatheOpKind.Facing => 0,
+        LatheOpKind.Turning => IsInternal ? 8 : 2,
+        LatheOpKind.Drilling => 3,
+        LatheOpKind.Threading => 4,
+        LatheOpKind.Grooving or LatheOpKind.FaceGrooving => 7,
+        _ => 9,
+    };
+
+    LatheOperationSpec ICamTreeOperation<LatheOperationSpec>.WithTree(bool enabled, int? group, int? color) => this with { Enabled = enabled, Group = group, Color = color };
 
     public string Label { get; init; } = "";
 
@@ -118,7 +140,7 @@ public sealed record LatheJobStock(double? Diameter = null, double? Length = nul
 /// Trabalho (Job) de torno do CAM: perfil da peça (Z × raio), comando, números do programa e as operações em ordem.
 /// É o que se salva e se abre; o programa nasce dele (<see cref="LatheJobBuilder"/>).
 /// </summary>
-public sealed class LatheJob
+public sealed class LatheJob : ICamTreeJob<LatheOperationSpec>
 {
     public const int CurrentVersion = 1;
 
@@ -163,6 +185,67 @@ public sealed class LatheJob
     public LatheFixation? Fixation { get; set; }
 
     public List<LatheOperationSpec> Operations { get; } = [];
+
+    /// <summary>CAM-TORNO-PADRAO-01: grupos da árvore, como na fresa. Vazio = operações soltas. O CAM nunca cria grupo sozinho.</summary>
+    public List<CamOperationGroup> Groups { get; } = [];
+
+    /// <summary>CAM-TORNO-PADRAO-01: cria um grupo no fim; com sangramento por último, antes dele, para o grupo poder receber operações.</summary>
+    public int AddGroup()
+    {
+        int id = CamOperationGroups.Add(this);
+        if (Operations.Count > 0 && Operations[^1].Kind == LatheOpKind.Parting)
+        {
+            // passa também pelos grupos vazios que já estavam depois dele
+            int parting = Operations.Count - 1;
+            while (CamOperationGroups.Blocks(this).TakeWhile(b => b.Group?.Id != id).Any(b => b.Operations.Contains(parting))
+                && CamOperationGroups.StepGroup(this, id, -1) is not null)
+            {
+            }
+        }
+
+        return id;
+    }
+
+    /// <summary>
+    /// CAM-TORNO-PADRAO-01: faz uma mudança de lugar de <see cref="CamOperationGroups"/>, mas só se o sangramento continuar por último
+    /// (TORNO-T3): senão volta tudo e <paramref name="error"/> diz o motivo. Devolve a nova ordem, ou null se nada mudou.
+    /// </summary>
+    public IReadOnlyList<int>? Reorder(Func<LatheJob, IReadOnlyList<int>?> move, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+        error = null;
+        LatheOperationSpec[] operations = [.. Operations];
+        CamOperationGroup[] groups = [.. Groups];
+        IReadOnlyList<int>? order = move(this);
+        bool afterParting = LatheParting.FirstAfterParting(Operations) is not null && LatheParting.FirstAfterParting(operations) is null;
+        if (order is not null && !afterParting)
+        {
+            return order;
+        }
+
+        Operations.Clear();
+        Operations.AddRange(operations);
+        Groups.Clear();
+        Groups.AddRange(groups);
+        error = afterParting ? LatheParting.LastOperation : null;
+        return null;
+    }
+
+    /// <summary>
+    /// CAM-TORNO-PADRAO-01: ▲ ▼ da aba Sequência: troca a operação com a vizinha. Usa os mesmos passos da árvore; o passo que só entra ou
+    /// sai de um grupo, sem trocar a ordem, não conta.
+    /// </summary>
+    public IReadOnlyList<int>? StepInOrder(int index, int delta, out string? error) => Reorder(job =>
+    {
+        IReadOnlyList<int>? order;
+        do
+        {
+            order = CamOperationGroups.Step(job, index, delta);
+        }
+        while (order is not null && order[index] == index);
+
+        return order;
+    }, out error);
 
     /// <summary>
     /// TORNO-PERFIL-01: contorno que a operação de torneamento usa: externo = <see cref="Profile"/>; interno = <see cref="Bore"/>.
@@ -241,8 +324,7 @@ public sealed class LatheJob
             return -1;
         }
 
-        Operations.Insert(index + 1, Operations[index]);
-        return index + 1;
+        return CamOperationGroups.Duplicate(this, index); // a cópia fica no mesmo grupo e ganha cor própria
     }
 
     /// <summary>Confere o que não depende dos números do corte. Lista vazia = estrutura boa.</summary>
@@ -384,7 +466,7 @@ public static class LatheJobBuilder
 
     /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
     public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
-        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
+        job.Operations.Where(o => o.Enabled).Select(LatheJobInfo.ProgramTool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
 
     private static LatheResult BuildOne(LatheJob job, int index)
     {
@@ -394,7 +476,7 @@ public static class LatheJobBuilder
             return new LatheResult(null, missing);
         }
 
-        if (s.Tool.Validate() is { } toolError)
+        if (LatheJobInfo.ProgramTool(s).Validate() is { } toolError)
         {
             return new LatheResult(null, toolError);
         }
@@ -438,7 +520,7 @@ public static class LatheJobBuilder
                 result = LatheOperations.Drilling(s.Tool, s.SafeZ, safeR, d.TopZ, d.BottomZ, d.Peck, d.Feed, s.Clearance);
                 break;
             case LatheOpKind.Threading:
-                result = LatheOperations.Threading(s.Tool, s.SafeZ, safeR, s.Thread! with { Clearance = s.Clearance });
+                result = LatheOperations.Threading(LatheJobInfo.ProgramTool(s), s.SafeZ, safeR, s.Thread! with { Clearance = s.Clearance });
                 break;
             case LatheOpKind.FaceGrooving:
                 result = LatheFaceGrooving.Build(s.Tool, s.SafeZ, safeR, s.FaceGroove! with { Clearance = s.Clearance });
@@ -627,6 +709,17 @@ public static class LatheJobInfo
     public static double SpindleRpm(LatheTool t) => t.Rpm > 0 ? t.Rpm : t.MaxRpm;
 
     /// <summary>
+    /// CAM-ROSCA-ROTACAO-01: ferramenta com a rotação que vai para o programa. Na rosca vale só a rotação da rosca (G97): velocidade de
+    /// corte, rotação máxima e rotação fixa da ferramenta não entram.
+    /// </summary>
+    public static LatheTool ProgramTool(LatheOperationSpec s) =>
+        s.Kind == LatheOpKind.Threading && s.Thread is { } th ? s.Tool with { Rpm = th.Rpm, MaxRpm = th.Rpm } : s.Tool;
+
+    /// <summary>Campos da ferramenta que não mudam o programa nesta operação: não aparecem na tela nem contam como vazios.</summary>
+    public static bool IsUnusedField(LatheOpKind kind, string field) =>
+        kind == LatheOpKind.Threading && field is (SurfaceSpeedField or MaxRpmField or FixedRpmField);
+
+    /// <summary>
     /// Aviso de rotação acima do limite do fuso do perfil da máquina (null = dentro do limite ou limite não informado), mesma conferência
     /// de <see cref="CamJobInfo.SpindleWarning"/>. O avanço do torno é por rotação, então não muda. Só confere: não altera o programa.
     /// </summary>
@@ -643,7 +736,7 @@ public static class LatheJobInfo
 
     /// <summary>Operações ligadas com rotação acima do limite do fuso (índices).</summary>
     public static IReadOnlyList<int> OverSpindle(LatheJob job, double? maxRpm) =>
-        job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && SpindleWarning(x.o.Tool, maxRpm) is not null).Select(x => x.i).ToList();
+        job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && SpindleWarning(ProgramTool(x.o), maxRpm) is not null).Select(x => x.i).ToList();
 
     /// <summary>Estado de uma operação na árvore (o mesmo texto da fresa): "OK", "desligada", "erro: motivo" ou "aviso: acima do fuso".</summary>
     public static (string Kind, string Text) OpState(LatheOpResult? r, LatheOperationSpec? spec = null, double? maxRpm = null)
@@ -663,7 +756,7 @@ public static class LatheJobInfo
             return ("bad", "erro: " + (r.Error ?? "não foi possível gerar"));
         }
 
-        return spec is not null && SpindleWarning(spec.Tool, maxRpm) is not null ? ("pending", "aviso: acima do fuso") : ("ok", "OK");
+        return spec is not null && SpindleWarning(ProgramTool(spec), maxRpm) is not null ? ("pending", "aviso: acima do fuso") : ("ok", "OK");
     }
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
@@ -775,12 +868,12 @@ public static class LatheJobInfo
         string Q(LatheOperationSpec o, string field, string value) => o.MissingFields.Contains(field) ? "?" : value;
         return job.Operations.Select(o =>
             {
-                LatheTool t = o.Tool;
+                LatheTool t = ProgramTool(o);
                 bool noT = o.MissingFields.Contains(ToolNumberField);
-                string speed = o.MissingFields.Contains(FixedRpmField) ? "? rpm"
+                string speed = o.MissingFields.Contains(o.Kind == LatheOpKind.Threading ? LatheJobSequence.ThreadRpmField : FixedRpmField) ? "? rpm"
                     : t.Rpm > 0 ? $"{N(t.Rpm)} rpm" : $"G96 {Q(o, SurfaceSpeedField, N(t.SurfaceSpeed))} m/min";
                 return (Order: noT ? int.MaxValue : t.Number, Key: noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture),
-                    Text: $"T{(noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture))} · {speed} · máx. {Q(o, MaxRpmField, N(t.MaxRpm))} rpm");
+                    Text: $"T{(noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture))} · {speed}{(IsUnusedField(o.Kind, MaxRpmField) ? "" : $" · máx. {Q(o, MaxRpmField, N(t.MaxRpm))} rpm")}");
             })
             .GroupBy(x => x.Key).Select(g => g.First()).OrderBy(x => x.Order).Select(x => x.Text).ToList();
     }
@@ -903,6 +996,7 @@ public static class LatheJobInfo
     public static IReadOnlyList<string> NumericFields(LatheOperationSpec s)
     {
         var list = new List<string> { ToolNumberField, SurfaceSpeedField, MaxRpmField, FixedRpmField, SafeZField, SafeDiameterField, ClearanceField };
+        list.RemoveAll(f => IsUnusedField(s.Kind, f));
         list.AddRange(KindFields(s));
         return list;
     }
@@ -962,7 +1056,9 @@ public static class LatheJobInfo
         var missing = NumericFields(spec).ToList();
         if (tool is not null)
         {
-            missing.RemoveAll(f => f is ToolNumberField or SurfaceSpeedField or MaxRpmField or FixedRpmField);
+            // a rosca não tem velocidade de corte nem rotação máxima: vinda dela, a operação nova não pode sair com G96 S0 ou G50 S0
+            bool noSpeed = tool.SurfaceSpeed <= 0 && tool.Rpm <= 0;
+            missing.RemoveAll(f => f is ToolNumberField or FixedRpmField || (f is SurfaceSpeedField && !noSpeed) || (f is MaxRpmField && tool.MaxRpm > 0));
         }
 
         if (stock?.Diameter is { } d && (kind == LatheOpKind.Facing || (kind == LatheOpKind.Turning && !isInternal)))

@@ -220,6 +220,19 @@ public partial class CamView : UserControl
         set => JobPanel.SaveViewOptions = value;
     }
 
+    /// <summary>Escolhas guardadas dos botões do Perfil e do 3D do Trabalho torno (texto do config).</summary>
+    public string LatheViewOptions
+    {
+        set => LatheJobPanel.ViewOptions = value;
+    }
+
+    /// <summary>Guarda as escolhas dos botões do Perfil e do 3D do Trabalho torno.</summary>
+    public Action<string>? SaveLatheViewOptions
+    {
+        get => LatheJobPanel.SaveViewOptions;
+        set => LatheJobPanel.SaveViewOptions = value;
+    }
+
     /// <summary>Guarda as larguras depois de arrastar uma divisória do Trabalho (fresa ou torno); a outra tela acompanha.</summary>
     public Action<double, double>? SaveJobPanes
     {
@@ -270,6 +283,7 @@ public partial class CamView : UserControl
         {
             Title = "Abrir trabalho do CAM", AllowMultiple = false, FileTypeFilter = [JobFileType],
         });
+        await Dialogs.WindowGuard.SettleAsync(TopLevel.GetTopLevel(this));
         if (files.Count == 0)
         {
             return null;
@@ -347,6 +361,7 @@ public partial class CamView : UserControl
             Title = "Salvar trabalho do CAM", SuggestedFileName = suggested, DefaultExtension = "casillas-job",
             FileTypeChoices = [new FilePickerFileType("Trabalho Casillas CAM") { Patterns = ["*.casillas-job"] }],
         });
+        await Dialogs.WindowGuard.SettleAsync(TopLevel.GetTopLevel(this));
         if (file is null)
         {
             return false;

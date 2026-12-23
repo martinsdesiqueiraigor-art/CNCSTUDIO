@@ -126,6 +126,10 @@ public sealed class ScenePalette
     public uint Edge { get; private init; } = 0x59626C;
 
     public uint FeedPath { get; private init; } = 0x58A6FF;
+
+    /// <summary>Entrada (rampa, hélice ou mergulho) na vista 3D do Trabalho.</summary>
+    public uint EntryPath { get; private init; } = 0x3FB950;
+
     public uint RapidPath { get; private init; } = 0xE3B341;
     public uint RapidInMaterial { get; private init; } = 0xF85149;
 
@@ -143,6 +147,7 @@ public sealed class ScenePalette
         SceneRole.Holder => Holder,
         SceneRole.FeedPath => FeedPath,
         SceneRole.RapidPath => RapidPath,
+        SceneRole.EntryPath => EntryPath,
         SceneRole.CurrentPath => CurrentPath,
         _ => RapidInMaterial,
     };

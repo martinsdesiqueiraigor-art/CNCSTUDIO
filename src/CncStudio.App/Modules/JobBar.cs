@@ -24,6 +24,7 @@ public sealed class JobBar : Border
     private readonly TextBlock _reason = new() { FontSize = 11, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Right };
     private IReadOnlyList<JobBarItem> _last = [];
     private (int Ready, bool Trajectory, bool GCode) _state;
+    private bool _busy;
 
     public Button SendButton { get; } = new() { Content = "Enviar ao Code para simular", Padding = new Thickness(14, 7) };
 
@@ -118,9 +119,11 @@ public sealed class JobBar : Border
     /// <summary>
     /// <paramref name="items"/>: o que impede de gerar (vazio = pronto). <paramref name="ready"/>: operações ligadas e geradas.
     /// <paramref name="trajectory"/> e <paramref name="gcode"/>: o que o app calculou agora. A simulação o Trabalho não vê: "não verificado".
+    /// <paramref name="busy"/>: o programa ainda está sendo calculado; sem item que trave, a barra diz isso no lugar de "Pronto".
     /// </summary>
-    public void Update(IReadOnlyList<JobBarItem> items, int ready, bool trajectory, bool gcode)
+    public void Update(IReadOnlyList<JobBarItem> items, int ready, bool trajectory, bool gcode, bool busy = false)
     {
+        _busy = busy;
         _last = items;
         _state = (ready, trajectory, gcode);
         Draw();
@@ -173,12 +176,13 @@ public sealed class JobBar : Border
     {
         int ready = _state.Ready;
         string ops = $"{ready} {(ready == 1 ? "operação" : "operações")}";
-        string title = ok
-            ? "Pronto para gerar · " + ops
+        bool wait = _busy && blocking == 0;
+        string title = wait ? "Calculando o material…"
+            : ok ? "Pronto para gerar · " + ops
             : blocking > 0
                 ? $"Não dá para gerar: {blocking} {(blocking == 1 ? "item" : "itens")}"
                 : $"G-code gerado · {items.Count} {(items.Count == 1 ? "aviso" : "avisos")}";
-        _summary.Inlines!.Add(new Run(title) { FontWeight = FontWeight.Bold, Foreground = UiKit.Status(worst).Fg });
+        _summary.Inlines!.Add(new Run(title) { FontWeight = FontWeight.Bold, Foreground = wait ? CamColors.MutedBrush : UiKit.Status(worst).Fg });
         string state = (_state.Trajectory ? "Trajetória ✓" : "Trajetória: não gerada") + " · " + (_state.GCode ? "G-code ✓" : "G-code: não gerado") + " · Simulado: não verificado";
         ToolTip.SetTip(_summary, state + "\n" + NotVerified + (ok ? "" : "\nClique nos itens ao lado para ir a cada um."));
 
@@ -193,6 +197,7 @@ public sealed class JobBar : Border
         SendButton.IsEnabled = GenerateButton.IsEnabled = can;
         string reason = can
             ? "Simule no Code antes de rodar na máquina."
+            : wait ? "O programa sai quando o cálculo do material terminar."
             : blocking == 0 ? "Sem G-code para enviar: gere o programa primeiro." : "Botões desligados: resolva os itens à esquerda.";
         ToolTip.SetTip(SendButton, reason + "\n" + NotVerified);
         ToolTip.SetTip(GenerateButton, reason);

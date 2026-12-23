@@ -89,9 +89,32 @@ public sealed record JobFixture(string Kind, string Description = "")
 /// Uma operação do Job: os <b>parâmetros</b> (não o percurso). O percurso é gerado de novo, sempre com o mesmo código do CAM,
 /// por <see cref="CamJobBuilder"/>. Só os campos do <see cref="Kind"/> escolhido são usados.
 /// </summary>
-public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Levels)
+public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Levels) : ICamTreeOperation<CamOperationSpec>
 {
     public bool Enabled { get; init; } = true;
+
+    /// <summary>CAM-ARVORE-01: grupo da árvore (<see cref="CamOperationGroup.Id"/>); null = solta. Só organiza: não muda o programa.</summary>
+    public int? Group { get; init; }
+
+    /// <summary>CAM-ARVORE-01: cor da operação na árvore e no 3D (<see cref="CamOperationGroups.AssignColors"/>); null = ainda sem cor.</summary>
+    public int? Color { get; init; }
+
+    /// <summary>
+    /// Cor de cada tipo, na ordem do exemplo do Igor (23/12): faceamento, bolsão, contorno, furação, rosca, 3D, chanfro, ranhura,
+    /// mandrilamento e gravação.
+    /// </summary>
+    int ICamTreeOperation<CamOperationSpec>.KindColor => Kind switch
+    {
+        JobOpKind.Facing => 0,
+        JobOpKind.Pocket => 1,
+        JobOpKind.Contour => 2,
+        JobOpKind.Drilling => Drill?.Cycle == DrillCycleKind.Tap ? 4 : 3,
+        JobOpKind.Rough3D or JobOpKind.Finish3D => 5,
+        JobOpKind.Chamfer => 6,
+        _ => 9,
+    };
+
+    CamOperationSpec ICamTreeOperation<CamOperationSpec>.WithTree(bool enabled, int? group, int? color) => this with { Enabled = enabled, Group = group, Color = color };
 
     /// <summary>Nome mostrado na árvore e no programa; vazio usa o nome padrão da operação.</summary>
     public string Label { get; init; } = "";
@@ -162,7 +185,7 @@ public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Le
 /// Trabalho (Job) de fresa do CAM: desenho, bruto, comando, números do programa e a lista de operações em ordem.
 /// É o que se salva e se abre; o programa nasce dele (<see cref="CamJobBuilder"/>). A máquina (perfil) vem de fora.
 /// </summary>
-public sealed class CamJob
+public sealed class CamJob : ICamTreeJob<CamOperationSpec>
 {
     /// <summary>
     /// Versão mais nova que o app lê. Um arquivo só sai na versão 2 quando usa algo do UX-04f (formato novo do bruto ou altura da
@@ -225,6 +248,9 @@ public sealed class CamJob
 
     public List<CamOperationSpec> Operations { get; } = [];
 
+    /// <summary>CAM-ARVORE-01: grupos da árvore. Vazio = operações soltas, como sempre. O CAM nunca cria grupo sozinho.</summary>
+    public List<CamOperationGroup> Groups { get; } = [];
+
     /// <summary>Move uma operação de lugar (posições da lista). Devolve false se algum índice não existe.</summary>
     public bool MoveOperation(int from, int to)
     {
@@ -277,8 +303,7 @@ public sealed class CamJob
             return -1;
         }
 
-        Operations.Insert(index + 1, Operations[index]);
-        return index + 1;
+        return CamOperationGroups.Duplicate(this, index); // CAM-ARVORE-01: a cópia fica no mesmo grupo e ganha cor própria
     }
 
     /// <summary>Confere o que não depende da máquina nem dos números do corte. Lista vazia = estrutura boa.</summary>

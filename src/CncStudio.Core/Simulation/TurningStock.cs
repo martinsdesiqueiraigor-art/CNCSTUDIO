@@ -83,6 +83,22 @@ public sealed class TurningStock
         public (float[] In, float[] Out, ushort[] Tool)? Gaps { get; init; }
     }
 
+    /// <summary>CAM-TORNO-PADRAO-01: outra barra igual (mesmas fatias) com o perfil dado, para desenhar um instante sem mexer nesta.</summary>
+    internal TurningStock CopyWith(Snapshot snapshot)
+    {
+        var copy = new TurningStock(this);
+        copy.Restore(snapshot);
+        return copy;
+    }
+
+    private TurningStock(TurningStock from)
+    {
+        (MinZ, SliceLength, Slices, Section) = (from.MinZ, from.SliceLength, from.Slices, from.Section);
+        (_initialOuter, _initialInner) = (from._initialOuter, from._initialInner);
+        (_outer, _inner, _gapIn, _gapOut) = (new float[Slices], new float[Slices], new float[Slices], new float[Slices]);
+        (_outerTool, _innerTool, _gapTool) = (new ushort[Slices], new ushort[Slices], new ushort[Slices]);
+    }
+
     /// <summary>Cópia do perfil atual, para voltar a ele sem refazer o corte.</summary>
     public Snapshot TakeSnapshot() =>
         new((float[])_outer.Clone(), (float[])_inner.Clone(), (ushort[])_outerTool.Clone(), (ushort[])_innerTool.Clone())
@@ -481,6 +497,40 @@ public sealed class TurningStock
         }
 
         return most;
+    }
+
+    /// <summary>
+    /// SIM-TORNO-01: faceamento que chegou ao centro em <paramref name="z"/>: o material que sobrou na frente (+Z) ficou solto da peça e sai.
+    /// Só quando a fatia da ponta ficou vazia (separou mesmo; facear o fundo de um furo não separa) e todo o material da frente está até
+    /// <paramref name="reach"/> mm: no corte de separação, com peça além disso, nada muda. True se tirou algo.
+    /// </summary>
+    public bool DropFaced(double z, double reach, int tool = 0)
+    {
+        int first = Math.Max(0, (int)Math.Floor((z - MinZ) / SliceLength + 1e-6));
+        int last = Slices - 1;
+        while (last >= first && _outer[last] <= _inner[last])
+        {
+            last--;
+        }
+
+        if (last < first || SliceCenter(last) > z + reach || _outer[first] - _inner[first] > SliceLength)
+        {
+            return false;
+        }
+
+        ushort cutter = (ushort)Math.Clamp(tool, 0, ushort.MaxValue);
+        for (int i = first; i <= last; i++)
+        {
+            if (_outer[i] > _inner[i])
+            {
+                _outer[i] = _inner[i];
+                _outerTool[i] = cutter;
+                Normalize(i);
+            }
+        }
+
+        Version++;
+        return true;
     }
 
     /// <summary>

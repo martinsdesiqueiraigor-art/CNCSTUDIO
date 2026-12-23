@@ -140,6 +140,9 @@ public static class CamJobJson
         }
 
         root["contours"] = contours;
+        // CAM-ARVORE-01: grupos só quando existem (sem versão nova: o app antigo abre com as operações soltas)
+        WriteGroups(root, job);
+
         var ops = new JsonArray();
         foreach (CamOperationSpec s in job.Operations)
         {
@@ -315,6 +318,72 @@ public static class CamJobJson
         return segs;
     }
 
+    /// <summary>Grava os grupos da árvore, só quando existem (fresa e torno).</summary>
+    internal static void WriteGroups<TOp>(JsonObject root, ICamTreeJob<TOp> job)
+        where TOp : class, ICamTreeOperation<TOp>
+    {
+        if (job.Groups.Count > 0)
+        {
+            root["grupos"] = new JsonArray([.. job.Groups.Select(g => GroupToJson(job, g))]);
+        }
+    }
+
+    /// <summary>
+    /// Lê os grupos, depois das operações. Grupo estragado não impede de abrir: as operações dele ficam soltas. Devolve o aviso, ou null.
+    /// </summary>
+    internal static string? ReadGroups<TOp>(JsonObject root, ICamTreeJob<TOp> job)
+        where TOp : class, ICamTreeOperation<TOp>
+    {
+        JsonArray groups = root["grupos"] as JsonArray ?? [];
+        foreach (JsonNode? gn in groups)
+        {
+            if (GroupFrom(gn) is { } group && job.Groups.All(g => g.Id != group.Id))
+            {
+                job.Groups.Add(group);
+            }
+        }
+
+        int loose = CamOperationGroups.Repair(job);
+        return loose > 0 || job.Groups.Count < groups.Count
+            ? "Grupos do arquivo com dado inválido: as operações sem grupo certo ficaram soltas (a ordem do programa é a mesma)." : null;
+    }
+
+    /// <summary>Grava grupo e cor da operação, só quando tem.</summary>
+    internal static void WriteTree<TOp>(JsonObject o, TOp s)
+        where TOp : class, ICamTreeOperation<TOp>
+    {
+        if (s.Group is { } group)
+        {
+            o["grupo"] = group;
+        }
+
+        if (s.Color is { } color)
+        {
+            o["cor"] = color;
+        }
+    }
+
+    private static JsonObject GroupToJson<TOp>(ICamTreeJob<TOp> job, CamOperationGroup g)
+        where TOp : class, ICamTreeOperation<TOp>
+    {
+        var o = new JsonObject { ["id"] = g.Id, ["nome"] = g.Name };
+        if (job.Operations.All(s => s.Group != g.Id))
+        {
+            o["antes"] = g.At; // grupo vazio: quantas operações vêm antes dele
+        }
+
+        return o;
+    }
+
+    /// <summary>Grupo do arquivo; null = estragado (sem número ou sem nome).</summary>
+    private static CamOperationGroup? GroupFrom(JsonNode? n) =>
+        n is JsonObject o && o["id"] is JsonValue i && i.TryGetValue(out int id) && o["nome"] is JsonValue t && t.TryGetValue(out string? name) && !string.IsNullOrWhiteSpace(name)
+            ? new CamOperationGroup(id, name, o["antes"] is JsonValue a && a.TryGetValue(out int at) ? at : 0)
+            : null;
+
+    /// <summary>Número inteiro opcional da árvore (grupo ou cor); estragado = sem ele.</summary>
+    internal static int? TreeInt(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue(out int n) ? n : null;
+
     private static JsonObject OpToJson(CamOperationSpec s)
     {
         var o = new JsonObject
@@ -341,6 +410,8 @@ public static class CamJobJson
                 ["stepDown"] = s.Levels.StepDown,
             },
         };
+        WriteTree(o, s); // CAM-ARVORE-01
+
         if (s.Tool.F is { } armario)
         {
             o["tool"]!["f"] = armario; // BANCO-T-01: só quando há; sem F o arquivo sai como antes
@@ -580,6 +651,12 @@ public static class CamJobJson
                 job.Operations.Add(spec);
             }
 
+            // CAM-ARVORE-01: grupo estragado não impede de abrir: as operações dele ficam soltas, com aviso
+            if (ReadGroups(root, job) is { } groupNote)
+            {
+                warnings.Add(groupNote);
+            }
+
             if (root["partHeight"] is JsonValue ph && ph.TryGetValue(out double partHeight) && double.IsFinite(partHeight))
             {
                 job.PartHeight = partHeight;
@@ -773,6 +850,8 @@ public static class CamJobJson
             Enabled = Bool(o, "enabled"),
             Label = Str(o, "label"),
             ContourIndex = (int)Num(o, "contour"),
+            Group = TreeInt(o, "grupo"),
+            Color = TreeInt(o, "cor"),
             MissingFields = o["empty"] is JsonArray empty ? [.. empty.Select(e => e?.GetValue<string>() ?? "").Where(e => e.Length > 0)] : [],
         };
         if (o["contourParams"] is JsonObject c)
