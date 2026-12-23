@@ -166,16 +166,23 @@ public class CamOperationGroupsTests
     {
         CamJob job = Job("a b c d e f");
         CamOperationGroups.AssignColors(job);
-        Assert.Equal([0, 1, 2, 3, 4, 0], job.Operations.Select(o => o.Color!.Value));
+        Assert.Equal([0, 7, 4, 8, 9, 5], job.Operations.Select(o => o.Color!.Value)); // faceamentos: a primeira com a cor do tipo
         CamOperationGroups.Step(job, 1, 1);
-        Assert.Equal(("b", 1), (job.Operations[2].Label, job.Operations[2].Color!.Value));
+        Assert.Equal(("b", 7), (job.Operations[2].Label, job.Operations[2].Color!.Value));
         job.DuplicateOperation(2);
         CamOperationGroups.AssignColors(job);
-        Assert.Equal((1, 1), (job.Operations[2].Color!.Value, job.Operations[3].Color!.Value)); // a menos usada (0 já está em duas)
-        job.Operations.RemoveAt(0);
-        job.Operations.Add(Op("g"));
+        Assert.Equal((7, 6), (job.Operations[2].Color!.Value, job.Operations[3].Color!.Value));
+    }
+
+    [Fact]
+    public void PrimeiraDeCadaTipoFicaComACorDoTipoEDezSaemDiferentes()
+    {
+        CamJob job = CamJobJson.FromJson(F1Part.Read("F1.casillas-job")).Job!;
         CamOperationGroups.AssignColors(job);
-        Assert.Equal(0, job.Operations[^1].Color);
+        int First(JobOpKind k) => job.Operations.First(o => o.Kind == k).Color!.Value;
+        Assert.Equal((0, 1, 2, 3), (First(JobOpKind.Facing), First(JobOpKind.Pocket), First(JobOpKind.Contour), First(JobOpKind.Drilling)));
+        Assert.Equal(CamOperationGroups.ColorCount, job.Operations.Select(o => o.Color).Distinct().Count());
+        Assert.All(job.Operations.GroupBy(o => o.Color), g => Assert.InRange(g.Count(), 1, 2));
     }
 
     [Fact]
@@ -217,7 +224,7 @@ public class CamOperationGroupsTests
         JobLoadResult back = CamJobJson.FromJson(saved);
         Assert.True(back.Ok, back.Error);
         Assert.Equal("a [1: b c] [2:] d", Text(back.Job!));
-        Assert.Equal([0, 1, 2, 3], back.Job!.Operations.Select(o => o.Color!.Value));
+        Assert.Equal([0, 7, 4, 8], back.Job!.Operations.Select(o => o.Color!.Value));
         Assert.Equal("G1", back.Job.Groups[0].Name);
         Assert.Equal(saved, CamJobJson.ToJson(back.Job));
     }

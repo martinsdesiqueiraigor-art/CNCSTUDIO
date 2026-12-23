@@ -48,10 +48,14 @@ public static class CamColors
     public const string ErrorText = "#FF8A80";
 
     /// <summary>
-    /// CAM-VISTA3D-01: cores fortes das operações (face pintada no 3D), pedidas pelo Igor em 23/12. Longe do azul, do verde e do
-    /// amarelo, que são corte, entrada e rápido. A partir da sexta operação as cores se repetem.
+    /// Cores das operações na árvore e no 3D: as dez do exemplo do Igor (23/12), na ordem de tipos que o Core usa
+    /// (<see cref="Core.Cam.CamOperationGroups.AssignColors"/>). A partir da décima primeira operação elas se repetem.
     /// </summary>
-    public static readonly IReadOnlyList<uint> OperationColors = [0xD2A8FF, 0xFF7AB2, 0xFF9D4D, 0xF5483F, 0xD65CF0];
+    public static readonly IReadOnlyList<uint> OperationColors =
+        [0x10B981, 0x2563EB, 0x06B6D4, 0xF59E0B, 0xEF4444, 0x8B5CF6, 0xEAB308, 0xEC4899, 0x0D9488, 0x84CC16];
+
+    /// <summary>Cor da peça no 3D do Trabalho fresa, por baixo das cores das operações (exemplo do Igor, 23/12).</summary>
+    public const uint PartBase = 0x8E99A8;
 
     /// <summary>Cor número <paramref name="index"/> (CAM-ARVORE-01: o número fica na operação e não muda quando ela troca de lugar).</summary>
     public static uint OperationColor(int index) => OperationColors[index % OperationColors.Count];

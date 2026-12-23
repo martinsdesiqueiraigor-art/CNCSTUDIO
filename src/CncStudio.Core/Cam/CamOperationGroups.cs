@@ -20,7 +20,7 @@ public sealed record CamOperationBlock(CamOperationGroup? Group, IReadOnlyList<i
 public static class CamOperationGroups
 {
     /// <summary>Quantas cores fortes existem para as operações; depois delas as cores se repetem.</summary>
-    public const int ColorCount = 5;
+    public const int ColorCount = 10;
 
     /// <summary>A árvore em ordem: grupos (também os vazios) e operações soltas.</summary>
     public static IReadOnlyList<CamOperationBlock> Blocks(CamJob job)
@@ -235,8 +235,26 @@ public static class CamOperationGroups
     }
 
     /// <summary>
-    /// Dá cor às operações que ainda não têm: a menos usada no trabalho (as cinco primeiras saem todas diferentes). A cor fica na operação
-    /// e não muda quando ela troca de lugar.
+    /// Cor de cada tipo, na ordem do exemplo do Igor (23/12): faceamento, bolsão, contorno, furação, rosca, 3D, chanfro, ranhura,
+    /// mandrilamento e gravação.
+    /// </summary>
+    private static int KindColor(CamOperationSpec s) => s.Kind switch
+    {
+        JobOpKind.Facing => 0,
+        JobOpKind.Pocket => 1,
+        JobOpKind.Contour => 2,
+        JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Tap ? 4 : 3,
+        JobOpKind.Rough3D or JobOpKind.Finish3D => 5,
+        JobOpKind.Chamfer => 6,
+        _ => 9,
+    };
+
+    /// <summary>Para a segunda operação do mesmo tipo em diante: primeiro as cores que não são de nenhum tipo do CAM de hoje.</summary>
+    private static readonly int[] Spare = [7, 4, 8, 9, 5, 6, 3, 2, 1, 0];
+
+    /// <summary>
+    /// Dá cor às operações que ainda não têm: a do tipo, se estiver livre; senão a menos usada. Com até dez operações, todas saem
+    /// diferentes. A cor fica na operação e não muda quando ela troca de lugar.
     /// </summary>
     public static void AssignColors(CamJob job)
     {
@@ -246,14 +264,27 @@ public static class CamOperationGroups
             used[Slot(c)]++;
         }
 
+        // primeiro a cor do tipo, para a primeira de cada tipo não perder a dela para uma repetida
+        for (int i = 0; i < job.Operations.Count; i++)
+        {
+            if (job.Operations[i].Color is null && used[KindColor(job.Operations[i])] == 0)
+            {
+                Give(i, KindColor(job.Operations[i]));
+            }
+        }
+
         for (int i = 0; i < job.Operations.Count; i++)
         {
             if (job.Operations[i].Color is null)
             {
-                int color = Array.IndexOf(used, used.Min());
-                used[color]++;
-                job.Operations[i] = job.Operations[i] with { Color = color };
+                Give(i, Spare.MinBy(c => used[c])); // empate: a ordem de Spare
             }
+        }
+
+        void Give(int i, int color)
+        {
+            used[color]++;
+            job.Operations[i] = job.Operations[i] with { Color = color };
         }
     }
 

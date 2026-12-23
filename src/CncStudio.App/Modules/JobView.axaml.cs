@@ -38,7 +38,7 @@ public partial class JobView : UserControl
         Scene3D.OptionsChanged += (_, o) =>
         {
             SaveViewOptions?.Invoke(o.ToText());
-            UpdateRegion(); // Pintar: Superfície ou Volume
+            UpdateStockScene(); // Pintar: Superfície ou Volume, a escolhida ou todas
         };
         InitStock();
         // M3D-2: clique numa face da peça STEP no 3D

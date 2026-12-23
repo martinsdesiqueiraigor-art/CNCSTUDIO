@@ -78,6 +78,24 @@ public class CamRemovedSurfaceTests
     }
 
     [Fact]
+    public void Todas_juntas_cobrem_uma_vez_o_que_foi_cortado()
+    {
+        CamStockTimeline t = CamStockTimeline.Compute(Load("fresa-bloco-siemens"), null);
+        t.ShowAfter(-1);
+        float[] was = t.Map!.Heights.ToArray();
+        t.ShowAfter(t.States.Count - 1);
+        float[] end = t.Map!.Heights.ToArray();
+        int cells = Enumerable.Range(0, end.Length).Count(k => was[k] - end[k] > 1e-3f && end[k] > t.Map.BottomZ + 1e-3f);
+        uint[] colors = [.. t.States.Select(s => (uint)s.Index + 1)];
+        // cada célula do fundo aparece uma vez só, com a cor da última que cortou ali
+        Assert.Equal(cells * t.Map.CellSize * t.Map.CellSize, FloorArea(t.AllRemoved(colors, volume: false)!), 1);
+        Assert.Equal(t.States.Sum(s => s.RemovedVolume), t.AllRemoved(colors, volume: true)!.EnclosedVolume(), t.States.Sum(s => s.RemovedVolume) * 0.002);
+        Assert.Null(t.AllRemoved([], volume: false));
+        Assert.False(CamViewOptions.Default.PaintAll);
+        Assert.True(CamViewOptions.Parse((CamViewOptions.Default with { PaintAll = true }).ToText()).PaintAll);
+    }
+
+    [Fact]
     public void A_escolha_de_pintar_o_volume_fica_guardada()
     {
         Assert.False(CamViewOptions.Default.RemovedVolume);
