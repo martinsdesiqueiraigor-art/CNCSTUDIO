@@ -11,6 +11,12 @@ public partial class MainView
     private MachiningSetup _machiningSetup = MachiningSetup.CreateDefault("");
     private bool _editingSetup;
 
+    // SIM-TORNO-01: a lista veio de "minhas ferramentas" (preenchida sozinha, não salva para este programa): o cabeçalho vale por cima
+    private bool _toolsFromMine;
+
+    /// <summary>Setup com as ferramentas do cabeçalho do programa por cima das que entraram sozinhas (o salvo continua mandando).</summary>
+    private MachiningSetup SetupWithProgramTools => ProgramTools.WithProgram(_machiningSetup, Editor.Text, _toolsFromMine);
+
     // A chave mantém o prefixo "v1" para não perder setups já salvos neste aparelho;
     // a versão do formato fica dentro do próprio JSON (SchemaVersion) e é migrada na leitura.
     private string SetupKey => "cc.setup.v1." + Uri.EscapeDataString(_libraryPath ?? _fileName);
@@ -23,9 +29,10 @@ public partial class MainView
         var key = _libraryPath ?? _fileName;
         (MachiningSetup setup, string? warning, bool fromMine) = SetupJson.LoadOrDefault(Stored(SetupKey), key, Stored(MyToolsKey));
         _machiningSetup = setup;
+        _toolsFromMine = fromMine;
         Backplot.SetMachiningSetup(setup);
         if (warning is not null) SetStatus(warning);
-        else if (fromMine) SetStatus($"Programa sem setup: usando minhas ferramentas ({setup.Tools.Count}). Confira no Setup.");
+        else if (fromMine) SetStatus($"Programa sem setup: usando minhas ferramentas ({setup.Tools.Count}); as do programa valem por cima. Confira no Setup.");
     }
 
     /// <summary>
@@ -38,7 +45,7 @@ public partial class MainView
         _editingSetup = true;
         try
         {
-            MachiningSetup draft = _machiningSetup.Clone();
+            MachiningSetup draft = _toolsFromMine ? SetupWithProgramTools : _machiningSetup.Clone();
             draft.Stock ??= SuggestedSetupStock(); // com comentário BRUTO, a tela troca pelo do programa ("Do programa")
             string? edited = await WebInterop.EditMachiningSetupAsync(SetupJson.Serialize(draft), Stored(MyToolsKey) is not null, SetupContextJson());
             if (edited is null) return;
@@ -51,6 +58,7 @@ public partial class MainView
             parsed.ProjectKey = _libraryPath ?? _fileName;
             Store(SetupKey, SetupJson.Serialize(parsed));
             _machiningSetup = parsed;
+            _toolsFromMine = false;
             Backplot.SetMachiningSetup(parsed);
             OnMachiningSetupChanged();
             // SETUP-PROGRAMA-01: "Escrever bruto e ferramentas no programa" (uma ação só no Desfazer)
@@ -126,7 +134,7 @@ public partial class MainView
     /// (a não ser "Outro bruto"). O setup salvo não muda.
     /// </summary>
     private MachiningSetup SimSetup => _analysis is { } a
-        ? SetupBinding.ProgramFirst(_machiningSetup, a.ToolPath.Machine, Editor.Text, a.ToolPath.CuttingBounds)
+        ? ProgramTools.ForSimulation(_machiningSetup, a.ToolPath.Machine, Editor.Text, a.ToolPath.CuttingBounds, _toolsFromMine)
         : _machiningSetup;
 
     /// <summary>

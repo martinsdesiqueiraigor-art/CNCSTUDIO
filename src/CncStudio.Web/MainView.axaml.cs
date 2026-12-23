@@ -1661,7 +1661,7 @@ public partial class MainView : UserControl
         try
         {
             // CODE-4EIXO-01: giro da mesa do CAM recém-gerado; senão, da linha "4O EIXO" do programa; senão, A/B girados com centro suposto no zero
-            MachineSettings settings = _machiningSetup.ApplyTo(MachineSettings.Default) with { StartUnknown = true };
+            MachineSettings settings = SetupWithProgramTools.ApplyTo(MachineSettings.Default) with { StartUnknown = true };
             CncStudio.Core.Scene.RotaryPartFrame? frame = _camPartFrame ?? CncStudio.Core.Scene.RotaryProgramHeader.Read(Editor.Text);
             _analysis = ProgramAnalyzer.Analyze(Editor.Text, dialect, settings with { PartFrame = frame });
             if (frame is null && CncStudio.Core.Scene.RotaryProgramHeader.Supposed(_analysis.ToolPath) is { } guess)

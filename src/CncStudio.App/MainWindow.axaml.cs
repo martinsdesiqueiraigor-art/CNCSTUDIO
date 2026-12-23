@@ -677,7 +677,7 @@ public partial class MainWindow : Window
         string? folder = _active.FilePath is not null
             ? Path.GetDirectoryName(_active.FilePath)
             : Path.Combine(AppContext.BaseDirectory, "samples", "macros");
-        MachineSettings machine = _active.Setup.ApplyTo(MachineForProgram(folder)) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(folder)) with { PartFrame = ActivePartFrame() };
         AnalysisStatus.Text = "Analisando…";
 
         try
@@ -716,7 +716,7 @@ public partial class MainWindow : Window
         Graphics.PanelDialect = CurrentDialect;
         _figures = figures;
         Graphics.Stock = EffectiveStock(analysis);
-        Graphics.Setup = _settings.WithToolKinds(SimSetup(analysis));
+        Graphics.Setup = _settings.WithToolKinds(SimSetup(analysis), _active.Text.Text);
 
         // Troca de fresa para torno (ou o contrário): reenquadra (a área gráfica escolhe a vista)
         bool lathe = analysis.ToolPath.Machine == MachineKind.Lathe;
@@ -865,7 +865,7 @@ public partial class MainWindow : Window
         Dialect dialect = CurrentDialect;
         string? filePath = _active.FilePath;
         string fileName = filePath is null ? "sem título" : Path.GetFileName(filePath);
-        MachineSettings machine = _active.Setup.ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath))) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath))) with { PartFrame = ActivePartFrame() };
         // DESK-01: só o banco ativo da máquina do programa (o T1 da fresa não entra na folha do torno)
         Func<int, (double, string)?> sheetTools = SheetToolOf(CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill);
         string? stock = CurrentStockDescription;
@@ -968,7 +968,7 @@ public partial class MainWindow : Window
                 .ToDictionary(t => t.Number, t => (Operation: (string?)t.Description, t.Code));
             Statistics.NoteOf = n => notes.TryGetValue(n, out var note) ? note : (null, null);
             MachiningSetup own = SimSetup(analysis);
-            MachiningSetup all = _settings.WithToolKinds(own);
+            MachiningSetup all = _settings.WithToolKinds(own, _active.Text.Text);
             var bank = CncStudio.Core.Cam.ToolBankLookup.ToolsFor(MachineKind.Lathe, _settings.Banks, _settings.ActiveMillBankId, _settings.ActiveLatheBankId);
             Statistics.LatheToolText = n =>
             {
@@ -998,7 +998,7 @@ public partial class MainWindow : Window
     }
 
     private MachiningSetup SimSetup(ProgramAnalysis analysis) =>
-        SetupBinding.ProgramFirst(_active.Setup, analysis.ToolPath.Machine, _active.Text.Text, analysis.ToolPath.CuttingBounds);
+        ProgramTools.ForSimulation(_active.Setup, analysis.ToolPath.Machine, _active.Text.Text, analysis.ToolPath.CuttingBounds);
 
     // ───────────────────────── Explicação do código (mouse) ─────────────────────────
 
