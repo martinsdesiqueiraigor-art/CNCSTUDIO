@@ -114,7 +114,7 @@ public class SetupReviewTests
         string program = T1Part.Read("T1.nc");
         ProgramAnalysis a = ProgramAnalyzer.Analyze(program, Dialect.Fanuc);
         SetupStock bar = ProgramStock.Read(program, MachineKind.Lathe, a.ToolPath.CuttingBounds)!;
-        IReadOnlyList<SetupCheck> checks = SetupReview.Check(bar, Chuck(), a.ToolPath.Moves, MachineKind.Lathe);
+        IReadOnlyList<SetupCheck> checks = SetupReview.Check(bar, Chuck(grip: 13), a.ToolPath.Moves, MachineKind.Lathe);
         Assert.Equal(SetupCheckLevel.Ok, checks[0].Level);
         Assert.Equal(SetupCheckLevel.Ok, checks[1].Level);
         Assert.StartsWith("Corte em Z-", checks[1].Text, StringComparison.Ordinal);
