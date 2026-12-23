@@ -14,6 +14,7 @@ public sealed record CamOpNote(string Kind, string Text);
 /// </summary>
 public sealed class CamOpRow : Grid
 {
+    private readonly TextBlock _name;
     private readonly ContentControl _state = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 4, 0) };
     private readonly TextBlock _time = new() { FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
 
@@ -44,7 +45,8 @@ public sealed class CamOpRow : Grid
         Tall(badge, 3);
 
         var name = new TextBlock { Text = title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(name, tip);
+        _name = name;
+        SetTip(tip);
         SetColumn(name, 4);
         Children.Add(name);
 
@@ -67,6 +69,9 @@ public sealed class CamOpRow : Grid
 
     /// <summary>Alça: por ela se arrasta a linha.</summary>
     public Border Handle { get; }
+
+    /// <summary>Dica do nome: o título inteiro e o estado.</summary>
+    public void SetTip(string tip) => ToolTip.SetTip(_name, tip);
 
     /// <summary>Tempo à direita da segunda linha.</summary>
     public void SetTime(string text, string? tip = null)

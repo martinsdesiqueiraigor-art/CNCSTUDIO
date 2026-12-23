@@ -152,7 +152,7 @@ public partial class JobView
             // com o grupo escolhido, some só o grupo: as operações ficam, soltas, na mesma ordem
             Snap();
             CamOperationGroups.Ungroup(_job, id);
-            Refresh();
+            RefreshGroups(null, null);
         }
     }
 
@@ -189,7 +189,7 @@ public partial class JobView
     {
         Snap();
         int id = CamOperationGroups.Add(_job);
-        Refresh(group: id);
+        RefreshGroups(null, id);
         if (_groupRows.TryGetValue(id, out CamGroupRow? row))
         {
             GoToTree(t => t.Kind == "group" && t.Index == id);
@@ -213,7 +213,7 @@ public partial class JobView
 
         Snap();
         CamOperationGroups.Rename(_job, id, name);
-        Refresh(group: id);
+        RefreshGroups(null, id);
     }
 
     private void SetGroupEnabled(int id, bool enabled)
@@ -304,8 +304,45 @@ public partial class JobView
 
         List<int> list = [.. order];
         Reposition(p => list.IndexOf(p));
-        Refresh(op: op is { } o ? list.IndexOf(o) : null, group: group);
+        int? at = op is { } o ? list.IndexOf(o) : null;
+        if (list.Index().All(x => x.Index == x.Item))
+        {
+            RefreshGroups(at, group); // só trocou de grupo: a ordem, e o programa, são os mesmos
+        }
+        else
+        {
+            Refresh(op: at, group: group);
+        }
     }
+
+    /// <summary>
+    /// CAM-ARVORE-02: só os grupos mudaram. O grupo não muda o programa: refaz a árvore e o painel, sem gerar nem calcular o bruto de novo.
+    /// </summary>
+    private void RefreshGroups(int? op, int? group)
+    {
+        _busy = true;
+        try
+        {
+            BuildTree(op, null, group);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        UpdatePalette();
+        BuildProps();
+        Errors.Text = "";
+        ShowOpNotes();
+        ShowTimes();
+        ShowSelectedPath();
+        UpdateStockScene();
+        UpdatePreview();
+    }
+
+    /// <summary>As operações de agora geram o mesmo programa que <paramref name="before"/> (só grupo ou cor mudou).</summary>
+    private bool SameProgram(IReadOnlyList<CamOperationSpec> before) => before.Count == _job.Operations.Count
+        && before.Zip(_job.Operations).All(x => (x.First with { Group = null, Color = null }) == (x.Second with { Group = null, Color = null }));
 
     /// <summary>Leva junto o que a tela guarda por posição da operação (olhos acesos e geometria aberta).</summary>
     private void Reposition(Func<int, int?> to)
@@ -416,7 +453,7 @@ public partial class JobView
     }
 
     /// <summary>O que cada operação tem na árvore, para acertar tempo, selo e avisos sem refazer tudo.</summary>
-    private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes);
+    private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes, TreeViewItem PathItem);
 
     private readonly Dictionary<int, OpView> _opViews = [];
     private int _footerNotes;
@@ -426,15 +463,8 @@ public partial class JobView
     {
         int index = i;
         CamOperationSpec spec = _job.Operations[i];
-        (string Kind, string Text) st = TreeState(CamJobInfo.OpState(i < _build.Items.Count ? _build.Items[i] : null, spec, machine?.MaxSpindleRpm));
         Button eye = CamShell.PathEye(_pinnedPaths.Contains(i), SelectedOp() == i, () => TogglePath(index));
         _pathEyes[i] = eye;
-        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (OpIncomplete(i) && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
-        if (OpOrigin.Describe(spec.Origin) is { } origin)
-        {
-            tip += "\n" + origin.Text;
-        }
-
         string name = spec.Label.Length > 0 ? spec.Label : CamJobInfo.KindName(spec);
         var row = new CamOpRow($"{i + 1} · {name}", ToolText(spec), OpIcon(spec), OpColor(i), spec.Enabled, eye, on =>
         {
@@ -442,15 +472,15 @@ public partial class JobView
             {
                 SetEnabled(index, on);
             }
-        }, tip);
+        }, OpTip(i, machine));
         TreeViewItem item = UiKit.StateItem(row, new TreeTag("op", i));
         if (GeometryNode(i, spec) is { } geometry)
         {
             item.Items.Add(geometry);
         }
 
-        JobOpResult? built = i < _build.Items.Count ? _build.Items[i] : null;
-        item.Items.Add(Detail(CamTree.InfoRow("contorno-linha", "Trajetória:", !spec.Enabled ? "fora do programa" : built is { Ok: true } ? "gerada" : "não gerada")));
+        TreeViewItem pathItem = Detail(PathRow(i));
+        item.Items.Add(pathItem);
         DockPanel stock = CamTree.InfoRow("bruto", "Bruto:", "");
         AddStockChip(i, stock);
         item.Items.Add(Detail(stock));
@@ -458,10 +488,23 @@ public partial class JobView
         TreeViewItem notesItem = Detail(notes);
         item.Items.Add(notesItem);
         _drag?.Attach(row.Handle, i);
-        _opViews[i] = new OpView(item, row, notesItem, notes);
+        _opViews[i] = new OpView(item, row, notesItem, notes, pathItem);
         return item;
 
         TreeViewItem Detail(Control content) => UiKit.StateItem(content, new TreeTag("geo", index));
+    }
+
+    /// <summary>Linha "Trajetória": refeita quando o bruto por operação termina, porque o desbaste de resto só sai depois dele.</summary>
+    private DockPanel PathRow(int i) => CamTree.InfoRow("contorno-linha", "Trajetória:", !_job.Operations[i].Enabled ? "fora do programa"
+        : WaitsStock(i) ? "calculando o material…" : i < _build.Items.Count && _build.Items[i].Ok ? "gerada" : "não gerada");
+
+    private string OpTip(int i, MachineProfile? machine)
+    {
+        CamOperationSpec spec = _job.Operations[i];
+        (string Kind, string Text) st = TreeState(CamJobInfo.OpState(i < _build.Items.Count ? _build.Items[i] : null, spec, machine?.MaxSpindleRpm));
+        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (WaitsStock(i) ? "Calculando o material das operações anteriores"
+            : OpIncomplete(i) && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
+        return OpOrigin.Describe(spec.Origin) is { } origin ? tip + "\n" + origin.Text : tip;
     }
 
     /// <summary>"T2 (F5) Ø16"; "?" onde o campo está vazio.</summary>
@@ -538,6 +581,7 @@ public partial class JobView
     private void ShowOpNotes()
     {
         int total = 0;
+        MachineProfile? machine = MachineSource?.Invoke();
         foreach ((int i, OpView view) in _opViews)
         {
             if (i >= _job.Operations.Count)
@@ -550,6 +594,8 @@ public partial class JobView
             view.Row.SetState(_job.Operations[i].Enabled, notes);
             CamOpRow.FillNotes(view.Notes, notes);
             view.NotesItem.IsVisible = notes.Count > 0;
+            view.PathItem.Header = PathRow(i);
+            view.Row.SetTip(OpTip(i, machine));
         }
 
         ShowFooter(_footerNotes = total);
@@ -589,7 +635,7 @@ public partial class JobView
             }
 
             string? error = i < _build.Items.Count ? _build.Items[i].Error : null;
-            string kind = error is not null ? "bad" : OpIncomplete(i) || i >= _build.Items.Count || !_build.Items[i].Ok ? "pending" : "ok";
+            string kind = error is not null && !WaitsStock(i) ? "bad" : OpIncomplete(i) || i >= _build.Items.Count || !_build.Items[i].Ok ? "pending" : "ok";
             items.Add(new CamTimelineItem(i, CamJobInfo.OpTitle(i, _job.Operations[i]), kind, known ? t : null));
         }
 
