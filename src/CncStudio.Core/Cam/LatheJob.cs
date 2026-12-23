@@ -466,7 +466,7 @@ public static class LatheJobBuilder
 
     /// <summary>Ferramentas das operações ligadas, a primeira de cada T, em ordem de T (as mesmas do pacote do Code).</summary>
     public static IEnumerable<LatheTool> ProgramTools(LatheJob job) =>
-        job.Operations.Where(o => o.Enabled).Select(o => o.Tool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
+        job.Operations.Where(o => o.Enabled).Select(LatheJobInfo.ProgramTool).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number);
 
     private static LatheResult BuildOne(LatheJob job, int index)
     {
@@ -476,7 +476,7 @@ public static class LatheJobBuilder
             return new LatheResult(null, missing);
         }
 
-        if (s.Tool.Validate() is { } toolError)
+        if (LatheJobInfo.ProgramTool(s).Validate() is { } toolError)
         {
             return new LatheResult(null, toolError);
         }
@@ -520,7 +520,7 @@ public static class LatheJobBuilder
                 result = LatheOperations.Drilling(s.Tool, s.SafeZ, safeR, d.TopZ, d.BottomZ, d.Peck, d.Feed, s.Clearance);
                 break;
             case LatheOpKind.Threading:
-                result = LatheOperations.Threading(s.Tool, s.SafeZ, safeR, s.Thread! with { Clearance = s.Clearance });
+                result = LatheOperations.Threading(LatheJobInfo.ProgramTool(s), s.SafeZ, safeR, s.Thread! with { Clearance = s.Clearance });
                 break;
             case LatheOpKind.FaceGrooving:
                 result = LatheFaceGrooving.Build(s.Tool, s.SafeZ, safeR, s.FaceGroove! with { Clearance = s.Clearance });
@@ -709,6 +709,17 @@ public static class LatheJobInfo
     public static double SpindleRpm(LatheTool t) => t.Rpm > 0 ? t.Rpm : t.MaxRpm;
 
     /// <summary>
+    /// CAM-ROSCA-ROTACAO-01: ferramenta com a rotação que vai para o programa. Na rosca vale só a rotação da rosca (G97): velocidade de
+    /// corte, rotação máxima e rotação fixa da ferramenta não entram.
+    /// </summary>
+    public static LatheTool ProgramTool(LatheOperationSpec s) =>
+        s.Kind == LatheOpKind.Threading && s.Thread is { } th ? s.Tool with { Rpm = th.Rpm, MaxRpm = th.Rpm } : s.Tool;
+
+    /// <summary>Campos da ferramenta que não mudam o programa nesta operação: não aparecem na tela nem contam como vazios.</summary>
+    public static bool IsUnusedField(LatheOpKind kind, string field) =>
+        kind == LatheOpKind.Threading && field is (SurfaceSpeedField or MaxRpmField or FixedRpmField);
+
+    /// <summary>
     /// Aviso de rotação acima do limite do fuso do perfil da máquina (null = dentro do limite ou limite não informado), mesma conferência
     /// de <see cref="CamJobInfo.SpindleWarning"/>. O avanço do torno é por rotação, então não muda. Só confere: não altera o programa.
     /// </summary>
@@ -725,7 +736,7 @@ public static class LatheJobInfo
 
     /// <summary>Operações ligadas com rotação acima do limite do fuso (índices).</summary>
     public static IReadOnlyList<int> OverSpindle(LatheJob job, double? maxRpm) =>
-        job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && SpindleWarning(x.o.Tool, maxRpm) is not null).Select(x => x.i).ToList();
+        job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && SpindleWarning(ProgramTool(x.o), maxRpm) is not null).Select(x => x.i).ToList();
 
     /// <summary>Estado de uma operação na árvore (o mesmo texto da fresa): "OK", "desligada", "erro: motivo" ou "aviso: acima do fuso".</summary>
     public static (string Kind, string Text) OpState(LatheOpResult? r, LatheOperationSpec? spec = null, double? maxRpm = null)
@@ -745,7 +756,7 @@ public static class LatheJobInfo
             return ("bad", "erro: " + (r.Error ?? "não foi possível gerar"));
         }
 
-        return spec is not null && SpindleWarning(spec.Tool, maxRpm) is not null ? ("pending", "aviso: acima do fuso") : ("ok", "OK");
+        return spec is not null && SpindleWarning(ProgramTool(spec), maxRpm) is not null ? ("pending", "aviso: acima do fuso") : ("ok", "OK");
     }
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
@@ -857,12 +868,12 @@ public static class LatheJobInfo
         string Q(LatheOperationSpec o, string field, string value) => o.MissingFields.Contains(field) ? "?" : value;
         return job.Operations.Select(o =>
             {
-                LatheTool t = o.Tool;
+                LatheTool t = ProgramTool(o);
                 bool noT = o.MissingFields.Contains(ToolNumberField);
-                string speed = o.MissingFields.Contains(FixedRpmField) ? "? rpm"
+                string speed = o.MissingFields.Contains(o.Kind == LatheOpKind.Threading ? LatheJobSequence.ThreadRpmField : FixedRpmField) ? "? rpm"
                     : t.Rpm > 0 ? $"{N(t.Rpm)} rpm" : $"G96 {Q(o, SurfaceSpeedField, N(t.SurfaceSpeed))} m/min";
                 return (Order: noT ? int.MaxValue : t.Number, Key: noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture),
-                    Text: $"T{(noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture))} · {speed} · máx. {Q(o, MaxRpmField, N(t.MaxRpm))} rpm");
+                    Text: $"T{(noT ? "?" : t.Number.ToString(CultureInfo.InvariantCulture))} · {speed}{(IsUnusedField(o.Kind, MaxRpmField) ? "" : $" · máx. {Q(o, MaxRpmField, N(t.MaxRpm))} rpm")}");
             })
             .GroupBy(x => x.Key).Select(g => g.First()).OrderBy(x => x.Order).Select(x => x.Text).ToList();
     }
@@ -985,6 +996,7 @@ public static class LatheJobInfo
     public static IReadOnlyList<string> NumericFields(LatheOperationSpec s)
     {
         var list = new List<string> { ToolNumberField, SurfaceSpeedField, MaxRpmField, FixedRpmField, SafeZField, SafeDiameterField, ClearanceField };
+        list.RemoveAll(f => IsUnusedField(s.Kind, f));
         list.AddRange(KindFields(s));
         return list;
     }
@@ -1044,7 +1056,9 @@ public static class LatheJobInfo
         var missing = NumericFields(spec).ToList();
         if (tool is not null)
         {
-            missing.RemoveAll(f => f is ToolNumberField or SurfaceSpeedField or MaxRpmField or FixedRpmField);
+            // a rosca não tem velocidade de corte nem rotação máxima: vinda dela, a operação nova não pode sair com G96 S0 ou G50 S0
+            bool noSpeed = tool.SurfaceSpeed <= 0 && tool.Rpm <= 0;
+            missing.RemoveAll(f => f is ToolNumberField or FixedRpmField || (f is SurfaceSpeedField && !noSpeed) || (f is MaxRpmField && tool.MaxRpm > 0));
         }
 
         if (stock?.Diameter is { } d && (kind == LatheOpKind.Facing || (kind == LatheOpKind.Turning && !isInternal)))

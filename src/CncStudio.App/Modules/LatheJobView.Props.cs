@@ -182,10 +182,16 @@ public partial class LatheJobView
             Opacity = s.Tool.HasBankData ? 0.9 : 0.6, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         Section("Corte");
-        Num(i, "Velocidade de corte (G96)", "m/min", s.Tool.SurfaceSpeed, (x, v) => x with { Tool = x.Tool with { SurfaceSpeed = v } });
-        Num(i, "Rotação máxima", "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
-        Num(i, "Rotação fixa (0 = G96)", "rpm", s.Tool.Rpm, (x, v) => x with { Tool = x.Tool with { Rpm = v } });
-        if (LatheJobInfo.SpindleWarning(s.Tool, MachineSource?.Invoke()?.MaxSpindleRpm) is { } spindle)
+        // CAM-ROSCA-ROTACAO-01: na rosca (G97) só vale a "Rotação (fixa)", mais abaixo
+        bool cutSpeed = s.Kind != LatheOpKind.Threading;
+        if (cutSpeed)
+        {
+            Num(i, LatheJobInfo.SurfaceSpeedField, "m/min", s.Tool.SurfaceSpeed, (x, v) => x with { Tool = x.Tool with { SurfaceSpeed = v } });
+            Num(i, LatheJobInfo.MaxRpmField, "rpm", s.Tool.MaxRpm, (x, v) => x with { Tool = x.Tool with { MaxRpm = v } });
+            Num(i, LatheJobInfo.FixedRpmField, "rpm", s.Tool.Rpm, (x, v) => x with { Tool = x.Tool with { Rpm = v } });
+        }
+
+        if (LatheJobInfo.SpindleWarning(LatheJobInfo.ProgramTool(s), MachineSource?.Invoke()?.MaxSpindleRpm) is { } spindle)
         {
             // só conferência: a rotação e o programa continuam os digitados
             PropsPanel.Children.Add(UiKit.StatusNote(spindle, "pending"));
