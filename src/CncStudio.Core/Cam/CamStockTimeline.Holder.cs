@@ -21,7 +21,11 @@ public enum CamHolderState
 }
 
 /// <summary>Resultado por operação ligada. <see cref="Missing"/>: "F6: balanço" quando <see cref="State"/> é <see cref="CamHolderState.NoData"/>.</summary>
-public sealed record CamHolderResult(int Index, CamHolderState State, string? Missing = null);
+public sealed record CamHolderResult(int Index, CamHolderState State, string? Missing = null)
+{
+    /// <summary>FLANGE-AVISOS-01: parede mais alta que o comprimento de corte (<see cref="CamStockState.Wall"/>); null = não passa.</summary>
+    public double? Wall { get; init; }
+}
 
 public sealed partial class CamStockTimeline
 {
@@ -58,13 +62,13 @@ public sealed partial class CamStockTimeline
                 if (tool is not { HolderDiameter: { } diameter, StickOut: { } stickOut })
                 {
                     string what = string.Join(" e ", new[] { tool?.HolderDiameter is null ? "Ø do porta" : null, tool?.StickOut is null ? "balanço" : null }.OfType<string>());
-                    results.Add(new CamHolderResult(i, CamHolderState.NoData, spec.Tool.F is { } f ? $"F{f}: {what}" : $"T{spec.Tool.Number}: {what}"));
+                    results.Add(new CamHolderResult(i, CamHolderState.NoData, spec.Tool.F is { } f ? $"F{f}: {what}" : $"T{spec.Tool.Number}: {what}") { Wall = state.Wall });
                 }
                 else
                 {
                     Map.Restore(before);
                     bool hit = HolderHits(Map, path, ToolProfile.Flat(spec.Tool.Diameter), diameter / 2, stickOut, cancellationToken);
-                    results.Add(new CamHolderResult(i, hit ? CamHolderState.Hit : CamHolderState.Clear));
+                    results.Add(new CamHolderResult(i, hit ? CamHolderState.Hit : CamHolderState.Clear) { Wall = state.Wall });
                 }
             }
 

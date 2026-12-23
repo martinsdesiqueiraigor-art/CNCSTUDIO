@@ -120,4 +120,66 @@ public class FlangeAvisos01Tests
         // rasgo além do fundo do bruto (Z-20): voltar por ele abaixo do fundo está livre
         Assert.Empty(LowRapids(Slot.Replace("G1 Z-6.", "G1 Z-22.").Replace("G0 Z-4.", "G0 Z-21.")));
     }
+
+    // ── S2: comprimento de corte contra a parede ──
+
+    private static double?[] Walls(CamJob job, ToolBank bank) =>
+        [.. CamStockTimeline.Compute(job, null, bank).States.Select(s => s.Wall is { } w ? Math.Round(w, 1) : (double?)null)];
+
+    private static string[] WallLines(CamJob job, ToolBank bank, IReadOnlyList<CamHolderResult>? simulated) =>
+        [.. CamJobValidation.Check(job, null, bank, CamJobBuilder.Build(job, null, bank), null, null, simulated)
+            .Select(i => i.Text).Where(t => t.Contains("comprimento de corte") || t.Contains("a haste encosta") || t.Contains("a broca corta"))];
+
+    [Fact]
+    public void Furo_de_27_com_corte_de_20_avisa_e_o_contorno_que_comeca_em_Z_16_nao()
+    {
+        // as duas vão a Z-27; em volta do contorno externo o material já foi baixado até Z-16 (11 mm de parede)
+        CamJob job = Flange();
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, Bank());
+        Assert.Equal([null, null, 27, null], timeline.States.Select(s => s.Wall is { } w ? Math.Round(w, 1) : (double?)null));
+        Assert.Equal("a parede tem 27 mm e a fresa corta 20 mm: a haste encosta acima do corte", timeline.States[2].WallNote);
+        Assert.Equal(["Op. 3: a parede tem 27 mm e a fresa corta 20 mm: a haste encosta acima do corte"], WallLines(job, Bank(), timeline.CheckHolder(job, Bank())));
+    }
+
+    [Fact]
+    public void Contorno_que_comeca_baixo_mas_encosta_em_parede_alta_avisa()
+    {
+        // sem as duas operações de cima, o contorno que diz começar em Z-16 corre ao lado de 27 mm de material
+        CamJob job = Flange();
+        job.Operations[0] = job.Operations[0] with { Enabled = false };
+        job.Operations[1] = job.Operations[1] with { Enabled = false };
+        Assert.Equal(27, Walls(job, Bank())[3]);
+    }
+
+    [Fact]
+    public void Corte_que_alcanca_a_parede_nao_avisa_e_mudar_o_armario_confere_de_novo()
+    {
+        CamJob job = Flange();
+        BankTool longer = D16 with { CuttingLength = 27 };
+        CamStockTimeline first = CamStockTimeline.Compute(job, null, Bank());
+        CamStockTimeline again = CamStockTimeline.Compute(job, null, Bank(longer), previous: first);
+        Assert.All(again.States, s => Assert.Null(s.Wall));
+        Assert.Equal(27, Math.Round(CamStockTimeline.Compute(job, null, Bank(), previous: again).States[2].Wall!.Value, 1));
+        Assert.Equal(["Passe em Z dentro do comprimento de corte"], WallLines(job, Bank(longer), again.CheckHolder(job, Bank(longer))));
+    }
+
+    [Fact]
+    public void Sem_material_simulado_vale_a_profundidade_da_operacao() =>
+        Assert.Equal(["Op. 3: profundidade de 27 mm passa do comprimento de corte (20 mm)"], WallLines(Flange(), Bank(), null));
+
+    [Fact]
+    public void Sem_o_comprimento_no_armario_nada_e_suposto()
+    {
+        ToolBank bank = Bank(D16 with { CuttingLength = null });
+        Assert.All(Walls(Flange(), bank), w => Assert.Null(w));
+        Assert.Contains("Passe em Z não conferido (sem comprimento de corte no armário): op. 1, 2, 3, 4", WallLines(Flange(), bank, null));
+    }
+
+    [Fact]
+    public void F1_inteira_fica_sem_aviso_de_parede()
+    {
+        CamJob job = PecasTeste.F1Part.MainJob();
+        job.PartMesh = PecasTeste.F1Part.Mesh;
+        Assert.All(Walls(job, PecasTeste.F1Part.Bank()), w => Assert.Null(w));
+    }
 }
