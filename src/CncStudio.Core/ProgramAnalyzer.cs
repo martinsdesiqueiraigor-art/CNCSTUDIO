@@ -81,7 +81,10 @@ public static class ProgramAnalyzer
 
         Func<int, double>? diameterOf = settings.ToolDiameterOf;
         double fallback = settings.FallbackToolDiameter > 0 ? settings.FallbackToolDiameter : ProgramAnalysis.DefaultToolDiameter;
-        HashSet<int> clearRapids = RapidsClearOfStock(text, toolPath, tool => diameterOf?.Invoke(tool) is > 0 and var d ? d : fallback);
+        // sem aviso de G00 abaixo de Z0 no programa (o normal), nada a conferir
+        HashSet<int> lowRapids = [.. toolPath.Diagnostics.Where(d => d.Message == MachineExecutor.RapidBelowZeroMessage).Select(d => d.LineNumber)];
+        HashSet<int> clearRapids = lowRapids.Count == 0 ? []
+            : RapidsClearOfStock(text, toolPath, tool => diameterOf?.Invoke(tool) is > 0 and var d ? d : fallback, lowRapids, settings, cancellationToken);
 
         List<ParseDiagnostic> diagnostics = parse.Diagnostics
             .Concat(toolPath.Diagnostics.Where(d => !(d.Message == MachineExecutor.RapidBelowZeroMessage && clearRapids.Contains(d.LineNumber))))
@@ -104,12 +107,14 @@ public static class ProgramAnalyzer
     /// AVISOS-01: linhas com G00 abaixo de Z0 que passam fora do bruto do comentário (BRUTO ...), com o raio da ferramenta:
     /// ali o aviso "possível colisão" é falso. Sem bruto no comentário, ou com a peça girada (eixo rotativo), nenhuma linha.
     /// A conta é pela caixa de cada G00 (conservadora: um G00 na diagonal que só passa perto do canto ainda avisa).
+    /// FLANGE-AVISOS-01: as linhas de <paramref name="low"/> que sobram e passam só por onde os cortes anteriores já limparam também saem.
     /// </summary>
-    private static HashSet<int> RapidsClearOfStock(string text, ToolPath path, Func<int, double> diameterOf)
+    private static HashSet<int> RapidsClearOfStock(string text, ToolPath path, Func<int, double> diameterOf, HashSet<int> low, MachineSettings settings,
+        CancellationToken cancellationToken)
     {
         HashSet<int> clear = [];
         if (path.Machine != MachineKind.Mill || Simulation.SimulationFactory.NeedsVoxels(path)
-            || Setup.ProgramStock.Read(text, MachineKind.Mill, path.CuttingBounds)?.ToStock(MachineKind.Mill) is not { IsValid: true } stock)
+            || Setup.ProgramStock.Read(text, MachineKind.Mill, path.CuttingBounds) is not { } shape || shape.ToStock(MachineKind.Mill) is not { IsValid: true } stock)
         {
             return clear;
         }
@@ -138,6 +143,32 @@ public static class ProgramAnalyzer
         }
 
         clear.ExceptWith(hits);
+        HashSet<int> doubtful = [.. low.Where(hits.Contains)];
+        if (doubtful.Count > 0 && !shape.IsLying && !path.Modals.Any(m => m.Rotary.IsRotated))
+        {
+            clear.UnionWith(Simulation.RapidClearance.ClearLines(path, shape, doubtful, KnownProfiles(text, settings), cancellationToken));
+        }
+
         return clear;
+    }
+
+    // Nada suposto: broca sem ângulo da ponta e toroidal sem raio de canto no cabeçalho não têm a forma certa
+    private static Simulation.ToolProfile? HeaderProfile(Cam.HandoffTool h) =>
+        h.Diameter > 0 && ProgramSetupHeader.FromHeader(h) is { } tool
+        && !(tool.Kind == ToolKind.Drill && h.TipAngle is not > 0) && !(tool.Kind == ToolKind.BullNoseEndMill && h.CornerRadius is not > 0)
+            ? SetupBinding.KnownProfile(tool) : null;
+
+    /// <summary>Forma da ferramenta: a do setup; T que o setup não tem, a do cabeçalho do programa (FERRAMENTA T2 TOPO D16). Null = desconhecida.</summary>
+    private static Func<int, Simulation.ToolProfile?> KnownProfiles(string text, MachineSettings settings)
+    {
+        Dictionary<int, Simulation.ToolProfile?> header = (Cam.CamHandoffProgram.Read(text)?.Tools ?? [])
+            .GroupBy(t => t.Number)
+            .ToDictionary(g => g.Key, g => HeaderProfile(g.Last()));
+        return tool =>
+        {
+            Simulation.ToolProfile? known = settings.SetupToolProfiles is { } setup && setup.TryGetValue(tool, out Simulation.ToolProfile? own)
+                ? own : header.GetValueOrDefault(tool);
+            return known is not null && settings.ToolDiameterOf?.Invoke(tool) is > 0 and var d && Math.Abs(d - known.Diameter) > 0.001 ? null : known;
+        };
     }
 }

@@ -268,6 +268,13 @@ public static class SetupBinding
     };
 
     /// <summary>
+    /// FLANGE-AVISOS-01: perfil só quando a forma do corte é certa (topo, esférica, toroidal e broca). Fresa de facear, macho e fresa em V
+    /// são simulados como topo reto, que tira mais material que o real: aqui voltam null.
+    /// </summary>
+    internal static ToolProfile? KnownProfile(SetupTool tool) =>
+        tool.Kind is ToolKind.FlatEndMill or ToolKind.BallEndMill or ToolKind.BullNoseEndMill or ToolKind.Drill && tool.Validate() is null ? tool.ToProfile() : null;
+
+    /// <summary>
     /// Perfil da ferramenta T: o do setup, se ela estiver cadastrada nele; senão, topo reto com o
     /// diâmetro de <paramref name="fallbackDiameter"/> (tabela ou padrão da máquina).
     /// </summary>
@@ -292,9 +299,14 @@ public static class SetupBinding
             .Where(t => t.Diameter > 0 && !t.IsLathe)
             .GroupBy(t => t.Number)
             .ToDictionary(g => g.Key, g => g.Last().Diameter);
+        Dictionary<int, ToolProfile?> profiles = setup.Tools
+            .Where(t => !t.IsLathe)
+            .GroupBy(t => t.Number)
+            .ToDictionary(g => g.Key, g => KnownProfile(g.Last()));
         Func<int, double>? table = settings.ToolDiameterOf;
         return settings with
         {
+            SetupToolProfiles = profiles,
             ToolDiameterOf = tool => diameters.TryGetValue(tool, out double d) ? d : table?.Invoke(tool) ?? 0,
         };
     }
