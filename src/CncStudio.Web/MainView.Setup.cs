@@ -35,6 +35,24 @@ public partial class MainView
         else if (fromMine) SetStatus($"Programa sem setup: usando minhas ferramentas ({setup.Tools.Count}); as do programa valem por cima. Confira no Setup.");
     }
 
+    /// <summary>SIM-TORNO-01: aviso do Setup salvo diferente das ferramentas do programa (some quando são iguais ou sem setup salvo).</summary>
+    private void RefreshProgramToolsNote()
+    {
+        IReadOnlyList<int> different = _toolsFromMine ? [] : ProgramTools.Differences(_machiningSetup, Editor.Text);
+        ProgramToolsNote.IsVisible = different.Count > 0;
+        ProgramToolsText.Text = different.Count > 0 ? ProgramTools.Notice(different) : "";
+    }
+
+    /// <summary>"Usar ferramentas do programa": as do cabeçalho entram no Setup salvo no lugar das diferentes, sem abrir o Setup.</summary>
+    private void UseProgramTools()
+    {
+        _machiningSetup = ProgramTools.WithProgram(_machiningSetup, Editor.Text, autoFilled: true);
+        _machiningSetup.ProjectKey = _libraryPath ?? _fileName;
+        Store(SetupKey, SetupJson.Serialize(_machiningSetup));
+        OnMachiningSetupChanged();
+        SetStatus("Setup salvo com as ferramentas do programa.");
+    }
+
     /// <summary>
     /// Editor de setup em HTML (o mesmo no PC e no celular). Recebe e devolve o JSON do modelo
     /// do Core; a validação final é sempre a do Core.

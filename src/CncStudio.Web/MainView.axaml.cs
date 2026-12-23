@@ -138,6 +138,7 @@ public partial class MainView : UserControl
         FrontViewButton.Click += (_, _) => SetMillView(MillView.Front);
         AxisViewButton.Click += (_, _) => SetMillView(MillView.Axis);
         SetupButton.Click += async (_, _) => await EditMachiningSetupAsync();
+        ProgramToolsButton.Click += (_, _) => UseProgramTools(); // SIM-TORNO-01
 
         OpenButton.Click += async (_, _) => await OpenFromDeviceAsync();
         // Campo de arquivo nativo por cima do botão "Abrir" (o toque cai direto nele)
@@ -1686,6 +1687,7 @@ public partial class MainView : UserControl
 
         // WEB-02: o desenho 2D mostra o bruto que a simulação usa (o do programa, salvo "Outro bruto")
         Backplot.SetMachiningSetup(SimSetup);
+        RefreshProgramToolsNote();
 
         StopSimulation();
         UpdateAxisViewButton();

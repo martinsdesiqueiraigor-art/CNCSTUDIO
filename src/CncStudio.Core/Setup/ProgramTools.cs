@@ -69,6 +69,10 @@ public static class ProgramTools
         return [.. program.Tools.Where(h => setup.ToolOf(h.Number) is { } own && Usable(h) is not null && Differs(own, h)).Select(h => h.Number).Order()];
     }
 
+    /// <summary>Texto do aviso do Setup salvo diferente do programa (o mesmo no .exe e na web).</summary>
+    public static string Notice(IReadOnlyList<int> different) =>
+        $"{string.Join(", ", different.Select(t => "T" + t))}: o Setup salvo é diferente do programa. A simulação usa o Setup.";
+
     /// <summary>T que o cabeçalho do programa descreve: o banco do .exe não preenche esses pelo mesmo número.</summary>
     public static IReadOnlySet<int> Declared(string programText) =>
         CamHandoffProgram.Read(programText ?? "") is { } program
