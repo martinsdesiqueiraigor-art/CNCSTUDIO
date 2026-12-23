@@ -7,13 +7,17 @@
     <SolidColorBrush x:Key="CardBackground" Color="{x:Static modules:CamColors.PanelColor}" />
     <SolidColorBrush x:Key="PanelBackground" Color="{x:Static modules:CamColors.BgColor}" />
     <SolidColorBrush x:Key="SubtleBorder" Color="{x:Static modules:CamColors.BorderColor}" />
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{x:Static modules:CamColors.SelectBgColor}" />
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{x:Static modules:CamColors.SelectHoverColor}" />
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{x:Static modules:CamColors.SelectHoverColor}" />
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{x:Static modules:CamColors.AccentBgColor}" />
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{x:Static modules:CamColors.AccentBgColor}" />
+    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{x:Static modules:CamColors.AccentBgColor}" />
     <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="White" />
     <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="White" />
-    <SolidColorBrush x:Key="TreeViewItemBorderBrushSelected" Color="{x:Static modules:CamColors.SelectColor}" />
-    <SolidColorBrush x:Key="TreeViewItemBorderBrushSelectedPointerOver" Color="{x:Static modules:CamColors.SelectColor}" />
+    <SolidColorBrush x:Key="TreeViewItemBorderBrushSelected" Color="{x:Static modules:CamColors.AccentColor}" />
+    <SolidColorBrush x:Key="TreeViewItemBorderBrushSelectedPointerOver" Color="{x:Static modules:CamColors.AccentColor}" />
+    <!-- CAM-ARVORE-01: linhas baixas, recuo curto e a linha escolhida em laranja (item ativo) com a faixa à esquerda -->
+    <x:Double x:Key="TreeViewItemMinHeight">26</x:Double>
+    <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">2,0,2,0</Thickness>
+    <Thickness x:Key="TreeViewItemBorderThemeThickness">3,0,0,0</Thickness>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="Border.camcard">
@@ -23,6 +27,15 @@
       <Setter Property="CornerRadius" Value="12" />
       <Setter Property="Padding" Value="10" />
       <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Button.treebar">
+      <Setter Property="Padding" Value="7,5" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.treebar:disabled">
+      <Setter Property="Opacity" Value="0.4" />
     </Style>
   </UserControl.Styles>
   <ThemeVariantScope RequestedThemeVariant="Dark">
@@ -43,33 +56,49 @@
       </ScrollViewer>
     </DockPanel>
   </Border>
-  <!-- Árvore | divisória | centro | divisória | painel. Divisórias arrastáveis (duplo clique volta ao padrão 240 e 290);
+  <!-- Árvore | divisória | centro | divisória | painel. Divisórias arrastáveis (duplo clique volta ao padrão 340 e 290);
        as larguras ficam nas preferências do app, nunca no .casillas-job -->
   <Grid x:Name="Panes" Grid.Row="1">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="240" MinWidth="200" MaxWidth="420" />
+      <ColumnDefinition Width="340" MinWidth="200" MaxWidth="420" />
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="*" MinWidth="480" />
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="290" MinWidth="260" MaxWidth="520" />
     </Grid.ColumnDefinitions>
-    <!-- Árvore: Máquina, Material, Peça, Bruto, Ferramentas e Fixação 1 com o zero e as operações -->
+    <!-- Árvore de operações (CAM-ARVORE-01): o que vale para o trabalho todo em cima (máquina, material, peça, ferramentas); dentro da
+         Fixação 1, o bruto, a origem, os grupos e as operações -->
     <Border Grid.Column="0" Background="{x:Static modules:CamColors.PanelBrush}">
-      <DockPanel Margin="8,8">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" ColumnSpacing="6">
-          <TextBlock Text="Trabalho:" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <TextBox Grid.Column="1" x:Name="NameBox" MinHeight="26" FontSize="12" ToolTip.Tip="Nome do trabalho" />
-        </Grid>
-        <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
-          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="4" RowSpacing="4">
-            <Button x:Name="UpButton" Content="Subir" Padding="2,4" FontSize="12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Column="1" x:Name="DownButton" Content="Descer" Padding="2,4" FontSize="12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Column="2" x:Name="DuplicateButton" Content="Duplicar" Padding="2,4" FontSize="12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Row="1" x:Name="RemoveButton" Content="Remover" Padding="2,4" FontSize="12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-            <Button Grid.Row="1" Grid.Column="1" x:Name="UndoButton" Content="Desfazer" Padding="2,4" FontSize="12" IsEnabled="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      <DockPanel Margin="8,8,8,0">
+        <StackPanel DockPanel.Dock="Top" Spacing="5">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+            <TextBox x:Name="NameBox" MinHeight="26" FontSize="12" FontWeight="SemiBold" ToolTip.Tip="Nome do trabalho" />
+            <StackPanel Grid.Column="1" x:Name="TreeActions" Orientation="Horizontal" Spacing="1" />
+            <Border Grid.Column="2" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
+              <TextBlock x:Name="TotalTime" Text="–" FontSize="11.5" VerticalAlignment="Center" Foreground="{x:Static modules:CamColors.MutedBrush}" />
+            </Border>
           </Grid>
+          <Grid x:Name="GlobalPills" ColumnDefinitions="*,Auto" ColumnSpacing="5" ToolTip.Tip="Vale para todas as fixações." />
         </StackPanel>
-        <TreeView x:Name="Tree" Margin="0,6,0,0" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+        <modules:CamTreeFooter x:Name="TreeFooter" DockPanel.Dock="Bottom" Margin="-8,0" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,3">
+          <Button x:Name="RemoveButton" Classes="treebar" DockPanel.Dock="Right" />
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="NewGroupButton" Classes="treebar" />
+            <Button x:Name="UpButton" Classes="treebar" />
+            <Button x:Name="DownButton" Classes="treebar" />
+            <Border Width="1" Margin="5,4" Background="{x:Static modules:CamColors.BorderStrongBrush}" />
+            <Button x:Name="DuplicateButton" Classes="treebar" />
+            <Button x:Name="UndoButton" Classes="treebar" IsEnabled="False" />
+          </StackPanel>
+        </DockPanel>
+        <Grid Margin="0,6,0,0" ClipToBounds="True">
+          <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+          <!-- lugar onde a operação arrastada vai cair -->
+          <Canvas IsHitTestVisible="False">
+            <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
+          </Canvas>
+        </Grid>
       </DockPanel>
     </Border>
     <GridSplitter x:Name="TreeSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para mudar a largura da árvore. Duplo clique volta ao padrão." />

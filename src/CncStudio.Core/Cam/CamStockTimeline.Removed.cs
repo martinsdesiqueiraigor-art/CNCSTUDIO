@@ -22,11 +22,37 @@ public sealed partial class CamStockTimeline
     /// <summary>Volume que a operação <paramref name="index"/> tirou (malha fechada), no referencial do programa. Null como em <see cref="RemovedSurface"/>.</summary>
     public SolidMesh? RemovedVolumeMesh(int index, uint color) => Removed(index, color, volume: true);
 
+    /// <summary>
+    /// Todas as operações juntas, cada uma na cor dela (<paramref name="colors"/>, uma por operação), no referencial do programa. Na
+    /// superfície só entra o que chegou ao fim do programa: onde outra operação cortou depois, vale a cor dela. Null = nada tirado.
+    /// </summary>
+    public SolidMesh? AllRemoved(IReadOnlyList<uint> colors, bool volume)
+    {
+        SolidMesh mesh = SolidMesh.Create(4096);
+        mesh.UseExplicitEdges();
+        int last = States.ToList().FindLastIndex(s => s.Status == CamStockStatus.Ready);
+        for (int i = 0; i <= last && i < colors.Count; i++)
+        {
+            AddRemoved(mesh, i, colors[i], volume, last);
+        }
+
+        return mesh.IndexCount > 0 ? mesh : null;
+    }
+
     private SolidMesh? Removed(int index, uint color, bool volume)
+    {
+        SolidMesh mesh = SolidMesh.Create(1024);
+        mesh.UseExplicitEdges();
+        AddRemoved(mesh, index, color, volume, index);
+        return mesh.IndexCount > 0 ? mesh : null;
+    }
+
+    /// <summary>Soma à malha o que a operação tirou; <paramref name="seen"/> = operação depois da qual a superfície é vista.</summary>
+    private void AddRemoved(SolidMesh mesh, int index, uint color, bool volume, int seen)
     {
         if (index < 0 || index >= States.Count || States[index].Status != CamStockStatus.Ready)
         {
-            return null;
+            return;
         }
 
         CamStockState? before = null;
@@ -35,29 +61,33 @@ public sealed partial class CamStockTimeline
             before = States[i].Status == CamStockStatus.Ready ? States[i] : null;
         }
 
-        SolidMesh? mesh = null;
         if (Map is { } map && States[index].MapSnapshot is { } now && (before?.MapSnapshot ?? _initialMap) is { } was)
         {
-            mesh = volume ? VolumeFromMap(map, was.Heights, now.Heights, color) : RemovedFromMap(map, was.Heights, now.Heights, color);
+            if (volume)
+            {
+                VolumeFromMap(mesh, map, was.Heights, now.Heights, color);
+            }
+            else
+            {
+                RemovedFromMap(mesh, map, was.Heights, now.Heights, States[seen].MapSnapshot!.Heights, color);
+            }
         }
         else if (Voxels is { } voxels && States[index].VoxelSnapshot is { } bits && (before?.VoxelSnapshot ?? _initialVoxels) is { } old)
         {
-            mesh = RemovedFromVoxels(voxels, old, bits, color, volume);
+            RemovedFromVoxels(mesh, voxels, old, bits, volume ? bits : States[seen].VoxelSnapshot!, color, volume);
         }
-
-        return mesh is { IndexCount: > 0 } ? mesh : null;
     }
 
-    private static SolidMesh RemovedFromMap(HeightMap map, float[] was, float[] now, uint color)
+    // final = alturas no momento em que se olha: o que já foi cortado depois não aparece
+    private static void RemovedFromMap(SolidMesh mesh, HeightMap map, float[] was, float[] now, float[] final, uint color)
     {
-        SolidMesh mesh = SolidMesh.Create(1024);
-        mesh.UseExplicitEdges();
         int columns = map.Columns, rows = map.Rows;
         double cell = map.CellSize;
         // um fio acima do material, para não disputar o mesmo plano com ele
         double lift = cell * 0.1;
         float through = (float)map.BottomZ + RemovedTolerance;
         bool Cut(int k) => was[k] - now[k] > RemovedTolerance;
+        bool Floor(int k) => Cut(k) && now[k] - final[k] <= RemovedTolerance;
 
         for (int row = 0; row < rows; row++)
         {
@@ -77,13 +107,13 @@ public sealed partial class CamStockTimeline
                 Wall(column, row, 0, -1, new(x0, y0 + lift, 0), new(x1, y0 + lift, 0));
 
                 // fundo: células seguidas na mesma altura viram um retângulo; onde passou do outro lado não há fundo
-                if (now[k] <= through || (column > 0 && Cut(k - 1) && now[k - 1] == now[k]))
+                if (now[k] <= through || !Floor(k) || (column > 0 && Floor(k - 1) && now[k - 1] == now[k]))
                 {
                     continue;
                 }
 
                 int end = column + 1;
-                while (end < columns && Cut(k + end - column) && now[k + end - column] == now[k])
+                while (end < columns && Floor(k + end - column) && now[k + end - column] == now[k])
                 {
                     end++;
                 }
@@ -94,7 +124,7 @@ public sealed partial class CamStockTimeline
             }
         }
 
-        return mesh;
+        return;
 
         // parede que esta operação deixou: do fundo da célula até o material vizinho, sem passar da altura que havia antes
         void Wall(int column, int row, int dx, int dy, Point3 a, Point3 b)
@@ -106,7 +136,7 @@ public sealed partial class CamStockTimeline
             }
 
             int k = (row * columns) + column;
-            float low = now[k], high = Math.Min(now[(r * columns) + c], was[k]);
+            float low = now[k], high = Math.Min(final[(r * columns) + c], was[k]);
             if (high - low <= RemovedTolerance)
             {
                 return;
@@ -124,7 +154,7 @@ public sealed partial class CamStockTimeline
             double Near(int dx, int dy)
             {
                 int c = Math.Clamp(column + dx, 0, columns - 1), r = Math.Clamp(row + dy, 0, rows - 1);
-                double d = now[(r * columns) + c] - z;
+                double d = final[(r * columns) + c] - z;
                 return Math.Abs(d) <= 2 * cell ? d : 0;
             }
 
@@ -140,7 +170,7 @@ public sealed partial class CamStockTimeline
             {
                 for (int c = Math.Max(0, column - 2); c <= Math.Min(columns - 1, column + 2); c++)
                 {
-                    if (now[(r * columns) + c] - z > 2 * cell)
+                    if (final[(r * columns) + c] - z > 2 * cell)
                     {
                         sx -= c - column;
                         sy -= r - row;
@@ -153,10 +183,8 @@ public sealed partial class CamStockTimeline
     }
 
     // cada célula rebaixada é uma coluna de now a was; só saem as faces da volta (o que encosta em outra coluna fica por dentro)
-    private static SolidMesh VolumeFromMap(HeightMap map, float[] was, float[] now, uint color)
+    private static void VolumeFromMap(SolidMesh mesh, HeightMap map, float[] was, float[] now, uint color)
     {
-        SolidMesh mesh = SolidMesh.Create(1024);
-        mesh.UseExplicitEdges();
         int columns = map.Columns, rows = map.Rows;
         double cell = map.CellSize;
         bool Cut(int k) => was[k] - now[k] > RemovedTolerance;
@@ -200,7 +228,7 @@ public sealed partial class CamStockTimeline
             }
         }
 
-        return mesh;
+        return;
 
         void Side(int column, int row, int dx, int dy, Point3 a, Point3 b)
         {
@@ -244,10 +272,8 @@ public sealed partial class CamStockTimeline
         }
     }
 
-    private static SolidMesh RemovedFromVoxels(VoxelStock voxels, ulong[] was, ulong[] now, uint color, bool volume)
+    private static void RemovedFromVoxels(SolidMesh mesh, VoxelStock voxels, ulong[] was, ulong[] now, ulong[] final, uint color, bool volume)
     {
-        SolidMesh mesh = SolidMesh.Create(1024);
-        mesh.UseExplicitEdges();
         double h = voxels.VoxelSize, lift = volume ? 0 : h * 0.1;
         for (int z = 0; z < voxels.Nz; z++)
         {
@@ -268,7 +294,7 @@ public sealed partial class CamStockTimeline
             }
         }
 
-        return mesh;
+        return;
 
         void Face(int x, int y, int z, Point3 center, Point3 axis, Point3 u, Point3 v)
         {
@@ -276,7 +302,7 @@ public sealed partial class CamStockTimeline
             {
                 Point3 to = Times(axis, sign);
                 int nx = x + (int)to.X, ny = y + (int)to.Y, nz = z + (int)to.Z;
-                bool kept = voxels.IsSolidIn(now, nx, ny, nz);
+                bool kept = voxels.IsSolidIn(final, nx, ny, nz);
                 // superfície: só onde ficou material; volume: toda a volta do que saiu
                 if (volume ? !kept && voxels.IsSolidIn(was, nx, ny, nz) : !kept)
                 {
@@ -300,7 +326,7 @@ public sealed partial class CamStockTimeline
                 {
                     for (int dx = -1; dx <= 1; dx++)
                     {
-                        if (voxels.IsSolidIn(now, x + dx, y + dy, z + dz))
+                        if (voxels.IsSolidIn(final, x + dx, y + dy, z + dz))
                         {
                             sum -= new Point3(dx, dy, dz);
                         }

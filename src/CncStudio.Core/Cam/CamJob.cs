@@ -93,6 +93,12 @@ public sealed record CamOperationSpec(JobOpKind Kind, CamTool Tool, CamLevels Le
 {
     public bool Enabled { get; init; } = true;
 
+    /// <summary>CAM-ARVORE-01: grupo da árvore (<see cref="CamOperationGroup.Id"/>); null = solta. Só organiza: não muda o programa.</summary>
+    public int? Group { get; init; }
+
+    /// <summary>CAM-ARVORE-01: cor da operação na árvore e no 3D (<see cref="CamOperationGroups.AssignColors"/>); null = ainda sem cor.</summary>
+    public int? Color { get; init; }
+
     /// <summary>Nome mostrado na árvore e no programa; vazio usa o nome padrão da operação.</summary>
     public string Label { get; init; } = "";
 
@@ -225,6 +231,9 @@ public sealed class CamJob
 
     public List<CamOperationSpec> Operations { get; } = [];
 
+    /// <summary>CAM-ARVORE-01: grupos da árvore. Vazio = operações soltas, como sempre. O CAM nunca cria grupo sozinho.</summary>
+    public List<CamOperationGroup> Groups { get; } = [];
+
     /// <summary>Move uma operação de lugar (posições da lista). Devolve false se algum índice não existe.</summary>
     public bool MoveOperation(int from, int to)
     {
@@ -277,7 +286,16 @@ public sealed class CamJob
             return -1;
         }
 
-        Operations.Insert(index + 1, Operations[index]);
+        // CAM-ARVORE-01: a cópia fica no mesmo grupo e ganha cor própria
+        Operations.Insert(index + 1, Operations[index] with { Color = null });
+        for (int g = 0; g < Groups.Count; g++)
+        {
+            if (Groups[g].At > index)
+            {
+                Groups[g] = Groups[g] with { At = Groups[g].At + 1 };
+            }
+        }
+
         return index + 1;
     }
 

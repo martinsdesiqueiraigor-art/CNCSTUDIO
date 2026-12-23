@@ -188,8 +188,11 @@ public sealed class MillJobSceneView : Grid
 
         _paintChip.Flyout = Menu(
             ("Superfície", () => Set(_options with { RemovedVolume = false }), () => !_options.RemovedVolume, null),
-            ("Volume", () => Set(_options with { RemovedVolume = true }), () => _options.RemovedVolume, null));
-        ToolTip.SetTip(_paintChip, "O que a operação escolhida pinta: a superfície que ela deixou ou o volume de material que ela tirou. Usa o Bruto por operação.");
+            ("Volume", () => Set(_options with { RemovedVolume = true }), () => _options.RemovedVolume, null),
+            ("Só a operação escolhida", () => Set(_options with { PaintAll = false }), () => !_options.PaintAll, null),
+            ("Todas as operações", () => Set(_options with { PaintAll = true }), () => _options.PaintAll, null));
+        ((MenuFlyout)_paintChip.Flyout).Items.Insert(2, new Separator());
+        ToolTip.SetTip(_paintChip, "O que é pintado: a superfície que a operação deixou ou o volume que ela tirou; só a escolhida ou todas juntas, cada uma na cor dela. Usa o Bruto por operação.");
 
         _edgesChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Edges = _edgesChip.IsChecked == true });
         _pathChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Path = _pathChip.IsChecked == true });
@@ -512,7 +515,7 @@ public sealed class MillJobSceneView : Grid
             // CAM-VISTA3D-01: as faces da operação escolhida na cor dela; as que estão sendo escolhidas agora (laranja) vencem
             int[] operation = [.. _operationFaces.Except(_selected)];
             int[] painted = [.. operation, .. _selected];
-            objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(), _partVersion, Point3.Origin, true));
+            objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(Linear(CamColors.PartBase)), _partVersion, Point3.Origin, true));
             if (operation.Length > 0)
             {
                 objects.Add(new SceneObjectState(PartId + "/operacao", SceneRole.PaintedFace, part.Subset(operation).ToSolidMesh(Linear(_operationColor)), _partVersion, Point3.Origin, true));
@@ -596,7 +599,7 @@ public sealed class MillJobSceneView : Grid
         _stockChip.Content = "Bruto: " + _options.Stock switch { StockDisplay.Solid => "Sólido", StockDisplay.Hidden => "Oculto", _ => "Transparente" } + " ▾";
         // mostra o que está na tela: sem peça STEP não há sólido (os contornos 2D viram aramado)
         _partChip.Content = "Peça: " + ShownPart switch { PartDisplay.Solid => "Sólida", PartDisplay.Hidden => "Oculta", PartDisplay.Transparent => "Transparente", _ => "Aramado" } + " ▾";
-        _paintChip.Content = "Pintar: " + (_options.RemovedVolume ? "Volume" : "Superfície") + " ▾";
+        _paintChip.Content = "Pintar: " + (_options.PaintAll ? _options.RemovedVolume ? "Todas (vol.)" : "Todas" : _options.RemovedVolume ? "Volume" : "Superfície") + " ▾";
         _edgesChip.IsChecked = _options.Edges;
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;

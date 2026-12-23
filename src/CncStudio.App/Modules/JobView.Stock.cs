@@ -210,8 +210,8 @@ public partial class JobView
         };
     }
 
-    /// <summary>Selo do bruto na segunda linha da operação, à direita do tempo.</summary>
-    private void AddStockChip(int index, Grid row)
+    /// <summary>Selo do bruto na linha "Bruto" da operação aberta (CAM-ARVORE-01).</summary>
+    private void AddStockChip(int index, DockPanel row)
     {
         var text = new TextBlock { FontSize = 10, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var chip = new Border
@@ -223,12 +223,11 @@ public partial class JobView
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // CAM-AR-01b: selo "parte em Z…" ao lado, na mesma célula
-        var cell = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        cell.Children.Add(MakeStartChip(index));
+        // CAM-AR-01b: selo "parte em Z…" ao lado, na mesma linha
+        var cell = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         cell.Children.Add(chip);
-        Grid.SetColumn(cell, 1);
-        Grid.SetRow(cell, 1);
+        cell.Children.Add(MakeStartChip(index));
+        DockPanel.SetDock(row.Children[^1], Dock.Left);
         row.Children.Add(cell);
         _stockChips[index] = chip;
         PaintStockChip(index, chip);
@@ -390,24 +389,30 @@ public partial class JobView
 
     /// <summary>Região pronta da operação escolhida; null enquanto calcula, sem bruto por operação ou quando ela não tirou material.</summary>
     private SolidMesh? SelectedRegion() =>
-        _stockOn && !_stockBusy && _region is { } r && ReferenceEquals(r.Timeline, _stockTimeline) && r.Op == SelectedOp() ? r.Mesh : null;
+        _stockOn && !_stockBusy && _region is { } r && ReferenceEquals(r.Timeline, _stockTimeline) && r.Op == RegionOp() ? r.Mesh : null;
+
+    private const int AllOps = -1;
+
+    /// <summary>Operação que o 3D pinta: a escolhida, ou <see cref="AllOps"/> com "Todas as operações" no chip Pintar.</summary>
+    private int? RegionOp() => Scene3D.Options.PaintAll ? AllOps : SelectedOp();
 
     /// <summary>Monta fora da tela a região da operação escolhida e pinta quando fica pronta.</summary>
     private async void UpdateRegion()
     {
         int version = ++_regionVersion;
         bool volume = Scene3D.Options.RemovedVolume;
-        if (!_stockOn || _stockBusy || _stockTimeline is not { } timeline || SelectedOp() is not { } op || View3DButton.IsChecked != true
+        if (!_stockOn || _stockBusy || _stockTimeline is not { } timeline || RegionOp() is not { } op || View3DButton.IsChecked != true
             || (_region is { } r && ReferenceEquals(r.Timeline, timeline) && r.Op == op && r.Volume == volume))
         {
             return;
         }
 
         SolidMesh? mesh = null;
-        uint color = MillJobSceneView.Linear(CamColors.OperationColor(op));
+        uint[] colors = [.. Enumerable.Range(0, _job.Operations.Count).Select(i => MillJobSceneView.Linear(OpColor(i)))];
         try
         {
-            mesh = await Task.Run(() => volume ? timeline.RemovedVolumeMesh(op, color) : timeline.RemovedSurface(op, color));
+            mesh = await Task.Run(() => op == AllOps ? timeline.AllRemoved(colors, volume)
+                : volume ? timeline.RemovedVolumeMesh(op, colors[op]) : timeline.RemovedSurface(op, colors[op]));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -426,9 +431,11 @@ public partial class JobView
         UpdateRegion();
         int version = ++_stockSceneVersion;
         CamStockTimeline? timeline = _stockTimeline;
-        int? op = SelectedOp();
+        // com todas pintadas, o material é o do fim do programa
+        bool all = Scene3D.Options.PaintAll;
+        int? op = all && timeline is { States.Count: > 0 } ? timeline.States.ToList().FindLastIndex(s => s.Status == CamStockStatus.Ready) is >= 0 and var last ? last : null : SelectedOp();
         bool on = _stockOn && timeline is not null && !_stockBusy && op is { } o && o < timeline.States.Count && View3DButton.IsChecked == true;
-        Scene3D.StepBarVisible = _stockOn && op is not null && View3DButton.IsChecked == true;
+        Scene3D.StepBarVisible = _stockOn && !all && op is not null && View3DButton.IsChecked == true;
         if (!on || timeline!.States[op!.Value].Status == CamStockStatus.NoState)
         {
             Scene3D.SetMaterial(null, default);
@@ -436,7 +443,7 @@ public partial class JobView
             return;
         }
 
-        int index = Scene3D.Step switch { StockStep.Whole => -1, StockStep.Before => op.Value - 1, _ => op.Value };
+        int index = all ? op.Value : Scene3D.Step switch { StockStep.Whole => -1, StockStep.Before => op.Value - 1, _ => op.Value };
         CamStockCompare? compare = _compareOn ? _compare : null;
         if (compare is not null && _compareView == CompareView.Final)
         {
