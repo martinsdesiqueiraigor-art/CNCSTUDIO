@@ -25,6 +25,9 @@ public sealed record CamViewOptions
     public bool Rapids { get; init; } = true;
     public bool Axes { get; init; } = true;
 
+    /// <summary>CAM-VISTA3D-01: contornos 2D por cima da peça STEP. Sem peça STEP eles são a própria peça e seguem <see cref="Part"/>.</summary>
+    public bool Drawing { get; init; }
+
     /// <summary>Os rápidos só aparecem com a trajetória ligada.</summary>
     public bool ShowsRapids => Path && Rapids;
 
@@ -35,7 +38,7 @@ public sealed record CamViewOptions
     public string ToText() => string.Join(';',
         "bruto=" + Stock switch { StockDisplay.Solid => "solido", StockDisplay.Hidden => "oculto", _ => "transparente" },
         "peca=" + Part switch { PartDisplay.Wireframe => "aramado", PartDisplay.Hidden => "oculta", PartDisplay.Transparent => "transparente", _ => "solida" },
-        "arestas=" + Bit(Edges), "trajetoria=" + Bit(Path), "rapidos=" + Bit(Rapids), "eixos=" + Bit(Axes));
+        "arestas=" + Bit(Edges), "trajetoria=" + Bit(Path), "rapidos=" + Bit(Rapids), "eixos=" + Bit(Axes), "desenho=" + Bit(Drawing));
 
     /// <summary>Lê o texto do config; o que faltar ou vier errado fica no padrão.</summary>
     public static CamViewOptions Parse(string? text)
@@ -77,6 +80,7 @@ public sealed record CamViewOptions
                 "trajetoria" when flag is { } f => o with { Path = f },
                 "rapidos" when flag is { } f => o with { Rapids = f },
                 "eixos" when flag is { } f => o with { Axes = f },
+                "desenho" when flag is { } f => o with { Drawing = f },
                 _ => o,
             };
         }

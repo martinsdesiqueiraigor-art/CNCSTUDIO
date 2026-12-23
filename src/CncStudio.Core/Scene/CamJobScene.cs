@@ -31,8 +31,11 @@ public static class CamJobScene
     /// Bruto incompleto chega null e não aparece (nada suposto). <paramref name="zero"/>: onde fica o zero da peça no referencial interno
     /// (<see cref="CamJobZero.Position"/>; UX-04g PR B). As setas saem dele, e a trajetória (lida do programa, que sai nesse zero) volta ao
     /// referencial interno para ficar sobre a peça e o bruto. Só visualização: não verifica colisão nem simula.
+    /// <paramref name="operations"/> (CAM-VISTA3D-01): a trajetória já separada; no lugar de <paramref name="path"/>, só as operações de
+    /// <paramref name="shown"/> aparecem, com a entrada em outra cor e o rápido tracejado. O enquadramento conta todas.
     /// </summary>
-    public static SceneSnapshot BuildResolved(StockSolid? stock, IReadOnlyList<Contour> contours, ToolPath? path, CamViewOptions options, bool hasSolidPart = false, Point3 zero = default)
+    public static SceneSnapshot BuildResolved(StockSolid? stock, IReadOnlyList<Contour> contours, ToolPath? path, CamViewOptions options, bool hasSolidPart = false, Point3 zero = default,
+        IReadOnlyList<CamOperationPath>? operations = null, IReadOnlySet<int>? shown = null)
     {
         ScenePalette palette = ScenePalette.Realistic;
         var objects = new List<SceneObjectState>();
@@ -55,7 +58,8 @@ public static class CamJobScene
         }
 
         PartDisplay part = options.EffectivePart(hasSolidPart);
-        if (part == PartDisplay.Wireframe)
+        // com peça sólida os contornos ficariam flutuando sobre ela: só aparecem quando pedidos
+        if (hasSolidPart ? options.Drawing : part == PartDisplay.Wireframe)
         {
             var outline = new List<float>();
             foreach (Contour contour in contours)
@@ -79,7 +83,39 @@ public static class CamJobScene
             bounds = bounds.Include(new Point3(minX, minY, 0)).Include(new Point3(maxX, maxY, 0));
         }
 
-        if (path is { Moves.Count: > 0 })
+        if (operations is not null)
+        {
+            foreach (CamOperationPath o in operations)
+            {
+                foreach (float[] positions in new[] { o.Cut, o.Entry, o.Rapid })
+                {
+                    bounds = Include(bounds, Shift(positions, zero));
+                }
+            }
+
+            CamOperationPath[] visible = [.. operations.Where(o => shown?.Contains(o.Operation) == true)];
+            void AddPath(SceneRole role, Func<CamOperationPath, float[]> pick, uint color)
+            {
+                float[] all = [.. visible.SelectMany(pick)];
+                if (all.Length > 0)
+                {
+                    lines.Add(new SceneLinesState(role, Shift(all, zero), color));
+                }
+            }
+
+            if (options.Path)
+            {
+                AddPath(SceneRole.FeedPath, o => o.Cut, palette.FeedPath);
+                AddPath(SceneRole.EntryPath, o => o.Entry, palette.EntryPath);
+            }
+
+            if (options.ShowsRapids)
+            {
+                double dash = DashLength(bounds);
+                AddPath(SceneRole.RapidPath, o => CamOperationPaths.Dashed(o.Rapid, dash, dash * 0.75), palette.RapidPath);
+            }
+        }
+        else if (path is { Moves.Count: > 0 })
         {
             (SceneLines feed, SceneLines rapid, _) = SceneLines.FromToolPath(path, partFrame: path.PartFrame);
             float[] feedPositions = Shift(feed.PositionArray, zero);
@@ -191,6 +227,10 @@ public static class CamJobScene
 
         return mesh;
     }
+
+    /// <summary>Traço do rápido: a maior medida da cena dividida por 60, entre 0,5 e 10 mm.</summary>
+    private static double DashLength(Bounds3 bounds) =>
+        bounds.IsEmpty ? 2 : Math.Clamp(Math.Max(bounds.SizeX, Math.Max(bounds.SizeY, bounds.SizeZ)) / 60, 0.5, 10);
 
     /// <summary>Tamanho das setas do zero: um quarto da maior medida da cena, entre 10 e 100 mm.</summary>
     public static double AxisLength(Bounds3 bounds) =>

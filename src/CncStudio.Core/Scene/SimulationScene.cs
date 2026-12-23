@@ -24,7 +24,7 @@ public sealed record SceneSnapshot(IReadOnlyList<SceneObjectState> Objects, IRea
 
     /// <summary>Papéis que giram junto com a mesa.</summary>
     public static bool RotatesWithTable(SceneRole role) => role is SceneRole.Material or SceneRole.Section or SceneRole.Fixture or SceneRole.FixtureJaw or SceneRole.Part
-        or SceneRole.FeedPath or SceneRole.RapidPath or SceneRole.RapidInMaterial or SceneRole.CurrentPath;
+        or SceneRole.FeedPath or SceneRole.RapidPath or SceneRole.RapidInMaterial or SceneRole.CurrentPath or SceneRole.EntryPath;
 
     /// <summary>
     /// Opacidade do material e da face de corte: 1 = sólido (padrão); menor que 1 deixa ver a
