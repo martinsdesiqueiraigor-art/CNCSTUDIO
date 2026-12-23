@@ -540,7 +540,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         {
             bool visible = lines.Role switch
             {
-                SceneRole.FeedPath => ShowPath,
+                SceneRole.FeedPath or SceneRole.EntryPath => ShowPath,
                 SceneRole.RapidPath => ShowPath && ShowRapids,
                 _ => true,
             };
@@ -561,7 +561,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             gl.Uniform1f(_uLineR, ((lines.Color >> 16) & 0xFF) / 255f);
             gl.Uniform1f(_uLineG, ((lines.Color >> 8) & 0xFF) / 255f);
             gl.Uniform1f(_uLineB, (lines.Color & 0xFF) / 255f);
-            gl.Uniform1f(_uLineLift, 0.0006f);
+            // a entrada fica por cima do rápido que volta pela mesma linha (furação)
+            gl.Uniform1f(_uLineLift, lines.Role == SceneRole.EntryPath ? 0.0012f : 0.0006f);
             gl.BindVertexArray(gpu.Vao);
             gl.DrawArrays(Lines, 0, gpu.Count);
             if (onTop)

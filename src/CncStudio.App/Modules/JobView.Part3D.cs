@@ -325,10 +325,11 @@ public partial class JobView
     /// <summary>Peça e seleção no 3D do Trabalho.</summary>
     private void ShowPartInScene()
     {
+        Scene3D.SetOperation(SelectedOpTriangles(), SelectedOpLines(), CamColors.OperationColor(SelectedOp() ?? 0));
         if (_partMesh is { } m && _job.PartStep?.Path == m.Path)
         {
-            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Concat(SelectedOpTriangles()).Concat(HoverParts().Triangles).Distinct()] : [];
-            // arestas escolhidas (e as da operação escolhida na árvore) acendem em laranja
+            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Concat(HoverParts().Triangles).Distinct()] : [];
+            // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
             Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops()]);
         }

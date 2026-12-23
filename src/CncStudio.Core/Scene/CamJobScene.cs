@@ -106,13 +106,18 @@ public static class CamJobScene
             if (options.Path)
             {
                 AddPath(SceneRole.FeedPath, o => o.Cut, palette.FeedPath);
-                AddPath(SceneRole.EntryPath, o => o.Entry, palette.EntryPath);
             }
 
             if (options.ShowsRapids)
             {
                 double dash = DashLength(bounds);
                 AddPath(SceneRole.RapidPath, o => CamOperationPaths.Dashed(o.Rapid, dash, dash * 0.75), palette.RapidPath);
+            }
+
+            if (options.Path)
+            {
+                // por último: na furação o rápido volta pela mesma linha e taparia a entrada
+                AddPath(SceneRole.EntryPath, o => o.Entry, palette.EntryPath);
             }
         }
         else if (path is { Moves.Count: > 0 })

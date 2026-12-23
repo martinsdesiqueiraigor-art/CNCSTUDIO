@@ -39,8 +39,6 @@ public sealed class MillJobSceneView : Grid
         Orientation = Orientation.Horizontal,
         HorizontalAlignment = HorizontalAlignment.Left,
         VerticalAlignment = VerticalAlignment.Top,
-        // à direita fica o botão 3D da vista
-        Margin = new Thickness(8, 8, 64, 8),
         ItemSpacing = 6,
         LineSpacing = 6,
     };
@@ -48,14 +46,29 @@ public sealed class MillJobSceneView : Grid
     private readonly Button _stockChip = Chip();
     private readonly Button _partChip = Chip();
     private readonly ToggleButton _edgesChip = Toggle("Arestas", "Mostra as quinas do bruto.");
-    private readonly ToggleButton _pathChip = Toggle("Trajetória", "Mostra a trajetória do programa gerado (azul = avanço).");
+    private readonly ToggleButton _pathChip = Toggle("Trajetória", "Mostra a trajetória da operação escolhida e das que estão com o olho aceso.");
     private readonly ToggleButton _rapidsChip = Toggle("Rápidos", "Mostra os rápidos G00 (amarelo).");
     private readonly ToggleButton _axesChip = Toggle("Eixos do zero", "Setas no zero da peça escolhido no cartão Zero (G5x da fixação): X vermelho, Y verde, Z azul. Só visualização: não verifica colisão nem simula.");
+
+
+    // CAM-VISTA3D-01: legenda das cores da trajetória
+    private readonly Border _legend = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        Background = Brush.Parse("#cc131922"),
+        CornerRadius = new CornerRadius(6),
+        Padding = new Thickness(8, 3),
+        IsHitTestVisible = false,
+    };
+
+    private readonly StackPanel _legendKeys = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
+    private readonly TextBlock _legendHint = new() { FontSize = 11, Foreground = CamColors.MutedBrush, Text = "Escolha uma operação para ver a trajetória dela." };
 
     private CamViewOptions _options = CamViewOptions.Default;
     private StockSolid? _stock;
     private IReadOnlyList<Contour> _contours = [];
-    private ToolPath? _path;
+    private IReadOnlyList<CamOperationPath> _paths = [];
+    private HashSet<int> _shown = [];
     private Point3 _zero;
     private int _generation;
     private bool _fitted;
@@ -96,7 +109,19 @@ public sealed class MillJobSceneView : Grid
     {
         Children.Add(_gl);
         Children.Add(_status);
-        Children.Add(_bar);
+        _legendKeys.Children.Add(LegendKey("Corte", ScenePalette.Realistic.FeedPath, dashed: false));
+        _legendKeys.Children.Add(LegendKey("Entrada", ScenePalette.Realistic.EntryPath, dashed: false));
+        _legendKeys.Children.Add(LegendKey("Rápido", ScenePalette.Realistic.RapidPath, dashed: true));
+        _legend.Child = new Panel { Children = { _legendKeys, _legendHint } };
+        Children.Add(new StackPanel
+        {
+            // à direita fica o botão 3D da vista
+            Margin = new Thickness(8, 8, 64, 8),
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Children = { _bar, _legend },
+        });
         _stepBar.Children.Add(_whole);
         _stepBar.Children.Add(_before);
         _stepBar.Children.Add(_after);
@@ -131,6 +156,7 @@ public sealed class MillJobSceneView : Grid
             _failed = true;
             _gl.IsVisible = false;
             _bar.IsVisible = false;
+            _legend.IsVisible = false;
             _status.Text = "3D pela placa de vídeo indisponível (" + message + "). Use a vista 2D.";
             _status.IsVisible = true;
         };
@@ -256,8 +282,11 @@ public sealed class MillJobSceneView : Grid
         _after.IsChecked = Step == StockStep.After;
     }
 
-    /// <summary>Lê a trajetória do programa (segundo plano) e mostra bruto, peça e trajetória sem simular.</summary>
-    public async void Render(string program, Dialect dialect, StockSolid? stock, IReadOnlyList<Contour> contours, Point3 zero = default)
+    /// <summary>
+    /// Lê a trajetória do programa (segundo plano) e mostra bruto, peça e trajetória sem simular. <paramref name="operations"/>: índice e
+    /// nome das operações que estão no programa, na ordem; <paramref name="surfaces"/>: as que cortam subindo e descendo (3D e cilindro).
+    /// </summary>
+    public async void Render(string program, Dialect dialect, StockSolid? stock, IReadOnlyList<Contour> contours, IReadOnlyList<(int Index, string Name)> operations, IReadOnlySet<int> surfaces, Point3 zero = default)
     {
         int generation = ++_generation;
         _zero = zero;
@@ -268,16 +297,17 @@ public sealed class MillJobSceneView : Grid
             return;
         }
 
-        ToolPath? path = null;
+        IReadOnlyList<CamOperationPath> paths = [];
         if (!string.IsNullOrWhiteSpace(program))
         {
             try
             {
-                path = await Task.Run(() => ProgramAnalyzer.Analyze(program, dialect).ToolPath);
+                paths = await Task.Run(() => CamOperationPaths.Split(ProgramAnalyzer.Analyze(program, dialect).ToolPath,
+                    CamOperationPaths.Starts(program, operations, dialect == Dialect.Siemens), surfaces));
             }
             catch (Exception)
             {
-                path = null; // sem trajetória: bruto e peça continuam na tela
+                paths = []; // sem trajetória: bruto e peça continuam na tela
             }
 
             if (generation != _generation)
@@ -286,7 +316,7 @@ public sealed class MillJobSceneView : Grid
             }
         }
 
-        _path = path;
+        _paths = paths;
         _status.IsVisible = false;
         _gl.IsVisible = true;
         Rebuild();
@@ -295,6 +325,17 @@ public sealed class MillJobSceneView : Grid
             _fitted = true;
             // espera o controle ter tamanho antes de enquadrar
             Dispatcher.UIThread.Post(() => _gl.Fit(SceneView.Isometric), DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>CAM-VISTA3D-01: operações com a trajetória na tela (a escolhida e as de olho aceso). Não mexe no programa.</summary>
+    public void SetShown(IEnumerable<int> operations)
+    {
+        HashSet<int> shown = [.. operations];
+        if (!shown.SetEquals(_shown))
+        {
+            _shown = shown;
+            Rebuild();
         }
     }
 
@@ -312,23 +353,42 @@ public sealed class MillJobSceneView : Grid
     private int[] _selected = [];
     private float[] _edgeLines = [];
 
+    private int[] _operationFaces = [];
+    private float[] _operationLines = [];
+    private uint _operationColor;
+
+    /// <summary>
+    /// CAM-VISTA3D-01: geometria da operação escolhida, na cor dela: triângulos da peça STEP e linhas (arestas ou contornos do desenho).
+    /// Vale no próximo <see cref="SetPart"/>.
+    /// </summary>
+    public void SetOperation(IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, uint color)
+    {
+        _operationFaces = [.. triangles];
+        _operationLines = Segments(lines);
+        _operationColor = color;
+    }
+
+    private static float[] Segments(IEnumerable<IReadOnlyList<Point3>> chains)
+    {
+        var segs = new List<float>();
+        foreach (IReadOnlyList<Point3> chain in chains)
+        {
+            for (int k = 0; k + 1 < chain.Count; k++)
+            {
+                segs.AddRange([(float)chain[k].X, (float)chain[k].Y, (float)chain[k].Z, (float)chain[k + 1].X, (float)chain[k + 1].Y, (float)chain[k + 1].Z]);
+            }
+        }
+
+        return [.. segs];
+    }
+
     /// <summary>
     /// Peça STEP do Trabalho já na posição (M3D-1) e os triângulos das faces escolhidas (laranja). Null = sem peça 3D (só os contornos).
     /// Só mostra: não verifica colisão nem simula.
     /// </summary>
     public void SetPart(TriangleMesh? part, IReadOnlyCollection<int> selectedTriangles, IReadOnlyList<IReadOnlyList<Point3>>? edges = null)
     {
-        _edgeLines = [];
-        foreach (IReadOnlyList<Point3> chain in edges ?? [])
-        {
-            var segs = new List<float>();
-            for (int k = 0; k + 1 < chain.Count; k++)
-            {
-                segs.AddRange([(float)chain[k].X, (float)chain[k].Y, (float)chain[k].Z, (float)chain[k + 1].X, (float)chain[k + 1].Y, (float)chain[k + 1].Z]);
-            }
-
-            _edgeLines = [.. _edgeLines, .. segs];
-        }
+        _edgeLines = Segments(edges ?? []);
 
         bool newPart = part is not null && !ReferenceEquals(part, _part);
         _part = part;
@@ -388,7 +448,7 @@ public sealed class MillJobSceneView : Grid
             return;
         }
 
-        SceneSnapshot scene = CamJobScene.BuildResolved(_stock, _contours, _path, _options, zero: _zero);
+        SceneSnapshot scene = CamJobScene.BuildResolved(_stock, _contours, null, _options, hasSolidPart: _part is not null, zero: _zero, operations: _paths, shown: _shown);
         if (_material is { } material && _options.Stock != StockDisplay.Hidden)
         {
             // CAM-STOCK-02: o material simulado no lugar do bloco inteiro (mesma posição: programa + zero)
@@ -421,13 +481,17 @@ public sealed class MillJobSceneView : Grid
             // invisível no aramado (papel peça, CAM-ILHAS-02); faces escolhidas em laranja, sempre opacas
             SceneRole role = partMode == PartDisplay.Solid ? SceneRole.Fixture : SceneRole.Part;
             var objects = scene.Objects.ToList();
-            if (_selected.Length == 0)
+            // CAM-VISTA3D-01: as faces da operação escolhida na cor dela; as que estão sendo escolhidas agora (laranja) vencem
+            int[] operation = [.. _operationFaces.Except(_selected)];
+            int[] painted = [.. operation, .. _selected];
+            objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(), _partVersion, Point3.Origin, true));
+            if (operation.Length > 0)
             {
-                objects.Add(new SceneObjectState(PartId, role, part.ToSolidMesh(), _partVersion, Point3.Origin, true));
+                objects.Add(new SceneObjectState(PartId + "/operacao", SceneRole.Fixture, part.Subset(operation).ToSolidMesh(_operationColor), _partVersion, Point3.Origin, true));
             }
-            else
+
+            if (_selected.Length > 0)
             {
-                objects.Add(new SceneObjectState(PartId, role, part.Subset(_selected, invert: true).ToSolidMesh(), _partVersion, Point3.Origin, true));
                 objects.Add(new SceneObjectState(PartId + "/selecao", SceneRole.Fixture, part.Subset(_selected).ToSolidMesh(0xFF9F1C), _partVersion, Point3.Origin, true));
             }
 
@@ -444,6 +508,11 @@ public sealed class MillJobSceneView : Grid
             }
         }
 
+        if (_operationLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _operationLines, _operationColor)] };
+        }
+
         if (_loops.Length > 0)
         {
             scene = scene with { Lines = [.. scene.Lines, .. _loops.Select(l => new SceneLinesState(SceneRole.Highlight, l.Positions, l.Color))] };
@@ -451,6 +520,11 @@ public sealed class MillJobSceneView : Grid
 
         _partVersion++;
         _gl.Show(scene);
+        bool anyPath = _paths.Any(p => _shown.Contains(p.Operation));
+        _legend.IsVisible = _options.Path && _paths.Count > 0;
+        _legendKeys.IsVisible = anyPath;
+        _legendHint.IsVisible = !anyPath;
+        _legendHint.Text = _shown.Count == 0 ? "Escolha uma operação para ver a trajetória dela." : "Sem trajetória: operação fora do programa ou que não gerou.";
         bool hasStock = _stock is { SizeX: > 0, SizeY: > 0, SizeZ: > 0 };
         _stockChip.IsEnabled = hasStock;
         ToolTip.SetTip(_stockChip, hasStock ? "Como o bruto aparece. O 3D não remove material: a simulação fica no Casillas Code." : "Sem bruto completo: defina o bruto na Preparação.");
@@ -490,7 +564,7 @@ public sealed class MillJobSceneView : Grid
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;
         _rapidsChip.IsEnabled = _options.Path;
-        ToolTip.SetTip(_rapidsChip, _options.Path ? "Mostra os rápidos G00 (amarelo)." : "Ligue a Trajetória para ver os rápidos.");
+        ToolTip.SetTip(_rapidsChip, _options.Path ? "Mostra os rápidos G00 (amarelo tracejado)." : "Ligue a Trajetória para ver os rápidos.");
         _axesChip.IsChecked = _options.Axes;
         _syncing = false;
     }
@@ -522,6 +596,21 @@ public sealed class MillJobSceneView : Grid
         };
         return flyout;
     }
+
+    private static StackPanel LegendKey(string text, uint color, bool dashed) => new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = 5,
+        Children =
+        {
+            new Avalonia.Controls.Shapes.Line
+            {
+                StartPoint = new Point(0, 0), EndPoint = new Point(22, 0), StrokeThickness = 3, VerticalAlignment = VerticalAlignment.Center,
+                Stroke = new SolidColorBrush(Color.FromUInt32(0xFF000000 | color)), StrokeDashArray = dashed ? [2, 1.4] : null,
+            },
+            new TextBlock { Text = text, FontSize = 11, Foreground = CamColors.TextBrush },
+        },
+    };
 
     private static Button Chip() => new()
     {

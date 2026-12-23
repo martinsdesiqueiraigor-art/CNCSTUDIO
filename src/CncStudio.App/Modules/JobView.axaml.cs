@@ -98,6 +98,11 @@ public partial class JobView : UserControl
 
             ShowTimes();
             UpdateStockScene();
+            if (!_busy)
+            {
+                ShowSelectedPath();
+            }
+
             // linha de Geometria (só leitura): a seleção volta para a operação dona
             if (!_busy && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "geo" } geoTag)
             {
@@ -1119,11 +1124,23 @@ public partial class JobView : UserControl
         if (on)
         {
             Scene3D.Render(_build.Ok ? _build.Program : "", _job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, StockForScene(), [.. _job.Contours],
+                [.. _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name))],
+                _job.Operations.Select((o, k) => (o, k)).Where(x => x.o.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D or JobOpKind.WrapText).Select(x => x.k).ToHashSet(),
                 CamJobZero.Position(_job) ?? default);
-            ShowPartInScene();
+            ShowSelectedPath();
         }
 
         UpdateStockScene();
+    }
+
+    /// <summary>CAM-VISTA3D-01: no 3D, a trajetória e a face da operação escolhida.</summary>
+    private void ShowSelectedPath()
+    {
+        Scene3D.SetShown(SelectedOp() is { } s ? [s] : []);
+        if (View3DButton.IsChecked == true)
+        {
+            ShowPartInScene();
+        }
     }
 
     /// <summary>Seleciona o contorno na árvore (o clique na vista 2D); a vista e as propriedades acompanham.</summary>
