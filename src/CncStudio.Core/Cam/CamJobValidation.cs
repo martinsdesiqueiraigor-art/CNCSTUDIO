@@ -56,7 +56,7 @@ public static partial class CamJobValidation
         var list = new List<LatheCheckItem> { PartAndStock(job), ZeroAndFixture(job) };
         list.AddRange(Operations(job, build));
         list.AddRange(Tools(job, bank));
-        list.AddRange(StepDown(job, bank));
+        list.AddRange(StepDown(job, bank, holder));
         list.AddRange(Spindle(job, machine?.MaxSpindleRpm));
         list.AddRange(Program(job));
         list.Add(Rapids(rapidsInStock));
@@ -145,13 +145,42 @@ public static partial class CamJobValidation
             : [new LatheCheckItem(LatheCheckState.Ok, "Ferramentas conferem com o armário (F, nome e Ø)")];
     }
 
-    private static IReadOnlyList<LatheCheckItem> StepDown(CamJob job, ToolBank? bank)
+    /// <summary>
+    /// FLANGE-AVISOS-01: parede mais alta que o corte da ferramenta. Vale o material simulado antes da operação; sem ele (voxels, bruto não
+    /// calculado), a profundidade digitada, do topo ao fundo da operação.
+    /// </summary>
+    private static string? WallProblem(int index, CamOperationSpec s, ToolBank? bank, IReadOnlyList<CamHolderResult>? simulated)
+    {
+        if (CamJobInfo.MissingError(s) is not null || CamStockTimeline.CuttingLengthOf(s, bank) is not { } length)
+        {
+            return null;
+        }
+
+        if (simulated?.FirstOrDefault(r => r.Index == index) is { State: not CamHolderState.NoState } done)
+        {
+            return done.Wall is { } wall ? WallText(s, wall, length) : null;
+        }
+
+        double depth = s.Levels.TopZ - s.Levels.BottomZ;
+        return depth > length + 0.01 ? $"profundidade de {N(depth)} mm passa do comprimento de corte ({N(length)} mm)" : null;
+    }
+
+    internal static string WallText(CamOperationSpec s, double wall, double length) => s.Kind == JobOpKind.Drilling
+        ? $"o furo tem {N(Math.Round(wall, 1))} mm de parede e a broca corta {N(length)} mm"
+        : $"a parede tem {N(Math.Round(wall, 1))} mm e a fresa corta {N(length)} mm: a haste encosta acima do corte";
+
+    private static IReadOnlyList<LatheCheckItem> StepDown(CamJob job, ToolBank? bank, IReadOnlyList<CamHolderResult>? simulated)
     {
         var bad = new List<LatheCheckItem>();
         var unknown = new List<int>();
         for (int i = 0; i < job.Operations.Count; i++)
         {
             CamOperationSpec s = job.Operations[i];
+            if (s.Enabled && WallProblem(i, s, bank, simulated) is { } wall)
+            {
+                bad.Add(new LatheCheckItem(LatheCheckState.Warning, $"Op. {i + 1}: {wall}", "op", i));
+            }
+
             if (!s.Enabled || !UsesStepDown(s.Kind) || s.Levels.StepDown <= 0 || CamJobInfo.MissingError(s) is not null)
             {
                 continue;

@@ -261,6 +261,34 @@ public sealed class HeightMap
     }
 
     /// <summary>
+    /// Há material acima de <paramref name="z"/> numa célula com o centro entre <paramref name="inner"/> e <paramref name="outer"/> do ponto
+    /// (x, y)? Abaixo do fundo do bruto não há material (furo passante).
+    /// </summary>
+    internal bool TouchesDisc(double x, double y, double inner, double outer, double z) => HighestIn(x, y, inner, outer) > Math.Max(z, BottomZ) + 1e-3;
+
+    /// <summary>Topo do material nas células com o centro entre inner (fora) e outer do ponto (x, y); −∞ sem material.</summary>
+    internal double HighestIn(double x, double y, double inner, double outer)
+    {
+        int columnMin = Math.Max(0, (int)Math.Floor((x - outer - OriginX) / CellSize)), columnMax = Math.Min(Columns - 1, (int)Math.Floor((x + outer - OriginX) / CellSize));
+        int rowMin = Math.Max(0, (int)Math.Floor((y - outer - OriginY) / CellSize)), rowMax = Math.Min(Rows - 1, (int)Math.Floor((y + outer - OriginY) / CellSize));
+        double inner2 = inner > 0 ? inner * inner : -1, outer2 = outer * outer, highest = double.NegativeInfinity;
+        for (int row = rowMin; row <= rowMax; row++)
+        {
+            double dy = CellCenterY(row) - y;
+            for (int column = columnMin; column <= columnMax; column++)
+            {
+                double dx = CellCenterX(column) - x, d2 = (dx * dx) + (dy * dy);
+                if (d2 <= outer2 && d2 > inner2 && _heights[(row * Columns) + column] > highest && !IsEmptyCell(column, row))
+                {
+                    highest = _heights[(row * Columns) + column];
+                }
+            }
+        }
+
+        return highest;
+    }
+
+    /// <summary>
     /// Remove material com uma fresa de topo reto: toda célula cujo centro está
     /// dentro do círculo (x, y, radius) é rebaixada até z (se estiver acima).
     /// Retorna true se removeu algum material.

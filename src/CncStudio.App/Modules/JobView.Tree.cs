@@ -526,7 +526,9 @@ public partial class JobView
                 Warn(stock.Kind, stock.Tip);
             }
 
-            Warn("bad", _stockTimeline is { } t && i < t.States.Count ? t.States[i].RapidNote : null);
+            CamStockState? state = _stockTimeline is { } t && i < t.States.Count ? t.States[i] : null;
+            Warn("bad", state?.RapidNote);
+            Warn("pending", state?.WallNote); // FLANGE-AVISOS-01: parede mais alta que o comprimento de corte
         }
 
         return notes;
