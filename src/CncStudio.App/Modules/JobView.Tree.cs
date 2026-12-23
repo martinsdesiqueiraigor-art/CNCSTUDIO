@@ -106,7 +106,7 @@ public partial class JobView
 
     private void BuildTree(int? selectOp, int? selectContour)
     {
-        _timeLabels.Clear();
+        _opViews.Clear();
         _pathEyes.Clear();
         _geoRows.Clear();
         _stockChips.Clear();
@@ -176,49 +176,148 @@ public partial class JobView
         {
             Tree.SelectedItem = select;
         }
+
+        OpenSelectedOp();
     }
 
-    /// <summary>
-    /// Linha da operação: caixa (no programa ou fora), selo ✓ (pronta) ou ! (incompleta: campo vazio ou inválido, ou erro ao gerar),
-    /// ícone, título e olho (só mostra ou esconde a trajetória, CAM-VISTA3D-01). O motivo fica na dica.
-    /// </summary>
+    /// <summary>O que cada operação tem na árvore, para acertar tempo, selo e avisos sem refazer tudo.</summary>
+    private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes);
+
+    private readonly Dictionary<int, OpView> _opViews = [];
+
+    /// <summary>Linha da operação (<see cref="CamOpRow"/>); dentro dela, aberto só na escolhida: geometria, trajetória, bruto e avisos.</summary>
     private TreeViewItem OpNode(int i, MachineProfile? machine)
     {
         int index = i;
         CamOperationSpec spec = _job.Operations[i];
         (string Kind, string Text) st = TreeState(CamJobInfo.OpState(i < _build.Items.Count ? _build.Items[i] : null, spec, machine?.MaxSpindleRpm));
-        bool incomplete = OpIncomplete(i);
-        (string mark, string kind) = !spec.Enabled ? ("–", "neutral") : incomplete ? ("!", "pending") : st.Kind == "ok" ? ("✓", "ok") : ("!", "pending");
-        Border badge = CamShell.Badge(mark, kind);
         Button eye = CamShell.PathEye(_pinnedPaths.Contains(i), SelectedOp() == i, () => TogglePath(index));
         _pathEyes[i] = eye;
-        var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-        lead.Children.Add(CamShell.ProgramCheck(spec.Enabled, on =>
-        {
-            if (!_busy)
-            {
-                SetEnabled(index, on);
-            }
-        }));
-        lead.Children.Add(badge);
-        lead.Children.Add(UiKit.Icon(OpIcon(spec), CamColors.Muted, 15));
-        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (incomplete && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
+        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (OpIncomplete(i) && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
         if (OpOrigin.Describe(spec.Origin) is { } origin)
         {
             tip += "\n" + origin.Text;
         }
 
-        Grid row = TreeRow(CamJobInfo.OpTitle(i, spec), ("neutral", " "), lead, eye, tip);
-        KeepTimeLabel(i, row);
-        AddStockChip(i, row);
-        row.Opacity = spec.Enabled ? 1 : 0.55;
-        TreeViewItem opItem = UiKit.StateItem(row, new TreeTag("op", i));
+        string name = spec.Label.Length > 0 ? spec.Label : CamJobInfo.KindName(spec);
+        var row = new CamOpRow($"{i + 1} · {name}", ToolText(spec), OpIcon(spec), OpColor(i), spec.Enabled, eye, on =>
+        {
+            if (!_busy)
+            {
+                SetEnabled(index, on);
+            }
+        }, tip);
+        TreeViewItem item = UiKit.StateItem(row, new TreeTag("op", i));
         if (GeometryNode(i, spec) is { } geometry)
         {
-            opItem.Items.Add(geometry);
+            item.Items.Add(geometry);
         }
 
-        return opItem;
+        JobOpResult? built = i < _build.Items.Count ? _build.Items[i] : null;
+        item.Items.Add(Detail(CamTree.InfoRow("contorno-linha", "Trajetória:", !spec.Enabled ? "fora do programa" : built is { Ok: true } ? "gerada" : "não gerada")));
+        DockPanel stock = CamTree.InfoRow("bruto", "Bruto:", "");
+        AddStockChip(i, stock);
+        item.Items.Add(Detail(stock));
+        var notes = new StackPanel { Spacing = 2, Margin = new Avalonia.Thickness(0, 2, 4, 4) };
+        TreeViewItem notesItem = Detail(notes);
+        item.Items.Add(notesItem);
+        _opViews[i] = new OpView(item, row, notesItem, notes);
+        return item;
+
+        TreeViewItem Detail(Control content) => UiKit.StateItem(content, new TreeTag("geo", index));
+    }
+
+    /// <summary>"T2 (F5) Ø16"; "?" onde o campo está vazio.</summary>
+    private static string ToolText(CamOperationSpec s) =>
+        $"T{(CamJobInfo.Unknown(s, CamJobInfo.ToolNumberField) ? "?" : s.Tool.Number.ToString(CultureInfo.InvariantCulture))}"
+        + (s.Tool.F is { } f ? $" (F{f})" : "")
+        + $" Ø{(CamJobInfo.Unknown(s, CamJobInfo.DiameterField) ? "?" : s.Tool.Diameter.ToString("0.###", CultureInfo.InvariantCulture))}";
+
+    /// <summary>
+    /// Avisos da operação: o que falta preencher, erro ao gerar, avisos da trajetória, ferramenta fora do banco e o que o bruto por operação
+    /// achou. Some só quando a causa é corrigida. Sobra no meio do programa ("excesso") é esperada e não conta.
+    /// </summary>
+    private List<CamOpNote> OpNotes(int i)
+    {
+        var notes = new List<CamOpNote>();
+        CamOperationSpec s = _job.Operations[i];
+        if (!s.Enabled)
+        {
+            return notes;
+        }
+
+        JobOpResult? built = i < _build.Items.Count ? _build.Items[i] : null;
+        (string kind, string text) = TreeState(CamJobInfo.OpState(built, s, MachineSource?.Invoke()?.MaxSpindleRpm));
+        if (OpIncomplete(i))
+        {
+            notes.Add(new CamOpNote("pending", kind == "ok" ? "Incompleta: falta preencher campo" : text));
+        }
+        else if (kind == "pending")
+        {
+            notes.Add(new CamOpNote("pending", "A" + text[1..])); // "aviso: acima do fuso"
+        }
+
+        void Warn(string kind, string? note)
+        {
+            if (note is not null)
+            {
+                notes.Add(new CamOpNote(kind, (kind == "bad" ? "Erro: " : "Aviso: ") + note));
+            }
+        }
+
+        ToolBank? bank = ActiveBank;
+        Warn("pending", ToolBankPick.Conflict(s, bank));
+        (string? error, string? check) = CamJobInfo.AdaptiveDepth(i, s, bank);
+        Warn("bad", error);
+        Warn("pending", check);
+        foreach (string w in (built?.Result?.Operation?.Warnings ?? []).Where(w => !IsStartNote(w) && !IsRestInfo(w)))
+        {
+            Warn("pending", w);
+        }
+
+        if (StartBadge(i) is { Kind: "bad" or "pending" } start)
+        {
+            Warn(start.Kind, start.Tip);
+        }
+
+        if (_stockOn && !_stockBusy && _stockProblem is null)
+        {
+            if (StockBadge(i) is { Kind: "bad" or "pending", Text: not "excesso" } stock)
+            {
+                Warn(stock.Kind, stock.Tip);
+            }
+
+            Warn("bad", _stockTimeline is { } t && i < t.States.Count ? t.States[i].RapidNote : null);
+        }
+
+        return notes;
+    }
+
+    /// <summary>Selo e avisos de cada operação (também quando o bruto por operação termina, sem refazer a árvore).</summary>
+    private void ShowOpNotes()
+    {
+        foreach ((int i, OpView view) in _opViews)
+        {
+            if (i >= _job.Operations.Count)
+            {
+                continue;
+            }
+
+            List<CamOpNote> notes = OpNotes(i);
+            view.Row.SetState(_job.Operations[i].Enabled, notes);
+            CamOpRow.FillNotes(view.Notes, notes);
+            view.NotesItem.IsVisible = notes.Count > 0;
+        }
+    }
+
+    /// <summary>Só a operação escolhida fica aberta.</summary>
+    private void OpenSelectedOp()
+    {
+        int? selected = SelectedOp();
+        foreach ((int i, OpView view) in _opViews)
+        {
+            view.Item.IsExpanded = i == selected;
+        }
     }
 
     /// <summary>Linha da árvore em 240 px (comum com o torno: <see cref="CamShell.TreeRow"/>).</summary>
@@ -232,9 +331,9 @@ public partial class JobView
         for (int i = 0; i < _job.Operations.Count; i++)
         {
             bool known = _opTimes.TryGetValue(i, out TimeSpan? t);
-            if (_timeLabels.TryGetValue(i, out TextBlock? label))
+            if (_opViews.TryGetValue(i, out OpView? view))
             {
-                label.Text = !_job.Operations[i].Enabled ? "desligada" : known ? CamOpTimes.Text(t) + (t is null ? "" : " estimado") : "";
+                view.Row.SetTime(!_job.Operations[i].Enabled ? "desligada" : known ? CamTree.ShortTime(t) : "", known ? CamOpTimes.Text(t) + (t is null ? "" : " estimado") : null);
             }
 
             if (!_job.Operations[i].Enabled)
@@ -256,15 +355,5 @@ public partial class JobView
     {
         List<TimeSpan> known = [.. ops.Where(i => _job.Operations[i].Enabled).Select(i => _opTimes.GetValueOrDefault(i)).OfType<TimeSpan>()];
         return known.Count == 0 ? null : TimeSpan.FromSeconds(known.Sum(t => t.TotalSeconds));
-    }
-
-    /// <summary>Segunda linha (pequena) da operação na árvore, onde vai o tempo estimado.</summary>
-    private void KeepTimeLabel(int index, Grid row)
-    {
-        if (row.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == 1) is { } label)
-        {
-            label.Foreground = CamColors.MutedBrush;
-            _timeLabels[index] = label;
-        }
     }
 }

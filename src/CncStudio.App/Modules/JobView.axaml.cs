@@ -87,6 +87,7 @@ public partial class JobView : UserControl
             }
 
             ShowTimes();
+            OpenSelectedOp();
             UpdateStockScene();
             if (!_busy)
             {
@@ -779,7 +780,6 @@ public partial class JobView : UserControl
         // CAM-ADAPT-01c: passe em Z × comprimento de corte da fresa no banco (erro trava o programa; sem o dado, Conferir)
         List<(string? Error, string? Check)> depth = AdaptiveDepths();
         // CAM-RESTO-01: o resumo do resto só informa
-        static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
         (IReadOnlyList<string> partChecks, IReadOnlyList<string> partInfos) = PartNotes();
         AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)),
             [.. partChecks, .. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
@@ -787,7 +787,11 @@ public partial class JobView : UserControl
         // CAM-RAPIDO-01: rápido (G0) no material que as operações anteriores deixaram (Erro, sem travar, como o gouge)
         IReadOnlyList<string> rapids = _stockOn && !_stockBusy && _stockTimeline is { } tl ? tl.RapidNotes : [];
         AvisosBox.SetDerivedErrors([.. CompareErrors(), .. rapids, .. depth.Select(d => d.Error).OfType<string>()]);
+        ShowOpNotes();
     }
+
+    /// <summary>CAM-RESTO-01: resumo do desbaste de resto, só informação.</summary>
+    private static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
 
     private void Refresh(int? op = null, bool keep = false, bool props = true)
     {
@@ -1235,7 +1239,6 @@ public partial class JobView : UserControl
     // ---------------------------------------------------------------- linha do tempo (UI-05)
 
     private Dictionary<int, TimeSpan?> _opTimes = [];
-    private readonly Dictionary<int, TextBlock> _timeLabels = [];
     private int _timesVersion;
 
     /// <summary>Calcula, fora da tela, o tempo estimado de cada operação pelo G-code gerado e depois mostra na árvore e na linha do tempo.</summary>

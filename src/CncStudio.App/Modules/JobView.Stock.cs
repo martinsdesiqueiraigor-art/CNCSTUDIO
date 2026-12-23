@@ -210,8 +210,8 @@ public partial class JobView
         };
     }
 
-    /// <summary>Selo do bruto na segunda linha da operação, à direita do tempo.</summary>
-    private void AddStockChip(int index, Grid row)
+    /// <summary>Selo do bruto na linha "Bruto" da operação aberta (CAM-ARVORE-01).</summary>
+    private void AddStockChip(int index, DockPanel row)
     {
         var text = new TextBlock { FontSize = 10, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         var chip = new Border
@@ -223,12 +223,11 @@ public partial class JobView
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // CAM-AR-01b: selo "parte em Z…" ao lado, na mesma célula
-        var cell = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        cell.Children.Add(MakeStartChip(index));
+        // CAM-AR-01b: selo "parte em Z…" ao lado, na mesma linha
+        var cell = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         cell.Children.Add(chip);
-        Grid.SetColumn(cell, 1);
-        Grid.SetRow(cell, 1);
+        cell.Children.Add(MakeStartChip(index));
+        DockPanel.SetDock(row.Children[^1], Dock.Left);
         row.Children.Add(cell);
         _stockChips[index] = chip;
         PaintStockChip(index, chip);
