@@ -257,6 +257,12 @@ public sealed class TurningSimulator : IMaterialSimulation
     /// </summary>
     private bool CutPiece(Point3 a, Point3 b, double length, double from, double to)
     {
+        // SIM-TORNO-01: a posição de partida é suposta (X0 Z0); o rápido que sai dela não corta (antes abria um furo falso na face)
+        if (_moveIndex == 0 && _moves[0] is { IsRapid: true } start && Math.Abs(start.Start.X) < 1e-9 && Math.Abs(start.Start.Z) < 1e-9)
+        {
+            return false;
+        }
+
         double spacing = _stock.SliceLength * 0.5;
         double span = Math.Max(Math.Abs(b.Z - a.Z), Math.Abs(b.X - a.X));
         int count = Math.Max(1, (int)Math.Ceiling(span / spacing));
@@ -277,7 +283,12 @@ public sealed class TurningSimulator : IMaterialSimulation
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
         bool removed = false;
         Point3 p0 = length > 1e-12 ? Point3.Lerp(a, b, from / length) : a, p1 = length > 1e-12 ? Point3.Lerp(a, b, to / length) : b;
-        bool sweep = insert is not null && Math.Abs(p0.X) > 1e-6 && Math.Abs(p1.X) > 1e-6; // trecho que toca o eixo não varre a pastilha
+        bool external = insert is not null && insert.Sum(q => q.X) >= 0; // lado pela pastilha, não pela varredura
+        // SIM-TORNO-01: a pastilha externa também varre o trecho que chega ao eixo ou passa dele (facear até X0 ou X-1.6); antes só a
+        // ponta cortava e sobrava o sobremetal da face. O 1º movimento sai de uma posição desconhecida (X0 Z0 suposto) e a barra
+        // interna no eixo ocupa o outro lado do furo: esses continuam sem varrer quando tocam o eixo.
+        bool atAxis = Math.Abs(p0.X) <= 1e-6 || Math.Abs(p1.X) <= 1e-6;
+        bool sweep = insert is not null && (!atAxis || (external && _moveIndex > 0));
         bool stamps = !(cut.InsertOnly && sweep); // CODE-BEDAME-RAIO-01: só a pastilha (no eixo, o retângulo)
         // TORNO-RAIO-PONTA-01: no torneamento a faixa é só a ponta teórica (meia fatia para +Z); antes ia ± raio e cortava além do ponto em Z
         double tip = Math.Min(cut.HalfWidth, spacing) / 2;
@@ -293,10 +304,26 @@ public sealed class TurningSimulator : IMaterialSimulation
         // CODE-TORNO-01: a pastilha inteira varre o trecho de uma vez (envoltória do começo e do fim: a pastilha é convexa)
         if (sweep)
         {
-            removed |= _stock.CutInsert(p0.Z, p0.X, LatheToolShape.Swept(insert!, Math.Abs(p1.X) - Math.Abs(p0.X), p1.Z - p0.Z), _moves[_moveIndex].Tool,
-                external: insert!.Sum(q => q.X) >= 0) > 0; // lado pela pastilha, não pela varredura
+            // trecho que cruza o eixo (X-1.6): a pastilha é posta na ponta de maior raio e varre até o outro lado do centro
+            bool crosses = external && p0.X * p1.X < 0;
+            (Point3 q0, Point3 q1) = crosses && Math.Abs(p1.X) > Math.Abs(p0.X) ? (p1, p0) : (p0, p1);
+            double r1 = crosses ? -Math.Abs(q1.X) : Math.Abs(q1.X);
+            removed |= _stock.CutInsert(q0.Z, q0.X, LatheToolShape.Swept(insert!, r1 - Math.Abs(q0.X), q1.Z - q0.Z), _moves[_moveIndex].Tool,
+                external: external) > 0;
+        }
+
+        // SIM-TORNO-01: avanço que chega ao centro vindo de fora separa o que está na frente: o sobremetal da face (ferramenta sem
+        // cadastro, que corta só pela ponta) ou o conezinho entre a aresta inclinada e o eixo (com a pastilha) cai
+        bool toCenter = Math.Abs(p0.X) > 1e-6 && (Math.Abs(p1.X) <= 1e-6 || p0.X * p1.X < 0);
+        if (toCenter && cut.TipOnly && !move.IsRapid && (insert is null || external))
+        {
+            double zc = p0.Z + ((p1.Z - p0.Z) * (p0.X / (p0.X - p1.X)));
+            removed |= _stock.DropFaced(zc, Math.Max(FacingReach, insert?.Max(q => q.Z) ?? 0), _moves[_moveIndex].Tool);
         }
 
         return removed;
     }
+
+    /// <summary>SIM-TORNO-01: até quanto (mm) na frente do faceamento conta como sobremetal da face; mais que isso é peça (corte de separação).</summary>
+    private const double FacingReach = 5;
 }
