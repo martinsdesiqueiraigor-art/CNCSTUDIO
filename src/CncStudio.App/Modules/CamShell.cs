@@ -429,6 +429,39 @@ public static class CamShell
         return (field, Mark);
     }
 
+    /// <summary>CAM-VISTA3D-01: caixa da operação: põe ou tira do programa.</summary>
+    public static CheckBox ProgramCheck(bool enabled, Action<bool> toggle)
+    {
+        var check = new CheckBox { IsChecked = enabled, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        string text = enabled ? "No programa. Desmarque para tirar a operação." : "Fora do programa. Marque para incluir a operação.";
+        ToolTip.SetTip(check, text);
+        Avalonia.Automation.AutomationProperties.SetName(check, text);
+        check.IsCheckedChanged += (_, _) => toggle(check.IsChecked == true);
+        return check;
+    }
+
+    /// <summary>
+    /// CAM-VISTA3D-01: olho da trajetória: só mostra ou esconde, nunca mexe no programa. Laranja = fica visível junto com a operação
+    /// escolhida; aceso = é a escolhida; apagado = escondida.
+    /// </summary>
+    public static Button PathEye(bool pinned, bool selected, Action toggle)
+    {
+        var eye = new Button { Padding = new Thickness(3), MinHeight = 0, MinWidth = 0, Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        eye.ZIndex = 1; // na árvore estreita os selos da linha não podem cobrir o olho
+        StylePathEye(eye, pinned, selected);
+        eye.Click += (_, _) => toggle();
+        return eye;
+    }
+
+    /// <summary>Atualiza o desenho e a dica do <see cref="PathEye"/> sem refazer a árvore.</summary>
+    public static void StylePathEye(Button eye, bool pinned, bool selected)
+    {
+        eye.Content = UiKit.Icon(pinned || selected ? "olho" : "olho-fechado", pinned ? CamColors.Accent : selected ? CamColors.Text : CamColors.Faint, 15);
+        string text = pinned ? "Trajetória sempre visível. Clique para mostrar só com a operação escolhida." : "Manter a trajetória visível no 3D (não muda o programa).";
+        ToolTip.SetTip(eye, text);
+        Avalonia.Automation.AutomationProperties.SetName(eye, text);
+    }
+
     /// <summary>Olho da operação: liga e desliga (o mesmo Enabled de antes).</summary>
     public static Button Eye(bool enabled, Action toggle)
     {
