@@ -737,6 +737,7 @@ public partial class JobView : UserControl
     private void Undo()
     {
         int? keep = SelectedOp();
+        List<CamOperationSpec> before = [.. _job.Operations];
         if (!_undo.Undo(_job, out HashSet<int>? pins))
         {
             return;
@@ -745,7 +746,15 @@ public partial class JobView : UserControl
         UndoButton.IsEnabled = _undo.CanUndo;
         _pinnedPaths = [.. pins!.Where(p => p < _job.Operations.Count)];
         Errors.Text = "";
-        Refresh(op: keep is { } k ? Math.Min(k, _job.Operations.Count - 1) : null);
+        int? at = keep is { } k ? Math.Min(k, _job.Operations.Count - 1) : null;
+        if (SameProgram(before))
+        {
+            RefreshGroups(at, null);
+        }
+        else
+        {
+            Refresh(op: at);
+        }
     }
 
     // ---------------------------------------------------------------- tela
@@ -876,7 +885,7 @@ public partial class JobView : UserControl
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
         // CAM-ADAPT-01c (achado no .exe): o erro de passe em Z também tira o "Pronto para gerar" da barra
         List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
-        Bar.Update(items, ready, gcode && ready > 0, gcode);
+        Bar.Update(items, ready, gcode && ready > 0, gcode, busy: _startPending);
         CopyButton.IsEnabled = gcode;
         ProgramChanged?.Invoke();
     }
@@ -930,7 +939,7 @@ public partial class JobView : UserControl
     private bool OpIncomplete(int i)
     {
         CamOperationSpec s = _job.Operations[i];
-        return CamJobInfo.MissingFields(s).Count > 0 || CamJobInfo.InvalidFields(s).Count > 0 || (i < _build.Items.Count && !_build.Items[i].Skipped && !_build.Items[i].Ok);
+        return CamJobInfo.MissingFields(s).Count > 0 || CamJobInfo.InvalidFields(s).Count > 0 || (!WaitsStock(i) && i < _build.Items.Count && !_build.Items[i].Skipped && !_build.Items[i].Ok);
     }
 
     /// <summary>
@@ -1055,7 +1064,7 @@ public partial class JobView : UserControl
             int index = i;
             if (!_build.Items[i].Ok)
             {
-                targets.Add(("bad", () =>
+                targets.Add((WaitsStock(i) ? "wait" : "bad", () =>
                 {
                     SetTab(1);
                     GoToTree(t => t.Kind == "op" && t.Index == index);
@@ -1081,7 +1090,7 @@ public partial class JobView : UserControl
         // O Core diz o que trava: a fixação não definida só avisa (os botões continuam ligados).
         return texts.Select((text, k) => k < targets.Count && texts.Count == targets.Count
             ? new JobBarItem(targets[k].Kind, text, targets[k].Go, CamJobInfo.Blocks(text))
-            : new JobBarItem("pending", text, () => { }, CamJobInfo.Blocks(text))).ToList();
+            : new JobBarItem("pending", text, () => { }, CamJobInfo.Blocks(text))).Where(x => x.Kind != "wait").ToList(); // quem espera o bruto não é pendência
     }
 
     private static IEnumerable<TreeViewItem> AllItems(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => AllItems(x).Prepend(x));

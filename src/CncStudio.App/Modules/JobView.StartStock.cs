@@ -90,6 +90,14 @@ public partial class JobView
         return _startPending ? CamJobBuilder.BuildFrom(_job, machine, null, ActiveBank) : CamJobBuilder.Build(_job, machine, ActiveBank);
     }
 
+    /// <summary>
+    /// CAM-ARVORE-02: desbaste de resto esperando o bruto das operações anteriores. Até o cálculo voltar não é erro nem falta: a trajetória
+    /// ainda vai sair.
+    /// </summary>
+    private bool WaitsStock(int index) => _startPending && index < _build.Items.Count && index < _job.Operations.Count
+        && _job.Operations[index] is { Enabled: true, PocketParams.Rest: true }
+        && _build.Items[index].Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
+
     /// <summary>O bruto por operação voltou (ou falhou): refaz o programa a partir dele, sem simular na tela.</summary>
     private void ApplyStartBuild()
     {
