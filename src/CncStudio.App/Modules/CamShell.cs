@@ -480,25 +480,27 @@ public static class CamShell
 }
 
 /// <summary>
-/// Divisórias arrastáveis árvore | centro | painel (UX-04c): árvore 200–420 (padrão 240), painel 260–520 (padrão 290), centro
+/// Divisórias arrastáveis árvore | centro | painel (UX-04c): árvore 200–420 (padrão 240 no torno e 340 na fresa, CAM-ARVORE-01), painel 260–520 (padrão 290), centro
 /// ≥ 480. Duplo clique volta ao padrão. As larguras ficam nas preferências do app (config.json), nunca no .casillas-job.
 /// </summary>
 public sealed class CamPanes
 {
-    private const double TreeDefault = 240, TreeMin = 200, TreeMax = 420;
+    private const double TreeMin = 200, TreeMax = 420;
     private const double PropsDefault = 290, PropsMin = 260, PropsMax = 520;
     private const double CenterMin = 480, SplitterWidth = 5;
 
+    private readonly double _treeDefault;
     private readonly Grid _panes;
     private readonly GridSplitter _propsSplitter;
     private readonly Func<bool> _propsVisible;
 
     /// <summary>Larguras escolhidas (arrastadas ou guardadas); a tela pode mostrar menos se a janela for estreita.</summary>
-    private double _treeWidth = TreeDefault, _propsWidth = PropsDefault;
+    private double _treeWidth, _propsWidth = PropsDefault;
 
     /// <summary>Grade com 5 colunas: árvore, divisória, centro, divisória, painel.</summary>
-    public CamPanes(Grid panes, GridSplitter treeSplitter, GridSplitter propsSplitter, Func<bool> propsVisible)
+    public CamPanes(Grid panes, GridSplitter treeSplitter, GridSplitter propsSplitter, Func<bool> propsVisible, double treeDefault = 240)
     {
+        _treeDefault = _treeWidth = treeDefault;
         _panes = panes;
         _propsSplitter = propsSplitter;
         _propsVisible = propsVisible;
@@ -515,7 +517,7 @@ public sealed class CamPanes
     /// <summary>Larguras guardadas (0 = padrão); fora dos limites, volta ao limite.</summary>
     public void Set(double tree, double props)
     {
-        _treeWidth = tree > 0 ? Math.Clamp(tree, TreeMin, TreeMax) : TreeDefault;
+        _treeWidth = tree > 0 ? Math.Clamp(tree, TreeMin, TreeMax) : _treeDefault;
         _propsWidth = props > 0 ? Math.Clamp(props, PropsMin, PropsMax) : PropsDefault;
         Fit();
     }
@@ -534,7 +536,7 @@ public sealed class CamPanes
 
     private void Reset()
     {
-        _treeWidth = TreeDefault;
+        _treeWidth = _treeDefault;
         _propsWidth = PropsDefault;
         Save?.Invoke(0, 0);
         Fit();

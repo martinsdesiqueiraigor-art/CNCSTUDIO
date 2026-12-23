@@ -44,6 +44,18 @@ public static class UiKit
         // árvore do Trabalho (UX-04c)
         ["olho"] = "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
         ["olho-fechado"] = "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16",
+        // árvore de operações (CAM-ARVORE-01)
+        ["pasta"] = "M3 6h6l2 2h10v11H3z",
+        ["pasta-mais"] = "M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5",
+        ["subir"] = "M12 20V5M6 11l6-6 6 6",
+        ["descer"] = "M12 4v15M6 13l6 6 6-6",
+        ["duplicar"] = "M9 9h11v11H9zM5 15H4V4h11v1",
+        ["desfazer"] = "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3",
+        ["lixeira"] = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+        ["recolher"] = "M12 3v6M9 6.5L12 9.5l3-3M12 21v-6M9 17.5l3-3 3 3M4 12h16",
+        ["expandir"] = "M12 9V3M9 5.5L12 2.5l3 3M12 15v6M9 18.5l3 3 3-3M4 12h16",
+        ["refazer-tudo"] = "M20 12a8 8 0 1 1-2.5-5.8M20 3v4h-4",
+        ["maquina"] = "M4 5h16v10H4zM9 19h6M12 15v4",
         ["material"] = "M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4",
         ["zero"] = "M12 3v18M3 12h18M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
         ["moeda"] ="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 7v10M9.5 9.5c0-1 1-1.5 2.5-1.5s2.5.8 2.5 1.8-1 1.4-2.5 1.7-2.5.7-2.5 1.8 1 1.7 2.5 1.7 2.5-.5 2.5-1.5",

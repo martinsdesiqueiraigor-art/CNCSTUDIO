@@ -404,7 +404,7 @@ public partial class JobView
         }
 
         SolidMesh? mesh = null;
-        uint color = MillJobSceneView.Linear(CamColors.OperationColor(op));
+        uint color = MillJobSceneView.Linear(OpColor(op));
         try
         {
             mesh = await Task.Run(() => volume ? timeline.RemovedVolumeMesh(op, color) : timeline.RemovedSurface(op, color));

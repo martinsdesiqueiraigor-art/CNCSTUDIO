@@ -53,7 +53,7 @@ public static class CamColors
     /// </summary>
     public static readonly IReadOnlyList<uint> OperationColors = [0xD2A8FF, 0xFF7AB2, 0xFF9D4D, 0xF5483F, 0xD65CF0];
 
-    /// <summary>Cor da operação na posição <paramref name="index"/> da lista.</summary>
+    /// <summary>Cor número <paramref name="index"/> (CAM-ARVORE-01: o número fica na operação e não muda quando ela troca de lugar).</summary>
     public static uint OperationColor(int index) => OperationColors[index % OperationColors.Count];
 
     /// <summary>Fonte da interface do CAM (Inter embutida; cai na fonte do sistema se faltar).</summary>
@@ -83,6 +83,8 @@ public static class CamColors
 
     public static readonly Color SelectBgColor = Color.Parse(SelectBg);
     public static readonly Color SelectHoverColor = Color.Parse(SelectHover);
+    public static readonly Color AccentColor = Color.Parse(Accent);
+    public static readonly Color AccentBgColor = Color.Parse(AccentBg);
     public static readonly Color SelectColor = Color.Parse(Select);
     public static readonly Color PanelColor = Color.Parse(Panel);
     public static readonly Color BgColor = Color.Parse(Bg);
