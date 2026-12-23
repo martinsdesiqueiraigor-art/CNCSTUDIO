@@ -75,7 +75,7 @@ public partial class MainWindow
         var (read, limitsInFile, error) = PortableSettings.Read(text);
         if (read is null)
         {
-            await new ConfirmDialog(error + "\n\nNada foi mudado.", ["OK"], defaultButton: 0, cancelButton: 0).ShowDialog<int?>(this);
+            await new ConfirmDialog(error + "\n\nNada foi mudado.", ["OK"], defaultButton: 0, cancelButton: 0).AskAsync(this);
             return;
         }
 
@@ -111,12 +111,12 @@ public partial class MainWindow
 
         if (changes.Count == 0)
         {
-            await new ConfirmDialog("O arquivo tem as mesmas configurações deste computador. Nada a mudar.", ["OK"], defaultButton: 0, cancelButton: 0).ShowDialog<int?>(this);
+            await new ConfirmDialog("O arquivo tem as mesmas configurações deste computador. Nada a mudar.", ["OK"], defaultButton: 0, cancelButton: 0).AskAsync(this);
             return;
         }
 
         var ask = new ConfirmDialog($"Importar {files[0].Name}? Vai mudar:\n\n{string.Join("\n", changes)}", ["Importar", "Cancelar"], defaultButton: 0, cancelButton: 1);
-        if (await ask.ShowDialog<int?>(this) != 0)
+        if (await ask.AskAsync(this) != 0)
         {
             return;
         }

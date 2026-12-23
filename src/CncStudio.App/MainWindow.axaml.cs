@@ -243,6 +243,7 @@ public partial class MainWindow : Window
                 FilePickerFileTypes.All,
             ],
         });
+        await Dialogs.WindowGuard.SettleAsync(this);
 
         string? path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
         if (path is not null)
@@ -281,6 +282,7 @@ public partial class MainWindow : Window
                 SuggestedFileName = CurrentDialect == Dialect.Siemens ? "PROGRAMA.mpf" : "PROGRAMA.nc",
                 ShowOverwritePrompt = true,
             });
+            await Dialogs.WindowGuard.SettleAsync(this);
             path = file?.TryGetLocalPath();
             if (path is null)
             {
@@ -419,7 +421,7 @@ public partial class MainWindow : Window
             SwitchTo(document);
             var dialog = new ConfirmDialog($"Salvar as alterações em \"{document.DisplayName}\"?",
                 ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
-            int? answer = await dialog.ShowDialog<int?>(this);
+            int? answer = await dialog.AskAsync(this);
             if (answer is null or 2)
             {
                 return false;
@@ -540,7 +542,7 @@ public partial class MainWindow : Window
         string names = string.Join(", ", unsaved);
         var dialog = new ConfirmDialog($"Há alterações não salvas em: {names}.\n\nSair mesmo assim?",
             ["Sair sem salvar", "Cancelar"], defaultButton: 1, cancelButton: 1);
-        if (await dialog.ShowDialog<int?>(this) == 0)
+        if (await dialog.AskAsync(this) == 0)
         {
             _closeConfirmed = true;
             Close();

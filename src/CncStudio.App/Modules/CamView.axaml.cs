@@ -283,6 +283,7 @@ public partial class CamView : UserControl
         {
             Title = "Abrir trabalho do CAM", AllowMultiple = false, FileTypeFilter = [JobFileType],
         });
+        await Dialogs.WindowGuard.SettleAsync(TopLevel.GetTopLevel(this));
         if (files.Count == 0)
         {
             return null;
@@ -360,6 +361,7 @@ public partial class CamView : UserControl
             Title = "Salvar trabalho do CAM", SuggestedFileName = suggested, DefaultExtension = "casillas-job",
             FileTypeChoices = [new FilePickerFileType("Trabalho Casillas CAM") { Patterns = ["*.casillas-job"] }],
         });
+        await Dialogs.WindowGuard.SettleAsync(TopLevel.GetTopLevel(this));
         if (file is null)
         {
             return false;

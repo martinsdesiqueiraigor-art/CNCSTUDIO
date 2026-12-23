@@ -29,4 +29,16 @@ public partial class ConfirmDialog : Window
             ButtonsPanel.Children.Add(button);
         }
     }
+
+    /// <summary>
+    /// CAM-DEFEITOS-693: mostra a pergunta e só devolve a resposta depois que ela fechou de vez. O Avalonia entrega a resposta com a
+    /// janela da pergunta ainda sendo destruída e a principal desativada; um seletor de arquivo aberto nesse instante, no Windows,
+    /// pode deixar a principal desativada para sempre.
+    /// </summary>
+    public async Task<int?> AskAsync(Window owner)
+    {
+        int? answer = await ShowDialog<int?>(owner);
+        await WindowGuard.SettleAsync(owner);
+        return answer;
+    }
 }
