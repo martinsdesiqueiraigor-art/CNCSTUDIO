@@ -123,8 +123,17 @@ public static partial class LatheSolidRenderer
             int outerRingTool = leftOuter < rightOuter ? (i > 0 && outer[i - 1] > inner[i - 1] ? outerTool[i - 1] : leftTool)
                 : (i < n && outer[i] > inner[i] ? outerTool[i] : rightTool);
             int innerRingTool = leftInner > rightInner ? (i > 0 ? innerTool[i - 1] : 0) : (i < n ? innerTool[i] : 0);
-            Ring(quad, z, Math.Min(leftOuter, rightOuter), Math.Max(leftOuter, rightOuter), start, step, segments, leftOuter > rightOuter ? 1 : -1, stock, outerRingTool);
-            Ring(quad, z, Math.Min(leftInner, rightInner), Math.Max(leftInner, rightInner), start, step, segments, leftInner < rightInner ? 1 : -1, stock, innerRingTool);
+            if (leftOuter <= 0 != rightOuter <= 0)
+            {
+                // CAM-TORNO-PADRAO-01: ponta da peça ao lado de fatia vazia: o anel vai do furo ao contorno (antes um disco tampava o furo)
+                bool endLeft = leftOuter > 0;
+                Ring(quad, z, endLeft ? leftInner : rightInner, endLeft ? leftOuter : rightOuter, start, step, segments, endLeft ? 1 : -1, stock, outerRingTool);
+            }
+            else
+            {
+                Ring(quad, z, Math.Min(leftOuter, rightOuter), Math.Max(leftOuter, rightOuter), start, step, segments, leftOuter > rightOuter ? 1 : -1, stock, outerRingTool);
+                Ring(quad, z, Math.Min(leftInner, rightInner), Math.Max(leftInner, rightInner), start, step, segments, leftInner < rightInner ? 1 : -1, stock, innerRingTool);
+            }
 
             if (edge is null)
             {

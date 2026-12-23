@@ -57,6 +57,9 @@ public static class CamColors
     /// <summary>Cor da peça no 3D do Trabalho fresa, por baixo das cores das operações (exemplo do Igor, 23/12).</summary>
     public const uint PartBase = 0x8E99A8;
 
+    /// <summary>Corte da peça aberta no 3D do Trabalho torno: a mesma cor, mais escura.</summary>
+    public const uint PartSection = 0x5B6472;
+
     /// <summary>Cor número <paramref name="index"/> (CAM-ARVORE-01: o número fica na operação e não muda quando ela troca de lugar).</summary>
     public static uint OperationColor(int index) => OperationColors[index % OperationColors.Count];
 

@@ -118,6 +118,12 @@ public partial class LatheJobView
         }
 
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        if (SelectedGroup() is { } groupId)
+        {
+            GroupProps(groupId);
+            return;
+        }
+
         if (SelectedOp() is not { } i || i >= _job.Operations.Count)
         {
             string hint = (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: not "op" }
