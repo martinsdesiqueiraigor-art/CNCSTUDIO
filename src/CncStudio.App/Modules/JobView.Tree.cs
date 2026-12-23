@@ -18,11 +18,86 @@ public partial class JobView
     /// <summary>Cor da operação na árvore e no 3D: é dela e não muda quando troca de lugar.</summary>
     private uint OpColor(int index) => CamColors.OperationColor(index < _job.Operations.Count ? _job.Operations[index].Color ?? index : index);
 
+    private CamTreeDrag? _drag;
+
+    /// <summary>Linhas que recebem a operação arrastada, de cima para baixo.</summary>
+    private IEnumerable<CamDropRow> DropRows()
+    {
+        foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
+        {
+            if (block.Group is { } g && _groupRows.TryGetValue(g.Id, out CamGroupRow? title))
+            {
+                yield return new CamDropRow(title, true, g.Id);
+                if (_closedGroups.Contains(g.Id))
+                {
+                    continue;
+                }
+            }
+
+            foreach (int i in block.Operations)
+            {
+                if (_opViews.TryGetValue(i, out OpView? view))
+                {
+                    yield return new CamDropRow(view.Row, false, i);
+                }
+            }
+        }
+    }
+
+    private void DropOperation(int index, CamDrop drop) => Reorder(() => drop.Kind switch
+    {
+        "group" => CamOperationGroups.MoveToGroup(_job, index, drop.Id),
+        "end" => CamOperationGroups.MoveToEnd(_job, index),
+        _ => CamOperationGroups.MoveNextTo(_job, index, drop.Id, drop.Kind == "after"),
+    }, index);
+
+    /// <summary>Botões do pé da árvore conforme o que está escolhido.</summary>
+    private void UpdateTreeButtons()
+    {
+        bool op = SelectedOp() is not null, group = SelectedGroup() is not null;
+        UpButton.IsEnabled = DownButton.IsEnabled = op || group;
+        DuplicateButton.IsEnabled = op;
+        RemoveButton.IsEnabled = op || group;
+        ToolTip.SetTip(RemoveButton, group ? "Desfazer o grupo (as operações ficam)" : "Remover operação");
+    }
+
+    /// <summary>Faixa do pé: avisos das operações e o que falta no trabalho (peça, bruto, programa, origem e fixação).</summary>
+    private void ShowFooter(int opNotes)
+    {
+        List<string> job = [.. CamJobProgram.Problems(_job), .. CamJobZero.Problems(_job)];
+        if (PartStockState() is { Kind: not "ok" } part)
+        {
+            job.Add(part.Text);
+        }
+
+        if (CamJobInfo.FixtureState(_job.Fixture) is { Kind: "pending" } fixture)
+        {
+            job.Add("Fixação: " + fixture.Text);
+        }
+
+        TreeFooter.Show(opNotes + job.Count, _job.Groups.Count, _job.Operations.Count, TotalTime.Text ?? "–",
+            string.Join("\n", [.. job, .. opNotes == 0 ? Array.Empty<string>() : ["Os avisos das operações aparecem ao escolher cada uma com \"!\"."]]));
+    }
+
     private void InitTree()
     {
         TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher todos os grupos", () => OpenGroups(false)));
         TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir todos os grupos", () => OpenGroups(true)));
         TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true)));
+        CamTree.SetIcon(NewGroupButton, "pasta-mais", "Novo grupo");
+        NewGroupButton.Click += (_, _) => NewGroup();
+        CamTree.SetIcon(DuplicateButton, "duplicar", "Duplicar operação");
+        CamTree.SetIcon(UndoButton, "desfazer", "Desfazer");
+        CamTree.SetIcon(RemoveButton, "lixeira", "Remover", CamColors.ErrorText);
+        _drag = new CamTreeDrag(Tree, DropMark, DropRows, DropOperation);
+        Tree.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.F2 && SelectedGroup() is { } id && _groupRows.TryGetValue(id, out CamGroupRow? row))
+            {
+                e.Handled = true;
+                row.BeginRename();
+            }
+        };
         CamTree.SetIcon(UpButton, "subir", "Mover para cima");
         CamTree.SetIcon(DownButton, "descer", "Mover para baixo");
     }
@@ -343,6 +418,7 @@ public partial class JobView
     private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes);
 
     private readonly Dictionary<int, OpView> _opViews = [];
+    private int _footerNotes;
 
     /// <summary>Linha da operação (<see cref="CamOpRow"/>); dentro dela, aberto só na escolhida: geometria, trajetória, bruto e avisos.</summary>
     private TreeViewItem OpNode(int i, MachineProfile? machine)
@@ -377,9 +453,10 @@ public partial class JobView
         DockPanel stock = CamTree.InfoRow("bruto", "Bruto:", "");
         AddStockChip(i, stock);
         item.Items.Add(Detail(stock));
-        var notes = new StackPanel { Spacing = 2, Margin = new Avalonia.Thickness(0, 2, 4, 4) };
+        var notes = new StackPanel { Spacing = 2, Margin = new Avalonia.Thickness(0, 2, 12, 4) };
         TreeViewItem notesItem = Detail(notes);
         item.Items.Add(notesItem);
+        _drag?.Attach(row.Handle, i);
         _opViews[i] = new OpView(item, row, notesItem, notes);
         return item;
 
@@ -425,7 +502,9 @@ public partial class JobView
         }
 
         ToolBank? bank = ActiveBank;
-        Warn("pending", ToolBankPick.Conflict(s, bank));
+        string? outside = CabinetErrors().FirstOrDefault(c => c.Index == i).Error; // trava o programa
+        Warn("bad", outside);
+        Warn("pending", outside is null ? ToolBankPick.Conflict(s, bank) : null);
         (string? error, string? check) = CamJobInfo.AdaptiveDepth(i, s, bank);
         Warn("bad", error);
         Warn("pending", check);
@@ -455,6 +534,7 @@ public partial class JobView
     /// <summary>Selo e avisos de cada operação (também quando o bruto por operação termina, sem refazer a árvore).</summary>
     private void ShowOpNotes()
     {
+        int total = 0;
         foreach ((int i, OpView view) in _opViews)
         {
             if (i >= _job.Operations.Count)
@@ -463,10 +543,13 @@ public partial class JobView
             }
 
             List<CamOpNote> notes = OpNotes(i);
+            total += notes.Count;
             view.Row.SetState(_job.Operations[i].Enabled, notes);
             CamOpRow.FillNotes(view.Notes, notes);
             view.NotesItem.IsVisible = notes.Count > 0;
         }
+
+        ShowFooter(_footerNotes = total);
     }
 
     /// <summary>Só a operação escolhida fica aberta.</summary>
@@ -477,6 +560,8 @@ public partial class JobView
         {
             view.Item.IsExpanded = i == selected;
         }
+
+        UpdateTreeButtons();
     }
 
     /// <summary>Linha da árvore em 240 px (comum com o torno: <see cref="CamShell.TreeRow"/>).</summary>
@@ -511,6 +596,7 @@ public partial class JobView
         }
 
         TotalTime.Text = CamTree.ShortTime(SumTime(Enumerable.Range(0, _job.Operations.Count)));
+        ShowFooter(_footerNotes);
         Timeline.Show(items, SelectedOp());
     }
 

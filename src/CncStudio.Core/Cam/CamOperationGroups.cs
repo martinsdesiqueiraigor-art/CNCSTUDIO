@@ -170,8 +170,8 @@ public static class CamOperationGroups
         }
     });
 
-    /// <summary>Arrastar e soltar sobre outra operação: entra antes dela, no mesmo grupo dela.</summary>
-    public static IReadOnlyList<int>? MoveBefore(CamJob job, int index, int target)
+    /// <summary>Arrastar e soltar sobre outra operação: entra antes dela (ou depois, com <paramref name="after"/>), no mesmo grupo dela.</summary>
+    public static IReadOnlyList<int>? MoveNextTo(CamJob job, int index, int target, bool after)
     {
         if (index == target || index < 0 || target < 0 || index >= job.Operations.Count || target >= job.Operations.Count)
         {
@@ -184,11 +184,11 @@ public static class CamOperationGroups
             int b = blocks.FindIndex(x => x.Items.Contains(target));
             if (blocks[b].Group is null)
             {
-                blocks.Insert(b, new Block(null, [index]));
+                blocks.Insert(after ? b + 1 : b, new Block(null, [index]));
             }
             else
             {
-                blocks[b].Items.Insert(blocks[b].Items.IndexOf(target), index);
+                blocks[b].Items.Insert(blocks[b].Items.IndexOf(target) + (after ? 1 : 0), index);
             }
         });
     }

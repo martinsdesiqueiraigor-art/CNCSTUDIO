@@ -45,6 +45,7 @@ public static class UiKit
         ["olho"] = "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
         ["olho-fechado"] = "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16",
         // árvore de operações (CAM-ARVORE-01)
+        ["chanfro"] = "M4 20V10l6-6h10M4 15L15 4",
         ["alca"] = "M9 5v.01M15 5v.01M9 12v.01M15 12v.01M9 19v.01M15 19v.01",
         ["pasta"] = "M3 6h6l2 2h10v11H3z",
         ["pasta-mais"] = "M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5",

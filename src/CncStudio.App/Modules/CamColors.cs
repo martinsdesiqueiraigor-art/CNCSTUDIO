@@ -79,6 +79,7 @@ public static class CamColors
     public static readonly IBrush PendingBrush = Brush.Parse(Pending);
     public static readonly IBrush PendingTextBrush = Brush.Parse(PendingText);
     public static readonly IBrush PendingBgBrush = Brush.Parse(PendingBg);
+    public static readonly IBrush OkBrush = Brush.Parse(Ok);
     public static readonly IBrush ErrorTextBrush = Brush.Parse(ErrorText);
 
     public static readonly Color SelectBgColor = Color.Parse(SelectBg);

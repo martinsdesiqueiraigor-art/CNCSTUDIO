@@ -90,15 +90,19 @@ public class CamOperationGroupsTests
     public void ArrastarEntraAntesDaLinhaOuNoComecoDoGrupo()
     {
         CamJob job = Job("[1: a b] [2: c d] e");
-        Assert.Equal([1, 2, 0, 3, 4], CamOperationGroups.MoveBefore(job, 0, 3)!);
+        Assert.Equal([1, 2, 0, 3, 4], CamOperationGroups.MoveNextTo(job, 0, 3, after: false)!);
         Assert.Equal("[1: b] [2: c a d] e", Text(job));
         CamOperationGroups.MoveToGroup(job, 4, 1);
         Assert.Equal("[1: e b] [2: c a d]", Text(job));
         CamOperationGroups.MoveToEnd(job, 0);
         Assert.Equal("[1: b] [2: c a d] e", Text(job));
-        CamOperationGroups.MoveBefore(job, 0, 4);
+        CamOperationGroups.MoveNextTo(job, 0, 4, after: false);
         Assert.Equal("[1:] [2: c a d] b e", Text(job));
-        Assert.Null(CamOperationGroups.MoveBefore(job, 2, 2));
+        CamOperationGroups.MoveNextTo(job, 3, 2, after: true);
+        Assert.Equal("[1:] [2: c a d b] e", Text(job)); // depois da última do grupo: fica no grupo
+        CamOperationGroups.MoveNextTo(job, 0, 4, after: true);
+        Assert.Equal("[1:] [2: a d b] e c", Text(job));
+        Assert.Null(CamOperationGroups.MoveNextTo(job, 2, 2, after: false));
         Assert.Null(CamOperationGroups.MoveToGroup(job, 0, 9));
     }
 
