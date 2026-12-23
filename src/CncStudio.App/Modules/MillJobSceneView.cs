@@ -50,6 +50,8 @@ public sealed class MillJobSceneView : Grid
     private readonly ToggleButton _rapidsChip = Toggle("Rápidos", "Mostra os rápidos G00 (amarelo).");
     private readonly ToggleButton _axesChip = Toggle("Eixos do zero", "Setas no zero da peça escolhido no cartão Zero (G5x da fixação): X vermelho, Y verde, Z azul. Só visualização: não verifica colisão nem simula.");
 
+    private readonly ToggleButton _drawingChip = Toggle("Desenho 2D", DrawingTip);
+    private const string DrawingTip = "Mostra os contornos do desenho por cima da peça.";
 
     // CAM-VISTA3D-01: legenda das cores da trajetória
     private readonly Border _legend = new()
@@ -167,6 +169,7 @@ public sealed class MillJobSceneView : Grid
         _bar.Children.Add(_pathChip);
         _bar.Children.Add(_rapidsChip);
         _bar.Children.Add(_axesChip);
+        _bar.Children.Add(_drawingChip);
 
         _stockChip.Flyout = Menu(
             ("Sólido", () => Set(_options with { Stock = StockDisplay.Solid }), () => _options.Stock == StockDisplay.Solid, null),
@@ -183,6 +186,7 @@ public sealed class MillJobSceneView : Grid
         _edgesChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Edges = _edgesChip.IsChecked == true });
         _pathChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Path = _pathChip.IsChecked == true });
         _rapidsChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Rapids = _rapidsChip.IsChecked == true });
+        _drawingChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Drawing = _drawingChip.IsChecked == true });
         _axesChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Axes = _axesChip.IsChecked == true });
         SyncChips();
     }
@@ -525,6 +529,9 @@ public sealed class MillJobSceneView : Grid
         _legendKeys.IsVisible = anyPath;
         _legendHint.IsVisible = !anyPath;
         _legendHint.Text = _shown.Count == 0 ? "Escolha uma operação para ver a trajetória dela." : "Sem trajetória: operação fora do programa ou que não gerou.";
+        bool canDraw = _part is not null && _contours.Count > 0;
+        _drawingChip.IsEnabled = canDraw;
+        ToolTip.SetTip(_drawingChip, canDraw ? DrawingTip : _contours.Count > 0 ? "Sem peça STEP, o desenho já é a peça (chip Peça)." : "O trabalho não tem desenho 2D.");
         bool hasStock = _stock is { SizeX: > 0, SizeY: > 0, SizeZ: > 0 };
         _stockChip.IsEnabled = hasStock;
         ToolTip.SetTip(_stockChip, hasStock ? "Como o bruto aparece. O 3D não remove material: a simulação fica no Casillas Code." : "Sem bruto completo: defina o bruto na Preparação.");
@@ -566,6 +573,7 @@ public sealed class MillJobSceneView : Grid
         _rapidsChip.IsEnabled = _options.Path;
         ToolTip.SetTip(_rapidsChip, _options.Path ? "Mostra os rápidos G00 (amarelo tracejado)." : "Ligue a Trajetória para ver os rápidos.");
         _axesChip.IsChecked = _options.Axes;
+        _drawingChip.IsChecked = _options.Drawing;
         _syncing = false;
     }
 
