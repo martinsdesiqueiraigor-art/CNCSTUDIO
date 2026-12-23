@@ -47,4 +47,7 @@ public enum SceneRole
 
     /// <summary>Entrada da ferramenta no material (rampa, hélice ou mergulho em avanço), separada do corte na vista 3D do Trabalho.</summary>
     EntryPath,
+
+    /// <summary>Faces da operação escolhida ou da seleção: opacas e desenhadas depois dos transparentes, para o véu do bruto e da peça não apagar a cor.</summary>
+    PaintedFace,
 }

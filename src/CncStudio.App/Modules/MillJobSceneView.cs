@@ -445,6 +445,15 @@ public sealed class MillJobSceneView : Grid
     /// <summary>Opacidade da peça transparente e do aramado da peça STEP (as arestas continuam desenhadas).</summary>
     private const float PartTransparentOpacity = 0.3f, PartWireOpacity = 0.06f;
 
+    /// <summary>
+    /// A luz do 3D lê a cor da malha como linear e clareia o resultado; convertida antes, a face sai na cor cheia, a mesma das linhas.
+    /// </summary>
+    private static uint Linear(uint rgb)
+    {
+        static uint One(uint c) => (uint)Math.Min(255, Math.Round(1.4 * 255 * Math.Pow(c / 255.0, 2.2))); // 1,4: o que a luz tira de uma face de topo
+        return (One((rgb >> 16) & 0xFF) << 16) | (One((rgb >> 8) & 0xFF) << 8) | One(rgb & 0xFF);
+    }
+
     private void Rebuild()
     {
         if (_failed)
@@ -491,12 +500,12 @@ public sealed class MillJobSceneView : Grid
             objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(), _partVersion, Point3.Origin, true));
             if (operation.Length > 0)
             {
-                objects.Add(new SceneObjectState(PartId + "/operacao", SceneRole.Fixture, part.Subset(operation).ToSolidMesh(_operationColor), _partVersion, Point3.Origin, true));
+                objects.Add(new SceneObjectState(PartId + "/operacao", SceneRole.PaintedFace, part.Subset(operation).ToSolidMesh(Linear(_operationColor)), _partVersion, Point3.Origin, true));
             }
 
             if (_selected.Length > 0)
             {
-                objects.Add(new SceneObjectState(PartId + "/selecao", SceneRole.Fixture, part.Subset(_selected).ToSolidMesh(0xFF9F1C), _partVersion, Point3.Origin, true));
+                objects.Add(new SceneObjectState(PartId + "/selecao", SceneRole.PaintedFace, part.Subset(_selected).ToSolidMesh(Linear(0xFF9F1C)), _partVersion, Point3.Origin, true));
             }
 
             Bounds3 b = scene.Bounds.Include(part.Bounds.Min).Include(part.Bounds.Max);

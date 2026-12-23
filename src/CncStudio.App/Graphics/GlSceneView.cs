@@ -436,9 +436,10 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uSunY, (float)(toEye.Y * 0.6 + toEye.X * 0.5));
         gl.Uniform1f(_uSunZ, 1f);
         float* model = stackalloc float[16];
-        bool blending = false;
-        // Opacos primeiro; o material transparente por último, misturado e sem escrever a profundidade
-        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => snapshot.OpacityOf(o.Role) < 1f))
+        bool blending = false, clearedForPaint = false;
+        // Opacos primeiro; depois o material transparente, misturado e sem escrever a profundidade; as faces pintadas por último, por
+        // cima do véu dos transparentes (os opacos na frente continuam tapando)
+        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => o.Role == SceneRole.PaintedFace ? 2 : snapshot.OpacityOf(o.Role) < 1f ? 1 : 0))
         {
             bool hidden = (o.Role == SceneRole.Material && !ShowSolid) || (o.Role is SceneRole.Tool or SceneRole.Holder && !ShowTool);
             if (!o.Visible || hidden || !_meshes.TryGetValue(o.Id, out GpuMesh? gpu) || gpu.IndexCount == 0)
@@ -453,6 +454,20 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
                 _blendFunc(SrcAlpha, OneMinusSrcAlpha);
                 gl.DepthMask(0);
                 blending = true;
+            }
+
+            if (opacity >= 1f && blending)
+            {
+                gl.Disable(Blend);
+                gl.DepthMask(1);
+                blending = false;
+            }
+
+            // Peça transparente: a face pintada aparece inteira, mesmo com sobra de material ou outra face na frente
+            if (o.Role == SceneRole.PaintedFace && !clearedForPaint && snapshot.PartOpacity < 1f)
+            {
+                gl.Clear(DepthBit);
+                clearedForPaint = true;
             }
 
             gl.Uniform1f(_uOpacity, blending ? opacity : 1f);

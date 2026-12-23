@@ -112,4 +112,12 @@ public class CamOperationPathsTests
         Assert.True(CamViewOptions.Parse((CamViewOptions.Default with { Drawing = true }).ToText()).Drawing);
         Assert.False(CamViewOptions.Parse("eixos=1").Drawing);
     }
+
+    [Fact]
+    public void Face_pintada_e_opaca_mesmo_com_bruto_e_peca_transparentes()
+    {
+        SceneSnapshot scene = CamJobScene.BuildResolved(null, [], null, CamViewOptions.Default) with { MaterialOpacity = 0.3f, PartOpacity = 0.3f };
+        Assert.Equal(1f, scene.OpacityOf(SceneRole.PaintedFace));
+        Assert.True(SceneSnapshot.RotatesWithTable(SceneRole.PaintedFace));
+    }
 }
