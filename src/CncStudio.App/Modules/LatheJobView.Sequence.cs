@@ -45,6 +45,7 @@ public partial class LatheJobView
         CamShell.StyleTabs(_centerTabs, tab);
         ProfileArea.IsVisible = tab == 0;
         SequenceView.IsVisible = tab == 1;
+        ViewBar.IsVisible = tab == 0;
         if (tab == 1)
         {
             BuildSequence();

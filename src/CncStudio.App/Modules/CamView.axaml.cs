@@ -220,6 +220,19 @@ public partial class CamView : UserControl
         set => JobPanel.SaveViewOptions = value;
     }
 
+    /// <summary>Escolhas guardadas dos botões do Perfil e do 3D do Trabalho torno (texto do config).</summary>
+    public string LatheViewOptions
+    {
+        set => LatheJobPanel.ViewOptions = value;
+    }
+
+    /// <summary>Guarda as escolhas dos botões do Perfil e do 3D do Trabalho torno.</summary>
+    public Action<string>? SaveLatheViewOptions
+    {
+        get => LatheJobPanel.SaveViewOptions;
+        set => LatheJobPanel.SaveViewOptions = value;
+    }
+
     /// <summary>Guarda as larguras depois de arrastar uma divisória do Trabalho (fresa ou torno); a outra tela acompanha.</summary>
     public Action<double, double>? SaveJobPanes
     {

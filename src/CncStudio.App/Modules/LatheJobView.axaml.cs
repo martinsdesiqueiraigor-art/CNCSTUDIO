@@ -35,6 +35,7 @@ public partial class LatheJobView : UserControl
         _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick, minButtonWidth: 58, opsMenu: true));
         BuildBankSelector();
         BuildCenterTabs();
+        InitView();
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1);
         PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
@@ -611,6 +612,7 @@ public partial class LatheJobView : UserControl
         int? keepOp = keep ? SelectedOp() : op;
         string? keepTag = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: not "op" } t ? t.Kind : null;
         _busy = true;
+        CamOperationGroups.AssignColors(_job); // CAM-TORNO-PADRAO-01: a cor fica na operação
         try
         {
             NameBox.Text = _job.Name;
@@ -633,6 +635,7 @@ public partial class LatheJobView : UserControl
         bool blocked = BankBlocked;
         Output.Text = _build.Ok && !blocked ? _build.Program : "";
         StartTimes();
+        StartTimeline();
         bool gcode = _build.Ok && _build.Program.Length > 0 && !blocked;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.Text = gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : blocked ? "Código CNC: não gerado (operação sem ferramenta completa do banco; veja a barra)" : "Código CNC: não gerado";
@@ -909,7 +912,7 @@ public partial class LatheJobView : UserControl
         });
         var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
         lead.Children.Add(CamShell.Badge(mark, kind));
-        lead.Children.Add(Square(OpColor(spec)));
+        lead.Children.Add(Square("#" + OpColor(i).ToString("X6", CultureInfo.InvariantCulture)));
         lead.Children.Add(UiKit.Icon(OpIcon(spec), CamColors.Muted, 15));
         string tip = LatheJobInfo.OpTitle(i, spec) + "\n" + st.Text;
         // o T da ferramenta já vem no título ("2 · DESBASTE EXTERNO — T1 ..."); a linha de baixo é a do tempo estimado
@@ -924,20 +927,6 @@ public partial class LatheJobView : UserControl
     {
         Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(2), Background = Avalonia.Media.Brush.Parse(color),
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-    };
-
-    /// <summary>Cor do tipo da operação (paleta das telas do torno no quadro).</summary>
-    private static string OpColor(LatheOperationSpec s) => s.Kind switch
-    {
-        LatheOpKind.Facing => "#3BC97C",
-        LatheOpKind.Turning when s.IsInternal => "#FF7B72",
-        LatheOpKind.Turning when s.Turning is { Rough: false } => "#36A7FF",
-        LatheOpKind.Turning => "#F28A22",
-        LatheOpKind.Grooving => "#F5B749",
-        LatheOpKind.Threading => "#E066FF",
-        LatheOpKind.Drilling => "#56D4DD",
-        LatheOpKind.FaceGrooving => "#C792EA",
-        _ => "#9AA3AE",
     };
 
     private void UpdatePreview()

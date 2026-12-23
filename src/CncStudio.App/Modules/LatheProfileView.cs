@@ -3,16 +3,31 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Scene;
 
 namespace CncStudio.App.Modules;
 
 /// <summary>TORNO-PERFIL-01: o que a operação escolhida mostra no desenho (trechos, limites de Z e área de corte).</summary>
 public sealed record LatheProfileSelection(LatheContourKind Kind, int From, int To, double? ZFront, double? ZBack, IReadOnlyList<Point2>? Area);
 
+/// <summary>CAM-TORNO-PADRAO-01: linha da superfície (ou área cheia do volume) de uma operação, na cor dela.</summary>
+public sealed record LathePaint(IReadOnlyList<Point2> Points, uint Color, bool Filled);
+
+/// <summary>
+/// CAM-TORNO-PADRAO-01: o que o Perfil mostra das operações: regiões pintadas e trajetórias. <paramref name="Extent"/>: pontos de avanço de
+/// todas as operações, para o desenho não mudar de tamanho a cada escolha.
+/// </summary>
+public sealed record LatheProfileOperations(IReadOnlyList<LathePaint> Paint, IReadOnlyList<IReadOnlyList<Point2>> Cut, IReadOnlyList<IReadOnlyList<Point2>> Entry,
+    IReadOnlyList<IReadOnlyList<Point2>> Rapid, IReadOnlyList<Point2> Extent)
+{
+    public static LatheProfileOperations None { get; } = new([], [], [], [], []);
+}
+
 /// <summary>
 /// TORNO-PERFIL-01: meia seção do torno como as telas Torno-Trabalho e Torno-Operacao do quadro: contorno de fora (azul), furo
-/// (verde), face (lilás), bruto tracejado; percursos das outras operações apagados e o da escolhida em destaque; trechos escolhidos
-/// em laranja grosso com início e fim, limites de Z tracejados e a área de corte em laranja claro. Clique num trecho = SegmentClicked.
+/// (verde), face (lilás), bruto tracejado; trechos escolhidos com início e fim, limites de Z tracejados e a área de corte. Clique num
+/// trecho = SegmentClicked. CAM-TORNO-PADRAO-01: o que a operação escolhida cortou na cor dela e só a trajetória dela (corte azul,
+/// entrada verde, rápido amarelo tracejado), como na fresa.
 /// </summary>
 public sealed class LatheProfileView : Control
 {
@@ -24,11 +39,11 @@ public sealed class LatheProfileView : Control
     private static readonly Color Limit = Color.Parse("#F5B26B");
     private static readonly IPen AxisPen = new Pen(new SolidColorBrush(Color.Parse("#8A939E")), 1, new DashStyle([10, 4, 2, 4], 0));
     private static readonly IPen StockPen = new Pen(new SolidColorBrush(Stock), 1, new DashStyle([6, 4], 0));
-    private static readonly IPen FadedPen = new Pen(new SolidColorBrush(Color.Parse("#FFB347"), 0.3), 1.1);
-    private static readonly IPen ActivePen = new Pen(new SolidColorBrush(Color.Parse("#FFB347")), 1.5);
-    private static readonly IPen ChosenPen = new Pen(new SolidColorBrush(Chosen), 4);
     private static readonly IPen LimitPen = new Pen(new SolidColorBrush(Limit), 1, new DashStyle([4, 4], 0));
-    private static readonly IBrush AreaBrush = new SolidColorBrush(Chosen, 0.18);
+    private static readonly Color Cut = Of(ScenePalette.Realistic.FeedPath), Entry = Of(ScenePalette.Realistic.EntryPath), Rapid = Of(ScenePalette.Realistic.RapidPath);
+    private static readonly IPen CutPen = new Pen(new SolidColorBrush(Cut), 1.5);
+    private static readonly IPen EntryPen = new Pen(new SolidColorBrush(Entry), 2);
+    private static readonly IPen RapidPen = new Pen(new SolidColorBrush(Rapid), 1.2, new DashStyle([5, 4], 0));
     private static readonly Color Chuck = Color.Parse("#6B6F78");
     private static readonly Color Gap = Color.Parse("#F5C04A");
     private static readonly Color Parting = Color.Parse("#E5534B");
@@ -48,7 +63,8 @@ public sealed class LatheProfileView : Control
     private static readonly Color RestColor = Color.Parse("#F0A040");
     private static readonly IPen RestLinePen = new Pen(new SolidColorBrush(RestColor), 2, new DashStyle([3, 2], 0));
     private static readonly IPen RestHatchPen = new Pen(new SolidColorBrush(RestColor, 0.9), 1);
-    private IReadOnlyList<List<Point2>> _faded = [], _active = [];
+    private LatheProfileOperations _ops = LatheProfileOperations.None;
+    private Color _chosen = Chosen;
     private LatheProfileSelection? _sel;
     private double _minX, _minY, _scale, _ox, _oy;
     private bool _mapped;
@@ -61,15 +77,24 @@ public sealed class LatheProfileView : Control
         Cursor = new Cursor(StandardCursorType.Hand);
     }
 
-    public void Set(LatheProfile? outside, LatheProfile? bore, LatheProfile? face, LatheJobStock? stock, IReadOnlyList<List<Point2>> fadedPaths, IReadOnlyList<List<Point2>> activePaths, LatheProfileSelection? sel)
+    public void Set(LatheProfile? outside, LatheProfile? bore, LatheProfile? face, LatheJobStock? stock, LatheProfileSelection? sel)
     {
-        (_outside, _bore, _face, _faded, _active, _sel) = (outside, bore, face, fadedPaths, activePaths, sel);
+        (_outside, _bore, _face, _sel) = (outside, bore, face, sel);
         _stockR = stock?.Diameter / 2;
         _stockInnerR = stock is { Tube: true, InnerDiameter: { } inner } ? inner / 2 : null;
         _stockFront = stock?.FaceZ ?? outside?.Start.X;
         _stockBack = stock?.Length is { } len && _stockFront is { } f ? f - len : outside?.End.X;
         InvalidateVisual();
     }
+
+    /// <summary>CAM-TORNO-PADRAO-01: regiões pintadas e trajetórias a mostrar; <paramref name="chosen"/> é a cor da operação escolhida.</summary>
+    public void SetOperations(LatheProfileOperations operations, uint? chosen)
+    {
+        (_ops, _chosen) = (operations, chosen is { } c ? Of(c) : Chosen);
+        InvalidateVisual();
+    }
+
+    private static Color Of(uint rgb) => Color.FromUInt32(0xFF000000 | rgb);
 
     /// <summary>
     /// TORNO-PERFIL-02: castanha (cinza, altura ilustrativa) da frente até o comprimento preso (sem ele, até o fim do bruto), folga
@@ -145,7 +170,7 @@ public sealed class LatheProfileView : Control
             }
         }
 
-        pts.AddRange(_faded.SelectMany(l => l));
+        pts.AddRange(_ops.Extent);
         if (_stockR is { } sr && _stockFront is { } sf && _stockBack is { } sb)
         {
             pts.Add(new Point2(sf, sr));
@@ -188,7 +213,7 @@ public sealed class LatheProfileView : Control
         // área de corte (embaixo de tudo)
         if (_sel?.Area is { Count: > 2 } area)
         {
-            context.DrawGeometry(AreaBrush, null, Poly([.. area.Select(Map)], true));
+            context.DrawGeometry(new SolidColorBrush(_chosen, 0.18), null, Poly([.. area.Select(Map)], true));
         }
 
         if (_stockR is { } r && _stockFront is { } front && _stockBack is { } back)
@@ -234,26 +259,22 @@ public sealed class LatheProfileView : Control
             }
         }
 
-        foreach (List<Point2> line in _faded)
+        // volume tirado, por baixo dos contornos
+        foreach (IGrouping<uint, LathePaint> g in _ops.Paint.Where(p => p.Filled).GroupBy(p => p.Color))
         {
-            context.DrawGeometry(null, FadedPen, Poly([.. line.Select(Map)], false));
+            context.DrawGeometry(new SolidColorBrush(Of(g.Key), 0.55), null, Many(g.Select(p => p.Points), Map, closed: true));
         }
 
         DrawContour(context, _outside, Outside, Map);
         DrawContour(context, _bore, Bore, Map);
         DrawContour(context, _face, Face, Map);
 
-        foreach (List<Point2> line in _active)
-        {
-            context.DrawGeometry(null, ActivePen, Poly([.. line.Select(Map)], false));
-        }
-
         if (_sel is { } sel && (sel.Kind == LatheContourKind.Bore ? _bore : _outside) is { } c && sel.From >= 1 && sel.To <= c.Segments.Count && sel.From <= sel.To)
         {
             var chosen = c.Segments.Skip(sel.From - 1).Take(sel.To - sel.From + 1).SelectMany(s => s.Sample(0.05)).ToList();
-            context.DrawGeometry(null, ChosenPen, Poly([.. chosen.Select(Map)], false));
-            Dot(context, Map(chosen[0]), "início");
-            Dot(context, Map(chosen[^1]), "fim");
+            context.DrawGeometry(null, new Pen(new SolidColorBrush(_chosen), 4), Poly([.. chosen.Select(Map)], false));
+            Dot(context, Map(chosen[0]), "início", _chosen);
+            Dot(context, Map(chosen[^1]), "fim", _chosen);
             foreach ((double? z, string name) in new[] { (sel.ZFront, "Z frente"), (sel.ZBack, "Z trás") })
             {
                 if (z is { } zv)
@@ -264,6 +285,16 @@ public sealed class LatheProfileView : Control
                 }
             }
         }
+
+        // superfície que a operação deixou, na cor dela, e a trajetória por cima
+        foreach (IGrouping<uint, LathePaint> g in _ops.Paint.Where(p => !p.Filled).GroupBy(p => p.Color))
+        {
+            context.DrawGeometry(null, new Pen(new SolidColorBrush(Of(g.Key)), 5, lineCap: PenLineCap.Round), Many(g.Select(p => p.Points), Map, closed: false));
+        }
+
+        context.DrawGeometry(null, CutPen, Many(_ops.Cut, Map, closed: false));
+        context.DrawGeometry(null, RapidPen, Many(_ops.Rapid, Map, closed: false));
+        context.DrawGeometry(null, EntryPen, Many(_ops.Entry, Map, closed: false));
 
         foreach (LatheRestArea restArea in _rest)
         {
@@ -293,6 +324,7 @@ public sealed class LatheProfileView : Control
             ("castanha (altura ilustrativa)", Chuck, jawShown), ($"folga mínima {(_clearance is { } g ? Fmt(g) : "")} mm", Gap, jawShown && _clearance is > 0),
             ("faixa do sangramento", Parting, _parting is not null && _stockR is not null),
             ("resto (a pastilha não alcança)", RestColor, _rest.Count > 0),
+            ("corte", Cut, _ops.Cut.Count > 0), ("entrada", Entry, _ops.Entry.Count > 0), ("rápido", Rapid, _ops.Rapid.Count > 0),
         })
         {
             if (!show)
@@ -387,9 +419,9 @@ public sealed class LatheProfileView : Control
         context.DrawGeometry(null, pen, Poly([.. p.Segments.SelectMany(s => s.Sample(0.05)).Select(map)], false));
     }
 
-    private static void Dot(DrawingContext context, Point at, string text)
+    private static void Dot(DrawingContext context, Point at, string text, Color color)
     {
-        context.DrawEllipse(new SolidColorBrush(Chosen), null, at, 6, 6);
+        context.DrawEllipse(new SolidColorBrush(color), null, at, 6, 6);
         Label(context, text, new Point(at.X, at.Y - 24), Limit, center: true);
     }
 
@@ -400,6 +432,26 @@ public sealed class LatheProfileView : Control
     }
 
     private static string Fmt(double v) => (Math.Abs(v) < 5e-4 ? 0 : v).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")).Replace("-", "−", StringComparison.Ordinal);
+
+    /// <summary>Várias linhas (ou áreas) num desenho só.</summary>
+    private static StreamGeometry Many(IEnumerable<IReadOnlyList<Point2>> lines, Func<Point2, Point> map, bool closed)
+    {
+        var geometry = new StreamGeometry();
+        using StreamGeometryContext g = geometry.Open();
+        g.SetFillRule(FillRule.NonZero);
+        foreach (IReadOnlyList<Point2> line in lines.Where(l => l.Count > 1))
+        {
+            g.BeginFigure(map(line[0]), closed);
+            foreach (Point2 p in line.Skip(1))
+            {
+                g.LineTo(map(p));
+            }
+
+            g.EndFigure(closed);
+        }
+
+        return geometry;
+    }
 
     private static StreamGeometry Poly(List<Point> points, bool closed)
     {

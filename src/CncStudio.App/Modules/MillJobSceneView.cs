@@ -610,7 +610,7 @@ public sealed class MillJobSceneView : Grid
         _syncing = false;
     }
 
-    private static MenuFlyout Menu(params (string Text, Action Pick, Func<bool> Current, Func<string?>? DisabledTip)[] items)
+    internal static MenuFlyout Menu(params (string Text, Action Pick, Func<bool> Current, Func<string?>? DisabledTip)[] items)
     {
         var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         var entries = new List<(MenuItem Item, Func<bool> Current, string Text, Func<string?>? DisabledTip)>();
@@ -638,7 +638,7 @@ public sealed class MillJobSceneView : Grid
         return flyout;
     }
 
-    private static StackPanel LegendKey(string text, uint color, bool dashed) => new()
+    internal static StackPanel LegendKey(string text, uint color, bool dashed) => new()
     {
         Orientation = Orientation.Horizontal,
         Spacing = 5,
@@ -653,7 +653,7 @@ public sealed class MillJobSceneView : Grid
         },
     };
 
-    private static Button Chip() => new()
+    internal static Button Chip() => new()
     {
         Padding = new Thickness(10, 3),
         MinHeight = 26,
@@ -679,7 +679,7 @@ public sealed class MillJobSceneView : Grid
         return t;
     }
 
-    private static ToggleButton Toggle(string text, string tip)
+    internal static ToggleButton Toggle(string text, string tip)
     {
         var t = new ToggleButton
         {

@@ -219,6 +219,9 @@ public sealed class AppSettings
     /// <summary>Chips do 3D do Trabalho fresa (texto de CamViewOptions; vazio = padrões). Preferência local, fora do trabalho.</summary>
     public string CamView3D { get; set; } = "";
 
+    /// <summary>CAM-TORNO-PADRAO-01: botões do Perfil e do 3D do Trabalho torno (texto de LatheViewOptions; vazio = padrões). Preferência local.</summary>
+    public string CamLatheView { get; set; } = "";
+
     /// <summary>Bruto por operação no Trabalho fresa (CAM-STOCK-02): calcula e mostra o bruto depois de cada operação. Preferência local, fora do trabalho.</summary>
     public bool CamStockSteps { get; set; } = true;
 

@@ -96,7 +96,11 @@
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
           <!-- TORNO-PERFIL-02 F4: abas Perfil e Sequência no centro das Operações -->
-          <StackPanel x:Name="CenterTabs" Orientation="Horizontal" Spacing="2" Margin="8,6,8,0" />
+          <Grid ColumnDefinitions="Auto,*">
+            <StackPanel x:Name="CenterTabs" Orientation="Horizontal" Spacing="2" Margin="8,6,8,0" VerticalAlignment="Top" />
+            <!-- CAM-TORNO-PADRAO-01: o que pintar e a trajetória, no Perfil e no 3D -->
+            <modules:LatheViewBar x:Name="ViewBar" Grid.Column="1" HorizontalAlignment="Right" Margin="0,6,8,4" />
+          </Grid>
           <ScrollViewer x:Name="SequenceView" Grid.Row="1" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="SequencePanel" Margin="10,8,10,10" Spacing="6" />
           </ScrollViewer>
