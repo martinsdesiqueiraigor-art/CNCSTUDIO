@@ -423,7 +423,7 @@ public partial class LatheJobView : UserControl
         }
 
         var dialog = new ConfirmDialog(JobSavedText.Question(_job.Name, opening), ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
-        int? answer = await dialog.ShowDialog<int?>(owner);
+        int? answer = await dialog.AskAsync(owner);
         return answer switch
         {
             0 => await SaveJob(),
@@ -504,7 +504,7 @@ public partial class LatheJobView : UserControl
     {
         Snap();
         _job.Operations[index] = _job.Operations[index] with { Enabled = enabled };
-        Refresh(op: index, props: false);
+        Refresh(op: index); // a árvore passa para esta operação: Propriedades também
     }
 
     private static string OpIcon(LatheOperationSpec s) => s.Kind switch
@@ -535,7 +535,7 @@ public partial class LatheJobView : UserControl
         if (_job.Operations.Count > 0 && TopLevel.GetTopLevel(this) is Window owner)
         {
             var dialog = new ConfirmDialog($"O Trabalho torno já tem {_job.Operations.Count} operações. Trocar pelas {operations.Count} do plano sugerido?", ["Trocar", "Cancelar"], defaultButton: 1, cancelButton: 1);
-            if (await dialog.ShowDialog<int?>(owner) != 0)
+            if (await dialog.AskAsync(owner) != 0)
             {
                 return false;
             }

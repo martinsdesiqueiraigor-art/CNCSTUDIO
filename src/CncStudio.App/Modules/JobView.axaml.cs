@@ -507,7 +507,7 @@ public partial class JobView : UserControl
         }
 
         var dialog = new ConfirmDialog(JobSavedText.Question(_job.Name, opening), ["Salvar", "Não salvar", "Cancelar"], defaultButton: 0, cancelButton: 2);
-        int? answer = await dialog.ShowDialog<int?>(owner);
+        int? answer = await dialog.AskAsync(owner);
         return answer switch
         {
             0 => await SaveJob(),
