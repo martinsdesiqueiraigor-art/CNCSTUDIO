@@ -234,7 +234,7 @@ public static class CamJobScene
     }
 
     /// <summary>Traço do rápido: a maior medida da cena dividida por 60, entre 0,5 e 10 mm.</summary>
-    private static double DashLength(Bounds3 bounds) =>
+    internal static double DashLength(Bounds3 bounds) =>
         bounds.IsEmpty ? 2 : Math.Clamp(Math.Max(bounds.SizeX, Math.Max(bounds.SizeY, bounds.SizeZ)) / 60, 0.5, 10);
 
     /// <summary>Tamanho das setas do zero: um quarto da maior medida da cena, entre 10 e 100 mm.</summary>

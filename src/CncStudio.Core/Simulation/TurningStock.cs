@@ -83,6 +83,22 @@ public sealed class TurningStock
         public (float[] In, float[] Out, ushort[] Tool)? Gaps { get; init; }
     }
 
+    /// <summary>CAM-TORNO-PADRAO-01: outra barra igual (mesmas fatias) com o perfil dado, para desenhar um instante sem mexer nesta.</summary>
+    internal TurningStock CopyWith(Snapshot snapshot)
+    {
+        var copy = new TurningStock(this);
+        copy.Restore(snapshot);
+        return copy;
+    }
+
+    private TurningStock(TurningStock from)
+    {
+        (MinZ, SliceLength, Slices, Section) = (from.MinZ, from.SliceLength, from.Slices, from.Section);
+        (_initialOuter, _initialInner) = (from._initialOuter, from._initialInner);
+        (_outer, _inner, _gapIn, _gapOut) = (new float[Slices], new float[Slices], new float[Slices], new float[Slices]);
+        (_outerTool, _innerTool, _gapTool) = (new ushort[Slices], new ushort[Slices], new ushort[Slices]);
+    }
+
     /// <summary>Cópia do perfil atual, para voltar a ele sem refazer o corte.</summary>
     public Snapshot TakeSnapshot() =>
         new((float[])_outer.Clone(), (float[])_inner.Clone(), (ushort[])_outerTool.Clone(), (ushort[])_innerTool.Clone())

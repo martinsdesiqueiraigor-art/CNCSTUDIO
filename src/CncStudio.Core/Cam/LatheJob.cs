@@ -15,9 +15,31 @@ public sealed record LatheDrillSpec(double TopZ, double BottomZ, double Peck, do
 /// Operação do Trabalho de torno: só os <b>parâmetros</b>. O percurso e o programa são gerados de novo por <see cref="LatheJobBuilder"/>.
 /// Só o campo do <see cref="Kind"/> escolhido é usado. <see cref="SafeDiameter"/>: Ø seguro para a troca de ferramenta.
 /// </summary>
-public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool)
+public sealed record LatheOperationSpec(LatheOpKind Kind, LatheTool Tool) : ICamTreeOperation<LatheOperationSpec>
 {
     public bool Enabled { get; init; } = true;
+
+    /// <summary>CAM-TORNO-PADRAO-01: grupo da árvore (<see cref="CamOperationGroup.Id"/>); null = solta. Só organiza.</summary>
+    public int? Group { get; init; }
+
+    /// <summary>CAM-TORNO-PADRAO-01: cor da operação na árvore, no Perfil e no 3D; null = ainda sem cor.</summary>
+    public int? Color { get; init; }
+
+    /// <summary>
+    /// Cor de cada tipo, na mesma lista da fresa: faceamento, externo (contorno), interno (mandrilamento), furação, rosca, canais (ranhura)
+    /// e sangramento (gravação, que o torno não tem).
+    /// </summary>
+    int ICamTreeOperation<LatheOperationSpec>.KindColor => Kind switch
+    {
+        LatheOpKind.Facing => 0,
+        LatheOpKind.Turning => IsInternal ? 8 : 2,
+        LatheOpKind.Drilling => 3,
+        LatheOpKind.Threading => 4,
+        LatheOpKind.Grooving or LatheOpKind.FaceGrooving => 7,
+        _ => 9,
+    };
+
+    LatheOperationSpec ICamTreeOperation<LatheOperationSpec>.WithTree(bool enabled, int? group, int? color) => this with { Enabled = enabled, Group = group, Color = color };
 
     public string Label { get; init; } = "";
 
@@ -118,7 +140,7 @@ public sealed record LatheJobStock(double? Diameter = null, double? Length = nul
 /// Trabalho (Job) de torno do CAM: perfil da peça (Z × raio), comando, números do programa e as operações em ordem.
 /// É o que se salva e se abre; o programa nasce dele (<see cref="LatheJobBuilder"/>).
 /// </summary>
-public sealed class LatheJob
+public sealed class LatheJob : ICamTreeJob<LatheOperationSpec>
 {
     public const int CurrentVersion = 1;
 
@@ -163,6 +185,50 @@ public sealed class LatheJob
     public LatheFixation? Fixation { get; set; }
 
     public List<LatheOperationSpec> Operations { get; } = [];
+
+    /// <summary>CAM-TORNO-PADRAO-01: grupos da árvore, como na fresa. Vazio = operações soltas. O CAM nunca cria grupo sozinho.</summary>
+    public List<CamOperationGroup> Groups { get; } = [];
+
+    /// <summary>
+    /// CAM-TORNO-PADRAO-01: faz uma mudança de lugar de <see cref="CamOperationGroups"/>, mas só se o sangramento continuar por último
+    /// (TORNO-T3): senão volta tudo e <paramref name="error"/> diz o motivo. Devolve a nova ordem, ou null se nada mudou.
+    /// </summary>
+    public IReadOnlyList<int>? Reorder(Func<LatheJob, IReadOnlyList<int>?> move, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(move);
+        error = null;
+        LatheOperationSpec[] operations = [.. Operations];
+        CamOperationGroup[] groups = [.. Groups];
+        IReadOnlyList<int>? order = move(this);
+        bool afterParting = LatheParting.FirstAfterParting(Operations) is not null && LatheParting.FirstAfterParting(operations) is null;
+        if (order is not null && !afterParting)
+        {
+            return order;
+        }
+
+        Operations.Clear();
+        Operations.AddRange(operations);
+        Groups.Clear();
+        Groups.AddRange(groups);
+        error = afterParting ? LatheParting.LastOperation : null;
+        return null;
+    }
+
+    /// <summary>
+    /// CAM-TORNO-PADRAO-01: ▲ ▼ da aba Sequência: troca a operação com a vizinha. Usa os mesmos passos da árvore; o passo que só entra ou
+    /// sai de um grupo, sem trocar a ordem, não conta.
+    /// </summary>
+    public IReadOnlyList<int>? StepInOrder(int index, int delta, out string? error) => Reorder(job =>
+    {
+        IReadOnlyList<int>? order;
+        do
+        {
+            order = CamOperationGroups.Step(job, index, delta);
+        }
+        while (order is not null && order[index] == index);
+
+        return order;
+    }, out error);
 
     /// <summary>
     /// TORNO-PERFIL-01: contorno que a operação de torneamento usa: externo = <see cref="Profile"/>; interno = <see cref="Bore"/>.
@@ -241,8 +307,7 @@ public sealed class LatheJob
             return -1;
         }
 
-        Operations.Insert(index + 1, Operations[index]);
-        return index + 1;
+        return CamOperationGroups.Duplicate(this, index); // a cópia fica no mesmo grupo e ganha cor própria
     }
 
     /// <summary>Confere o que não depende dos números do corte. Lista vazia = estrutura boa.</summary>
