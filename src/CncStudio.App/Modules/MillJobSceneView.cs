@@ -10,6 +10,7 @@ using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Geometry;
+using CncStudio.Core.Rendering;
 using CncStudio.Core.Scene;
 using CncStudio.Core.Trajectory;
 
@@ -360,13 +361,18 @@ public sealed class MillJobSceneView : Grid
     private int[] _operationFaces = [];
     private float[] _operationLines = [];
     private uint _operationColor;
+    private SolidMesh? _region;
+    private Point3 _regionZero;
 
     /// <summary>
-    /// CAM-VISTA3D-01: geometria da operação escolhida, na cor dela: triângulos da peça STEP e linhas (arestas ou contornos do desenho).
+    /// CAM-VISTA3D-01: o que pintar da operação escolhida, na cor dela: a região de onde ela tirou material (<paramref name="region"/>, no
+    /// referencial do programa, levada ao do desenho por <paramref name="zero"/>), triângulos da peça STEP e linhas (arestas ou contornos).
     /// Vale no próximo <see cref="SetPart"/>.
     /// </summary>
-    public void SetOperation(IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, uint color)
+    public void SetOperation(IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, uint color, SolidMesh? region = null, Point3 zero = default)
     {
+        _region = region;
+        _regionZero = zero;
         _operationFaces = [.. triangles];
         _operationLines = Segments(lines);
         _operationColor = color;
@@ -448,7 +454,7 @@ public sealed class MillJobSceneView : Grid
     /// <summary>
     /// A luz do 3D lê a cor da malha como linear e clareia o resultado; convertida antes, a face sai na cor cheia, a mesma das linhas.
     /// </summary>
-    private static uint Linear(uint rgb)
+    internal static uint Linear(uint rgb)
     {
         static uint One(uint c) => (uint)Math.Min(255, Math.Round(1.4 * 255 * Math.Pow(c / 255.0, 2.2))); // 1,4: o que a luz tira de uma face de topo
         return (One((rgb >> 16) & 0xFF) << 16) | (One((rgb >> 8) & 0xFF) << 8) | One(rgb & 0xFF);
@@ -519,6 +525,11 @@ public sealed class MillJobSceneView : Grid
             {
                 scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _edgeLines, 0xFF9F1C)] };
             }
+        }
+
+        if (_region is { } region)
+        {
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState("operacao/regiao", SceneRole.PaintedFace, region, 0, new(_regionZero.X, _regionZero.Y, _regionZero.Z), true)] };
         }
 
         if (_operationLines.Length > 0)

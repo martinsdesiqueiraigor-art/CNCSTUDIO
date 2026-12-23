@@ -463,8 +463,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
                 blending = false;
             }
 
-            // Peça transparente: a face pintada aparece inteira, mesmo com sobra de material ou outra face na frente
-            if (o.Role == SceneRole.PaintedFace && !clearedForPaint && snapshot.PartOpacity < 1f)
+            // Peça ou bruto transparente: a face pintada aparece inteira, mesmo com sobra de material ou outra face na frente
+            if (o.Role == SceneRole.PaintedFace && !clearedForPaint && (snapshot.PartOpacity < 1f || snapshot.MaterialOpacity < 1f))
             {
                 gl.Clear(DepthBit);
                 clearedForPaint = true;

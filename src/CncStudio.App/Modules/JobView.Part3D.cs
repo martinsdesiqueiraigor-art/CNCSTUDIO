@@ -325,7 +325,17 @@ public partial class JobView
     /// <summary>Peça e seleção no 3D do Trabalho.</summary>
     private void ShowPartInScene()
     {
-        Scene3D.SetOperation(SelectedOpTriangles(), SelectedOpLines(), CamColors.OperationColor(SelectedOp() ?? 0));
+        // a operação pinta a região de onde tirou material; a linha de geometria (ou o bruto por operação desligado) pinta a face ou a aresta
+        uint color = CamColors.OperationColor(SelectedOp() ?? 0);
+        if (SelectedGeometry() is null && SelectedRegion() is { } region)
+        {
+            Scene3D.SetOperation([], [], color, region, CamJobZero.Position(_job) ?? default);
+        }
+        else
+        {
+            Scene3D.SetOperation(SelectedOpTriangles(), SelectedOpLines(), color);
+        }
+
         if (_partMesh is { } m && _job.PartStep?.Path == m.Path)
         {
             int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Concat(HoverParts().Triangles).Distinct()] : [];

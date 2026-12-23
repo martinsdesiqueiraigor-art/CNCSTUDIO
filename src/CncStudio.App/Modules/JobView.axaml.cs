@@ -105,13 +105,6 @@ public partial class JobView : UserControl
                 ShowSelectedPath();
             }
 
-            // linha de Geometria (só leitura): a seleção volta para a operação dona
-            if (!_busy && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "geo" } geoTag)
-            {
-                Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == geoTag.Index);
-                return;
-            }
-
             if (!_busy)
             {
                 // Zero da fixação: o lugar dele é o cartão Zero da Preparação
@@ -626,7 +619,8 @@ public partial class JobView : UserControl
 
     private sealed record TreeTag(string Kind, int Index);
 
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" } t ? t.Index : null;
+    /// <summary>Operação escolhida na árvore; a linha de geometria (só leitura) vale pela operação dona.</summary>
+    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
     private int? SelectedContour() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
 
@@ -1223,6 +1217,7 @@ public partial class JobView : UserControl
     {
         _timeLabels.Clear();
         _pathEyes.Clear();
+        _geoRows.Clear();
         _stockChips.Clear();
         _hoverGeometry = null; // as linhas antigas somem: o mouse não está mais sobre nenhuma
         Tree.Items.Clear();
