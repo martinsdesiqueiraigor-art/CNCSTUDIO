@@ -793,8 +793,9 @@ public partial class JobView : UserControl
     /// <summary>CAM-RESTO-01: resumo do desbaste de resto, só informação.</summary>
     private static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
 
-    private void Refresh(int? op = null, bool keep = false, bool props = true)
+    private void Refresh(int? op = null, bool keep = false, bool props = true, int? group = null)
     {
+        int? keepGroup = keep ? SelectedGroup() : group;
         int? keepOp = keep ? SelectedOp() : op;
         int? keepContour = keep ? SelectedContour() : null;
         _busy = true;
@@ -808,7 +809,7 @@ public partial class JobView : UserControl
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
             string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" } kt ? kt.Kind : null;
-            BuildTree(keepOp, keepContour);
+            BuildTree(keepOp, keepContour, keepGroup);
             if (keepItem is not null)
             {
                 Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
@@ -1090,6 +1091,11 @@ public partial class JobView : UserControl
     {
         if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
         {
+            for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem parent; up = up.Parent)
+            {
+                parent.IsExpanded = true; // dentro de grupo recolhido
+            }
+
             Tree.SelectedItem = item;
             item.BringIntoView();
             item.Focus(NavigationMethod.Tab);

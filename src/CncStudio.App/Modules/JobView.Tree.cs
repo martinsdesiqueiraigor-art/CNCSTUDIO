@@ -10,12 +10,18 @@ public partial class JobView
 {
     // só da tela: o que está aberto na árvore
     private bool _partOpen, _toolsOpen;
+    private readonly HashSet<int> _closedGroups = [];
+    private readonly Dictionary<int, CamGroupRow> _groupRows = [];
+
+    private int? SelectedGroup() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
 
     /// <summary>Cor da operação na árvore e no 3D: é dela e não muda quando troca de lugar.</summary>
     private uint OpColor(int index) => CamColors.OperationColor(index < _job.Operations.Count ? _job.Operations[index].Color ?? index : index);
 
     private void InitTree()
     {
+        TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher todos os grupos", () => OpenGroups(false)));
+        TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir todos os grupos", () => OpenGroups(true)));
         TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true)));
         CamTree.SetIcon(UpButton, "subir", "Mover para cima");
         CamTree.SetIcon(DownButton, "descer", "Mover para baixo");
@@ -66,6 +72,13 @@ public partial class JobView
             Reposition(p => p == i ? null : p > i ? p - 1 : p);
             Refresh(op: Math.Min(i, _job.Operations.Count - 1));
         }
+        else if (SelectedGroup() is { } id)
+        {
+            // com o grupo escolhido, some só o grupo: as operações ficam, soltas, na mesma ordem
+            Snap();
+            CamOperationGroups.Ungroup(_job, id);
+            Refresh();
+        }
     }
 
     private void MoveSelected(int delta)
@@ -74,10 +87,135 @@ public partial class JobView
         {
             Reorder(() => CamOperationGroups.Step(_job, i, delta), i);
         }
+        else if (SelectedGroup() is { } id)
+        {
+            Reorder(() => CamOperationGroups.StepGroup(_job, id, delta), null, id);
+        }
     }
 
-    /// <summary>Faz uma mudança de lugar do Core com Desfazer; a operação <paramref name="op"/> continua escolhida.</summary>
-    private void Reorder(Func<IReadOnlyList<int>?> move, int? op)
+    // ---------------------------------------------------------------- grupos
+
+    private void OpenGroups(bool open)
+    {
+        _closedGroups.Clear();
+        if (!open)
+        {
+            _closedGroups.UnionWith(_job.Groups.Select(g => g.Id));
+        }
+
+        foreach (TreeViewItem item in AllItems(Tree).Where(x => x.Tag is TreeTag { Kind: "group" }))
+        {
+            item.IsExpanded = open;
+        }
+    }
+
+    /// <summary>Cria o grupo no fim e já abre a troca do nome.</summary>
+    private void NewGroup()
+    {
+        Snap();
+        int id = CamOperationGroups.Add(_job);
+        Refresh(group: id);
+        if (_groupRows.TryGetValue(id, out CamGroupRow? row))
+        {
+            GoToTree(t => t.Kind == "group" && t.Index == id);
+            row.BeginRename();
+        }
+    }
+
+    private void RenameGroup(int id, string name)
+    {
+        if (_busy)
+        {
+            // o campo perdeu o foco porque a árvore está sendo refeita: grava depois dela
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => RenameGroup(id, name));
+            return;
+        }
+
+        if (_job.Groups.FirstOrDefault(g => g.Id == id) is not { } group || name.Trim().Length == 0 || name.Trim() == group.Name)
+        {
+            return;
+        }
+
+        Snap();
+        CamOperationGroups.Rename(_job, id, name);
+        Refresh(group: id);
+    }
+
+    private void SetGroupEnabled(int id, bool enabled)
+    {
+        Snap();
+        CamOperationGroups.SetEnabled(_job, id, enabled);
+        Refresh(group: id);
+    }
+
+    /// <summary>Olho do grupo: acende todas as trajetórias dele; todas acesas, apaga.</summary>
+    private void ToggleGroupPaths(int id)
+    {
+        List<int> ops = GroupOps(id);
+        if (ops.All(_pinnedPaths.Contains))
+        {
+            _pinnedPaths.ExceptWith(ops);
+        }
+        else
+        {
+            _pinnedPaths.UnionWith(ops);
+        }
+
+        Refresh(keep: true, props: false);
+    }
+
+    private List<int> GroupOps(int id) => [.. Enumerable.Range(0, _job.Operations.Count).Where(i => _job.Operations[i].Group == id)];
+
+    private TreeViewItem GroupNode(CamOperationGroup group, IReadOnlyList<int> ops)
+    {
+        int id = group.Id;
+        var row = new CamGroupRow(group.Name, ops.Count, CamOperationGroups.EnabledState(_job, id), ops.Count > 0 && ops.All(_pinnedPaths.Contains),
+            on => SetGroupEnabled(id, on), () => ToggleGroupPaths(id), name => RenameGroup(id, name));
+        _groupRows[id] = row;
+        TreeViewItem item = UiKit.StateItem(row, new TreeTag("group", id));
+        item.IsExpanded = !_closedGroups.Contains(id);
+        item.Expanded += (_, e) => Remember(e, () => _closedGroups.Remove(id));
+        item.Collapsed += (_, e) => Remember(e, () => _closedGroups.Add(id));
+        return item;
+
+        // o abrir e fechar das operações de dentro também passa por aqui
+        void Remember(Avalonia.Interactivity.RoutedEventArgs e, Action change)
+        {
+            if (ReferenceEquals(e.Source, item))
+            {
+                change();
+            }
+        }
+    }
+
+    /// <summary>Painel direito com o grupo escolhido: o nome e o que ele faz.</summary>
+    private void GroupProps(int id)
+    {
+        if (_job.Groups.FirstOrDefault(g => g.Id == id) is not { } group)
+        {
+            return;
+        }
+
+        PropsPanel.Children.Add(new TextBlock { Text = "Grupo", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        var box = new TextBox { Text = group.Name, MinHeight = 26 };
+        box.LostFocus += (_, _) => RenameGroup(id, box.Text ?? "");
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+            {
+                RenameGroup(id, box.Text ?? "");
+            }
+        };
+        PropsPanel.Children.Add(Row("Nome", box, ""));
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = "O grupo só organiza a árvore. A ordem do programa é a ordem das operações, de cima para baixo.",
+            Opacity = 0.75, FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+    }
+
+    /// <summary>Faz uma mudança de lugar do Core com Desfazer; a operação <paramref name="op"/> (ou o grupo) continua à vista.</summary>
+    private void Reorder(Func<IReadOnlyList<int>?> move, int? op, int? group = null)
     {
         bool could = _undo.CanUndo;
         Snap();
@@ -90,7 +228,7 @@ public partial class JobView
 
         List<int> list = [.. order];
         Reposition(p => list.IndexOf(p));
-        Refresh(op: op is { } o ? list.IndexOf(o) : null);
+        Refresh(op: op is { } o ? list.IndexOf(o) : null, group: group);
     }
 
     /// <summary>Leva junto o que a tela guarda por posição da operação (olhos acesos e geometria aberta).</summary>
@@ -104,8 +242,9 @@ public partial class JobView
 
     // ---------------------------------------------------------------- árvore
 
-    private void BuildTree(int? selectOp, int? selectContour)
+    private void BuildTree(int? selectOp, int? selectContour, int? selectGroup = null)
     {
+        _groupRows.Clear();
         _opViews.Clear();
         _pathEyes.Clear();
         _geoRows.Clear();
@@ -160,13 +299,33 @@ public partial class JobView
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("bruto", "Bruto:", StockText(), hasPart ? partPending : null, "Clique para abrir na Preparação."), new TreeTag("stock", 0)));
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Origem:", CamJobInfo.OriginTitle(_job).Replace("Origem ", "", StringComparison.Ordinal),
             zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação."), new TreeTag("zero", 0)));
-        for (int i = 0; i < _job.Operations.Count; i++)
+        if (selectOp is { } wanted && wanted < _job.Operations.Count && _job.Operations[wanted].Group is { } home)
         {
-            TreeViewItem item = OpNode(i, machine);
-            setup.Items.Add(item);
-            if (selectOp == i)
+            _closedGroups.Remove(home); // a operação escolhida (ou que acabou de entrar no grupo) fica à vista
+        }
+
+        foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
+        {
+            ItemsControl parent = setup;
+            if (block.Group is { } group)
             {
-                select = item;
+                TreeViewItem node = GroupNode(group, block.Operations);
+                setup.Items.Add(node);
+                parent = node;
+                if (selectGroup == group.Id)
+                {
+                    select = node;
+                }
+            }
+
+            foreach (int i in block.Operations)
+            {
+                TreeViewItem item = OpNode(i, machine);
+                parent.Items.Add(item);
+                if (selectOp == i)
+                {
+                    select = item;
+                }
             }
         }
 
@@ -344,6 +503,11 @@ public partial class JobView
             string? error = i < _build.Items.Count ? _build.Items[i].Error : null;
             string kind = error is not null ? "bad" : OpIncomplete(i) || i >= _build.Items.Count || !_build.Items[i].Ok ? "pending" : "ok";
             items.Add(new CamTimelineItem(i, CamJobInfo.OpTitle(i, _job.Operations[i]), kind, known ? t : null));
+        }
+
+        foreach ((int id, CamGroupRow row) in _groupRows)
+        {
+            row.SetTime(CamTree.ShortTime(SumTime(GroupOps(id))));
         }
 
         TotalTime.Text = CamTree.ShortTime(SumTime(Enumerable.Range(0, _job.Operations.Count)));

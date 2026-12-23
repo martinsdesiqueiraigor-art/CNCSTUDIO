@@ -66,6 +66,12 @@ public partial class JobView
             return;
         }
 
+        if (SelectedGroup() is { } groupId)
+        {
+            GroupProps(groupId); // CAM-ARVORE-01
+            return;
+        }
+
         if (SelectedOp() is not { } i || i >= _job.Operations.Count)
         {
             PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
