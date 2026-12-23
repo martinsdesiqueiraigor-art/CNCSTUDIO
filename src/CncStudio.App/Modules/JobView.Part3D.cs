@@ -329,7 +329,7 @@ public partial class JobView
         uint color = CamColors.OperationColor(SelectedOp() ?? 0);
         if (SelectedGeometry() is null && SelectedRegion() is { } region)
         {
-            Scene3D.SetOperation([], [], color, region, CamJobZero.Position(_job) ?? default);
+            Scene3D.SetOperation([], [], color, region, CamJobZero.Position(_job) ?? default, _region!.Value.Volume);
         }
         else
         {

@@ -439,7 +439,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         bool blending = false, clearedForPaint = false;
         // Opacos primeiro; depois o material transparente, misturado e sem escrever a profundidade; as faces pintadas por último, por
         // cima do véu dos transparentes (os opacos na frente continuam tapando)
-        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => o.Role == SceneRole.PaintedFace ? 2 : snapshot.OpacityOf(o.Role) < 1f ? 1 : 0))
+        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => o.Role is SceneRole.PaintedFace or SceneRole.RemovedVolume ? 2 : snapshot.OpacityOf(o.Role) < 1f ? 1 : 0))
         {
             bool hidden = (o.Role == SceneRole.Material && !ShowSolid) || (o.Role is SceneRole.Tool or SceneRole.Holder && !ShowTool);
             if (!o.Visible || hidden || !_meshes.TryGetValue(o.Id, out GpuMesh? gpu) || gpu.IndexCount == 0)
@@ -463,10 +463,12 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
                 blending = false;
             }
 
-            // Peça ou bruto transparente: a face pintada aparece inteira, mesmo com sobra de material ou outra face na frente
-            if (o.Role == SceneRole.PaintedFace && !clearedForPaint && (snapshot.PartOpacity < 1f || snapshot.MaterialOpacity < 1f))
+            // Peça ou bruto transparente: a face pintada e o volume tirado aparecem inteiros, mesmo com sobra de material ou outra face na frente
+            if (o.Role is SceneRole.PaintedFace or SceneRole.RemovedVolume && !clearedForPaint && (snapshot.PartOpacity < 1f || snapshot.MaterialOpacity < 1f))
             {
+                gl.DepthMask(1); // com a escrita desligada o Clear não vale
                 gl.Clear(DepthBit);
+                gl.DepthMask(blending ? 0 : 1);
                 clearedForPaint = true;
             }
 

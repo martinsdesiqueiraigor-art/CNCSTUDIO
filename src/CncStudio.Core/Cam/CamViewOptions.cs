@@ -28,6 +28,9 @@ public sealed record CamViewOptions
     /// <summary>CAM-VISTA3D-01: contornos 2D por cima da peça STEP. Sem peça STEP eles são a própria peça e seguem <see cref="Part"/>.</summary>
     public bool Drawing { get; init; }
 
+    /// <summary>CAM-VISTA3D-01: a operação escolhida pinta o volume que tirou (translúcido) em vez da superfície que deixou.</summary>
+    public bool RemovedVolume { get; init; }
+
     /// <summary>Os rápidos só aparecem com a trajetória ligada.</summary>
     public bool ShowsRapids => Path && Rapids;
 
@@ -38,7 +41,8 @@ public sealed record CamViewOptions
     public string ToText() => string.Join(';',
         "bruto=" + Stock switch { StockDisplay.Solid => "solido", StockDisplay.Hidden => "oculto", _ => "transparente" },
         "peca=" + Part switch { PartDisplay.Wireframe => "aramado", PartDisplay.Hidden => "oculta", PartDisplay.Transparent => "transparente", _ => "solida" },
-        "arestas=" + Bit(Edges), "trajetoria=" + Bit(Path), "rapidos=" + Bit(Rapids), "eixos=" + Bit(Axes), "desenho=" + Bit(Drawing));
+        "arestas=" + Bit(Edges), "trajetoria=" + Bit(Path), "rapidos=" + Bit(Rapids), "eixos=" + Bit(Axes), "desenho=" + Bit(Drawing),
+        "pintar=" + (RemovedVolume ? "volume" : "superficie"));
 
     /// <summary>Lê o texto do config; o que faltar ou vier errado fica no padrão.</summary>
     public static CamViewOptions Parse(string? text)
@@ -74,6 +78,12 @@ public sealed record CamViewOptions
                     "aramado" => o with { Part = PartDisplay.Wireframe },
                     "oculta" => o with { Part = PartDisplay.Hidden },
                     "transparente" => o with { Part = PartDisplay.Transparent }, // CAM-ILHAS-02; programa antigo ignora e fica no padrão
+                    _ => o,
+                },
+                "pintar" => value switch
+                {
+                    "volume" => o with { RemovedVolume = true },
+                    "superficie" => o with { RemovedVolume = false },
                     _ => o,
                 },
                 "arestas" when flag is { } f => o with { Edges = f },

@@ -67,12 +67,32 @@ public class CamRemovedSurfaceTests
     }
 
     [Fact]
+    public void O_volume_pintado_e_o_volume_que_a_operacao_tirou()
+    {
+        CamStockTimeline t = CamStockTimeline.Compute(Load("fresa-bloco-siemens"), null);
+        Assert.All(t.States, s =>
+        {
+            double volume = t.RemovedVolumeMesh(s.Index, 0xFF0000)?.EnclosedVolume() ?? 0;
+            Assert.InRange(volume, s.RemovedVolume * 0.999 - 0.5, s.RemovedVolume * 1.001 + 0.5);
+        });
+    }
+
+    [Fact]
+    public void A_escolha_de_pintar_o_volume_fica_guardada()
+    {
+        Assert.False(CamViewOptions.Default.RemovedVolume);
+        Assert.True(CamViewOptions.Parse((CamViewOptions.Default with { RemovedVolume = true }).ToText()).RemovedVolume);
+        Assert.False(CamViewOptions.Parse("pintar=outra").RemovedVolume);
+    }
+
+    [Fact]
     public void Sem_estado_ou_desligada_nao_pinta()
     {
         CamJob job = Load("fresa-bloco-siemens");
         job.Operations[0] = job.Operations[0] with { Enabled = false };
         CamStockTimeline t = CamStockTimeline.Compute(job, null);
         Assert.Null(t.RemovedSurface(0, 0));
+        Assert.Null(t.RemovedVolumeMesh(0, 0));
         Assert.Null(t.RemovedSurface(-1, 0));
         Assert.Null(t.RemovedSurface(t.States.Count, 0));
     }

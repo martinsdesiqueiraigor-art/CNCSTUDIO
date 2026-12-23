@@ -385,7 +385,7 @@ public partial class JobView
     /// A malha é montada fora da tela; um pedido novo descarta o anterior.
     /// </summary>
     // CAM-VISTA3D-01: região de onde a operação escolhida tirou material (malha pronta para um cálculo do bruto e uma operação)
-    private (CamStockTimeline Timeline, int Op, SolidMesh? Mesh)? _region;
+    private (CamStockTimeline Timeline, int Op, bool Volume, SolidMesh? Mesh)? _region;
     private int _regionVersion;
 
     /// <summary>Região pronta da operação escolhida; null enquanto calcula, sem bruto por operação ou quando ela não tirou material.</summary>
@@ -396,8 +396,9 @@ public partial class JobView
     private async void UpdateRegion()
     {
         int version = ++_regionVersion;
+        bool volume = Scene3D.Options.RemovedVolume;
         if (!_stockOn || _stockBusy || _stockTimeline is not { } timeline || SelectedOp() is not { } op || View3DButton.IsChecked != true
-            || (_region is { } r && ReferenceEquals(r.Timeline, timeline) && r.Op == op))
+            || (_region is { } r && ReferenceEquals(r.Timeline, timeline) && r.Op == op && r.Volume == volume))
         {
             return;
         }
@@ -406,7 +407,7 @@ public partial class JobView
         uint color = MillJobSceneView.Linear(CamColors.OperationColor(op));
         try
         {
-            mesh = await Task.Run(() => timeline.RemovedSurface(op, color));
+            mesh = await Task.Run(() => volume ? timeline.RemovedVolumeMesh(op, color) : timeline.RemovedSurface(op, color));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -415,7 +416,7 @@ public partial class JobView
 
         if (version == _regionVersion)
         {
-            _region = (timeline, op, mesh);
+            _region = (timeline, op, volume, mesh);
             ShowPartInScene();
         }
     }

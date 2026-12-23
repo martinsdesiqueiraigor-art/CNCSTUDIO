@@ -50,4 +50,7 @@ public enum SceneRole
 
     /// <summary>Faces da operação escolhida ou da seleção: opacas e desenhadas depois dos transparentes, para o véu do bruto e da peça não apagar a cor.</summary>
     PaintedFace,
+
+    /// <summary>Volume que a operação escolhida tirou: translúcido, desenhado depois dos transparentes.</summary>
+    RemovedVolume,
 }

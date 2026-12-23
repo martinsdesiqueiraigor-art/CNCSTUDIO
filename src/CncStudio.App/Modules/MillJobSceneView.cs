@@ -46,6 +46,7 @@ public sealed class MillJobSceneView : Grid
 
     private readonly Button _stockChip = Chip();
     private readonly Button _partChip = Chip();
+    private readonly Button _paintChip = Chip();
     private readonly ToggleButton _edgesChip = Toggle("Arestas", "Mostra as quinas do bruto.");
     private readonly ToggleButton _pathChip = Toggle("Trajetória", "Mostra a trajetória da operação escolhida e das que estão com o olho aceso.");
     private readonly ToggleButton _rapidsChip = Toggle("Rápidos", "Mostra os rápidos G00 (amarelo).");
@@ -166,6 +167,7 @@ public sealed class MillJobSceneView : Grid
 
         _bar.Children.Add(_stockChip);
         _bar.Children.Add(_partChip);
+        _bar.Children.Add(_paintChip);
         _bar.Children.Add(_edgesChip);
         _bar.Children.Add(_pathChip);
         _bar.Children.Add(_rapidsChip);
@@ -183,6 +185,11 @@ public sealed class MillJobSceneView : Grid
             ("Transparente", () => Set(_options with { Part = PartDisplay.Transparent }), () => ShownPart == PartDisplay.Transparent, noSolid),
             ("Aramado", () => Set(_options with { Part = PartDisplay.Wireframe }), () => ShownPart == PartDisplay.Wireframe, null),
             ("Oculta", () => Set(_options with { Part = PartDisplay.Hidden }), () => _options.Part == PartDisplay.Hidden, null));
+
+        _paintChip.Flyout = Menu(
+            ("Superfície", () => Set(_options with { RemovedVolume = false }), () => !_options.RemovedVolume, null),
+            ("Volume", () => Set(_options with { RemovedVolume = true }), () => _options.RemovedVolume, null));
+        ToolTip.SetTip(_paintChip, "O que a operação escolhida pinta: a superfície que ela deixou ou o volume de material que ela tirou. Usa o Bruto por operação.");
 
         _edgesChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Edges = _edgesChip.IsChecked == true });
         _pathChip.IsCheckedChanged += (_, _) => FromToggle(o => o with { Path = _pathChip.IsChecked == true });
@@ -362,6 +369,7 @@ public sealed class MillJobSceneView : Grid
     private float[] _operationLines = [];
     private uint _operationColor;
     private SolidMesh? _region;
+    private bool _regionIsVolume;
     private Point3 _regionZero;
 
     /// <summary>
@@ -369,8 +377,9 @@ public sealed class MillJobSceneView : Grid
     /// referencial do programa, levada ao do desenho por <paramref name="zero"/>), triângulos da peça STEP e linhas (arestas ou contornos).
     /// Vale no próximo <see cref="SetPart"/>.
     /// </summary>
-    public void SetOperation(IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, uint color, SolidMesh? region = null, Point3 zero = default)
+    public void SetOperation(IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, uint color, SolidMesh? region = null, Point3 zero = default, bool volume = false)
     {
+        _regionIsVolume = volume;
         _region = region;
         _regionZero = zero;
         _operationFaces = [.. triangles];
@@ -529,7 +538,7 @@ public sealed class MillJobSceneView : Grid
 
         if (_region is { } region)
         {
-            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState("operacao/regiao", SceneRole.PaintedFace, region, 0, new(_regionZero.X, _regionZero.Y, _regionZero.Z), true)] };
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState("operacao/regiao", _regionIsVolume ? SceneRole.RemovedVolume : SceneRole.PaintedFace, region, 0, new(_regionZero.X, _regionZero.Y, _regionZero.Z), true)] };
         }
 
         if (_operationLines.Length > 0)
@@ -587,6 +596,7 @@ public sealed class MillJobSceneView : Grid
         _stockChip.Content = "Bruto: " + _options.Stock switch { StockDisplay.Solid => "Sólido", StockDisplay.Hidden => "Oculto", _ => "Transparente" } + " ▾";
         // mostra o que está na tela: sem peça STEP não há sólido (os contornos 2D viram aramado)
         _partChip.Content = "Peça: " + ShownPart switch { PartDisplay.Solid => "Sólida", PartDisplay.Hidden => "Oculta", PartDisplay.Transparent => "Transparente", _ => "Aramado" } + " ▾";
+        _paintChip.Content = "Pintar: " + (_options.RemovedVolume ? "Volume" : "Superfície") + " ▾";
         _edgesChip.IsChecked = _options.Edges;
         _pathChip.IsChecked = _options.Path;
         _rapidsChip.IsChecked = _options.Rapids;
