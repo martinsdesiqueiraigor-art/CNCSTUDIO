@@ -47,6 +47,15 @@ public static class CamColors
     public const string Error = "#E05555";
     public const string ErrorText = "#FF8A80";
 
+    /// <summary>
+    /// CAM-VISTA3D-01: cores fortes das operações (face pintada no 3D), pedidas pelo Igor em 23/12. Longe do azul, do verde e do
+    /// amarelo, que são corte, entrada e rápido. A partir da sexta operação as cores se repetem.
+    /// </summary>
+    public static readonly IReadOnlyList<uint> OperationColors = [0xD2A8FF, 0xFF7AB2, 0xFF9D4D, 0xF5483F, 0xD65CF0];
+
+    /// <summary>Cor da operação na posição <paramref name="index"/> da lista.</summary>
+    public static uint OperationColor(int index) => OperationColors[index % OperationColors.Count];
+
     /// <summary>Fonte da interface do CAM (Inter embutida; cai na fonte do sistema se faltar).</summary>
     public static readonly FontFamily UiFont = new("fonts:Inter#Inter, $Default");
 

@@ -130,7 +130,10 @@ public sealed class VoxelStock
     }
 
     /// <summary>Tem material agora? Fora da grade, não.</summary>
-    public bool IsSolid(int x, int y, int z)
+    public bool IsSolid(int x, int y, int z) => IsSolidIn(_bits, x, y, z);
+
+    /// <summary>O mesmo que <see cref="IsSolid"/>, num estado guardado com <see cref="TakeSnapshot"/>.</summary>
+    internal bool IsSolidIn(ulong[] bits, int x, int y, int z)
     {
         if ((uint)x >= (uint)Nx || (uint)y >= (uint)Ny || (uint)z >= (uint)Nz)
         {
@@ -138,7 +141,7 @@ public sealed class VoxelStock
         }
 
         long i = Index(x, y, z);
-        return (_bits[i >> 6] & (1UL << (int)(i & 63))) != 0;
+        return (bits[i >> 6] & (1UL << (int)(i & 63))) != 0;
     }
 
     /// <summary>

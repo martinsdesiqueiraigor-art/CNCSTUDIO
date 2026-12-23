@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
+using CncStudio.Core.Rendering;
 using CncStudio.Core.Scene;
 using CncStudio.Core.Simulation;
 using CncStudio.Core.Trajectory;
@@ -383,8 +384,46 @@ public partial class JobView
     /// 3D: com a chave ligada, uma operação escolhida e estado, mostra o material depois (ou antes) dela; senão o 3D de antes.
     /// A malha é montada fora da tela; um pedido novo descarta o anterior.
     /// </summary>
+    // CAM-VISTA3D-01: região de onde a operação escolhida tirou material (malha pronta para um cálculo do bruto e uma operação)
+    private (CamStockTimeline Timeline, int Op, bool Volume, SolidMesh? Mesh)? _region;
+    private int _regionVersion;
+
+    /// <summary>Região pronta da operação escolhida; null enquanto calcula, sem bruto por operação ou quando ela não tirou material.</summary>
+    private SolidMesh? SelectedRegion() =>
+        _stockOn && !_stockBusy && _region is { } r && ReferenceEquals(r.Timeline, _stockTimeline) && r.Op == SelectedOp() ? r.Mesh : null;
+
+    /// <summary>Monta fora da tela a região da operação escolhida e pinta quando fica pronta.</summary>
+    private async void UpdateRegion()
+    {
+        int version = ++_regionVersion;
+        bool volume = Scene3D.Options.RemovedVolume;
+        if (!_stockOn || _stockBusy || _stockTimeline is not { } timeline || SelectedOp() is not { } op || View3DButton.IsChecked != true
+            || (_region is { } r && ReferenceEquals(r.Timeline, timeline) && r.Op == op && r.Volume == volume))
+        {
+            return;
+        }
+
+        SolidMesh? mesh = null;
+        uint color = MillJobSceneView.Linear(CamColors.OperationColor(op));
+        try
+        {
+            mesh = await Task.Run(() => volume ? timeline.RemovedVolumeMesh(op, color) : timeline.RemovedSurface(op, color));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // sem a região, fica a geometria da operação
+        }
+
+        if (version == _regionVersion)
+        {
+            _region = (timeline, op, volume, mesh);
+            ShowPartInScene();
+        }
+    }
+
     private async void UpdateStockScene()
     {
+        UpdateRegion();
         int version = ++_stockSceneVersion;
         CamStockTimeline? timeline = _stockTimeline;
         int? op = SelectedOp();

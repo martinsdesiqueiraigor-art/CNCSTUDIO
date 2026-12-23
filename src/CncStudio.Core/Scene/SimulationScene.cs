@@ -24,7 +24,7 @@ public sealed record SceneSnapshot(IReadOnlyList<SceneObjectState> Objects, IRea
 
     /// <summary>Papéis que giram junto com a mesa.</summary>
     public static bool RotatesWithTable(SceneRole role) => role is SceneRole.Material or SceneRole.Section or SceneRole.Fixture or SceneRole.FixtureJaw or SceneRole.Part
-        or SceneRole.FeedPath or SceneRole.RapidPath or SceneRole.RapidInMaterial or SceneRole.CurrentPath;
+        or SceneRole.FeedPath or SceneRole.RapidPath or SceneRole.RapidInMaterial or SceneRole.CurrentPath or SceneRole.EntryPath or SceneRole.PaintedFace or SceneRole.RemovedVolume;
 
     /// <summary>
     /// Opacidade do material e da face de corte: 1 = sólido (padrão); menor que 1 deixa ver a
@@ -37,8 +37,12 @@ public sealed record SceneSnapshot(IReadOnlyList<SceneObjectState> Objects, IRea
     {
         SceneRole.Material or SceneRole.Section => MaterialOpacity,
         SceneRole.Part => PartOpacity,
+        SceneRole.RemovedVolume => RemovedVolumeOpacity,
         _ => 1f,
     };
+
+    /// <summary>Opacidade do volume tirado: a cor destaca e a trajetória e a peça continuam visíveis por dentro.</summary>
+    public const float RemovedVolumeOpacity = 0.6f;
 
     /// <summary>Opacidade da peça pronta (<see cref="SceneRole.Part"/>), CAM-ILHAS-02: 1 = sólida; menor deixa ver o material por baixo.</summary>
     public float PartOpacity { get; init; } = 1f;

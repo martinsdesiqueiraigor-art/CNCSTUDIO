@@ -436,9 +436,10 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uSunY, (float)(toEye.Y * 0.6 + toEye.X * 0.5));
         gl.Uniform1f(_uSunZ, 1f);
         float* model = stackalloc float[16];
-        bool blending = false;
-        // Opacos primeiro; o material transparente por último, misturado e sem escrever a profundidade
-        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => snapshot.OpacityOf(o.Role) < 1f))
+        bool blending = false, clearedForPaint = false;
+        // Opacos primeiro; depois o material transparente, misturado e sem escrever a profundidade; as faces pintadas por último, por
+        // cima do véu dos transparentes (os opacos na frente continuam tapando)
+        foreach (SceneObjectState o in snapshot.Objects.OrderBy(o => o.Role is SceneRole.PaintedFace or SceneRole.RemovedVolume ? 2 : snapshot.OpacityOf(o.Role) < 1f ? 1 : 0))
         {
             bool hidden = (o.Role == SceneRole.Material && !ShowSolid) || (o.Role is SceneRole.Tool or SceneRole.Holder && !ShowTool);
             if (!o.Visible || hidden || !_meshes.TryGetValue(o.Id, out GpuMesh? gpu) || gpu.IndexCount == 0)
@@ -453,6 +454,22 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
                 _blendFunc(SrcAlpha, OneMinusSrcAlpha);
                 gl.DepthMask(0);
                 blending = true;
+            }
+
+            if (opacity >= 1f && blending)
+            {
+                gl.Disable(Blend);
+                gl.DepthMask(1);
+                blending = false;
+            }
+
+            // Peça ou bruto transparente: a face pintada e o volume tirado aparecem inteiros, mesmo com sobra de material ou outra face na frente
+            if (o.Role is SceneRole.PaintedFace or SceneRole.RemovedVolume && !clearedForPaint && (snapshot.PartOpacity < 1f || snapshot.MaterialOpacity < 1f))
+            {
+                gl.DepthMask(1); // com a escrita desligada o Clear não vale
+                gl.Clear(DepthBit);
+                gl.DepthMask(blending ? 0 : 1);
+                clearedForPaint = true;
             }
 
             gl.Uniform1f(_uOpacity, blending ? opacity : 1f);
@@ -540,7 +557,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         {
             bool visible = lines.Role switch
             {
-                SceneRole.FeedPath => ShowPath,
+                SceneRole.FeedPath or SceneRole.EntryPath => ShowPath,
                 SceneRole.RapidPath => ShowPath && ShowRapids,
                 _ => true,
             };
@@ -561,7 +578,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             gl.Uniform1f(_uLineR, ((lines.Color >> 16) & 0xFF) / 255f);
             gl.Uniform1f(_uLineG, ((lines.Color >> 8) & 0xFF) / 255f);
             gl.Uniform1f(_uLineB, (lines.Color & 0xFF) / 255f);
-            gl.Uniform1f(_uLineLift, 0.0006f);
+            // a entrada fica por cima do rápido que volta pela mesma linha (furação)
+            gl.Uniform1f(_uLineLift, lines.Role == SceneRole.EntryPath ? 0.0012f : 0.0006f);
             gl.BindVertexArray(gpu.Vao);
             gl.DrawArrays(Lines, 0, gpu.Count);
             if (onTop)

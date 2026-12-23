@@ -34,7 +34,11 @@ public partial class JobView : UserControl
         InitializeComponent();
         Cube.Pick = view => Scene3D.Fit(view); // cubo de vistas: usa as vistas que a cena já tem
         // chips do 3D: cada mudança vai para o config do app
-        Scene3D.OptionsChanged += (_, o) => SaveViewOptions?.Invoke(o.ToText());
+        Scene3D.OptionsChanged += (_, o) =>
+        {
+            SaveViewOptions?.Invoke(o.ToText());
+            UpdateRegion(); // Pintar: Superfície ou Volume
+        };
         InitStock();
         // M3D-2: clique numa face da peça STEP no 3D
         Scene3D.SceneClicked += OnPartClicked;
@@ -47,8 +51,9 @@ public partial class JobView : UserControl
         {
             if (SelectedOp() is { } i && i < _job.Operations.Count)
             {
-                Snap();
+                Snap(moves: true);
                 int at = _job.DuplicateOperation(i);
+                _pinnedPaths = [.. _pinnedPaths.Select(p => p > i ? p + 1 : p)];
                 Refresh(op: at);
             }
         };
@@ -56,8 +61,9 @@ public partial class JobView : UserControl
         {
             if (SelectedOp() is { } i)
             {
-                Snap();
+                Snap(moves: true);
                 _job.Operations.RemoveAt(i);
+                _pinnedPaths = [.. _pinnedPaths.Where(p => p != i).Select(p => p > i ? p - 1 : p)];
                 Refresh(op: Math.Min(i, _job.Operations.Count - 1));
             }
         };
@@ -98,11 +104,9 @@ public partial class JobView : UserControl
 
             ShowTimes();
             UpdateStockScene();
-            // linha de Geometria (só leitura): a seleção volta para a operação dona
-            if (!_busy && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "geo" } geoTag)
+            if (!_busy)
             {
-                Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == geoTag.Index);
-                return;
+                ShowSelectedPath();
             }
 
             if (!_busy)
@@ -563,6 +567,8 @@ public partial class JobView : UserControl
         _job.Operations.Clear();
         _job.Operations.AddRange(j.Operations);
         _undo.Clear();
+        _undoPins.Clear();
+        _pinnedPaths = [];
         Refresh();
         _saved.Mark(CamJobJson.ToJson(_job));
         // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
@@ -617,7 +623,8 @@ public partial class JobView : UserControl
 
     private sealed record TreeTag(string Kind, int Index);
 
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" } t ? t.Index : null;
+    /// <summary>Operação escolhida na árvore; a linha de geometria (só leitura) vale pela operação dona.</summary>
+    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
     private int? SelectedContour() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
 
@@ -717,8 +724,9 @@ public partial class JobView : UserControl
     {
         if (SelectedOp() is { } i && i + delta >= 0 && i + delta < _job.Operations.Count)
         {
-            Snap();
+            Snap(moves: true);
             _job.MoveOperation(i, i + delta);
+            _pinnedPaths = [.. _pinnedPaths.Select(p => p == i ? i + delta : p == i + delta ? i : p)];
             Refresh(op: i + delta);
         }
     }
@@ -730,13 +738,20 @@ public partial class JobView : UserControl
         Refresh(op: index);
     }
 
-    /// <summary>Guarda o estado das operações antes de uma alteração (para Desfazer).</summary>
     /// <summary>Ícone da operação na árvore: o mesmo do botão da faixa que a cria (operação nova só precisa entrar em CamPalette).</summary>
     private static string OpIcon(CamOperationSpec s) => CamPalette.ItemFor(s)?.Icon ?? "operacoes";
 
-    private void Snap()
+    // CAM-VISTA3D-01: operações com o olho aceso (posição na lista). Só tela: não vai para o arquivo nem para o programa.
+    private HashSet<int> _pinnedPaths = [];
+
+    // um por Snap: os olhos de antes quando a alteração troca as posições; null quando elas ficam
+    private readonly Stack<HashSet<int>?> _undoPins = new();
+
+    /// <summary>Guarda o estado das operações antes de uma alteração (para Desfazer). <paramref name="moves"/>: a alteração troca as posições da lista.</summary>
+    private void Snap(bool moves = false)
     {
         _undo.Push(_job.Operations);
+        _undoPins.Push(moves ? _pinnedPaths : null);
         UndoButton.IsEnabled = true;
     }
 
@@ -749,6 +764,12 @@ public partial class JobView : UserControl
             return;
         }
 
+        if (_undoPins.TryPop(out HashSet<int>? pins) && pins is not null)
+        {
+            _pinnedPaths = pins;
+        }
+
+        _pinnedPaths = [.. _pinnedPaths.Where(p => p < back.Count)];
         int? keep = SelectedOp();
         _job.Operations.Clear();
         _job.Operations.AddRange(back);
@@ -1119,12 +1140,43 @@ public partial class JobView : UserControl
         if (on)
         {
             Scene3D.Render(_build.Ok ? _build.Program : "", _job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, StockForScene(), [.. _job.Contours],
+                [.. _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name))],
+                _job.Operations.Select((o, k) => (o, k)).Where(x => x.o.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D or JobOpKind.WrapText).Select(x => x.k).ToHashSet(),
                 CamJobZero.Position(_job) ?? default);
-            ShowPartInScene();
+            ShowSelectedPath();
         }
 
         UpdateStockScene();
     }
+
+    /// <summary>CAM-VISTA3D-01: no 3D, a trajetória da operação escolhida e das de olho aceso, e a face da escolhida; acerta os olhos da árvore.</summary>
+    private void ShowSelectedPath()
+    {
+        int? selected = SelectedOp();
+        foreach ((int index, Button eye) in _pathEyes)
+        {
+            CamShell.StylePathEye(eye, _pinnedPaths.Contains(index), selected == index);
+        }
+
+        Scene3D.SetShown(selected is { } s ? _pinnedPaths.Append(s) : _pinnedPaths);
+        if (View3DButton.IsChecked == true)
+        {
+            ShowPartInScene();
+        }
+    }
+
+    private void TogglePath(int index)
+    {
+        if (!_pinnedPaths.Remove(index))
+        {
+            _pinnedPaths.Add(index);
+        }
+
+        ShowSelectedPath();
+        UpdatePreview();
+    }
+
+    private readonly Dictionary<int, Button> _pathEyes = [];
 
     /// <summary>Seleciona o contorno na árvore (o clique na vista 2D); a vista e as propriedades acompanham.</summary>
     private void SelectContourInTree(int index)
@@ -1168,6 +1220,8 @@ public partial class JobView : UserControl
     private void BuildTree(int? selectOp, int? selectContour)
     {
         _timeLabels.Clear();
+        _pathEyes.Clear();
+        _geoRows.Clear();
         _stockChips.Clear();
         _hoverGeometry = null; // as linhas antigas somem: o mouse não está mais sobre nenhuma
         Tree.Items.Clear();
@@ -1259,8 +1313,8 @@ public partial class JobView : UserControl
             .Select(x => new ToolLibraryRow(x.T, x.D, x.Name))];
 
     /// <summary>
-    /// Linha da operação: selo ✓ (pronta) ou ! (incompleta: campo vazio ou inválido, ou erro ao gerar), ícone, título e olho
-    /// (liga e desliga, o mesmo Enabled de antes). O motivo fica na dica.
+    /// Linha da operação: caixa (no programa ou fora), selo ✓ (pronta) ou ! (incompleta: campo vazio ou inválido, ou erro ao gerar),
+    /// ícone, título e olho (só mostra ou esconde a trajetória, CAM-VISTA3D-01). O motivo fica na dica.
     /// </summary>
     private TreeViewItem OpNode(int i, MachineProfile? machine)
     {
@@ -1270,15 +1324,16 @@ public partial class JobView : UserControl
         bool incomplete = OpIncomplete(i);
         (string mark, string kind) = !spec.Enabled ? ("–", "neutral") : incomplete ? ("!", "pending") : st.Kind == "ok" ? ("✓", "ok") : ("!", "pending");
         Border badge = CamShell.Badge(mark, kind);
-        Button eye = CamShell.Eye(spec.Enabled, () =>
+        Button eye = CamShell.PathEye(_pinnedPaths.Contains(i), SelectedOp() == i, () => TogglePath(index));
+        _pathEyes[i] = eye;
+        var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        lead.Children.Add(CamShell.ProgramCheck(spec.Enabled, on =>
         {
             if (!_busy)
             {
-                SetEnabled(index, !spec.Enabled);
+                SetEnabled(index, on);
             }
-        });
-
-        var lead = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        }));
         lead.Children.Add(badge);
         lead.Children.Add(UiKit.Icon(OpIcon(spec), CamColors.Muted, 15));
         string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (incomplete && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
@@ -1310,6 +1365,13 @@ public partial class JobView : UserControl
         if (SelectedOp() is { } i && i < _build.Items.Count && _build.Items[i].Result is { Operation: { } built })
         {
             path = ToolpathView.CuttingPolylines(built);
+            foreach (int p in _pinnedPaths.Where(p => p != i && p < _build.Items.Count))
+            {
+                if (_build.Items[p] is { Skipped: false, Result.Operation: { } pinned })
+                {
+                    path.AddRange(ToolpathView.CuttingPolylines(pinned));
+                }
+            }
         }
         else if (SelectedOp() is null)
         {

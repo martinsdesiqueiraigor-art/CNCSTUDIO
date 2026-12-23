@@ -1,6 +1,7 @@
 using CncStudio.Core;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Scene;
 using CncStudio.Core.Trajectory;
 
 namespace CncStudio.App.Modules;
@@ -25,33 +26,7 @@ public static class CamOpTimes
             return result;
         }
 
-        // linha (1 = primeira) onde começa cada operação: o comentário com o nome, procurado em ordem
-        string[] lines = program.Split('\n');
-        var starts = new List<(int Index, int Line)>();
-        int from = 0;
-        foreach ((int index, string name) in ops)
-        {
-            string clean = Clean(name);
-            string target = siemens ? "; " + clean : "(" + clean + ")";
-            int found = -1;
-            for (int k = from; k < lines.Length; k++)
-            {
-                if (lines[k].Trim() == target)
-                {
-                    found = k;
-                    break;
-                }
-            }
-
-            if (found < 0)
-            {
-                continue;
-            }
-
-            starts.Add((index, found + 1));
-            from = found + 1;
-        }
-
+        IReadOnlyList<(int Index, int Line)> starts = CamOperationPaths.Starts(program, ops, siemens);
         if (starts.Count == 0)
         {
             return result;
@@ -64,16 +39,7 @@ public static class CamOpTimes
         var unknown = new bool[starts.Count];
         foreach (Move move in analysis.ToolPath.Moves)
         {
-            int slot = -1;
-            for (int s = starts.Count - 1; s >= 0; s--)
-            {
-                if (move.LineNumber >= starts[s].Line)
-                {
-                    slot = s;
-                    break;
-                }
-            }
-
+            int slot = CamOperationPaths.SlotOf(starts, move.LineNumber);
             if (slot < 0)
             {
                 continue;
@@ -101,9 +67,6 @@ public static class CamOpTimes
 
         return result;
     }
-
-    /// <summary>Mesma limpeza do comentário que os pós do Core fazem com o nome da operação.</summary>
-    private static string Clean(string text) => text.Replace('(', '[').Replace(')', ']').Replace(';', ',').Trim();
 
     /// <summary>"≈ 1 min 05 s", "≈ 42 s"; null = "sem tempo".</summary>
     public static string Text(TimeSpan? t) => t is not { } v
