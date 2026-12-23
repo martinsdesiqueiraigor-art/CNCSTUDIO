@@ -251,12 +251,15 @@ public sealed class AppSettings
     /// Cópia do setup com as ferramentas de torno do banco (tipo escolhido lá). Quem já está cadastrado no próprio setup do
     /// programa vale mais que o banco.
     /// </summary>
-    public MachiningSetup WithToolKinds(MachiningSetup setup)
+    /// <param name="setup">Setup do programa.</param>
+    /// <param name="programText">SIM-TORNO-01: T que o cabeçalho deste programa descreve não é preenchido pelo banco (o T não identifica a ferramenta).</param>
+    public MachiningSetup WithToolKinds(MachiningSetup setup, string programText = "")
     {
         MachiningSetup copy = setup.Clone();
+        IReadOnlySet<int> declared = ProgramTools.Declared(programText);
         foreach (SetupTool tool in ToolBankLookup.LatheSetupTools(Banks, ActiveLatheBankId))
         {
-            if (copy.ToolOf(tool.Number) is null && copy.Tools.Count < MachiningSetup.MaxTools)
+            if (!declared.Contains(tool.Number) && copy.ToolOf(tool.Number) is null && copy.Tools.Count < MachiningSetup.MaxTools)
             {
                 copy.Tools.Add(tool);
             }

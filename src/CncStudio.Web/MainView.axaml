@@ -426,7 +426,17 @@
         <!-- 2D (backplot) e 3D: no PC lado a lado com divisor; no celular um de cada vez.
              A vista 3D é um elemento do navegador: nada do app fica por cima dela -->
         <!-- WEB-GRAFICO-01: atalhos (opções marcadas com o alfinete nas Configurações); deitado vão para a linha do play -->
-        <StackPanel x:Name="ShortcutBar" Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="8,0,8,4" IsVisible="False" />
+        <StackPanel Grid.Row="1">
+        <StackPanel x:Name="ShortcutBar" Orientation="Horizontal" Spacing="6" Margin="8,0,8,4" IsVisible="False" />
+        <!-- SIM-TORNO-01: Setup salvo com ferramentas diferentes das do programa; fora do gráfico porque nada do app fica por cima do 3D -->
+        <Border x:Name="ProgramToolsNote" IsVisible="False" Margin="8,2,8,4" Padding="10,6" CornerRadius="8" Background="#33261A" BorderBrush="#B3FFB86B" BorderThickness="1">
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock x:Name="ProgramToolsText" Foreground="#FFB86B" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,2,10,2" />
+            <Button x:Name="ProgramToolsButton" Classes="view" Content="Usar ferramentas do programa" MinHeight="40" FontSize="13" VerticalContentAlignment="Center"
+                    ToolTip.Tip="Troca no Setup salvo só as ferramentas diferentes das do programa. Bruto e fixação não mudam." />
+          </WrapPanel>
+        </Border>
+        </StackPanel>
 
         <Grid x:Name="PlotsGrid" Grid.Row="2" ColumnDefinitions="*,0,0">
           <web:BackplotView x:Name="Backplot" Grid.Column="0" />

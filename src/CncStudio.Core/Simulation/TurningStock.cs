@@ -484,6 +484,40 @@ public sealed class TurningStock
     }
 
     /// <summary>
+    /// SIM-TORNO-01: faceamento que chegou ao centro em <paramref name="z"/>: o material que sobrou na frente (+Z) ficou solto da peça e sai.
+    /// Só quando a fatia da ponta ficou vazia (separou mesmo; facear o fundo de um furo não separa) e todo o material da frente está até
+    /// <paramref name="reach"/> mm: no corte de separação, com peça além disso, nada muda. True se tirou algo.
+    /// </summary>
+    public bool DropFaced(double z, double reach, int tool = 0)
+    {
+        int first = Math.Max(0, (int)Math.Floor((z - MinZ) / SliceLength + 1e-6));
+        int last = Slices - 1;
+        while (last >= first && _outer[last] <= _inner[last])
+        {
+            last--;
+        }
+
+        if (last < first || SliceCenter(last) > z + reach || _outer[first] - _inner[first] > SliceLength)
+        {
+            return false;
+        }
+
+        ushort cutter = (ushort)Math.Clamp(tool, 0, ushort.MaxValue);
+        for (int i = first; i <= last; i++)
+        {
+            if (_outer[i] > _inner[i])
+            {
+                _outer[i] = _inner[i];
+                _outerTool[i] = cutter;
+                Normalize(i);
+            }
+        }
+
+        Version++;
+        return true;
+    }
+
+    /// <summary>
     /// CODE-TORNO-01: o suporte encosta no material? <paramref name="part"/> é uma peça do corpo (<see cref="Scene.LatheToolShape.HolderPart"/>)
     /// com a ponta da ferramenta em (z, r). Em cada fatia que a peça cobre, a faixa de raios que ela ocupa (X do plano e Y fora dele) é
     /// comparada com o material da fatia; encosta quando sobrepõe mais que <paramref name="tolerance"/> mm. Não tira material.

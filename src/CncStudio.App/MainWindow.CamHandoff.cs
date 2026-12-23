@@ -172,6 +172,24 @@ public partial class MainWindow
             CamNotes.Children.Add(note);
         }
 
+        // SIM-TORNO-01: Setup salvo com ferramenta diferente da do cabeçalho: o salvo manda, e o botão troca sem abrir o Setup
+        if (Core.Setup.ProgramTools.Differences(_active.Setup, Editor.Text) is { Count: > 0 } different)
+        {
+            Border note = UiKit.StatusNote(Core.Setup.ProgramTools.Notice(different), "pending");
+            note.Padding = new Thickness(8, 4);
+            var use = new Button { Content = "Usar ferramentas do programa", Padding = new Thickness(10, 3), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            ToolTip.SetTip(use, "Troca no Setup salvo só as ferramentas diferentes das do cabeçalho do programa. Bruto e fixação não mudam.");
+            use.Click += (_, _) => UseProgramTools();
+            var row = new DockPanel();
+            DockPanel.SetDock(use, Dock.Right);
+            TextBlock text = (TextBlock)note.Child!;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            note.Child = row;
+            row.Children.Add(use);
+            row.Children.Add(text);
+            CamNotes.Children.Add(note);
+        }
+
         // BANCO-T-01: T sem Ø nenhum (a simulação usa o padrão); o Setup resolve, pelo armário ou digitando
         if (CurrentAnalysis?.ToolsWithoutDiameter is { Count: > 0 } unknown)
         {
@@ -207,6 +225,16 @@ public partial class MainWindow
             return;
         }
 
+        StartAnalysis();
+    }
+
+    /// <summary>SIM-TORNO-01: "Usar ferramentas do programa": as do cabeçalho entram no Setup salvo no lugar das diferentes.</summary>
+    private void UseProgramTools()
+    {
+        Core.Setup.MachiningSetup setup = Core.Setup.ProgramTools.WithProgram(_active.Setup, Editor.Text, autoFilled: true);
+        _active.Setup = setup;
+        _settings.SetSetup(SetupKey, setup);
+        _settings.Save();
         StartAnalysis();
     }
 

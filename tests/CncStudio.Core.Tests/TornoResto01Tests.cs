@@ -208,7 +208,10 @@ public class TornoResto01Tests
     [Fact]
     public void Programa_com_resto_gera_e_a_pastilha_nao_corta_alem_da_ponta()
     {
-        LatheBuild build = LatheJobBuilder.Build(Job());
+        // SIM-TORNO-01: barra já faceada (este trabalho não tem faceamento); com a face em Z1 a simulação agora vê o sobremetal
+        LatheJob job = Job();
+        job.Stock = new LatheJobStock(40, 63, 0);
+        LatheBuild build = LatheJobBuilder.Build(job);
         Assert.Empty(build.Errors);
         Assert.Contains("G71", build.Program, StringComparison.Ordinal);
         Simulation.TurningCheckResult shape = LatheJobValidation.ShapeChecks(build.Program)!;

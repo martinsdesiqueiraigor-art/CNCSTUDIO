@@ -160,7 +160,8 @@ public static class SetupBinding
         }
 
         // DESK-01: o mesmo bruto (forma e medidas) já no setup, como o que veio do CAM com a posição exata, fica como está
-        if (copy.Stock is { } saved && SameShape(saved, fromProgram))
+        // SIM-TORNO-01: no torno, "EM Z1" no comentário diz a posição da face e vale por cima da que ficou guardada
+        if (copy.Stock is { } saved && SameShape(saved, fromProgram) && !(machine == MachineKind.Lathe && ProgramStock.GivesLatheFace(programText)))
         {
             return;
         }
