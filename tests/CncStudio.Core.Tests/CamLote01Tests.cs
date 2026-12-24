@@ -31,6 +31,16 @@ public class CamLote01Tests
         Assert.Equal(b.Contour.Perimeter, a.Contour.Perimeter, 3);
     }
 
+    /// <summary>Etapa 7: os mesmos triângulos faziam o canto em pé oferecer "Acabamento 3D".</summary>
+    [Fact]
+    public void Canto_ou_pino_em_pe_nao_oferece_acabamento_3D()
+    {
+        MeshFace[] upright = [.. F1.Faces.Where(f => f.Kind != FaceKind.Hole && f.Axis is { } a && Math.Abs(a.Z) > 0.99)];
+        Assert.Equal(17, upright.Length);
+        Assert.All(upright, f => Assert.StartsWith("Esta parede está em pé", CamJobFromGeometry.FinishError(F1, f), StringComparison.Ordinal));
+        Assert.Equal(3, F1.Faces.Count(f => CamJobFromGeometry.FinishError(F1, f) is null)); // calota e os dois chanfros
+    }
+
     [Fact]
     public void Furo_de_lado_continua_contrassaida()
     {

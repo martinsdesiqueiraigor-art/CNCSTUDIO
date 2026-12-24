@@ -142,9 +142,11 @@ public static class CamJobFromGeometry
             down += n.Z < -WallSection.VerticalNz * area ? area : 0;
         }
 
+        // CAM-LOTE-01: canto ou pino medido como cilindro em pé; os triângulos tortos da malha passam de 1% da área nos cantos da F1
+        bool upright = face.Axis is { } axis && Math.Abs(axis.Z) >= 0.99 && Math.Abs(up - down) < 0.02 * all;
         return face.Kind == FaceKind.Hole ? "Parede de furo não se acaba com varredura 3D: use Furação ou Contorno."
-            : up > 0.01 * all ? null
-            : down > 0.01 * all ? "Esta face olha para baixo: a esférica não chega nela por cima."
+            : up > 0.01 * all && !upright ? null
+            : down > 0.01 * all && !upright ? "Esta face olha para baixo: a esférica não chega nela por cima."
             : "Esta parede está em pé, e a varredura não acaba parede vertical: use Contorno.";
     }
 
