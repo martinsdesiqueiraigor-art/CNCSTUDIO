@@ -84,6 +84,7 @@ public partial class LatheJobView : UserControl
             BuildProps();
             UpdatePreview();
         };
+        Timeline.Pick = GoToOp;
         // Rodapé: as mesmas ações de antes (abrir no Code; o programa já é gerado a cada mudança)
         Bar.SendButton.Click += (_, _) =>
         {
