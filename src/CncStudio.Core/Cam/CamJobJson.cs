@@ -113,6 +113,12 @@ public static class CamJobJson
             root["partHeight"] = partHeight;
         }
 
+        // CAM-SOBRA-01: campo opcional, só da conferência; sem ele o arquivo sai igual e a versão não muda
+        if (job.LeftoverMin is { } leftoverMin)
+        {
+            root["leftoverMin"] = leftoverMin;
+        }
+
         if (job.StockShape is { } shape)
         {
             root["stockShape"] = StockShapeToJson(shape);
@@ -664,6 +670,15 @@ public static class CamJobJson
             else if (root["partHeight"] is not null)
             {
                 warnings.Add("Altura da peça do arquivo ignorada (formato inválido): ficou vazia.");
+            }
+
+            if (root["leftoverMin"] is JsonValue lm && lm.TryGetValue(out double leftoverMin) && double.IsFinite(leftoverMin) && leftoverMin > 0)
+            {
+                job.LeftoverMin = leftoverMin;
+            }
+            else if (root["leftoverMin"] is not null)
+            {
+                warnings.Add("Mínimo de sobra do arquivo ignorado (valor inválido): ficou vazio.");
             }
 
             if (root["stockShape"] is not null)

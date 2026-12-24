@@ -143,4 +143,93 @@ public class CamSobra01Tests(Xunit.Abstractions.ITestOutputHelper output)
         row = (int)((10.7 - r.OriginY) / r.CellSize);
         Assert.Equal(LeftoverCell.Programmed, r.Cells[(row * r.Columns) + column]);
     }
+
+    private static IReadOnlyList<LatheCheckItem> Check(CamJob job, CamLeftoverCheck? check) =>
+        CamJobValidation.Check(job, null, null, CamJobBuilder.Build(job, null), null, null, null, check);
+
+    [Fact]
+    public void Validar_pede_o_minimo_e_so_avisa_acima_dele()
+    {
+        CamJob job = BlockJob(-5, new PocketParams(50, 0, 1));
+        var check = new CamLeftoverCheck(Leftover(job, Block()).End());
+        LatheCheckItem Line() => Assert.Single(Check(job, check), i => i.Target == CamJobValidation.LeftoverTarget);
+
+        Assert.Equal(LatheCheckState.Info, Line().State);
+        Assert.Contains(Check(job, check), i => i.Target == CamJobValidation.LeftoverMinTarget && i.State == LatheCheckState.Warning);
+
+        job.LeftoverMin = 0.5;
+        Assert.Equal(LatheCheckState.Warning, Line().State);
+        Assert.StartsWith("Op. 1 · ", Line().Text);
+        Assert.Contains("até 5 mm de altura (X ", Line().Text);
+        Assert.DoesNotContain(Check(job, check), i => i.Target == CamJobValidation.LeftoverMinTarget);
+
+        job.LeftoverMin = 6;
+        Assert.Equal(LatheCheckState.Info, Line().State);
+
+        job.LeftoverMin = 0.01; // menor que a célula
+        Assert.Contains(Check(job, check), i => i.Target == CamJobValidation.LeftoverMinTarget && i.Text.Contains("mede a partir de 0,15 mm", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validar_sem_simulacao_diz_que_nao_conferiu()
+    {
+        CamJob job = BlockJob(-5, new PocketParams(50, 0, 1));
+        Assert.Contains(Check(job, new CamLeftoverCheck(null, CamStockCompare.NoPart)), i => i.State == LatheCheckState.Warning && i.Text.StartsWith("Sobra: não conferida (sem peça 3D", StringComparison.Ordinal));
+        Assert.DoesNotContain(Check(job, null), i => i.Text.StartsWith("Sobra", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Minimo_vai_e_volta_no_arquivo_e_vazio_nao_muda_nada()
+    {
+        CamJob job = BlockJob(-5, new PocketParams(50, 0, 1));
+        string empty = CamJobJson.ToJson(job);
+        Assert.DoesNotContain("leftoverMin", empty);
+        job.LeftoverMin = 0.5;
+        string text = CamJobJson.ToJson(job);
+        Assert.Equal(0.5, CamJobJson.FromJson(text).Job!.LeftoverMin);
+        JobLoadResult bad = CamJobJson.FromJson(text.Replace("\"leftoverMin\": 0.5", "\"leftoverMin\": -1"));
+        Assert.True(bad.Ok);
+        Assert.Null(bad.Job!.LeftoverMin);
+    }
+
+    [Fact]
+    public void Aviso_do_bolsao_em_aneis_nao_repete_o_da_simulacao()
+    {
+        CamJob job = BlockJob(-5, new PocketParams(50, 0, 1));
+        JobBuild build = CamJobBuilder.Build(job, null);
+        CamOperation op = build.Items[0].Result!.Operation!;
+        var ring = op with { Warnings = [.. op.Warnings, PocketLeftover.Prefix + " x"] };
+        build = build with { Items = [build.Items[0] with { Result = new OperationResult(ring, null) }] };
+        int Rings(CamLeftoverCheck? c) => CamJobValidation.Check(job, null, null, build, null, null, null, c).Count(i => i.Text.Contains("em anéis", StringComparison.Ordinal));
+        Assert.Equal(1, Rings(null));
+        Assert.Equal(0, Rings(new CamLeftoverCheck(Leftover(job, Block()).End())));
+    }
+
+    [Fact]
+    public void Validar_diz_quais_operacoes_ficaram_sem_sobra()
+    {
+        (CamJob job, CamLeftover leftover) = Part(F2Path("F2.casillas-job"), StlReader.Read(File.ReadAllBytes(F2Path("F2.stl"))).Mesh!);
+        var check = new CamLeftoverCheck(leftover.End(), null, TopOnly: true);
+        List<LatheCheckItem> rows = [.. Check(job, check).Where(CamJobValidation.IsLeftover)];
+        Assert.Contains(rows, i => i.State == LatheCheckState.Ok && i.Text == "Op. 1 e 4: sem sobra medida");
+        Assert.Contains(rows, i => i.State == LatheCheckState.Info && i.Text.Contains("só na vista de cima", StringComparison.Ordinal));
+        Assert.Equal(2, Assert.Single(rows, i => i.Target == CamJobValidation.LeftoverTarget).Operation);
+    }
+
+    [Fact]
+    public void Desenho_da_sobra_tem_cor_e_contorno_so_onde_sobrou()
+    {
+        CamLeftoverResult end = Leftover(BlockJob(-5, new PocketParams(50, 0, 1)), Block()).End()!;
+        CamLeftoverScene scene = CamLeftoverScene.Build(end, 1, 2, 3);
+        var mesh = Assert.Single(scene.Objects, o => o.Id == "sobra").Mesh;
+        LeftoverRegion region = Assert.Single(end.Operations);
+        Assert.InRange(mesh.Bounds.Min.X, region.MinX - 0.06, region.MinX + 0.01);
+        Assert.InRange(mesh.Bounds.Max.Z, region.MaxZ, region.MaxZ + 0.06);
+        Assert.NotEmpty(scene.Outline);
+        Assert.Equal(0, scene.Outline.Length % 6);
+
+        CamLeftoverScene gouge = CamLeftoverScene.Build(end, 1, 2, 3, onlyGouge: true);
+        Assert.Empty(gouge.Objects);
+        Assert.Empty(gouge.Outline);
+    }
 }

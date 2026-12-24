@@ -19,13 +19,13 @@ public enum LeftoverCell : byte
     Gouge = 3,
 }
 
-/// <summary>Sobra de uma operação, no referencial do programa: volume (mm³), maior altura (mm) e a caixa em X e Y.</summary>
-public sealed record LeftoverRegion(int Operation, double Volume, double Height, double MinX, double MinY, double MaxX, double MaxY);
+/// <summary>Sobra de uma operação, no referencial do programa: volume (mm³), maior altura (mm) e a caixa.</summary>
+public sealed record LeftoverRegion(int Operation, double Volume, double Height, double MinX, double MinY, double MaxX, double MaxY, double MinZ, double MaxZ);
 
 /// <summary>Sobra depois de uma operação. Verificação, nunca garantia.</summary>
 public sealed class CamLeftoverResult
 {
-    internal CamLeftoverResult(HeightMap grid, LeftoverCell[] cells, float[] floor, IReadOnlyList<LeftoverRegion> operations, double outside, double gouge)
+    internal CamLeftoverResult(HeightMap grid, LeftoverCell[] cells, float[] floor, IReadOnlyList<LeftoverRegion> operations, IReadOnlyList<int> clean, double outside, CamStockCompareResult compared)
     {
         Columns = grid.Columns;
         Rows = grid.Rows;
@@ -37,7 +37,8 @@ public sealed class CamLeftoverResult
         Floor = floor;
         Operations = operations;
         OutsideVolume = outside;
-        GougeVolume = gouge;
+        Clean = clean;
+        Compared = compared;
     }
 
     public int Columns { get; }
@@ -69,7 +70,13 @@ public sealed class CamLeftoverResult
     /// <summary>Material acima da peça que nenhuma operação usina, ou abaixo do fundo digitado (mm³): só informação.</summary>
     public double OutsideVolume { get; }
 
-    public double GougeVolume { get; }
+    /// <summary>Operações conferidas e sem sobra medida (as que são donas de alguma célula).</summary>
+    public IReadOnlyList<int> Clean { get; }
+
+    /// <summary>A comparação peça × bruto do mesmo passo.</summary>
+    public CamStockCompareResult Compared { get; }
+
+    public double GougeVolume => Compared.GougeVolume;
 }
 
 /// <summary>
@@ -234,7 +241,7 @@ public sealed class CamLeftover
                 if (cell == CompareCell.Excess && left > tolerance && heights[k] - allowed > tolerance)
                 {
                     cells[k] = LeftoverCell.Leftover;
-                    (found[owner[k]] ??= new Sum()).Add(column, row, left);
+                    (found[owner[k]] ??= new Sum()).Add(column, row, left, low);
                     outside += over - left;
                 }
                 else if ((wall > 0 || under > 0) && left > Math.Min(wall > 0 ? wall : under, under > 0 ? under : wall) / 2)
@@ -255,11 +262,12 @@ public sealed class CamLeftover
             {
                 operations.Add(new LeftoverRegion(i, f.Total * cellArea, f.Height,
                     map.OriginX + (f.MinColumn * map.CellSize), map.OriginY + (f.MinRow * map.CellSize),
-                    map.OriginX + ((f.MaxColumn + 1) * map.CellSize), map.OriginY + ((f.MaxRow + 1) * map.CellSize)));
+                    map.OriginX + ((f.MaxColumn + 1) * map.CellSize), map.OriginY + ((f.MaxRow + 1) * map.CellSize), f.MinZ, f.MaxZ));
             }
         }
 
-        return new CamLeftoverResult(map, cells, floor, operations, outside * cellArea, compared.GougeVolume);
+        int[] clean = [.. owner.Where(o => o >= 0 && found[o] is null).Distinct().Order()];
+        return new CamLeftoverResult(map, cells, floor, operations, clean, outside * cellArea, compared);
     }
 
     /// <summary>Sobremetal que a operação deixa de propósito (parede e fundo). O bolsão comum tira o da parede no último passe.</summary>
@@ -371,8 +379,14 @@ public sealed class CamLeftover
 
         public int MaxRow { get; private set; } = -1;
 
-        public void Add(int column, int row, double height)
+        public double MinZ { get; private set; } = double.MaxValue;
+
+        public double MaxZ { get; private set; } = double.MinValue;
+
+        public void Add(int column, int row, double height, double low)
         {
+            MinZ = Math.Min(MinZ, low);
+            MaxZ = Math.Max(MaxZ, low + height);
             Total += height;
             Height = Math.Max(Height, height);
             MinColumn = Math.Min(MinColumn, column);
