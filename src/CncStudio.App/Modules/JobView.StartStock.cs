@@ -259,6 +259,12 @@ public partial class JobView
         }
 
         panel.Children.Clear();
+        if (_shownPending)
+        {
+            panel.Children.Add(StartNoteText("Os números daqui saem depois do OK."));
+            return;
+        }
+
         if (_startPending || _stockBusy)
         {
             panel.Children.Add(StartNoteText("Calculando o bruto das operações anteriores…"));

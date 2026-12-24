@@ -257,6 +257,20 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>CAM-ARVORE-01: grupos da árvore. Vazio = operações soltas, como sempre. O CAM nunca cria grupo sozinho.</summary>
     public List<CamOperationGroup> Groups { get; } = [];
 
+    /// <summary>CAM-OK-01: cópia do trabalho com listas próprias (as operações e os contornos não mudam por dentro).</summary>
+    public CamJob Copy()
+    {
+        var copy = new CamJob
+        {
+            Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
+            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
+        };
+        copy.Contours.AddRange(Contours);
+        copy.Operations.AddRange(Operations);
+        copy.Groups.AddRange(Groups);
+        return copy;
+    }
+
     /// <summary>Move uma operação de lugar (posições da lista). Devolve false se algum índice não existe.</summary>
     public bool MoveOperation(int from, int to)
     {

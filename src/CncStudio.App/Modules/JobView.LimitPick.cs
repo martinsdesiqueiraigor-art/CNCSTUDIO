@@ -25,12 +25,13 @@ public partial class JobView
     private void LimitSection(int i, CamOperationSpec s)
     {
         Section("Limite de área");
-        string? fromPart = JobGeometry.LimitName(_job, s);
+        CamJob job = PanelJob(i);
+        string? fromPart = JobGeometry.LimitName(job, s);
         var limit = new ComboBox { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         limit.Items.Add(new ComboBoxItem { Content = "Peça inteira" });
-        for (int c = 0; c < _job.Contours.Count; c++)
+        for (int c = 0; c < job.Contours.Count; c++)
         {
-            limit.Items.Add(new ComboBoxItem { Content = fromPart is not null && c == s.ContourIndex ? fromPart + " (da peça)" : CamJobInfo.ContourTitle(_job.Contours[c], c) });
+            limit.Items.Add(new ComboBoxItem { Content = fromPart is not null && c == s.ContourIndex ? fromPart + " (da peça)" : CamJobInfo.ContourTitle(job.Contours[c], c) });
         }
 
         limit.SelectedIndex = Math.Clamp(s.ContourIndex + 1, 0, Math.Max(0, limit.Items.Count - 1));
@@ -44,6 +45,7 @@ public partial class JobView
             }
         };
         PropsPanel.Children.Add(limit);
+        TrackCombo("Limite de área", limit, n => ((ComboBoxItem)limit.Items[n]!).Content as string ?? "");
 
         if (_job.PartStep is not null)
         {
@@ -147,11 +149,7 @@ public partial class JobView
         }
 
         EndLimitPick();
-        Edit(i, _ =>
-        {
-            CamJobFromGeometry.SetLimit(_job, i, edge);
-            return _job.Operations[i];
-        }, rebuild: true);
+        EditGeometry(i, job => CamJobFromGeometry.SetLimit(job, i, edge));
     }
 
     /// <summary>Arestas que servem de limite, acesas durante a escolha.</summary>

@@ -29,7 +29,8 @@ public partial class JobView
     private string _curTab = "ferramenta";
     private readonly Dictionary<string, (string Tab, TextBox Box)> _fieldBoxes = [];
 
-    private void BuildProps()
+    /// <summary>O painel do que está escolhido na árvore; quem chama é o <see cref="BuildProps"/>.</summary>
+    private void BuildPanel()
     {
         if (_limitPick is { } waiting && (SelectedOp() != waiting || _validarOpen || _holePanelOpen))
         {
@@ -92,7 +93,7 @@ public partial class JobView
             return;
         }
 
-        CamOperationSpec s = _job.Operations[i];
+        CamOperationSpec s = Shown(i);
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
         PropsPanel.Children.Add(new TextBlock { Text = CamJobInfo.OpTitle(i, s), Opacity = 0.75, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 });
         if (OpOrigin.Describe(s.Origin) is { } origin)
@@ -101,6 +102,7 @@ public partial class JobView
             PropsPanel.Children.Add(UiKit.StatusNote(origin.Text + " (informado, não verificado)", origin.Kind));
         }
 
+        _curTab = ""; // o nome fica acima das abas
         Text(i, "Nome", s.Label, "padrão", (x, v) => x with { Label = v.Trim() });
 
         List<(string, string)> tabList = [("ferramenta", "Ferramenta"), ("corte", "Corte")];
@@ -135,9 +137,9 @@ public partial class JobView
                 combo.Items.Add(new ComboBoxItem { Content = "Todos os círculos" });
             }
 
-            for (int c = 0; c < _job.Contours.Count; c++)
+            for (int c = 0; c < PanelJob(i).Contours.Count; c++)
             {
-                combo.Items.Add(new ComboBoxItem { Content = CamJobInfo.ContourTitle(_job.Contours[c], c) });
+                combo.Items.Add(new ComboBoxItem { Content = CamJobInfo.ContourTitle(PanelJob(i).Contours[c], c) });
             }
 
             int offset = drill ? 1 : 0;
@@ -152,12 +154,13 @@ public partial class JobView
             };
             Section("Desenho");
             PropsPanel.Children.Add(combo);
+            TrackCombo("Desenho", combo, n => ((ComboBoxItem)combo.Items[n]!).Content as string ?? "");
         }
 
         In("ferramenta");
         BankPicker(i);
         // BANCO-T-01: nome e Ø vêm do armário (só leitura); T, rotação e avanços são da operação
-        FromCabinet("Nome da ferramenta", s.Tool.Name);
+        FromCabinet("Nome da ferramenta", s.Tool.Name, $"F{s.Tool.F} {s.Tool.Name} {s.Surface3D?.ToolType} {s.Surface3D?.CornerRadius}");
         Num(i, CamJobInfo.ToolNumberField, "", s.Tool.Number, (x, v) => x with { Tool = x.Tool with { Number = (int)Math.Round(v) } }, check: CamJobInfo.ToolNumberError, caption: "T no magazine");
         FromCabinet(CamJobInfo.DiameterField, s.Tool.Diameter > 0 && !CamJobInfo.Unknown(s, CamJobInfo.DiameterField) ? Fmt(s.Tool.Diameter) + " mm" : "");
         In("corte");
@@ -431,7 +434,7 @@ public partial class JobView
             return;
         }
 
-        CamOperationSpec spec = _job.Operations[op];
+        CamOperationSpec spec = Shown(op);
         KeyValuePair<string, (string Tab, TextBox Box)> hit = _fieldBoxes
             .Where(f => (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key)) && CamJobInfo.Counts(spec, f.Key))
             .OrderBy(f => Array.IndexOf(TabOrder, f.Value.Tab))
@@ -476,17 +479,22 @@ public partial class JobView
             return;
         }
 
-        CamOperationSpec spec = _job.Operations[i];
-        foreach (string tab in _fieldBoxes.Values.Select(v => v.Tab).Distinct())
+        CamOperationSpec spec = Shown(i);
+        HashSet<string> changed = [.. _fields.Where(f => _original.TryGetValue(f.Label, out string? o) && o != f.Now()).Select(f => f.Tab)];
+        foreach (string tab in _fields.Select(f => f.Tab).Distinct())
         {
             List<string> bad = [.. _fieldBoxes.Where(f => f.Value.Tab == tab
                 && (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key))
                 && CamJobInfo.Counts(spec, f.Key)).Select(f => f.Key)];
-            _opTabs.Mark(tab, bad.Count == 0 ? null : "falta: " + string.Join(", ", bad));
+            string? why = bad.Count == 0 ? null : "falta: " + string.Join(", ", bad);
+            _opTabs.Mark(tab, !changed.Contains(tab) ? why : why is null ? "tem mudança sem aplicar" : why + "; tem mudança sem aplicar");
         }
     }
 
-    private static Grid Row(string label, Control field, string unit = "")
+    private static Grid Row(string label, Control field, string unit = "") => Row(label, field, unit, out _);
+
+    /// <summary><paramref name="side"/>: a coluna da unidade, onde também entra o valor de antes.</summary>
+    private static Grid Row(string label, Control field, string unit, out TextBlock side)
     {
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("130,*,52"), ColumnSpacing = 6 };
         g.Children.Add(new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
@@ -495,29 +503,85 @@ public partial class JobView
         var u = new TextBlock { Text = unit, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.65, FontSize = 11 };
         Grid.SetColumn(u, 2);
         g.Children.Add(u);
+        side = u;
         return g;
     }
 
-    /// <summary>Aplica uma alteração à operação <paramref name="i"/> e refaz tela e programa. <paramref name="rebuild"/>: refazer também o painel (muda quais campos aparecem).</summary>
-    private void Edit(int i, Func<CamOperationSpec, CamOperationSpec> change, bool rebuild = false)
+    /// <summary>Marca de mudança do campo de digitar: moldura amarela e o valor de antes na coluna da unidade.</summary>
+    private static Action<string?> SideMark(TextBox box, TextBlock side, string unit) => before =>
     {
-        if (i >= _job.Operations.Count)
+        PaintChanged(box, before is not null);
+        side.Text = before is null ? unit : unit.Length == 0 ? Was(before) : unit + "\n" + Was(before);
+        side.Foreground = before is null ? CamColors.TextBrush : CamColors.PendingBrush;
+        side.Opacity = before is null ? 0.65 : 1;
+        side.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+        ToolTip.SetTip(side, before is null ? null : Was(before));
+    };
+
+    /// <summary>Liga o campo de digitar ao rascunho: marca enquanto digita, lê ao sair e aplica no Enter.</summary>
+    private void WatchTyping(TextBox box, Func<bool> unread, Action commit)
+    {
+        int panel = _panel;
+        void Read()
         {
-            return;
+            if (panel == _panel)
+            {
+                _typing = null;
+                commit();
+            }
         }
 
-        Snap();
-        CamTool before = _job.Operations[i].Tool;
-        CamOperationSpec old = _job.Operations[i];
-        _job.Operations[i] = OpOrigin.Track(old, change(old));
-        CamTool after = _job.Operations[i].Tool;
-        if (after.Number == before.Number && after.F == before.F && (after.Diameter != before.Diameter || after.Name != before.Name))
+        box.TextChanged += (_, _) =>
         {
-            // Geometria vale para a mesma ferramenta (mesmo F; sem F, mesmo T); rotação e avanços ficam em cada operação
-            _job.ApplyToolGeometry(after);
-        }
+            if (panel == _panel)
+            {
+                _typing = unread() ? Read : null;
+                ShowDraft();
+            }
+        };
+        box.LostFocus += (_, _) => Read();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                Read();
+                string said = Errors.Text ?? "";
+                if (ApplyDraft())
+                {
+                    Errors.Text = said; // o motivo do campo vazio ou inválido continua à vista
+                }
+            }
+        };
+    }
 
-        Refresh(op: i, props: rebuild);
+    /// <summary>Lista escolhida: o rótulo diz o valor de antes.</summary>
+    private void TrackCombo(string label, ComboBox combo, Func<int, string> name, TextBlock? caption = null)
+    {
+        TextBlock? was = null;
+        Panel into = PropsPanel;
+        Track(label, () => combo.SelectedIndex < 0 ? "" : name(combo.SelectedIndex), before =>
+        {
+            PaintChanged(combo, before is not null);
+            if (caption is not null)
+            {
+                caption.Text = before is null ? label : $"{label} · {Was(before)}";
+                caption.Foreground = before is null ? CamColors.TextBrush : CamColors.PendingBrush;
+                return;
+            }
+
+            if (before is not null && was is null)
+            {
+                was = new TextBlock { FontSize = 11, Foreground = CamColors.PendingBrush, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+                into.Children.Insert(into.Children.IndexOf(combo) + 1, was);
+            }
+
+            if (was is not null)
+            {
+                was.IsVisible = before is not null;
+                was.Text = Was(before ?? "");
+            }
+        });
     }
 
     /// <summary>Tira da operação os campos vazios da face girada (a face foi ligada, desligada ou trocou de modo: os campos são outros).</summary>
@@ -534,7 +598,7 @@ public partial class JobView
     /// </summary>
     private void Num(int i, string label, string unit, double value, Func<CamOperationSpec, double, CamOperationSpec> apply, bool rebuild = false, Func<double, string?>? check = null, string? caption = null)
     {
-        CamOperationSpec? spec = i < _job.Operations.Count ? _job.Operations[i] : null;
+        CamOperationSpec? spec = i < _job.Operations.Count ? Shown(i) : null;
         bool missing = spec?.MissingFields.Contains(label) == true;
         bool invalid = spec?.InvalidFields.Contains(label) == true;
         var box = new TextBox { Text = missing || invalid ? "" : Fmt(value), MinHeight = 26, Watermark = "sem valor" };
@@ -547,16 +611,25 @@ public partial class JobView
 
 
         // só fica marcado o campo que a operação usa agora (ex.: Bicada vazia em G81 não conta)
-        bool Counts() => i < _job.Operations.Count && CamJobInfo.Counts(_job.Operations[i], label);
+        bool Counts() => i < _job.Operations.Count && CamJobInfo.Counts(Shown(i), label);
         if ((missing || invalid) && Counts())
         {
             Mark(invalid ? CamJobInfo.InvalidMessage(label) + ". O valor antigo não é usado." : $"Falta {label}: digite um valor. O valor antigo não é usado.");
+        }
+
+        string shown = box.Text;
+        string Now()
+        {
+            double v = ParseNum(box.Text);
+            return double.IsNaN(v) || check?.Invoke(v) is not null ? "" : Fmt(v);
         }
 
         void Commit()
         {
             string typed = (box.Text ?? "").Trim();
             double v = ParseNum(typed);
+            bool same = typed == shown;
+            shown = typed;
             bool empty = typed.Length == 0;
 
             // com regra própria (T), texto ou número fora da regra é "inválido"; nos outros campos, texto conta como vazio
@@ -588,7 +661,7 @@ public partial class JobView
             }
 
             Mark(null);
-            if (missing || invalid || Math.Abs(v - value) > 1e-9)
+            if (!same && (missing || invalid || Math.Abs(v - value) > 1e-9))
             {
                 missing = invalid = false;
                 value = v;
@@ -598,22 +671,19 @@ public partial class JobView
             RefreshTabMarks(i);
         }
 
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                Commit();
-            }
-        };
-        PropsPanel.Children.Add(Row(caption ?? label, field, unit));
+        PropsPanel.Children.Add(Row(caption ?? label, field, unit, out TextBlock side));
+        Track(label, Now, SideMark(box, side, unit));
+        WatchTyping(box, () => (box.Text ?? "").Trim() != shown, Commit);
     }
 
     /// <summary>Valor que a operação copia do armário: mostrado, não digitado.</summary>
-    private void FromCabinet(string label, string value)
+    /// <param name="id">O que diz se a ferramenta mudou, quando o texto mostrado não basta (o F e a forma).</param>
+    private void FromCabinet(string label, string value, string? id = null)
     {
         var box = new TextBox { Text = value, IsReadOnly = true, Watermark = "vem do armário", MinHeight = 26, Opacity = 0.75 };
-        PropsPanel.Children.Add(Row(label, box));
+        PropsPanel.Children.Add(Row(label, box, "", out TextBlock side));
+        Action<string?> mark = SideMark(box, side, "");
+        Track(label, () => id ?? value, before => mark(before is null ? null : id is null ? before : _draft?.From.Tool.Name ?? ""));
     }
 
     private void Text(int i, string label, string value, string hint, Func<CamOperationSpec, string, CamOperationSpec> apply)
@@ -629,15 +699,9 @@ public partial class JobView
             }
         }
 
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                Commit();
-            }
-        };
-        PropsPanel.Children.Add(Row(label, box));
+        PropsPanel.Children.Add(Row(label, box, "", out TextBlock side));
+        Track(label, () => (box.Text ?? "").Trim(), SideMark(box, side, ""));
+        WatchTyping(box, () => (box.Text ?? "") != value, Commit);
     }
 
     private void Pick(int i, string label, string[] options, int selected, Func<CamOperationSpec, int, CamOperationSpec> apply, bool rebuild = false)
@@ -661,9 +725,11 @@ public partial class JobView
         };
         // rótulo em cima e a lista na largura toda do painel (antes ficava numa coluna estreita e cortava o texto)
         var stack = new StackPanel { Spacing = 2 };
-        stack.Children.Add(new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 });
+        var caption = new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 };
+        stack.Children.Add(caption);
         stack.Children.Add(combo);
         PropsPanel.Children.Add(stack);
+        TrackCombo(label, combo, n => options[n], caption);
     }
 
     private void Check(int i, string label, bool value, Func<CamOperationSpec, bool, CamOperationSpec> apply, bool rebuild = false)
@@ -679,6 +745,11 @@ public partial class JobView
             }
         };
         PropsPanel.Children.Add(box);
+        Track(label, () => box.IsChecked == true ? "ligado" : "desligado", before =>
+        {
+            box.Content = before is null ? label : $"{label} · {Was(before)}";
+            box.Foreground = before is null ? CamColors.TextBrush : CamColors.PendingBrush;
+        });
     }
 
     // ---------------------------------------------------------------- peça (forma sem DXF)
@@ -1022,7 +1093,7 @@ public partial class JobView
             return;
         }
 
-        CamOperationSpec s = _job.Operations[i];
+        CamOperationSpec s = Shown(i);
         IReadOnlyList<BankToolChoice> choices = ToolBankPick.Choices(bank);
         if (choices.Count == 0)
         {
@@ -1042,7 +1113,7 @@ public partial class JobView
                 if (combo.SelectedIndex >= 0)
                 {
                     BankTool t = choices[combo.SelectedIndex].Tool;
-                    Edit(i, x => ToolBankPick.Apply(x, t, ToolBankPick.SuggestT(_job, i, t.Number)), rebuild: true);
+                    Edit(i, x => ToolBankPick.Apply(x, t, ToolBankPick.SuggestT(PanelJob(i), i, t.Number)), rebuild: true);
                 }
             };
             PropsPanel.Children.Add(combo);
@@ -1069,7 +1140,7 @@ public partial class JobView
             var useBank = new Button { Content = "Usar a do banco", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 0, 6, 4), FontSize = 12 };
             ToolTip.SetTip(useBank, "A operação passa a usar Ø, nome, rotação e avanços da ferramenta do armário (os que o banco tem). O T não muda.");
             useBank.Click += (_, _) => Edit(i, x => ToolBankPick.Apply(x, inBank,
-                CamJobInfo.Unknown(x, CamJobInfo.ToolNumberField) ? ToolBankPick.SuggestT(_job, i, inBank.Number) : x.Tool.Number), rebuild: true);
+                CamJobInfo.Unknown(x, CamJobInfo.ToolNumberField) ? ToolBankPick.SuggestT(PanelJob(i), i, inBank.Number) : x.Tool.Number), rebuild: true);
             var update = new Button { Content = "Atualizar o banco com esta", Padding = new Avalonia.Thickness(10, 4), Margin = new Avalonia.Thickness(0, 0, 0, 4), FontSize = 12 };
             ToolTip.SetTip(update, "O banco ativo passa a ter o Ø e o nome desta operação nesta ferramenta, marcada \"a conferir\". O resto do cadastro fica.");
             var message = new ContentControl();
@@ -1092,6 +1163,7 @@ public partial class JobView
             if (s.Tool.F is not null)
             {
                 row.Children.Add(update);
+                _bankWrites.Add(update);
             }
 
             PropsPanel.Children.Add(row);
@@ -1184,11 +1256,14 @@ public partial class JobView
             }
 
             int f = r.Tool!.Number;
+            // a ferramenta já está no armário: a operação fica com ela na hora
             Edit(i, x => x with { Tool = x.Tool with { F = f } }, rebuild: true);
+            ApplyDraft();
         }
 
         add.Click += (_, _) => Run(null);
         PropsPanel.Children.Add(add);
+        _bankWrites.Add(add);
         PropsPanel.Children.Add(message);
     }
 }

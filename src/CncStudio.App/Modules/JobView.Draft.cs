@@ -1,0 +1,248 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Layout;
+using Avalonia.Media;
+using CncStudio.App.Dialogs;
+using CncStudio.Core.Cam;
+
+namespace CncStudio.App.Modules;
+
+/// <summary>
+/// CAM-OK-01: o painel direito só aplica no OK (ou Enter). Mudar um campo marca o campo, com o valor de antes ao lado, e não recalcula
+/// nada; o OK aplica tudo de uma vez (um cálculo, um Desfazer) e Cancelar volta como estava. O que muda fica no rascunho do Core
+/// (<see cref="CamOperationDraft"/>).
+/// </summary>
+public partial class JobView
+{
+    /// <summary>Campo do painel: o que ele mostra agora e como marcar a mudança (o valor de antes; null = igual).</summary>
+    private sealed record PanelField(string Label, string Tab, Func<string> Now, Action<string?> Mark);
+
+    private readonly List<PanelField> _fields = [];
+
+    /// <summary>O que cada campo mostrava antes da primeira mudança.</summary>
+    private Dictionary<string, string> _original = [];
+
+    private CamOperationDraft? _draft;
+
+    /// <summary>Campo com texto digitado que ainda não foi lido (o cursor está nele).</summary>
+    private Action? _typing;
+
+    /// <summary>Mudanças à espera do OK.</summary>
+    private int _changes;
+
+    /// <summary>Muda a cada painel montado: um campo de um painel que já saiu da tela não mexe em mais nada.</summary>
+    private int _panel;
+
+    private bool Pending => _changes > 0 || _draft is not null;
+
+    /// <summary>Operação com mudança à espera; null sem mudança.</summary>
+    private int? PendingOp => !Pending ? null : _draft?.Index ?? SelectedOp();
+
+    /// <summary>O trabalho como o painel da operação o mostra: com o rascunho dela, se houver.</summary>
+    private CamJob PanelJob(int i) => _draft is { } d && d.Index == i ? d.Job : _job;
+
+    private CamOperationSpec Shown(int i) => PanelJob(i).Operations[i];
+
+    private void InitDraft()
+    {
+        OkButton.Click += (_, _) => ApplyDraft();
+        CancelButton.Click += (_, _) => CancelDraft();
+    }
+
+    /// <summary>Monta o painel direito de novo (com o rascunho, se houver) e acerta as marcas.</summary>
+    private void BuildProps()
+    {
+        ReadTyping();
+        _panel++;
+        _fields.Clear();
+        _bankWrites.Clear();
+        BuildPanel();
+        if (_draft is null)
+        {
+            _original = [];
+            foreach (PanelField f in _fields)
+            {
+                _original[f.Label] = f.Now();
+            }
+        }
+
+        ShowDraft();
+    }
+
+    /// <summary>Registra um campo do painel, para a marca de mudança e a contagem.</summary>
+    private void Track(string label, Func<string> now, Action<string?> mark) => _fields.Add(new PanelField(label, _curTab, now, mark));
+
+    /// <summary>Muda o rascunho da operação. <paramref name="rebuild"/>: refaz também o painel (muda quais campos aparecem).</summary>
+    private void Edit(int i, Func<CamOperationSpec, CamOperationSpec> change, bool rebuild = false)
+    {
+        if (i >= _job.Operations.Count)
+        {
+            return;
+        }
+
+        (_draft ??= new CamOperationDraft(_job, i)).Edit(change);
+        AfterEdit(rebuild);
+    }
+
+    /// <summary>Muda no rascunho a geometria da operação (cria contorno). Devolve o motivo se não deu.</summary>
+    private string? EditGeometry(int i, Func<CamJob, string?> change)
+    {
+        CamOperationDraft draft = _draft ?? new CamOperationDraft(_job, i);
+        if (draft.EditGeometry(_job, change) is { } why)
+        {
+            return why;
+        }
+
+        _draft = draft;
+        AfterEdit(rebuild: true);
+        return null;
+    }
+
+    private void AfterEdit(bool rebuild)
+    {
+        if (rebuild)
+        {
+            BuildProps();
+        }
+        else
+        {
+            ShowDraft();
+        }
+
+        if (_changes == 0)
+        {
+            // tudo voltou ao que era: não há o que aplicar
+            _draft = null;
+            if (rebuild)
+            {
+                BuildProps();
+            }
+            else
+            {
+                ShowDraft();
+            }
+        }
+    }
+
+    /// <summary>Lê o campo em que o cursor está, se ele tem texto novo.</summary>
+    private void ReadTyping()
+    {
+        Action? read = _typing;
+        _typing = null;
+        read?.Invoke();
+    }
+
+    /// <summary>OK: aplica tudo de uma vez. False = não havia mudança.</summary>
+    private bool ApplyDraft()
+    {
+        ReadTyping();
+        if (_draft is not { } draft)
+        {
+            return false;
+        }
+
+        EndLimitPick();
+        Snap();
+        draft.Apply(_job);
+        ForgetDraft();
+        Refresh(op: draft.Index);
+        return true;
+    }
+
+    /// <summary>Cancelar: os campos voltam ao que eram; nada foi calculado nem criado.</summary>
+    private void CancelDraft()
+    {
+        ForgetDraft();
+        EndLimitPick();
+        Errors.Text = "";
+        BuildProps();
+        ShowSelectedPath();
+    }
+
+    private void ForgetDraft()
+    {
+        _typing = null;
+        _draft = null;
+        _changes = 0;
+        _panel++;
+    }
+
+    // ---------------------------------------------------------------- o que a tela mostra
+
+    private static string ChangesText(int n) => n == 1 ? "1 mudança" : $"{n} mudanças";
+
+    /// <summary>Marca os campos mudados e as abas, e mostra no rodapé, na árvore, no 3D e na barra que falta aplicar.</summary>
+    private void ShowDraft()
+    {
+        bool was = _shownPending;
+        _changes = 0;
+        foreach (PanelField f in _fields)
+        {
+            string now = f.Now();
+            string? before = !_original.TryGetValue(f.Label, out string? o) || o == now ? null : o;
+            f.Mark(before);
+            _changes += before is null ? 0 : 1;
+        }
+
+        if (SelectedOp() is { } i && _opTabs is not null)
+        {
+            RefreshTabMarks(i);
+        }
+
+        PanelFooter.IsVisible = _opTabs is not null;
+        PendingText.Text = _changes == 0 ? "Nada para aplicar" : ChangesText(_changes) + " sem aplicar";
+        PendingText.Foreground = _changes == 0 ? CamColors.MutedBrush : CamColors.PendingBrush;
+        PendingText.FontWeight = _changes == 0 ? FontWeight.Normal : FontWeight.SemiBold;
+        OkButton.IsEnabled = CancelButton.IsEnabled = _changes > 0;
+        foreach (Button b in _bankWrites)
+        {
+            b.IsEnabled = _changes == 0;
+        }
+
+        _shownPending = _changes > 0;
+        if (was != _shownPending)
+        {
+            FillStockSection();
+            FillStartSection();
+        }
+    }
+
+    private bool _shownPending;
+
+    /// <summary>Botões do painel que gravam no armário: esperam o OK.</summary>
+    private readonly List<Button> _bankWrites = [];
+
+    /// <summary>Moldura e fundo do campo mudado (o tema troca as cores do campo com o cursor em cima ou dentro dele).</summary>
+    private static void PaintChanged(TemplatedControl box, bool changed)
+    {
+        string[] fills = ["TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "ComboBoxBackgroundPointerOver"];
+        string[] lines = ["TextControlBorderBrushFocused", "TextControlBorderBrushPointerOver", "ComboBoxBorderBrushPointerOver"];
+        if (!changed)
+        {
+            box.ClearValue(TemplatedControl.BackgroundProperty);
+            box.ClearValue(TemplatedControl.BorderBrushProperty);
+            foreach (string k in fills.Concat(lines))
+            {
+                box.Resources.Remove(k);
+            }
+
+            return;
+        }
+
+        box.Background = CamColors.PendingBgBrush;
+        box.BorderBrush = CamColors.PendingBrush;
+        foreach (string k in fills)
+        {
+            box.Resources[k] = CamColors.PendingBgBrush;
+        }
+
+        foreach (string k in lines)
+        {
+            box.Resources[k] = CamColors.PendingBrush;
+        }
+    }
+
+    /// <summary>"era 25" ("era vazio" se não tinha valor).</summary>
+    private static string Was(string before) => "era " + (before.Length == 0 ? "vazio" : before);
+}

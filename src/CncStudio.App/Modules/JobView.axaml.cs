@@ -49,6 +49,7 @@ public partial class JobView : UserControl
         Scene3D.SceneClicked += OnPartClicked;
         InitTree();
         InitPartTree();
+        InitDraft();
         TabStrip = BuildTabs();
         BuildPalette();
         UndoButton.Click += (_, _) => Undo();
