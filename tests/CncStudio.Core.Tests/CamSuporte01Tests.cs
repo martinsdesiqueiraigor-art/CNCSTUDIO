@@ -95,16 +95,16 @@ public class CamSuporte01ValidarTests
     {
         var job = new CamJob();
         return [.. CamJobValidation.Check(job, null, null, CamJobBuilder.Build(job, null), null, null, results)
-            .Select(i => i.Text).Where(t => t.StartsWith("Porta-ferramenta", StringComparison.Ordinal))];
+            .Select(i => i.Text).Where(t => t.Contains("porta", StringComparison.OrdinalIgnoreCase))];
     }
 
     [Fact]
     public void Linhas_do_porta()
     {
-        Assert.Equal(["Porta-ferramenta não conferido"], Lines());
+        Assert.Empty(Lines()); // sem operação não há o que conferir
         Assert.Equal(["Porta-ferramenta não encosta no material (simulação)"], Lines(new CamHolderResult(0, CamHolderState.Clear)));
         Assert.Equal(
-            ["Porta-ferramenta encosta no material: op. 2", "Porta-ferramenta não conferido: falta no armário balanço (F6)"],
+            ["Op. 2: porta-ferramenta encosta no material", "Porta não conferido: falta balanço (F6)"],
             Lines(new(1, CamHolderState.Hit), new(2, CamHolderState.NoData, "F6: balanço"), new(3, CamHolderState.NoData, "F6: balanço")));
     }
 }
