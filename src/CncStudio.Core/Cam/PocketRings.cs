@@ -1,0 +1,299 @@
+namespace CncStudio.Core.Cam;
+
+/// <summary>
+/// CAM-ANEL-01: anéis do bolsão até o centro. O deslocamento exato (<see cref="Contour.OffsetOutside"/>) recusa o contorno quando o raio de um
+/// canto acaba; aqui o canto que acaba some e as retas vizinhas passam a se encontrar em canto vivo.
+/// </summary>
+internal static class PocketRings
+{
+    /// <summary>Folga (mm) para contar um ponto do fundo como não cortado.</summary>
+    private const double Tolerance = 0.05;
+
+    /// <summary>
+    /// Os mesmos <paramref name="rings"/> quando eles já limpam o fundo; senão, os anéis refeitos a partir do primeiro, no passo digitado, se
+    /// deixarem menos sobra. <paramref name="radius"/>: raio da ferramenta.
+    /// </summary>
+    public static List<Contour> Complete(List<Contour> rings, double step, double radius)
+    {
+        double before = UncutArea(rings[0], rings.SelectMany(c => c.Segments), radius);
+        if (before <= 0)
+        {
+            return rings;
+        }
+
+        if (Build(rings[0], step) is not { } full || UncutArea(rings[0], full.SelectMany(c => c.Segments), radius) >= before)
+        {
+            return rings;
+        }
+
+        return full;
+    }
+
+    private static List<Contour>? Build(Contour first, double step)
+    {
+        var rings = new List<Contour> { first };
+        for (int level = 1; level < 500; level++)
+        {
+            List<Contour> next = Inward(first, level * step);
+            if (next.Count == 0)
+            {
+                // o último trecho é mais estreito que o passo: um anel no meio dele limpa o centro
+                next = Inward(first, (level - 0.5) * step);
+                rings.AddRange(next.Count == 1 ? next : []);
+                return next.Count > 1 ? null : rings;
+            }
+
+            if (next.Count > 1)
+            {
+                return null;
+            }
+
+            rings.Add(next[0]);
+        }
+
+        return rings;
+    }
+
+    // ---------------------------------------------------------------- deslocamento que aceita canto que acaba
+
+    /// <summary>
+    /// Laços a <paramref name="d"/> mm para dentro de <paramref name="c"/> (anti-horário): nenhum, um ou mais (o bolsão se divide). Cada trecho é
+    /// deslocado sozinho, cortado onde cruza os outros, e só ficam os pedaços a <paramref name="d"/> ou mais do contorno.
+    /// </summary>
+    internal static List<Contour> Inward(Contour c, double d)
+    {
+        List<Segment2> raw = Offsets(c, d);
+        Box[] boxes = [.. raw.Select(Box.Of)];
+        Box[] walls = [.. c.Segments.Select(Box.Of)];
+        var kept = new List<Segment2>();
+        for (int i = 0; i < raw.Count; i++)
+        {
+            Segment2 s = raw[i];
+            bool circle = s.IsArc && s.Start.DistanceTo(s.End) < 1e-9;
+            var cuts = new List<(double T, Point2 P)> { (0, s.Start), (1, s.End) };
+            for (int j = 0; j < raw.Count; j++)
+            {
+                if (i != j && boxes[i].Touches(boxes[j]))
+                {
+                    cuts.AddRange(Crossings(s, raw[j]).Select(p => (Position(s, p), p)));
+                }
+            }
+
+            cuts.Sort((x, y) => x.T.CompareTo(y.T));
+            for (int k = 0; k + 1 < cuts.Count; k++)
+            {
+                Point2 a = cuts[k].P, b = cuts[k + 1].P;
+                if (a.DistanceTo(b) < 1e-6 && !(circle && cuts.Count == 2))
+                {
+                    continue;
+                }
+
+                Segment2 piece = s.IsArc ? Segment2.Arc(a, b, s.Center, s.Ccw) : Segment2.Line(a, b);
+                if (IsClear(c, walls, Middle(piece), d - 1e-6))
+                {
+                    kept.Add(piece);
+                }
+            }
+        }
+
+        return Join(kept);
+    }
+
+    private static List<Segment2> Offsets(Contour c, double d)
+    {
+        var raw = new List<Segment2>();
+        int n = c.Segments.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Segment2 s = c.Segments[i], next = c.Segments[(i + 1) % n];
+            // arco que acaba (raio menor que o deslocamento) não deixa trecho nenhum
+            Segment2? moved = Contour.OffsetSegment(s, d);
+            if (moved is { } m)
+            {
+                raw.Add(m);
+            }
+
+            // canto para dentro do bolsão (reentrância): a volta em arco pelo canto
+            if (s.EndTangent.Cross(next.StartTangent) < -1e-9 && moved is { } from && Contour.OffsetSegment(next, d) is { } to
+                && from.End.DistanceTo(to.Start) > 1e-9)
+            {
+                raw.Add(Segment2.Arc(from.End, to.Start, s.End, ccw: false));
+            }
+        }
+
+        return raw;
+    }
+
+    /// <summary>Emenda os pedaços em laços fechados; pedaço solto ou laço sem área é descartado (a conferência da sobra acusa).</summary>
+    private static List<Contour> Join(List<Segment2> pieces)
+    {
+        const double gap = 1e-4;
+        var loops = new List<Contour>();
+        while (pieces.Count > 0)
+        {
+            var loop = new List<Segment2> { pieces[0] };
+            pieces.RemoveAt(0);
+            while (loop[^1].End.DistanceTo(loop[0].Start) > gap)
+            {
+                Point2 end = loop[^1].End;
+                int best = -1;
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    double distance = pieces[i].Start.DistanceTo(end);
+                    if (distance <= gap && (best < 0 || distance < pieces[best].Start.DistanceTo(end)))
+                    {
+                        best = i;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    loop.Clear();
+                    break;
+                }
+
+                loop.Add(pieces[best]);
+                pieces.RemoveAt(best);
+            }
+
+            if (loop.Count > 0 && new Contour(loop) is { SignedArea: > 1e-3 } closed)
+            {
+                loops.Add(closed);
+            }
+        }
+
+        return loops;
+    }
+
+    private static IEnumerable<Point2> Crossings(Segment2 a, Segment2 b)
+    {
+        List<Point2> all = !a.IsArc && !b.IsArc ? Contour.LineLine(a, b)
+            : a.IsArc && b.IsArc ? Contour.CircleCircle(a.Center, a.Radius, b.Center, b.Radius)
+            : a.IsArc ? Contour.LineCircle(b, a.Center, a.Radius) : Contour.LineCircle(a, b.Center, b.Radius);
+        return all.Where(p => Contour.ClosestOnSegment(a, p).DistanceTo(p) < 1e-7 && Contour.ClosestOnSegment(b, p).DistanceTo(p) < 1e-7);
+    }
+
+    /// <summary>Onde o ponto cai no trecho, de 0 (começo) a 1 (fim).</summary>
+    private static double Position(Segment2 s, Point2 p)
+    {
+        if (!s.IsArc)
+        {
+            Point2 e = s.End - s.Start;
+            return (p - s.Start).Dot(e) / e.Dot(e);
+        }
+
+        double from = Math.Atan2(s.Start.Y - s.Center.Y, s.Start.X - s.Center.X), at = Math.Atan2(p.Y - s.Center.Y, p.X - s.Center.X);
+        double turn = s.Ccw ? at - from : from - at;
+        while (turn < -1e-9)
+        {
+            turn += 2 * Math.PI;
+        }
+
+        while (turn >= (2 * Math.PI) - 1e-9)
+        {
+            turn -= 2 * Math.PI;
+        }
+
+        return turn / Math.Abs(s.Sweep);
+    }
+
+    private static Point2 Middle(Segment2 s)
+    {
+        if (!s.IsArc)
+        {
+            return (s.Start + s.End) * 0.5;
+        }
+
+        double a = Math.Atan2(s.Start.Y - s.Center.Y, s.Start.X - s.Center.X) + (s.Sweep / 2);
+        return s.Center + (new Point2(Math.Cos(a), Math.Sin(a)) * s.Radius);
+    }
+
+    private static bool IsClear(Contour c, Box[] walls, Point2 p, double d)
+    {
+        for (int i = 0; i < walls.Length; i++)
+        {
+            if (walls[i].Near(p, d) && Contour.ClosestOnSegment(c.Segments[i], p).DistanceTo(p) < d)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ---------------------------------------------------------------- sobra no fundo
+
+    /// <summary>Trechos do percurso, do ponto de cada movimento ao do seguinte.</summary>
+    internal static IEnumerable<Segment2> Path(IReadOnlyList<ToolMove> moves)
+    {
+        for (int i = 1; i < moves.Count; i++)
+        {
+            ToolMove a = moves[i - 1], b = moves[i];
+            if (b.IsArc)
+            {
+                yield return Segment2.Arc(a.XY, b.XY, b.Center, b.Kind == MoveKind.ArcCcw);
+            }
+            else if (a.XY.DistanceTo(b.XY) > 1e-9)
+            {
+                yield return Segment2.Line(a.XY, b.XY);
+            }
+        }
+    }
+
+    /// <summary>Área (mm²) do fundo, dentro do primeiro anel, por onde a ferramenta não passa.</summary>
+    internal static double UncutArea(Contour region, IEnumerable<Segment2> path, double radius) =>
+        UncutCells(region, path, radius) is var (cells, size) ? cells.Count * size * size : 0;
+
+    /// <summary>Células do fundo (coluna, linha) cujo centro fica a mais de um raio de todo o percurso.</summary>
+    private static (HashSet<(int X, int Y)> Cells, double Size) UncutCells(Contour region, IEnumerable<Segment2> path, double radius)
+    {
+        (double minX, double minY, double maxX, double maxY) = region.BoundsXY();
+        double size = Math.Max(radius / 15, Math.Sqrt((maxX - minX) * (maxY - minY) / 400_000));
+        int columns = (int)Math.Ceiling((maxX - minX) / size), rows = (int)Math.Ceiling((maxY - minY) / size);
+        var cut = new bool[columns, rows];
+        double reach = radius + Tolerance;
+        foreach (Segment2 s in path)
+        {
+            Box b = Box.Of(s);
+            int x1 = Math.Min(columns - 1, (int)((b.MaxX + reach - minX) / size)), y1 = Math.Min(rows - 1, (int)((b.MaxY + reach - minY) / size));
+            for (int x = Math.Max(0, (int)((b.MinX - reach - minX) / size)); x <= x1; x++)
+            {
+                for (int y = Math.Max(0, (int)((b.MinY - reach - minY) / size)); y <= y1; y++)
+                {
+                    if (!cut[x, y])
+                    {
+                        var p = new Point2(minX + ((x + 0.5) * size), minY + ((y + 0.5) * size));
+                        cut[x, y] = Contour.ClosestOnSegment(s, p).DistanceTo(p) <= reach;
+                    }
+                }
+            }
+        }
+
+        List<Point2> polygon = region.Sample();
+        var cells = new HashSet<(int, int)>();
+        for (int x = 0; x < columns; x++)
+        {
+            for (int y = 0; y < rows; y++)
+            {
+                if (!cut[x, y] && CamOperations.PointInside(polygon, new Point2(minX + ((x + 0.5) * size), minY + ((y + 0.5) * size))))
+                {
+                    cells.Add((x, y));
+                }
+            }
+        }
+
+        return (cells, size);
+    }
+
+    /// <summary>Retângulo que contém o trecho (no arco, o círculo inteiro): só para pular contas.</summary>
+    private readonly record struct Box(double MinX, double MinY, double MaxX, double MaxY)
+    {
+        public static Box Of(Segment2 s) => s.IsArc
+            ? new Box(s.Center.X - s.Radius, s.Center.Y - s.Radius, s.Center.X + s.Radius, s.Center.Y + s.Radius)
+            : new Box(Math.Min(s.Start.X, s.End.X), Math.Min(s.Start.Y, s.End.Y), Math.Max(s.Start.X, s.End.X), Math.Max(s.Start.Y, s.End.Y));
+
+        public bool Touches(Box o) => MinX <= o.MaxX + 1e-6 && o.MinX <= MaxX + 1e-6 && MinY <= o.MaxY + 1e-6 && o.MinY <= MaxY + 1e-6;
+
+        public bool Near(Point2 p, double d) => p.X > MinX - d && p.X < MaxX + d && p.Y > MinY - d && p.Y < MaxY + d;
+    }
+}

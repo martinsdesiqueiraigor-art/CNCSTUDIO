@@ -549,6 +549,8 @@ public static partial class CamOperations
             rings.Add(current);
         }
 
+        // CAM-ANEL-01: canto arredondado acaba antes do bolsão e os anéis paravam ali, com o miolo por cortar
+        rings = PocketRings.Complete(rings, step, r);
         if (p.UsesOptions)
         {
             return PocketWithOptions(ccw, rings, tool, levels, p);

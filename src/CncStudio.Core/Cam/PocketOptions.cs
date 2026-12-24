@@ -48,6 +48,9 @@ public static partial class CamOperations
 {
     private const int SpiralSamples = 60;
 
+    /// <summary>Trecho reto (mm) da espiral que segue o anel de dentro pelo ponto mais perto.</summary>
+    private const double NearestSpiralChord = 2;
+
     /// <summary>Confere os números das escolhas novas do bolsão. Null = bom.</summary>
     internal static string? PocketOptionsError(PocketParams p, CamTool tool)
     {
@@ -84,6 +87,7 @@ public static partial class CamOperations
         List<Contour> seq = insideOut ? [.. Enumerable.Reverse(rings)] : rings;
         var warnings = new List<string>();
         var moves = new List<ToolMove> { Rapid(seq[0].Segments[0].Start, levels.SafeZ) };
+        bool byNearest = p.Strategy == PocketStrategy.Spiral && NearestSpiralIsCleaner(rings[0], seq, tool);
         double previousZ = levels.TopZ;
         foreach (double z in levels.Depths())
         {
@@ -91,7 +95,7 @@ public static partial class CamOperations
             Point2 here = seq[0].Segments[0].Start;
             if (p.Strategy == PocketStrategy.Spiral)
             {
-                SpiralPass(moves, seq, z, tool, ref here);
+                SpiralPass(moves, seq, z, tool, byNearest, ref here);
             }
             else
             {
@@ -137,18 +141,28 @@ public static partial class CamOperations
     /// Espiral de dentro para fora: entre um anel e o seguinte a trajetória abre aos poucos (interpolação por comprimento), sem levantar,
     /// e termina numa volta exata no anel de fora. Termina com a ferramenta no começo dessa volta (<paramref name="here"/> = onde parou).
     /// </summary>
-    private static void SpiralPass(List<ToolMove> moves, List<Contour> inToOut, double z, CamTool tool, ref Point2 here)
+    private static void SpiralPass(List<ToolMove> moves, List<Contour> inToOut, double z, CamTool tool, bool byNearest, ref Point2 here)
     {
         Point2 start = inToOut[0].Segments[0].Start;
+        if (byNearest)
+        {
+            // o anel do centro pode ser comprido e fino: sem a volta nele, a espiral corta só um lado
+            foreach (Segment2 s in inToOut[0].Segments)
+            {
+                moves.Add(Along(s, z, tool.FeedXY));
+            }
+        }
+
         List<Point2> current = Resample(inToOut[0], SpiralSamples);
         for (int k = 1; k < inToOut.Count; k++)
         {
-            Contour nextRing = inToOut[k].StartingAt(current[0]);
-            List<Point2> next = Resample(nextRing, SpiralSamples);
-            for (int i = 1; i <= SpiralSamples; i++)
+            Contour nextRing = inToOut[k].StartingAt(byNearest ? start : current[0]);
+            int n = byNearest ? Math.Clamp((int)Math.Ceiling(nextRing.Perimeter / NearestSpiralChord), SpiralSamples, 10 * SpiralSamples) : SpiralSamples;
+            List<Point2> next = Resample(nextRing, n);
+            for (int i = 1; i <= n; i++)
             {
-                double u = (double)i / SpiralSamples;
-                Point2 a = current[i % SpiralSamples], b = next[i % SpiralSamples];
+                double u = (double)i / n;
+                Point2 b = next[i % n], a = byNearest ? inToOut[k - 1].ClosestPoint(b).Point : current[i % n];
                 moves.Add(Feed(new Point2(a.X + ((b.X - a.X) * u), a.Y + ((b.Y - a.Y) * u)), z, tool.FeedXY));
             }
 
@@ -165,6 +179,24 @@ public static partial class CamOperations
         }
 
         here = last.Segments[0].Start;
+    }
+
+    /// <summary>
+    /// CAM-ANEL-01: a espiral liga os anéis pelo comprimento; com anéis de proporção diferente (canto arredondado) ela se afasta deles e deixa
+    /// sobra. Verdadeiro quando ligar pelo ponto mais perto do anel de dentro deixa menos.
+    /// </summary>
+    private static bool NearestSpiralIsCleaner(Contour region, List<Contour> inToOut, CamTool tool)
+    {
+        double Uncut(bool byNearest)
+        {
+            Point2 here = inToOut[0].Segments[0].Start;
+            var pass = new List<ToolMove> { Feed(here, 0, tool.FeedXY) };
+            SpiralPass(pass, inToOut, 0, tool, byNearest, ref here);
+            return PocketRings.UncutArea(region, PocketRings.Path(pass), tool.Radius);
+        }
+
+        double usual = Uncut(false);
+        return usual > 0 && Uncut(true) < usual;
     }
 
     /// <summary>n pontos igualmente espaçados por comprimento ao longo do contorno fechado, a partir do começo dele.</summary>
