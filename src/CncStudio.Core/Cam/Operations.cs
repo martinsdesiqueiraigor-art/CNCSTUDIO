@@ -603,7 +603,7 @@ public static partial class CamOperations
         ToolMove end = moves[^1];
         moves.Add(Rapid(end.XY, levels.SafeZ));
         warnings.Add("Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.");
-        return new OperationResult(new CamOperation("Bolsão", tool, moves, null, warnings), null);
+        return new OperationResult(PocketRings.Checked(new CamOperation("Bolsão", tool, moves, null, warnings), rings[0], levels.BottomZ, p.Strategy), null);
     }
 
     /// <summary>Anéis depois do primeiro, na altura <paramref name="z"/>; devolve onde a ferramenta parou.</summary>

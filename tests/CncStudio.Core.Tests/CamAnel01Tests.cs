@@ -195,4 +195,66 @@ public class CamAnel01Tests
     [InlineData(PocketStrategy.Parallel)]
     [InlineData(PocketStrategy.Spiral)]
     public void De_dentro_para_fora_nao_atravessa_a_parede_no_bolsao_que_se_divide(PocketStrategy strategy) => NoGouge(Make(Dumbbell, 60, strategy), Dumbbell);
+
+    private static CamJob Job(double stepOver, JobZero zero)
+    {
+        var job = new CamJob { ProgramNumber = 1, WorkOffset = 54, Zero = zero };
+        job.Contours.Add(Contour.Rectangle(0, 0, 100, 60));
+        job.SetStock(new JobStock(0, 0, 100, 60, 20), null);
+        job.Operations.Add(new CamOperationSpec(JobOpKind.Pocket, D6, Levels) { ContourIndex = 0, PocketParams = new PocketParams(stepOver, 0, 1) });
+        return job;
+    }
+
+    private static string? Warning(CamOperation op) => op.Warnings.SingleOrDefault(w => w.StartsWith(PocketLeftover.Prefix, StringComparison.Ordinal));
+
+    [Fact]
+    public void Passo_largo_avisa_em_Avisos_e_no_Validar_e_nao_trava()
+    {
+        CamJob job = Job(100, new JobZero(ZeroPoint.Drawing, ZeroLevel.Top));
+        JobBuild build = CamJobBuilder.Build(job, null);
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        string text = Assert.Single(build.Warnings, w => w.Contains("deixa material no fundo", StringComparison.Ordinal));
+        Assert.StartsWith("Op. 1: o bolsão em anéis deixa material no fundo em ", text, StringComparison.Ordinal);
+        Assert.EndsWith("Diminua o passo ou use Zigue-zague.", text, StringComparison.Ordinal);
+        LatheCheckItem line = Assert.Single(CamJobValidation.Check(job, null, null, build, null, null), i => i.Text == text);
+        Assert.Equal((LatheCheckState.Warning, "op", 0), (line.State, line.Target, line.Operation));
+
+        // 60%: nada a avisar, nos dois lugares
+        CamJob clean = Job(60, new JobZero(ZeroPoint.Drawing, ZeroLevel.Top));
+        JobBuild ok = CamJobBuilder.Build(clean, null);
+        Assert.DoesNotContain(ok.Warnings, w => w.Contains("deixa material", StringComparison.Ordinal));
+        Assert.DoesNotContain(CamJobValidation.Check(clean, null, null, ok, null, null), i => i.Text.Contains("deixa material", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Posicao_do_aviso_segue_o_zero_do_programa()
+    {
+        var left = new PocketLeftover(1, new Point2(5, 38), 6.2, 12.2, PocketStrategy.Rings);
+        Assert.Equal("O bolsão em anéis deixa material no fundo, perto de X5 Y38 (6,2 × 12,2 mm). Diminua o passo ou use Zigue-zague.", left.Text(new Point2(0, 0)));
+        Assert.Contains("X-45 Y8 ", left.Text(new Point2(50, 30)), StringComparison.Ordinal);
+        Assert.Equal("O bolsão em anéis deixa material no fundo (6,2 × 12,2 mm). Diminua o passo ou use Zigue-zague.", left.Text(null));
+
+        CamJob job = Job(100, new JobZero(ZeroPoint.Center, ZeroLevel.Top));
+        CamOperation op = CamJobBuilder.BuildOperations(job, null)[0].Result!.Operation!;
+        Assert.Equal(op.Leftover!.Text(new Point2(50, 30)), Warning(op));
+    }
+
+    [Fact]
+    public void Bolsao_que_se_divide_de_dentro_para_fora_avisa()
+    {
+        Assert.Null(Warning(Make(Dumbbell)));
+        Assert.EndsWith("Use Anéis de fora para dentro ou Zigue-zague.", Warning(Make(Dumbbell, 60, PocketStrategy.Parallel)), StringComparison.Ordinal);
+        Assert.NotNull(Warning(Make(Dumbbell, 60, PocketStrategy.Spiral)));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(10)]
+    public void Bolsao_limpo_nao_avisa(double r)
+    {
+        foreach (PocketStrategy strategy in new[] { PocketStrategy.Rings, PocketStrategy.Parallel, PocketStrategy.Spiral })
+        {
+            Assert.Null(Warning(Make(F1Part.Rounded(0, 0, 100, 60, r), 60, strategy)));
+        }
+    }
 }

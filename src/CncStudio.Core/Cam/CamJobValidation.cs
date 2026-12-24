@@ -57,6 +57,7 @@ public static partial class CamJobValidation
         list.AddRange(Operations(job, build));
         list.AddRange(Tools(job, bank));
         list.AddRange(StepDown(job, bank, holder));
+        list.AddRange(Leftovers(build));
         list.AddRange(Spindle(job, machine?.MaxSpindleRpm));
         list.AddRange(Program(job));
         list.Add(Rapids(rapidsInStock));
@@ -211,6 +212,12 @@ public static partial class CamJobValidation
 
         return bad.Count > 0 ? bad : [new LatheCheckItem(LatheCheckState.Ok, "Passe em Z dentro do comprimento de corte")];
     }
+
+    /// <summary>CAM-ANEL-01: bolsão em anéis que não limpa o fundo todo.</summary>
+    private static IEnumerable<LatheCheckItem> Leftovers(JobBuild build) =>
+        build.Items.Where(r => !r.Skipped && r.Result?.Operation is not null).SelectMany(r => r.Result!.Operation!.Warnings
+            .Where(w => w.StartsWith(PocketLeftover.Prefix, StringComparison.Ordinal))
+            .Select(w => new LatheCheckItem(LatheCheckState.Warning, $"Op. {r.Index + 1}: {char.ToLowerInvariant(w[0])}{w[1..]}", "op", r.Index)));
 
     private static IReadOnlyList<LatheCheckItem> Spindle(CamJob job, double? maxRpm)
     {

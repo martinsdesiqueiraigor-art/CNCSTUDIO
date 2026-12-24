@@ -503,7 +503,8 @@ public static class CamJobBuilder
         }
 
         var warnings = new List<string>(CamPost.Check(ops, machine));
-        warnings.AddRange(ops.SelectMany(o => o.Warnings));
+        warnings.AddRange(items.Where(x => !x.Skipped && x.Ok).SelectMany(x => x.Result!.Operation!.Warnings.Select(w =>
+            w.StartsWith(PocketLeftover.Prefix, StringComparison.Ordinal) ? $"Op. {x.Index + 1}: {char.ToLowerInvariant(w[0])}{w[1..]}" : w)));
         warnings.AddRange(startNotes);
         // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa
         warnings.AddRange(CamJobProgram.Warnings(job));
@@ -587,6 +588,12 @@ public static class CamJobBuilder
         if (!result.Ok)
         {
             return result;
+        }
+
+        if (result.Operation is { Leftover: not null } pocket)
+        {
+            // a posição do aviso sai como no programa; em face girada ela não vale
+            result = new OperationResult(PocketLeftover.Placed(pocket, s.Face is null && CamJobZero.Position(job) is { } zero ? new Point2(zero.X, zero.Y) : null), null);
         }
 
         if (s.Kind != JobOpKind.WrapText && result.Operation is { } plain)

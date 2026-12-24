@@ -124,7 +124,7 @@ public static partial class CamOperations
 
         moves.Add(Rapid(moves[^1].XY, levels.SafeZ));
         warnings.Add("Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.");
-        return new OperationResult(new CamOperation("Bolsão", tool, moves, null, warnings), null);
+        return new OperationResult(PocketRings.Checked(new CamOperation("Bolsão", tool, moves, null, warnings), rings[0], levels.BottomZ, p.Strategy), null);
     }
 
     /// <summary>

@@ -6,6 +6,27 @@ namespace CncStudio.Core.Cam;
 /// </summary>
 internal sealed record RingStep(Contour Ring, Point2? Reenter);
 
+/// <summary>Material que o bolsão em anéis deixa no fundo: quantos lugares e o maior deles (centro e medidas, em mm do desenho).</summary>
+internal sealed record PocketLeftover(int Places, Point2 At, double Width, double Height, PocketStrategy Strategy)
+{
+    public const string Prefix = "O bolsão em anéis deixa material no fundo";
+
+    /// <summary>Aviso da operação. <paramref name="zero"/>: zero da peça, para a posição sair como no programa; null (face girada) = sem posição.</summary>
+    public string Text(Point2? zero)
+    {
+        static string N(double v) => (Math.Round(v, 1) + 0.0).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        string where = zero is { } z ? $" perto de X{N(At.X - z.X)} Y{N(At.Y - z.Y)}" : "";
+        string size = $"{N(Width)} × {N(Height)} mm";
+        return Prefix + (Places > 1 ? $" em {Places} lugares; o maior{(where.Length > 0 ? " fica" + where : " tem")}{(where.Length > 0 ? $" ({size})" : " " + size)}. "
+                : $"{(where.Length > 0 ? "," + where : "")} ({size}). ")
+            + (Strategy == PocketStrategy.Rings ? "Diminua o passo ou use Zigue-zague." : "Use Anéis de fora para dentro ou Zigue-zague.");
+    }
+
+    /// <summary>A operação com o texto do aviso trocado para a posição pedida.</summary>
+    public static CamOperation Placed(CamOperation op, Point2? zero) => op.Leftover is { } left
+        ? op with { Warnings = [.. op.Warnings.Select(w => w.StartsWith(Prefix, StringComparison.Ordinal) ? left.Text(zero) : w)] } : op;
+}
+
 /// <summary>
 /// CAM-ANEL-01: anéis do bolsão até o centro. O deslocamento exato (<see cref="Contour.OffsetOutside"/>) recusa o contorno quando o raio de um
 /// canto acaba; aqui o canto que acaba some e as retas vizinhas passam a se encontrar em canto vivo.
@@ -275,6 +296,51 @@ internal static class PocketRings
     /// <summary>Área (mm²) do fundo, dentro do primeiro anel, por onde a ferramenta não passa.</summary>
     internal static double UncutArea(Contour region, IEnumerable<Segment2> path, double radius) =>
         UncutCells(region, path, radius) is var (cells, size) ? cells.Count * size * size : 0;
+
+    /// <summary>Confere o fundo pelo percurso gerado (anéis, espiral e ligações na altura <paramref name="floorZ"/>); com sobra, a operação avisa.</summary>
+    public static CamOperation Checked(CamOperation op, Contour region, double floorZ, PocketStrategy strategy)
+    {
+        IEnumerable<Segment2> floor = Enumerable.Range(1, Math.Max(0, op.Moves.Count - 1))
+            .Where(i => op.Moves[i].Kind != MoveKind.Rapid && Math.Abs(op.Moves[i].Z - floorZ) < 1e-6 && Math.Abs(op.Moves[i - 1].Z - floorZ) < 1e-6)
+            .SelectMany(i => Path([op.Moves[i - 1], op.Moves[i]]));
+        (HashSet<(int X, int Y)> cells, double size) = UncutCells(region, floor, op.Tool.Radius);
+        if (cells.Count == 0)
+        {
+            return op;
+        }
+
+        (double minX, double minY, _, _) = region.BoundsXY();
+        int places = 0;
+        var biggest = new List<(int X, int Y)>();
+        while (cells.Count > 0)
+        {
+            var place = new List<(int X, int Y)>();
+            var open = new Stack<(int X, int Y)>([cells.First()]);
+            cells.Remove(open.Peek());
+            while (open.Count > 0)
+            {
+                (int X, int Y) c = open.Pop();
+                place.Add(c);
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        if (cells.Remove((c.X + dx, c.Y + dy)))
+                        {
+                            open.Push((c.X + dx, c.Y + dy));
+                        }
+                    }
+                }
+            }
+
+            places++;
+            biggest = place.Count > biggest.Count ? place : biggest;
+        }
+
+        int x0 = biggest.Min(c => c.X), x1 = biggest.Max(c => c.X) + 1, y0 = biggest.Min(c => c.Y), y1 = biggest.Max(c => c.Y) + 1;
+        var left = new PocketLeftover(places, new Point2(minX + ((x0 + x1) * size / 2), minY + ((y0 + y1) * size / 2)), (x1 - x0) * size, (y1 - y0) * size, strategy);
+        return op with { Leftover = left, Warnings = [.. op.Warnings, left.Text(new Point2(0, 0))] };
+    }
 
     /// <summary>Células do fundo (coluna, linha) cujo centro fica a mais de um raio de todo o percurso.</summary>
     private static (HashSet<(int X, int Y)> Cells, double Size) UncutCells(Contour region, IEnumerable<Segment2> path, double radius)
