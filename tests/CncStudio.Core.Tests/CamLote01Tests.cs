@@ -38,7 +38,7 @@ public class CamLote01Tests
         MeshFace[] upright = [.. F1.Faces.Where(f => f.Kind != FaceKind.Hole && f.Axis is { } a && Math.Abs(a.Z) > 0.99)];
         Assert.Equal(17, upright.Length);
         Assert.All(upright, f => Assert.StartsWith("Esta parede está em pé", CamJobFromGeometry.FinishError(F1, f), StringComparison.Ordinal));
-        Assert.Equal(3, F1.Faces.Count(f => CamJobFromGeometry.FinishError(F1, f) is null)); // calota e os dois chanfros
+        Assert.Equal(12, F1.Faces.Count(f => CamJobFromGeometry.FinishError(F1, f) is null)); // calota, dois chanfros e os 9 fundos e topos
     }
 
     [Fact]
