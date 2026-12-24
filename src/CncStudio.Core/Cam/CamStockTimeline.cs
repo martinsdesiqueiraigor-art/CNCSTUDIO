@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
@@ -275,6 +276,12 @@ public sealed partial class CamStockTimeline
                 item = RestInMaterial(job, machine, i, item, map, initialMap, stock, initialVoxels, states, knownShape, cutBy, zero);
                 built[i] = item;
             }
+            else if (item.Error == CamSurface3D.RestUnavailable)
+            {
+                // CAM-RESTO3D-01: idem para o resto 3D, com a sobra da operação de origem
+                item = Rest3DInMaterial(job, machine, i, built, map, initialMap, states, knownShape, cutBy, zero, cancellationToken);
+                built[i] = item;
+            }
 
             if (!item.Ok)
             {
@@ -439,6 +446,63 @@ public sealed partial class CamStockTimeline
         CamOperationSpec spec = job.Operations[i];
         var rest = RestStock.From(view, zero);
         return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine));
+    }
+
+    /// <summary>
+    /// CAM-RESTO3D-01: gera o resto 3D com a sobra que a operação de origem tem neste ponto do programa. Sem grade de alturas, com face
+    /// girada ou com ferramenta de forma desconhecida antes, não gera e diz o motivo.
+    /// </summary>
+    private static JobOpResult Rest3DInMaterial(CamJob job, MachineProfile? machine, int i, IReadOnlyList<JobOpResult> built, HeightMap? map,
+        HeightMap.Snapshot? initialMap, List<CamStockState> states, HashSet<int> knownShape, List<int> cutBy, Point3 zero, CancellationToken cancel)
+    {
+        JobOpResult Fail(string why) => new(i, false, new OperationResult(null, SurfaceRest.Prefix + why));
+        if (map is null)
+        {
+            return Fail(CamRest3D.NeedsHeights);
+        }
+
+        if (job.PartMesh is not { } mesh)
+        {
+            return new JobOpResult(i, false, new OperationResult(null, CamSurface3D.NoMesh));
+        }
+
+        foreach (int t in cutBy)
+        {
+            if (!knownShape.Contains(t))
+            {
+                return Fail(CamRest3D.UnknownShape(t));
+            }
+        }
+
+        CamOperationSpec spec = job.Operations[i];
+        int source = CamRest3D.SourceOf(job, i);
+        if (source < 0)
+        {
+            return Fail("a operação de origem não existe mais. Apague esta operação e use \"Usinar resto\" de novo.");
+        }
+
+        if (source > i || states[source].Status != CamStockStatus.Ready)
+        {
+            return Fail(source > i ? $"precisa vir depois da operação de origem (op. {source + 1})." : $"a operação de origem (op. {source + 1}) está desligada.");
+        }
+
+        // o bruto até aqui, como se o programa acabasse na operação anterior
+        var before = new CamStockTimeline([.. states], null, map, null, "", _ => ToolProfile.Flat(ProgramAnalysis.DefaultToolDiameter), 0, null, initialMap);
+        if (CamStockCompare.Create(before, job, mesh, out string? problem) is not { } compare)
+        {
+            return Fail(CamWarning.LowerFirst(problem ?? "sem bruto por operação."));
+        }
+
+        cancel.ThrowIfCancellationRequested();
+        if (CamLeftover.Create(before, job, compare).After(states.Count - 1) is not { } left)
+        {
+            return Fail("sem bruto por operação.");
+        }
+
+        RestArea3D? previous = Enumerable.Range(0, i).Where(k => CamRest3D.SourceOf(job, k) == source).Select(k => built[k].RestArea).LastOrDefault(a => a is not null);
+        var area = RestArea3D.From(map, left, source, job.Operations[source], zero, previous);
+        Surface3DParams p = spec.Surface3D!;
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { Surface3D = p with { Rest = p.Rest! with { Area = area, Cancel = cancel } } }, machine)) { RestArea = area };
     }
 
     /// <summary>
