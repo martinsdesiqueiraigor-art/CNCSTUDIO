@@ -517,7 +517,7 @@ public static partial class CamWarnings
     [
         "Desbaste adaptativo: simule antes de rodar", "Bolsão sem ilhas:", "Bolsão com ilhas:", "Bolsão em zigue-zague:",
         "Desbaste por níveis com fresa", "Área em XY = ", "Bruto = prisma do tamanho do modelo", "A descida de cada trecho é vertical sobre material já retirado",
-        "Fresa esférica D", "Limite: contorno ", "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ",
+        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ",
         "A ferramenta é mais larga que a peça",
     ];
 
