@@ -74,8 +74,42 @@ public static class CamTree
         return row;
     }
 
+    /// <summary>Título de grupo da peça: nome e quantos há dentro.</summary>
+    public static StackPanel CountRow(string text, int count) => new()
+    {
+        Orientation = Orientation.Horizontal, Spacing = 7, MinHeight = 22, Background = Brushes.Transparent,
+        Children =
+        {
+            new TextBlock { Text = text, FontSize = 12, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center },
+            new TextBlock { Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture), FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center },
+        },
+    };
+
     /// <summary>Tempo curto da árvore: "48m 57s", "11 s"; sem estimativa, "–".</summary>
     public static string ShortTime(TimeSpan? t) => t is not { } v ? "–"
         : v.TotalSeconds < 60 ? $"{Math.Max(v > TimeSpan.Zero ? 1 : 0, (int)Math.Round(v.TotalSeconds))} s"
         : v.TotalHours < 1 ? $"{(int)v.TotalMinutes}m {v.Seconds:00}s" : $"{(int)v.TotalHours}h {v.Minutes:00}m";
+}
+
+/// <summary>CAM-GEOM-01: linha de uma face ou aresta da peça: quadradinho da cor (laranja = escolhida, branco = mouse), nome e Z à direita.</summary>
+public sealed class CamGeoRow : DockPanel
+{
+    private readonly Border _swatch = new() { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+
+    public CamGeoRow(string name, string z)
+    {
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        Background = Brushes.Transparent;
+        MinHeight = 22;
+        var height = new TextBlock { Text = z, FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 0) };
+        SetDock(height, Dock.Right);
+        SetDock(_swatch, Dock.Left);
+        Children.Add(height);
+        Children.Add(_swatch);
+        Children.Add(new TextBlock { Text = name, FontSize = 12, Foreground = CamColors.TextBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+        Show(false, false);
+    }
+
+    public void Show(bool chosen, bool hovered) =>
+        _swatch.Background = hovered ? CamColors.HoverBrush : chosen ? CamColors.ChosenBrush : CamColors.IdleBrush;
 }

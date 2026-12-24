@@ -16,6 +16,8 @@ Programas de referência: nenhum previsto para mudar.
 
 Fora desta ficha: criar operação 3D a partir de face curva (etapa 7) e escolha de várias faces para bolsão aberto (etapa 8).
 
+Durante o código entrou também uma linha em `WallSection` (a leitura da parede clicada): na F1, "Contorno por dentro" recusava os furos Ø9 como contrassaída por causa de triângulos tortos da malha, e a imagem aprovada mostra a operação disponível.
+
 ## Fatias
 1. Reconhecer e dar nome: correção do STEP, grupos, nomes e Z.
 2. Árvore e peça ligadas.

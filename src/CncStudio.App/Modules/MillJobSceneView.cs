@@ -131,7 +131,7 @@ public sealed class MillJobSceneView : Grid
             Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Children = { _bar, _legend },
+            Children = { _bar, _banner, _legend },
         });
         _stepBar.Children.Add(_whole);
         _stepBar.Children.Add(_before);
@@ -158,6 +158,7 @@ public sealed class MillJobSceneView : Grid
             Child = _stepBar,
             [!IsVisibleProperty] = _stepBar[!IsVisibleProperty],
         });
+        Children.Add(_hoverLabel);
         _whole.Click += (_, _) => PickStep(StockStep.Whole);
         _before.Click += (_, _) => PickStep(StockStep.Before);
         _after.Click += (_, _) => PickStep(StockStep.After);
@@ -427,6 +428,111 @@ public sealed class MillJobSceneView : Grid
         remove => _gl.SceneClicked -= value;
     }
 
+    /// <summary>CAM-GEOM-01: o mouse sobre a vista (null = saiu), para acender a geometria embaixo dele.</summary>
+    public event EventHandler<SceneClickEventArgs?>? SceneHovered
+    {
+        add => _gl.SceneHovered += value;
+        remove => _gl.SceneHovered -= value;
+    }
+
+    // CAM-GEOM-01: o que está sob o mouse, em branco, por cima da cena pronta (não refaz a cena)
+    private SceneSnapshot? _scene;
+    private SolidMesh? _hoverFaces;
+    private float[] _hoverLines = [];
+    private int _hoverVersion;
+    private readonly Border _hoverLabel = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        Background = Brush.Parse("#f014161b"),
+        BorderBrush = CamColors.HoverBrush,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(5),
+        Padding = new Thickness(8, 3),
+        IsHitTestVisible = false,
+        IsVisible = false,
+        Child = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush },
+    };
+
+    private readonly Border _banner = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        Background = Brush.Parse("#f014161b"),
+        BorderBrush = CamColors.AccentBrush,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(5),
+        Padding = new Thickness(8, 4),
+        IsHitTestVisible = false,
+        IsVisible = false,
+        Child = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.AccentTextBrush },
+    };
+
+    /// <summary>
+    /// Acende em branco o que está sob o mouse (triângulos da peça e linhas), com a etiqueta ao lado do mouse ou, sem ele, do ponto
+    /// <paramref name="anchor"/> da peça. Vazio apaga. Não aparece em "Ver sobra" nem com a peça oculta.
+    /// </summary>
+    public void SetHover(IReadOnlyCollection<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, string label = "", Point? mouse = null, Point3 anchor = default)
+    {
+        bool on = !LeftoverMode && _part is not null && ShownPart != PartDisplay.Hidden;
+        float[] segments = on ? Segments(lines) : [];
+        bool any = on && (triangles.Count > 0 || segments.Length > 0);
+        if (any || _hoverFaces is not null || _hoverLines.Length > 0)
+        {
+            _hoverFaces = any && triangles.Count > 0 ? _part!.Subset(triangles).ToSolidMesh(Linear(CamColors.Hover)) : null;
+            _hoverLines = segments;
+            _hoverVersion++;
+            Present();
+        }
+
+        ((TextBlock)_hoverLabel.Child!).Text = label;
+        _hoverLabel.IsVisible = any && label.Length > 0;
+        if (_hoverLabel.IsVisible)
+        {
+            MoveHoverLabel(mouse ?? _gl.ToScreen(anchor) ?? default);
+        }
+    }
+
+    /// <summary>Leva a etiqueta para perto do mouse, sem sair da vista.</summary>
+    public void MoveHoverLabel(Point at)
+    {
+        _hoverLabel.Measure(Size.Infinity);
+        Size size = _hoverLabel.DesiredSize.Deflate(_hoverLabel.Margin);
+        _hoverLabel.Margin = new Thickness(
+            Math.Clamp(at.X + 14, 0, Math.Max(0, Bounds.Width - size.Width)), Math.Clamp(at.Y + 18, 0, Math.Max(0, Bounds.Height - size.Height)), 0, 0);
+    }
+
+    /// <summary>Faixa no alto da vista enquanto a tela espera um clique na peça (null = sem faixa).</summary>
+    public string? Banner
+    {
+        set
+        {
+            _banner.IsVisible = value is not null;
+            ((TextBlock)_banner.Child!).Text = value ?? "";
+            Rebuild(); // a legenda dá lugar à faixa
+        }
+    }
+
+    /// <summary>A cena pronta, com o que está sob o mouse por cima.</summary>
+    private void Present()
+    {
+        if (_scene is not { } scene)
+        {
+            return;
+        }
+
+        if (_hoverFaces is { } faces)
+        {
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState(PartId + "/mouse", SceneRole.PaintedFace, faces, _hoverVersion, Point3.Origin, true)] };
+        }
+
+        if (_hoverLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _hoverLines, CamColors.Hover)] };
+        }
+
+        _gl.Show(scene);
+    }
+
     private TriangleMesh? _part;
     private int[] _selected = [];
     private float[] _edgeLines = [];
@@ -629,9 +735,10 @@ public sealed class MillJobSceneView : Grid
         }
 
         _partVersion++;
-        _gl.Show(scene);
+        _scene = scene;
+        Present();
         bool anyPath = _paths.Any(p => _shown.Contains(p.Operation));
-        _legend.IsVisible = LeftoverMode || (_options.Path && _paths.Count > 0);
+        _legend.IsVisible = !_banner.IsVisible && (LeftoverMode || (_options.Path && _paths.Count > 0));
         _legend.Child = LeftoverMode ? _leftoverKeys : _pathKeys;
         _legendKeys.IsVisible = anyPath;
         _legendHint.IsVisible = !anyPath;

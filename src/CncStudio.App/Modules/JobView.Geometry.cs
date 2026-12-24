@@ -131,8 +131,14 @@ public partial class JobView
 
     private void HoverGeometry(GeoSource? geo)
     {
+        if (geo is null && _hoverGeometry is null)
+        {
+            return;
+        }
+
         _hoverGeometry = geo;
-        ShowPartInScene();
+        (IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> edges) = HoverParts();
+        Scene3D.SetHover([.. triangles], edges);
     }
 
     /// <summary>Faces e arestas da linha de geometria sob o mouse na árvore.</summary>
@@ -147,13 +153,8 @@ public partial class JobView
         return (faces.SelectMany(f => f.Triangles), edges.Select(e => e.Points));
     }
 
-    /// <summary>Pontos das arestas a acender em laranja: as escolhidas no 3D e a da linha sob o mouse.</summary>
-    private IReadOnlyList<IReadOnlyList<Point3>> HighlightedEdges()
-    {
-        var chains = new List<IReadOnlyList<Point3>>(SelectedEdges().Select(e => e.Points));
-        chains.AddRange(HoverParts().Edges);
-        return chains;
-    }
+    /// <summary>Pontos das arestas escolhidas, em laranja.</summary>
+    private IReadOnlyList<IReadOnlyList<Point3>> HighlightedEdges() => [.. SelectedEdges().Select(e => e.Points)];
 
     /// <summary>CAM-VISTA3D-01: linhas da operação escolhida, na cor dela: as arestas do 3D ou, se ela veio do desenho, os contornos que usa.</summary>
     private IEnumerable<IReadOnlyList<Point3>> SelectedOpLines()

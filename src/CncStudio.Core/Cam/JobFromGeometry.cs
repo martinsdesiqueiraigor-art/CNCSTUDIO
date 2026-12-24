@@ -566,7 +566,8 @@ public static class CamJobFromGeometry
         return owned;
     }
 
-    private static bool UsesContour(CamOperationSpec o, int index) =>
+    /// <summary>A operação usa o contorno de trabalho <paramref name="index"/> (corta por ele, é limite dela ou veio da peça para ela).</summary>
+    public static bool UsesContour(CamOperationSpec o, int index) =>
         o.ContourIndex == index || (o.ContourIndices?.Contains(index) ?? false) || (o.Geometry?.Owned.Contains(index) ?? false);
 
     /// <summary>

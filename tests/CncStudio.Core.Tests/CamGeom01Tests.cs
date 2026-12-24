@@ -49,6 +49,16 @@ public class CamGeom01Tests
         Assert.All(Lista.Rows, r => Assert.DoesNotContain("−0 ", r.ZText + " ", StringComparison.Ordinal));
     }
 
+    /// <summary>A malha da F1 tem triângulos finos tortos na parede dos furos Ø9: não é contrassaída.</summary>
+    [Fact]
+    public void Furos_da_F1_aceitam_contorno_por_dentro_e_recusam_por_fora_pelo_motivo_certo()
+    {
+        MeshFace[] holes = [.. Lista.RowsOf(PartGroup.HolesAndBosses).First().Items.Select(i => F1.Faces[i.Id])];
+        Assert.Equal(4, holes.Length);
+        Assert.Null(CamJobFromGeometry.Unavailable(JobOpKind.Contour, F1, holes, [], 0, ContourSide.Inside));
+        Assert.StartsWith("O material fica fora desta parede", CamJobFromGeometry.Unavailable(JobOpKind.Contour, F1, holes, [], 0, ContourSide.Outside), StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Bolsão 34 × 44 com cantos R3 e vértices só nas pontas das paredes, como o STEP entrega: todos os vértices caem perto de um círculo,
     /// e a parede inteira saía como um "raio interno" só.

@@ -48,6 +48,7 @@ public partial class JobView : UserControl
         // M3D-2: clique numa face da peça STEP no 3D
         Scene3D.SceneClicked += OnPartClicked;
         InitTree();
+        InitPartTree();
         TabStrip = BuildTabs();
         BuildPalette();
         UndoButton.Click += (_, _) => Undo();
@@ -90,6 +91,7 @@ public partial class JobView : UserControl
                 _validarOpen = false; // escolher algo na árvore fecha o Validar
                 ForgetLeftoverJump();
                 AvisosBox.Select(SelectedOp());
+                ChooseSelectedRow();
             }
 
             ShowTimes();
@@ -791,7 +793,13 @@ public partial class JobView : UserControl
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
             string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" } kt ? kt.Kind : null;
+            bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
+            if (keepChoice && FirstChosen() is { } chosen)
+            {
+                Tree.SelectedItem = Reveal(chosen);
+            }
+
             if (keepItem is not null)
             {
                 Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
@@ -1055,16 +1063,9 @@ public partial class JobView : UserControl
     /// <summary>Seleciona o contorno na árvore (o clique na vista 2D); a vista e as propriedades acompanham.</summary>
     private void SelectContourInTree(int index)
     {
-        foreach (TreeViewItem group in Tree.Items.OfType<TreeViewItem>())
+        if (ContourItem(index) is { } item)
         {
-            foreach (TreeViewItem item in group.Items.OfType<TreeViewItem>())
-            {
-                if (item.Tag is TreeTag { Kind: "contour" } t && t.Index == index)
-                {
-                    Tree.SelectedItem = item;
-                    return;
-                }
-            }
+            Tree.SelectedItem = item;
         }
     }
 

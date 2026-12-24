@@ -362,7 +362,7 @@ public partial class JobView
         _pathEyes.Clear();
         _geoRows.Clear();
         _stockChips.Clear();
-        _hoverGeometry = null; // as linhas antigas somem: o mouse não está mais sobre nenhuma
+        HoverGeometry(null); // as linhas antigas somem: o mouse não está mais sobre nenhuma
         Tree.Items.Clear();
         TreeViewItem? select = null;
         MachineProfile? machine = MachineSource?.Invoke();
@@ -373,19 +373,15 @@ public partial class JobView
         string? partPending = partState.Kind == "ok" ? null : partState.Text;
         bool hasPart = CamJobInfo.HasPart(_job);
         TreeViewItem part = UiKit.StateItem(CamTree.InfoRow("peca", "Peça:", PartText(), hasPart ? null : partPending), new TreeTag("part", 0));
-        for (int i = 0; i < _job.Contours.Count; i++)
+        FillPartNode(part); // CAM-GEOM-01: faces, arestas e contornos
+        if (selectContour is { } chosenContour)
         {
-            TreeViewItem c = UiKit.StateItem(CamTree.InfoRow("contorno", CamJobInfo.ContourTitle(_job.Contours[i], i), ""), new TreeTag("contour", i));
-            part.Items.Add(c);
-            if (selectContour == i)
-            {
-                select = c;
-            }
+            select = ContourItem(chosenContour);
         }
 
         part.IsExpanded = _partOpen;
-        part.Expanded += (_, _) => _partOpen = true;
-        part.Collapsed += (_, _) => _partOpen = false;
+        part.Expanded += (_, e) => _partOpen |= ReferenceEquals(e.Source, part);
+        part.Collapsed += (_, e) => _partOpen &= !ReferenceEquals(e.Source, part);
         Tree.Items.Add(part);
 
         IReadOnlyList<string> lines = CamJobInfo.ToolLines(_job);

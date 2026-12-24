@@ -74,6 +74,12 @@ public partial class JobView
             return;
         }
 
+        if (ShowsChoice)
+        {
+            ChoiceProps(); // CAM-GEOM-01
+            return;
+        }
+
         if (SelectedOp() is not { } i || i >= _job.Operations.Count)
         {
             PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
