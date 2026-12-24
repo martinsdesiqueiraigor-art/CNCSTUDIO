@@ -37,7 +37,7 @@ public static class CamJobInfo
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
         JobOpKind.WrapText => "Texto no cilindro",
-        JobOpKind.Rough3D => "Desbaste 3D por níveis",
+        JobOpKind.Rough3D => s.Surface3D is { Rest: not null } ? "Resto 3D" : "Desbaste 3D por níveis",
         JobOpKind.Finish3D => "Acabamento 3D por varredura",
         _ => s.Kind.ToString(),
     };
@@ -223,9 +223,9 @@ public static class CamJobInfo
             && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
         // CAM-RESTO-01: só no desbaste de resto
-        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
+        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true } || s.Surface3D is { Rest: not null },
         // CAM-3D-01: sobras só no desbaste; tolerância só no acabamento
-        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D,
+        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.Rest is null,
         Surface3DToleranceField => s.Kind == JobOpKind.Finish3D,
         Surface3DFollowField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.FollowSurface == true,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
