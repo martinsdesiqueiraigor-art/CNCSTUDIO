@@ -270,6 +270,8 @@ public partial class JobView
         FillCompareTab();
         PaintStartChips();
         FillStartSection();
+        FillRestResult();
+        RestStockReady();
         UpdateStockStatus();
         SyncCompareToggle();
     }

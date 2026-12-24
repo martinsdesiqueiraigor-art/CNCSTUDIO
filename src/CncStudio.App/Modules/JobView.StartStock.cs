@@ -95,8 +95,7 @@ public partial class JobView
     /// ainda vai sair.
     /// </summary>
     private bool WaitsStock(int index) => _startPending && index < _build.Items.Count && index < _job.Operations.Count
-        && _job.Operations[index] is { Enabled: true, PocketParams.Rest: true }
-        && _build.Items[index].Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
+        && _job.Operations[index].Enabled && CamJobBuilder.WaitsRest(_build.Items[index]);
 
     /// <summary>O bruto por operação voltou (ou falhou): refaz o programa a partir dele, sem simular na tela.</summary>
     private void ApplyStartBuild()
@@ -158,6 +157,16 @@ public partial class JobView
             return item is { Ok: true }
                 ? ("resto", "ok", "Corta só o que as operações acima deixaram.\n" + string.Join("\n", item.Result!.Operation!.Warnings.Where(w => w.StartsWith("Desbaste de resto:", StringComparison.Ordinal))))
                 : ("sem resto", "bad", item?.Error ?? CamOperations.RestUnavailable);
+        }
+
+        // CAM-RESTO3D-01: idem para o resto 3D
+        if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Surface3D.Rest: not null } rest3D)
+        {
+            JobOpResult? item = index < _build.Items.Count ? _build.Items[index] : null;
+            int source = CamRest3D.SourceOf(_job, index);
+            return CamJobInfo.MissingFields(rest3D).Count > 0 ? ("● resto", "pending", "Resto 3D: falta preencher " + string.Join(", ", CamJobInfo.MissingFields(rest3D)) + ".")
+                : _startPending || _stockBusy ? ("resto…", "info", "Resto 3D: calculando o bruto das operações anteriores.")
+                : item is { Ok: true } ? ("resto", "ok", $"Corta só a sobra da op. {source + 1}.") : ("sem resto", "bad", item?.Error ?? CamSurface3D.RestUnavailable);
         }
 
         if (index >= _job.Operations.Count || _job.Operations[index] is not { Enabled: true, TopFromStock: true })

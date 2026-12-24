@@ -391,6 +391,7 @@ public partial class JobView
 
             FillStockSection();
             FillStartSection();
+            FillRestResult();
         }
     }
 
