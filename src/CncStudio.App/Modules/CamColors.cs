@@ -57,6 +57,9 @@ public static class CamColors
     /// <summary>Cor da peça no 3D do Trabalho fresa, por baixo das cores das operações (exemplo do Igor, 23/12).</summary>
     public const uint PartBase = 0x8E99A8;
 
+    /// <summary>CAM-GEOM-01: geometria sob o mouse.</summary>
+    public const uint Hover = 0xEAF6FF;
+
     /// <summary>CAM-SOBRA-01, vista "Ver sobra": sobra, contorno dela e sobremetal programado (imagem aprovada, 24/12).</summary>
     public const uint Leftover = 0xFF1FD0, LeftoverEdge = 0xFF8CF0, ProgrammedStock = 0xC9B27A;
 
@@ -91,6 +94,11 @@ public static class CamColors
     public static readonly IBrush PendingBgBrush = Brush.Parse(PendingBg);
     public static readonly IBrush OkBrush = Brush.Parse(Ok);
     public static readonly IBrush ErrorTextBrush = Brush.Parse(ErrorText);
+
+    /// <summary>CAM-GEOM-01: quadradinho da geometria escolhida (o laranja do 3D) e da que está sob o mouse.</summary>
+    public static readonly IBrush ChosenBrush = Brush.Parse("#FF9F1C");
+    public static readonly IBrush HoverBrush = Brush.Parse("#EAF6FF");
+    public static readonly IBrush IdleBrush = Brush.Parse("#59616C");
 
     public static readonly Color SelectBgColor = Color.Parse(SelectBg);
     public static readonly Color SelectHoverColor = Color.Parse(SelectHover);

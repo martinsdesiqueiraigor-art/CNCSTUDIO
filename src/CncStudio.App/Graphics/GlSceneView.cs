@@ -107,6 +107,47 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     /// <summary>Clique simples (sem arrastar) com o botão esquerdo: raio do olho pelo ponto clicado.</summary>
     public event EventHandler<SceneClickEventArgs>? SceneClicked;
 
+    /// <summary>CAM-GEOM-01: o mouse parado ou passando na vista, sem arrastar (null = saiu ou começou a arrastar). No máximo um a cada 40 ms.</summary>
+    public event EventHandler<SceneClickEventArgs?>? SceneHovered;
+
+    private Avalonia.Threading.DispatcherTimer? _hoverTimer;
+    private Point _hoverAt;
+
+    private void Hover(Point? at)
+    {
+        if (SceneHovered is null)
+        {
+            return;
+        }
+
+        if (at is not { } p)
+        {
+            _hoverTimer?.Stop();
+            SceneHovered.Invoke(this, null);
+            return;
+        }
+
+        _hoverAt = p;
+        if (_hoverTimer is null)
+        {
+            _hoverTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _hoverTimer.Tick += (_, _) =>
+            {
+                _hoverTimer.Stop();
+                (Point3 origin, Point3 direction, double tolerance) = RayAt(_hoverAt.X, _hoverAt.Y);
+                SceneHovered?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, false, _hoverAt));
+            };
+        }
+
+        _hoverTimer.Start();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        Hover(null);
+    }
+
     /// <summary>Trajetória inteira por cima da peça (padrão desligado: só o trecho atual aparece).</summary>
     public bool ShowPath { get; set; }
 
@@ -864,6 +905,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         _drag = e.GetPosition(this);
         _pressedAt = _drag.Value;
         _moved = false;
+        Hover(null);
         e.Pointer.Capture(this);
     }
 
@@ -872,6 +914,12 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         base.OnPointerMoved(e);
         if (_drag is not { } from)
         {
+            if (_hoverTimer?.IsEnabled != true)
+            {
+                Hover(e.GetPosition(this));
+            }
+
+            _hoverAt = e.GetPosition(this);
             return;
         }
 

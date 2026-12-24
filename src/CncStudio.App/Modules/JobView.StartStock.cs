@@ -138,7 +138,7 @@ public partial class JobView
         if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Kind: JobOpKind.Rough3D or JobOpKind.Finish3D, ContourIndex: >= 0, Surface3D: { } lim } limited)
         {
             string how = lim.Containment == BoundaryContainment.Inside ? "ferramenta inteira dentro" : "centro da ferramenta até o limite";
-            return ("limite", "info", $"Corta só dentro do contorno {limited.ContourIndex + 1} ({how}, folga {StartFmt(lim.BoundaryOffset)} mm).");
+            return ("limite", "info", $"Corta só dentro {(JobGeometry.LimitName(_job, limited) is { } edge ? "da aresta da peça " + edge : $"do contorno {limited.ContourIndex + 1}")} ({how}, folga {StartFmt(lim.BoundaryOffset)} mm).");
         }
 
         // CAM-RESTO-01: selo do desbaste de resto

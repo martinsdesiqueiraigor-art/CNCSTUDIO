@@ -566,7 +566,8 @@ public static class CamJobFromGeometry
         return owned;
     }
 
-    private static bool UsesContour(CamOperationSpec o, int index) =>
+    /// <summary>A operação usa o contorno de trabalho <paramref name="index"/> (corta por ele, é limite dela ou veio da peça para ela).</summary>
+    public static bool UsesContour(CamOperationSpec o, int index) =>
         o.ContourIndex == index || (o.ContourIndices?.Contains(index) ?? false) || (o.Geometry?.Owned.Contains(index) ?? false);
 
     /// <summary>
@@ -717,6 +718,45 @@ public static class CamJobFromGeometry
 
         return pending;
     }
+
+    /// <summary>CAM-GEOM-01: por que a aresta não serve de limite da operação 3D (null = serve).</summary>
+    public static string? LimitError(MeshEdge edge) =>
+        !edge.Closed ? "Esta aresta é aberta: o limite precisa de uma que feche, como um círculo ou o contorno de um bolsão."
+        : edge.Points.Max(p => p.Z) - edge.Points.Min(p => p.Z) > 0.01 ? "Esta aresta não está deitada: o limite precisa de uma num Z só."
+        : null;
+
+    /// <summary>
+    /// CAM-GEOM-01: a aresta da peça vira o limite em X e Y do desbaste ou acabamento 3D; o Z só serve para achar a aresta de novo. O
+    /// contorno novo entra no fim da lista (ou reaproveita um igual que ninguém usa), sem mudar os que existem: o Desfazer volta só as
+    /// operações. Devolve o motivo se não der; nada muda nesse caso.
+    /// </summary>
+    public static string? SetLimit(CamJob job, int index, MeshEdge edge)
+    {
+        if (LimitError(edge) is { } why)
+        {
+            return why;
+        }
+
+        CamOperationSpec spec = job.Operations[index];
+        // a malha traz o círculo com ruído na 7ª casa; sem ele, o limite dá o mesmo programa que o círculo digitado
+        Contour limit = edge.Kind == EdgeKind.Circle
+            ? Contour.Circle(new Point2(Math.Round(edge.Center.X, 4), Math.Round(edge.Center.Y, 4)), Math.Round(edge.Diameter / 2, 4))
+            : ChainContour([edge]).Contour;
+        int at = Enumerable.Range(0, job.Contours.Count).FirstOrDefault(c => job.Contours[c].Segments.SequenceEqual(limit.Segments)
+            && !job.Operations.Where((_, k) => k != index).Any(o => UsesContour(o, c)), -1);
+        if (at < 0)
+        {
+            job.Contours.Add(limit);
+            at = job.Contours.Count - 1;
+        }
+
+        job.Operations[index] = CamJobInfo.SetMissing(spec with { ContourIndex = at, Geometry = new GeoSource([JobGeometry.Of(edge)], LoopFilter.All, [at]) }, ReselectField, false);
+        return null;
+    }
+
+    /// <summary>CAM-GEOM-01: limite pela lista (contorno do trabalho, ou −1 = peça inteira): a operação deixa de depender da aresta da peça.</summary>
+    public static CamOperationSpec WithListLimit(CamOperationSpec spec, int contour) =>
+        CamJobInfo.SetMissing(spec with { ContourIndex = contour, Geometry = null }, ReselectField, false);
 
     /// <summary>Z do fundo que a seleção mostra (referência para "Pegar do modelo"). Null se não há uma resposta única.</summary>
     public static double? ModelBottomZ(JobOpKind kind, IReadOnlyList<MeshFace> faces) => kind switch

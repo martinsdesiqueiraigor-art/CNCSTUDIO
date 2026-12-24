@@ -581,7 +581,7 @@ public sealed class MeshFeatures
         }
 
         // Côncavo (furo) ou convexo (pino): a normal aponta para o eixo ou para longe dele
-        double side = 0;
+        double side = 0, radial = 0;
         foreach (int t in members)
         {
             Point3 g = Point3.Origin;
@@ -592,7 +592,17 @@ public sealed class MeshFeatures
 
             Point3 d = g - o;
             double radialU = d.Dot(u) - ccx, radialV = d.Dot(v) - ccy;
-            side += area[t] * ((normal[t].Dot(u) * radialU) + (normal[t].Dot(v) * radialV));
+            double toAxis = (normal[t].Dot(u) * radialU) + (normal[t].Dot(v) * radialV);
+            side += area[t] * toAxis;
+            double distance = Math.Sqrt((radialU * radialU) + (radialV * radialV));
+            radial += distance > 1e-9 ? area[t] * Math.Abs(toAxis) / distance : 0;
+        }
+
+        // CAM-GEOM-01: quatro paredes com raio nos cantos também têm os vértices perto de um círculo (o STEP só põe vértice nas pontas da
+        // parede), mas as normais delas não apontam para o eixo: não é cilindro
+        if (radial / total < RadialShare)
+        {
+            return new MeshFace(id, FaceKind.Free, members, total, avg, center, box);
         }
 
         bool concave = side < 0;
@@ -611,6 +621,9 @@ public sealed class MeshFeatures
             : (concave ? FaceKind.ConcaveCurve : FaceKind.ConvexCurve);
         return new MeshFace(id, kind, members, total, avg, axisCenter, box, radius * 2, axis, tMax - tMin);
     }
+
+    /// <summary>Num cilindro as normais apontam para o eixo; abaixo desta parte (média pela área) a região não é cilindro.</summary>
+    private const double RadialShare = 0.98;
 
     /// <summary>Normal igual à do primeiro triângulo da peça plana (sem deriva: compara sempre com a semente).</summary>
     private static readonly double CosFlat = Math.Cos(1 * Math.PI / 180);

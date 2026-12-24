@@ -109,7 +109,7 @@ public static class CamSurface3D
             string how = p.Containment == BoundaryContainment.Inside ? "ferramenta inteira dentro" : "centro da ferramenta até o limite";
             result = result with
             {
-                Operation = op with { Warnings = [.. op.Warnings, $"Limite: contorno {s.ContourIndex + 1} ({how}, folga {p.BoundaryOffset:0.##} mm); fora dele não corta."] },
+                Operation = op with { Warnings = [.. op.Warnings, $"Limite: contorno {(JobGeometry.LimitName(job, s) is { } edge ? "da peça, " + edge : s.ContourIndex + 1)} ({how}, folga {p.BoundaryOffset:0.##} mm); fora dele não corta."] },
             };
         }
 

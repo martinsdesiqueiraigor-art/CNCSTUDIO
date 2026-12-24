@@ -31,6 +31,11 @@ public partial class JobView
 
     private void BuildProps()
     {
+        if (_limitPick is { } waiting && (SelectedOp() != waiting || _validarOpen || _holePanelOpen))
+        {
+            EndLimitPick();
+        }
+
         _stockSection = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
@@ -71,6 +76,12 @@ public partial class JobView
         if (SelectedGroup() is { } groupId)
         {
             GroupProps(groupId); // CAM-ARVORE-01
+            return;
+        }
+
+        if (ShowsChoice)
+        {
+            ChoiceProps(); // CAM-GEOM-01
             return;
         }
 
@@ -295,24 +306,7 @@ public partial class JobView
             case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is { } sf:
                 // CAM-3D-01: desbaste e acabamento 3D sobre a peça do Trabalho
                 // CAM-LIMITE3D-01: limite de área (contorno do desenho), contenção e folga
-                Section("Limite de área");
-                var limit = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-                limit.Items.Add(new ComboBoxItem { Content = "Peça inteira" });
-                for (int c = 0; c < _job.Contours.Count; c++)
-                {
-                    limit.Items.Add(new ComboBoxItem { Content = CamJobInfo.ContourTitle(_job.Contours[c], c) });
-                }
-
-                limit.SelectedIndex = Math.Clamp(s.ContourIndex + 1, 0, Math.Max(0, limit.Items.Count - 1));
-                limit.SelectionChanged += (_, _) =>
-                {
-                    int chosen = limit.SelectedIndex - 1;
-                    if (chosen != s.ContourIndex)
-                    {
-                        Edit(i, x => x with { ContourIndex = chosen }, rebuild: true);
-                    }
-                };
-                PropsPanel.Children.Add(limit);
+                LimitSection(i, s);
                 if (s.ContourIndex >= 0)
                 {
                     Pick(i, "Contenção", ["Ferramenta dentro", "Centro no limite"], (int)sf.Containment, (x, n) => x with { Surface3D = x.Surface3D! with { Containment = (BoundaryContainment)n } });

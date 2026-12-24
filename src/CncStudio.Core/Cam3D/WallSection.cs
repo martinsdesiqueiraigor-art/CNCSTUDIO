@@ -57,7 +57,9 @@ public static class WallSection
             return (null, "Não achei os triângulos da parede (malha aberta?).");
         }
 
-        if (down)
+        // CAM-GEOM-01: furo ou pino em pé já foi medido como cilindro; um triângulo fino torto da malha não faz dele uma contrassaída
+        bool upright = face.Kind is FaceKind.Hole or FaceKind.Boss && face.Axis is { } axis && Math.Abs(axis.Z) >= 0.99;
+        if (down && !upright)
         {
             return (null, "Parede voltada para baixo (contrassaída): a fresa só chega por cima (3 eixos).");
         }

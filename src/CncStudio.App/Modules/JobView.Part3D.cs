@@ -47,9 +47,12 @@ public partial class JobView
     {
         _partMesh = null;
         _partFeatures = null;
+        _partList = null;
+        EndLimitPick();
         _job.PartMesh = null; // CAM-3D-01
         ForgetHoles();
         _partSelection.Clear();
+        _partEdges.Clear();
         _partAnalysis++;
     }
 
@@ -300,18 +303,24 @@ public partial class JobView
         // CAM-3D-01: as operações 3D cortam esta malha (já na posição do trabalho)
         _job.PartMesh = placed;
         _partFeatures = null;
+        _partList = null;
         ForgetHoles();
         _partSelection.Clear();
         _partEdges.Clear();
         int mine = ++_partAnalysis;
         ShowPartInScene();
-        MeshFeatures features = await Task.Run(() => MeshFeatures.Analyze(placed));
+        (MeshFeatures features, PartGeometryList list) = await Task.Run(() =>
+        {
+            MeshFeatures read = MeshFeatures.Analyze(placed);
+            return (read, PartGeometryList.Of(read));
+        });
         if (mine != _partAnalysis)
         {
             return; // trocou de peça ou girou no meio
         }
 
         _partFeatures = features;
+        _partList = list;
         ReadHoles(features, placed);
         // STEP-OPS: operação cuja face não é achada neste STEP fica Incompleta até Reselecionar (salvar continua livre)
         int pending = CamJobFromGeometry.Reconcile(_job, features);
@@ -327,7 +336,11 @@ public partial class JobView
     {
         // a operação pinta a região de onde tirou material; a linha de geometria (ou o bruto por operação desligado) pinta a face ou a aresta
         uint color = OpColor(SelectedOp() ?? 0);
-        if (SelectedGeometry() is null && SelectedRegion() is { } region)
+        if (_limitPick is not null)
+        {
+            Scene3D.SetOperation([], [], color); // escolhendo o limite: só a peça e as arestas que servem
+        }
+        else if (SelectedGeometry() is null && SelectedRegion() is { } region)
         {
             Scene3D.SetOperation([], [], color, region, CamJobZero.Position(_job) ?? default, _region!.Value.Volume);
         }
@@ -338,10 +351,10 @@ public partial class JobView
 
         if (_partMesh is { } m && _job.PartStep?.Path == m.Path)
         {
-            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Concat(HoverParts().Triangles).Distinct()] : [];
+            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
             // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
-            Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops()]);
+            Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops(), .. LimitEdges()]);
         }
         else
         {
@@ -359,6 +372,13 @@ public partial class JobView
         }
 
         (MeshFace? face, MeshEdge? edge) = features.Pick(e.Origin, e.Direction, e.Tolerance);
+        PartItem? clicked = ItemOf(face, edge);
+        if (_limitPick is not null)
+        {
+            PickLimit(clicked is null ? [] : [clicked]);
+            return;
+        }
+
         if (!e.Additive)
         {
             bool same = (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id))
@@ -385,15 +405,10 @@ public partial class JobView
         if (edge is not null)
         {
             Errors.Text = $"• {_partEdges.Count} aresta(s) escolhida(s) no 3D (Ctrl soma): use Contorno na faixa. Arestas vizinhas viram um laço só.";
-            UpdatePalette();
         }
 
-        ShowPartInScene();
-        // STEP-CONT-01: a operação aberta no painel mostra Trocar seleção / + Adicionar conforme há seleção no 3D; refaz o painel agora
-        if (SelectedOp() is { } selectedOp && selectedOp < _job.Operations.Count && _job.Operations[selectedOp].Geometry is not null)
-        {
-            BuildProps();
-        }
+        // STEP-CONT-01: com a operação do 3D aberta, ela continua no painel (Trocar seleção, + Adicionar); senão o painel mostra a escolha
+        ChoiceChanged(clicked, fromPart: true);
 
         if (face is not null && _partSelection.Contains(face.Id))
         {
@@ -432,7 +447,11 @@ public partial class JobView
     }
 
     /// <summary>Cria a operação escolhida no menu da face (CAM-FACE-02: também contorno, chanfro e desbaste adaptativo).</summary>
-    private void AddFromFace(JobFaceItem item, MeshFace face)
+    private void AddFromFace(JobFaceItem item, MeshFace face) =>
+        AddFrom(item, item.Kind == JobOpKind.Drilling ? [.. SelectedFaces().Where(f => f.Kind == FaceKind.Hole)] : [face], []);
+
+    /// <summary>Cria a operação com as faces e arestas dadas (menu da face e painel Geometria).</summary>
+    private void AddFrom(JobFaceItem item, IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges)
     {
         if (_partFeatures is not { } features)
         {
@@ -441,10 +460,7 @@ public partial class JobView
 
         Snap();
         int before = _job.Operations.Count;
-        IReadOnlyList<MeshFace> faces = item.Kind == JobOpKind.Drilling
-            ? [.. _partSelection.Select(i => features.Faces[i]).Where(f => f.Kind == FaceKind.Hole)]
-            : [face];
-        (IReadOnlyList<int> made, string? error) = CamJobFromGeometry.Add(_job, item.Kind, features, faces, [], PartTopZ, item.Side);
+        (IReadOnlyList<int> made, string? error) = CamJobFromGeometry.Add(_job, item.Kind, features, faces, edges, PartTopZ, item.Side);
         if (error is not null)
         {
             Errors.Text = "• " + error;
@@ -461,12 +477,14 @@ public partial class JobView
 
         MarkNewOps(before);
         _partSelection.Clear();
+        _partEdges.Clear();
         Refresh(op: made.Count > 0 ? made[0] : -1);
         ShowPartInScene();
         string note = item.Kind switch
         {
             JobOpKind.Contour when _job.Operations[made[0]].Label == "Contorno pela base" =>
                 "Contorno pela base da parede inclinada: sai em degraus de Z e deixa a escada de material (Conferir no peça × bruto). ",
+            JobOpKind.Contour when faces.Count == 0 => "Digite o Z do fundo. ",
             JobOpKind.Contour or JobOpKind.Chamfer => "Topo e fundo lidos da parede no 3D: confira. ",
             _ => "",
         };
