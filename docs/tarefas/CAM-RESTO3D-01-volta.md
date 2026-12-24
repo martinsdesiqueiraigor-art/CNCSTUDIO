@@ -3,7 +3,7 @@
 - Fatia 1: previsão da sobra por ferramenta e percurso só no resto 3D (topo, toroidal e esférica), Fanuc e Siemens.
 - Fatia 2: operação de resto no trabalho: ordem, recálculo, sobra, salvar e abrir. Grupo "Resto da op. N".
 - Fatia 3: botão "Usinar resto" no Validar e no menu da operação 3D (botão direito na árvore), painel com a previsão por fresa. A mensagem de operação criada não aparece mais como "Erro".
-- Fatia 4, em parte: tela conferida sem janela com a F1 e a F2. **O teste no .exe do Windows não foi feito** (falta a aprovação na tela do PC).
+- Fatia 4: os 6 critérios conferidos no .exe do Windows com a F2; a calota da F1 também.
 
 **Resultado (passo lateral 1; passe em Z 1 na F2 e 1,5 na F1):**
 
@@ -19,12 +19,12 @@ Nos três: corte além da peça 0 e nenhum G00 no material.
 
 | | Critério | Teste do Core | Tela sem janela | .exe do Windows |
 |---|---|---|---|---|
-| 1 | Painel da F2 com sobra e previsão por fresa | sim | sim | não |
-| 2 | Topo Ø3 cria a operação no grupo, com campos vazios pendentes | sim | sim | não |
-| 3 | Preenchida: sobra < 2 mm³, sem corte além da peça e sem G00 no material | sim | só a sobra | não |
-| 4 | Duas fresas, duas operações; a segunda corta só o que a primeira deixou | sim | só a criação | não |
-| 5 | Mudar o acabamento da calota recalcula o resto | sim | não | não |
-| 6 | Salvar e reabrir gera o mesmo programa | sim | sim | não |
+| 1 | Painel da F2 com sobra e previsão por fresa | sim | sim | sim, pelo Validar e pelo botão direito |
+| 2 | Topo Ø3 cria a operação no grupo, com campos vazios pendentes | sim | sim | sim |
+| 3 | Preenchida: sobra < 2 mm³, sem corte além da peça e sem G00 no material | sim | só a sobra | sim |
+| 4 | Duas fresas, duas operações; a segunda corta só o que a primeira deixou | sim | só a criação | sim: Esférica Ø6 deixou 132 mm³ e a Topo Ø3 partiu daí |
+| 5 | Mudar o acabamento da calota recalcula o resto | sim | não | sim: passo de 0,2 para 3, sobra antes do resto de 168 para 670 mm³ |
+| 6 | Salvar e reabrir gera o mesmo programa | sim | sim | sim: os dois .nc são idênticos |
 
 **Arquivos:**
 - Core: `SurfaceRest` (novo), `Surface3D`, `CamStockTimeline`, `CamLeftover`, `CamJob`, `CamJobInfo`, `CamJobJson`, `CamWarnings`. `RestStock`, `CamPalette` e `CamJobValidation` não precisaram mudar.
@@ -34,7 +34,7 @@ Nos três: corte além da peça 0 e nenhum G00 no material.
 **Testes:**
 - Aprovados: suíte inteira do Core no código final: 3481, com 2 ignorados que já eram (peça T1). Inclui 10 testes novos.
 - Reprovados: nenhum
-- Não executados: teste no .exe do Windows; o menu do botão direito não foi clicado; o 3D não aparece no teste sem janela.
+- Não executados: no .exe, Siemens (só no teste do Core), resto do desbaste da F1 (só no Core e sem janela) e tela de 1280×720 (só sem janela; no .exe foi a tela cheia).
 - Teste mestre (8 G-codes): verde
 - Testes alterados: nenhum. Programas de referência alterados: nenhum.
 
@@ -42,6 +42,8 @@ Nos três: corte além da peça 0 e nenhum G00 no material.
 
 **Limitações e pendências:**
 - Voltas curtas demais para rampa entram a prumo: 19 pontos no resto da calota da F1. O Validar avisa para conferir se a fresa corta no centro. As rampas curtas chegam a 24°.
+- No .exe, com a F1, um valor digitado no Passo lateral logo depois de criar a operação não entrou uma vez. Repeti no .exe e em dois testes sem janela e entrou sempre; a causa não foi achada. O programa não sai com o campo vazio.
+- Na F1 a tela trava 1,7 s ao criar o resto, o mesmo tempo de um recálculo comum da peça.
 - A previsão conta também a camada mais fina que uma célula, que o Validar não acusa. Por isso o painel pode mostrar um pouco mais de sobra que o Validar.
 - O resto 3D depende do bruto por operação ligado; não vale com face girada nem bruto em voxel, e o painel diz por quê.
 
