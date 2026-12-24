@@ -50,6 +50,7 @@ public partial class JobView : UserControl
         InitTree();
         InitPartTree();
         InitDraft();
+        InitNewOps();
         TabStrip = BuildTabs();
         BuildPalette();
         UndoButton.Click += (_, _) => Undo();
@@ -541,7 +542,7 @@ public partial class JobView : UserControl
             return;
         }
 
-        LoadJob(new CamJob());
+        LoadJob(new CamJob { NewOpValues = _newOpsOfPc });
         View3DButton.IsChecked = false;
         Errors.Text = "• Trabalho novo. Abra um DXF, escolha o STEP da peça (Preparação) ou desenhe uma forma.";
     }
@@ -566,6 +567,7 @@ public partial class JobView : UserControl
         SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
         _job.LeftoverMin = j.LeftoverMin;
+        _job.NewOpValues = j.NewOpValues;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
         _job.PartStep = j.PartStep;
         ForgetPartMesh();
@@ -735,7 +737,7 @@ public partial class JobView : UserControl
 
         Snap();
         _job.Operations.Add(ToolBankPick.EmptyTool(spec));
-        MarkNewOps(_job.Operations.Count - 1);
+        StartNewOps(_job.Operations.Count - 1);
         Refresh(op: _job.Operations.Count - 1);
     }
 
@@ -743,7 +745,13 @@ public partial class JobView : UserControl
     {
         Snap();
         _job.Operations[index] = _job.Operations[index] with { Enabled = enabled };
-        Refresh(op: PendingOp ?? index);
+        if (Pending)
+        {
+            Refresh(keep: true); // a caixa vale na hora; o painel com mudança continua aberto
+            return;
+        }
+
+        Refresh(op: index);
     }
 
     /// <summary>Ícone da operação na árvore: o mesmo do botão da faixa que a cria (operação nova só precisa entrar em CamPalette).</summary>
@@ -820,7 +828,7 @@ public partial class JobView : UserControl
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
-            string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" } kt ? kt.Kind : null;
+            string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
             bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
             if (keepChoice && FirstChosen() is { } chosen)
@@ -1033,7 +1041,7 @@ public partial class JobView : UserControl
     /// <summary>Seleciona e foca o item da árvore (as propriedades acompanham a seleção).</summary>
     private void GoToTree(Func<TreeTag, bool> match)
     {
-        if (PendingOp is { } op && !match(new TreeTag("op", op)) && AskFirst(() => GoToTree(match)))
+        if (Pending && !match(PendingTag) && AskFirst(() => GoToTree(match)))
         {
             return;
         }

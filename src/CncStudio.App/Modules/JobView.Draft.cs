@@ -38,10 +38,10 @@ public partial class JobView
     /// <summary>Há mudança à espera do OK (pergunta ao sair do app).</summary>
     public bool HasPendingEdits => Pending;
 
-    private bool Pending => _changes > 0 || _draft is not null;
+    private bool Pending => _changes > 0 || _draft is not null || _newOpsTyped is not null;
 
-    /// <summary>Operação com mudança à espera; null sem mudança.</summary>
-    private int? PendingOp => !Pending ? null : _draft?.Index ?? SelectedOp();
+    /// <summary>Operação com mudança à espera; null sem mudança ou quando a mudança é nos valores iniciais.</summary>
+    private int? PendingOp => !Pending || _newOpsTyped is not null ? null : _draft?.Index ?? SelectedOp();
 
     /// <summary>O trabalho como o painel da operação o mostra: com o rascunho dela, se houver.</summary>
     private CamJob PanelJob(int i) => _draft is { } d && d.Index == i ? d.Job : _job;
@@ -62,7 +62,7 @@ public partial class JobView
         _fields.Clear();
         _bankWrites.Clear();
         BuildPanel();
-        if (_draft is null)
+        if (_draft is null && _newOpsTyped is null)
         {
             _original = [];
             foreach (PanelField f in _fields)
@@ -141,6 +141,11 @@ public partial class JobView
     private bool ApplyDraft()
     {
         ReadTyping();
+        if (_newOpsTyped is { } typed)
+        {
+            return ApplyNewOps(typed);
+        }
+
         if (_draft is not { } draft)
         {
             return false;
@@ -168,6 +173,7 @@ public partial class JobView
     {
         _typing = null;
         _draft = null;
+        _newOpsTyped = null;
         _changes = 0;
         _panel++;
     }
@@ -240,7 +246,7 @@ public partial class JobView
     /// <summary>A árvore foi para outra linha com mudança à espera: volta para a operação e pergunta. True = segurou.</summary>
     private bool HoldSelection()
     {
-        if (!Pending || PendingOp is not { } op || SelectedOp() == op)
+        if (!Pending || (PendingOp is { } op ? SelectedOp() == op : ShowsNewOps))
         {
             return false;
         }
@@ -251,7 +257,7 @@ public partial class JobView
         // a troca não pode ser desfeita dentro do próprio evento de seleção
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            SelectQuietly(op);
+            SelectPending();
             if (!AskFirst(Follow))
             {
                 Follow();
@@ -272,12 +278,16 @@ public partial class JobView
         }
     }
 
-    private void SelectQuietly(int op)
+    /// <summary>Linha da árvore dona do painel com mudança.</summary>
+    private TreeTag PendingTag => PendingOp is { } op ? new TreeTag("op", op) : new TreeTag(NewOpsKind, 0);
+
+    private void SelectPending()
     {
+        TreeTag tag = PendingTag;
         _busy = true;
         try
         {
-            Tree.SelectedItem = _opViews.TryGetValue(op, out OpView? view) ? view.Item : null;
+            Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t == tag);
         }
         finally
         {
@@ -287,7 +297,7 @@ public partial class JobView
 
     // ---------------------------------------------------------------- o que a tela mostra
 
-    private string PendingPlace(bool full = false) => PendingOp is { } op ? (full ? "Operação " : "Op. ") + (op + 1) : "";
+    private string PendingPlace(bool full = false) => PendingOp is { } op ? (full ? "Operação " : "Op. ") + (op + 1) : "Valores iniciais";
 
     /// <summary>Barra de baixo com mudança à espera: Gerar e Enviar desligados, com o motivo; o clique leva ao campo.</summary>
     private void ShowPendingBar()
@@ -346,7 +356,9 @@ public partial class JobView
             RefreshTabMarks(i);
         }
 
-        PanelFooter.IsVisible = _opTabs is not null;
+        bool newOps = _opTabs is null && ShowsNewOps && _fields.Count > 0;
+        PanelFooter.IsVisible = _opTabs is not null || newOps;
+        KeepCheck.IsVisible = newOps;
         PendingText.Text = _changes == 0 ? "Nada para aplicar" : ChangesText(_changes) + " sem aplicar";
         PendingText.Foreground = _changes == 0 ? CamColors.MutedBrush : CamColors.PendingBrush;
         PendingText.FontWeight = _changes == 0 ? FontWeight.Normal : FontWeight.SemiBold;

@@ -74,6 +74,12 @@ public partial class JobView
             return;
         }
 
+        if (ShowsNewOps)
+        {
+            NewOpsProps(); // CAM-OK-01
+            return;
+        }
+
         if (SelectedGroup() is { } groupId)
         {
             GroupProps(groupId); // CAM-ARVORE-01
@@ -184,7 +190,12 @@ public partial class JobView
             {
                 // o chanfro tem um passe só: o fundo é o topo menos a profundidade do chanfro
                 Num(i, "Z fundo", "mm", s.Levels.BottomZ, (x, v) => x with { Levels = x.Levels with { BottomZ = v } });
-                Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
+                if (s.Kind != JobOpKind.Drilling || s.MissingFields.Contains("Passe em Z")) // a furação desce pelo ciclo: não usa o passe
+                {
+                    StepField();
+                }
+
+                void StepField() => Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
             }
 
             // CAM-FURO-02: furo passante, a ponta passa do fundo (Fusion: Drill tip through bottom + Break-through depth)

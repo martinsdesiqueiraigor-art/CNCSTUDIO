@@ -250,6 +250,9 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
 
+    /// <summary>CAM-OK-01: valores com que a operação nova começa; nascem vazios (nada suposto). Não entram no G-code.</summary>
+    public CamNewOpValues NewOpValues { get; set; } = CamNewOpValues.Empty;
+
     public List<Contour> Contours { get; } = [];
 
     public List<CamOperationSpec> Operations { get; } = [];
@@ -264,6 +267,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
+            NewOpValues = NewOpValues,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);

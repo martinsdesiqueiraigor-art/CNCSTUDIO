@@ -234,6 +234,9 @@ public sealed class AppSettings
     /// <summary>CAM-AR-01b: operações novas nascem com "Topo a partir de: Material". Preferência local; nasce desligada.</summary>
     public bool CamNewOpsFromStock { get; set; }
 
+    /// <summary>CAM-OK-01: valores iniciais das operações novas da fresa, para trabalhos novos. Preferência local; nasce vazia.</summary>
+    public string CamNewOpValues { get; set; } = "";
+
     /// <summary>Tema da interface: "Dark" ou "Light".</summary>
     public string Theme { get; set; } = "Dark";
 

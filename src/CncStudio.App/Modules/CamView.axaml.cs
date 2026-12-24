@@ -187,6 +187,18 @@ public partial class CamView : UserControl
         set => JobPanel.SaveStockSteps = value;
     }
 
+    /// <summary>CAM-OK-01: valores iniciais da fresa guardados neste PC, para trabalhos novos.</summary>
+    public string JobNewOpValues
+    {
+        set => JobPanel.NewOpValuesOfPc = value;
+    }
+
+    /// <summary>Guarda os valores iniciais deste PC.</summary>
+    public Action<string>? SaveJobNewOpValues
+    {
+        set => JobPanel.SaveNewOpValuesOfPc = value;
+    }
+
     /// <summary>Chave "Operações novas: começar no material" guardada nas preferências (CAM-AR-01b).</summary>
     public bool JobNewOpsFromStock
     {

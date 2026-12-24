@@ -433,6 +433,7 @@ public partial class JobView
         tools.Expanded += (_, _) => _toolsOpen = true;
         tools.Collapsed += (_, _) => _toolsOpen = false;
         Tree.Items.Add(tools);
+        Tree.Items.Add(NewOpsNode());
 
         // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto, a origem e as operações
         string fixtureName = _job.Fixture is { } fx ? JobFixture.NameOf(fx.Kind) ?? fx.Kind : "não definida";

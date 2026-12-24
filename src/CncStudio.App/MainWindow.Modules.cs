@@ -138,6 +138,13 @@ public partial class MainWindow
             _settings.CamNewOpsFromStock = on;
             _settings.Save();
         };
+        // CAM-OK-01: valores iniciais das operações novas, para trabalhos novos (preferência local)
+        Cam.JobNewOpValues = _settings.CamNewOpValues;
+        Cam.SaveJobNewOpValues = text =>
+        {
+            _settings.CamNewOpValues = text;
+            _settings.Save();
+        };
         Cam.MachineProfilesSource = () => _settings.MachineProfiles;
         Cam.ActiveMachineSource = () => _settings.ActiveMachineProfile;
         Cam.SetActiveMachine = name =>

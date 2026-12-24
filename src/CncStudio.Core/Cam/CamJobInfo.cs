@@ -229,6 +229,10 @@ public static class CamJobInfo
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
         // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
         DrillExitField or TipAngleField when s.Kind == JobOpKind.Drilling => s.Drill?.TipThrough == true,
+        // CAM-OK-01: campos que nascem vazios e que a operação não usa. No adaptativo o passo é a carga ótima e a entrada é a hélice
+        CamNewOpValues.StepField => s.Kind != JobOpKind.Finish3D,
+        CamNewOpValues.StepOverField or CamNewOpValues.LeadField or CamNewOpValues.PocketAllowanceField when s.Kind == JobOpKind.Pocket =>
+            s.PocketParams?.Strategy != PocketStrategy.Adaptive,
         _ when IsFaceField(field) => FaceFields(s.Face).Contains(field),
         _ => true,
     };

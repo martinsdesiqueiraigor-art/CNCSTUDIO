@@ -114,4 +114,92 @@ public class CamOk01Tests
         Assert.False(job.Operations[0].Enabled);
         Assert.Equal(same, job.Operations.Count(o => o.Tool.Diameter == 15.5));
     }
+
+    // ---------------------------------------------------------------- valores iniciais
+
+    private static readonly CamNewOpValues Todos = new()
+    {
+        Safe = 30, Clearance = 3, Top = 1, StepDown = 1.5, ContourAllowance = 0.2, ContourLead = 4,
+        PocketStepOver = 45, PocketAllowance = 0.3, PocketLead = 1, FacingStepOver = 70,
+    };
+
+    private static CamOperationSpec Nova(JobOpKind kind) => CamJobInfo.NewOperation(kind, ContourSide.Outside, 0);
+
+    [Theory]
+    [InlineData(JobOpKind.Contour, "Passe em Z|Raio de entrada|Sobremetal|Z de aproximação|Z fundo|Z seguro (rápido)|Z topo da peça")]
+    [InlineData(JobOpKind.Pocket, "Passe em Z|Passo lateral|Raio de entrada|Sobremetal de acabamento|Z de aproximação|Z fundo|Z seguro (rápido)|Z topo da peça")]
+    [InlineData(JobOpKind.Facing, "Passe em Z|Passo lateral|Z de aproximação|Z fundo|Z seguro (rápido)|Z topo da peça")]
+    [InlineData(JobOpKind.Drilling, "Z de aproximação|Z fundo|Z seguro (rápido)|Z topo da peça")]
+    [InlineData(JobOpKind.WrapText, "")]
+    public void Sem_valor_inicial_a_operacao_nasce_pendente_so_no_que_ela_usa(JobOpKind kind, string missing)
+    {
+        CamOperationSpec s = CamNewOpValues.Empty.Start(Nova(kind));
+        Assert.Equal(missing, string.Join("|", s.MissingFields.Order(StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void Com_valor_inicial_a_operacao_nasce_com_ele_e_so_o_fundo_fica_vazio()
+    {
+        // Z seguro e de aproximação são acima do topo (1)
+        CamOperationSpec c = Todos.Start(Nova(JobOpKind.Contour));
+        Assert.Equal((31, 4, 1, 1.5), (c.Levels.SafeZ, c.Levels.ClearanceZ, c.Levels.TopZ, c.Levels.StepDown));
+        Assert.Equal((0.2, 4), (c.ContourParams!.Allowance, c.ContourParams.LeadRadius));
+        CamOperationSpec p = Todos.Start(Nova(JobOpKind.Pocket));
+        Assert.Equal((45, 0.3, 1), (p.PocketParams!.StepOverPercent, p.PocketParams.FinishAllowance, p.PocketParams.LeadRadius));
+        CamOperationSpec f = Todos.Start(Nova(JobOpKind.Facing));
+        Assert.Equal(70, f.FacingStepOverPercent);
+        Assert.All([c, p, f], s => Assert.Equal([CamJobPart.BottomField], s.MissingFields));
+    }
+
+    [Fact]
+    public void O_topo_e_o_fundo_lidos_da_peca_ganham_dos_valores_iniciais()
+    {
+        CamOperationSpec lida = Nova(JobOpKind.Pocket);
+        lida = lida with { Geometry = new GeoSource([], LoopFilter.Outer, []), Levels = CamJobPart.AboveTop(lida.Levels, 25) with { BottomZ = 12 } };
+        CamOperationSpec s = Todos.Start(lida);
+        Assert.Equal((55, 28, 25, 12), (s.Levels.SafeZ, s.Levels.ClearanceZ, s.Levels.TopZ, s.Levels.BottomZ));
+        Assert.Empty(s.MissingFields);
+
+        // sem valor: o topo lido fica, as alturas acima dele nascem vazias
+        s = CamNewOpValues.Empty.Start(lida);
+        Assert.Equal((25, 12), (s.Levels.TopZ, s.Levels.BottomZ));
+        Assert.Contains(CamNewOpValues.SafeField, s.MissingFields);
+        Assert.DoesNotContain(CamNewOpValues.TopField, s.MissingFields);
+        Assert.DoesNotContain(CamJobPart.BottomField, s.MissingFields);
+
+        // contorno por aresta não lê altura nenhuma: topo do usuário, fundo vazio
+        CamOperationSpec aresta = CamJobInfo.SetMissing(Nova(JobOpKind.Contour) with { Geometry = new GeoSource([], LoopFilter.Outer, []) }, CamJobPart.BottomField, true);
+        s = Todos.Start(aresta);
+        Assert.Equal(1, s.Levels.TopZ);
+        Assert.Equal([CamJobPart.BottomField], s.MissingFields);
+    }
+
+    [Fact]
+    public void Valores_iniciais_vao_e_voltam_no_arquivo_e_trabalho_sem_eles_fica_igual()
+    {
+        CamJob job = Trabalho();
+        string before = CamJobJson.ToJson(job);
+        Assert.DoesNotContain("newOpValues", before, StringComparison.Ordinal);
+        Assert.Equal(CamNewOpValues.Empty, job.NewOpValues);
+        string program = CamJobBuilder.Build(job, null).Program;
+
+        job.NewOpValues = Todos with { PocketLead = null, Top = 0 };
+        Assert.Equal(9, job.NewOpValues.Filled);
+        CamJob back = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
+        Assert.Equal(job.NewOpValues, back.NewOpValues);
+        Assert.Equal(program, CamJobBuilder.Build(job, null).Program); // não entram no G-code nem mexem nas operações
+        Assert.Equal(job.NewOpValues, CamNewOpValues.FromText(job.NewOpValues.ToText()));
+        Assert.Equal(CamNewOpValues.Empty, CamNewOpValues.FromText("{estragado"));
+    }
+
+    [Fact]
+    public void Valor_inicial_invalido_no_arquivo_fica_vazio_com_aviso()
+    {
+        CamJob job = Trabalho();
+        job.NewOpValues = Todos;
+        string text = CamJobJson.ToJson(job).Replace("\"stepDown\": 1.5", "\"stepDown\": -1.5", StringComparison.Ordinal);
+        CamJob back = CamJobJson.FromJson(text).Job!;
+        Assert.Equal(Todos with { StepDown = null }, back.NewOpValues);
+        Assert.Contains(CamJobJson.FromJson(text).Warnings, w => w.Contains("Passe em Z", StringComparison.Ordinal));
+    }
 }

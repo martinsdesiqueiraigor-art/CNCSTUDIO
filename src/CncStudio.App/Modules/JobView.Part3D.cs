@@ -475,7 +475,7 @@ public partial class JobView
             }
         }
 
-        MarkNewOps(before);
+        StartNewOps(before);
         _partSelection.Clear();
         _partEdges.Clear();
         Refresh(op: made.Count > 0 ? made[0] : -1);
