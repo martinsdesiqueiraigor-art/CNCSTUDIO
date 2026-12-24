@@ -328,6 +328,12 @@ public partial class JobView
 
         panel.Children.Clear();
         panel.Children.Add(new TextBlock { Text = "BRUTO DEPOIS DESTA OPERAÇÃO", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.MutedBrush });
+        panel.Opacity = _shownPending ? 0.75 : 1;
+        if (_shownPending)
+        {
+            panel.Children.Add(new TextBlock { Text = "Conta de antes das mudanças", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.PendingBrush });
+        }
+
         if (StockBadge(index) is not { } badge)
         {
             panel.Children.Add(new TextBlock { Text = "Operação desligada: o bruto passa igual.", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });

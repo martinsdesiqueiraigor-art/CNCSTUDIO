@@ -187,6 +187,18 @@ public partial class CamView : UserControl
         set => JobPanel.SaveStockSteps = value;
     }
 
+    /// <summary>CAM-OK-01: valores iniciais da fresa guardados neste PC, para trabalhos novos.</summary>
+    public string JobNewOpValues
+    {
+        set => JobPanel.NewOpValuesOfPc = value;
+    }
+
+    /// <summary>Guarda os valores iniciais deste PC.</summary>
+    public Action<string>? SaveJobNewOpValues
+    {
+        set => JobPanel.SaveNewOpValuesOfPc = value;
+    }
+
     /// <summary>Chave "Operações novas: começar no material" guardada nas preferências (CAM-AR-01b).</summary>
     public bool JobNewOpsFromStock
     {
@@ -301,6 +313,12 @@ public partial class CamView : UserControl
         JobPanel.JobPath = files[0].TryGetLocalPath();
         return (files[0].Name, text);
     }
+
+    /// <summary>CAM-OK-01: há mudança do painel da fresa à espera do OK (pergunta ao sair do app).</summary>
+    public bool HasPendingEdits => JobPanel.HasPendingEdits;
+
+    /// <summary>CAM-OK-01: pergunta Aplicar, Descartar ou Continuar editando; false = continuar editando.</summary>
+    public Task<bool> LeavePendingEditsAsync() => JobPanel.LeaveDraftAsync();
 
     /// <summary>CAM-NOVO-01: trabalhos do CAM (fresa e torno) com alteração não salva, para a pergunta ao sair do app.</summary>
     public IReadOnlyList<string> UnsavedJobNames()

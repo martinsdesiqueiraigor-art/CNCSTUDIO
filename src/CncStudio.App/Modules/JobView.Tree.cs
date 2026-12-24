@@ -79,11 +79,19 @@ public partial class JobView
         TreeFooter.ShowState(kind, text, operations == 0 ? "" : TotalTime.Text ?? "–", tip);
     }
 
+    private void Recalculate()
+    {
+        if (!AskFirst(Recalculate))
+        {
+            Refresh(keep: true);
+        }
+    }
+
     private void InitTree()
     {
         TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher todos os grupos", () => OpenGroups(false)));
         TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir todos os grupos", () => OpenGroups(true)));
-        TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true)));
+        TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", Recalculate));
         CamTree.SetIcon(NewGroupButton, "pasta-mais", "Novo grupo");
         NewGroupButton.Click += (_, _) => NewGroup();
         CamTree.SetIcon(DuplicateButton, "duplicar", "Duplicar operação");
@@ -129,6 +137,11 @@ public partial class JobView
 
     private void DuplicateSelected()
     {
+        if (AskFirst(DuplicateSelected))
+        {
+            return;
+        }
+
         if (SelectedOp() is { } i && i < _job.Operations.Count)
         {
             Snap();
@@ -140,6 +153,11 @@ public partial class JobView
 
     private void RemoveSelected()
     {
+        if (AskFirst(RemoveSelected))
+        {
+            return;
+        }
+
         if (SelectedOp() is { } i && i < _job.Operations.Count)
         {
             Snap();
@@ -187,6 +205,11 @@ public partial class JobView
     /// <summary>Cria o grupo no fim e já abre a troca do nome.</summary>
     private void NewGroup()
     {
+        if (AskFirst(NewGroup))
+        {
+            return;
+        }
+
         Snap();
         int id = CamOperationGroups.Add(_job);
         RefreshGroups(null, id);
@@ -211,6 +234,11 @@ public partial class JobView
             return;
         }
 
+        if (AskFirst(() => RenameGroup(id, name)))
+        {
+            return;
+        }
+
         Snap();
         CamOperationGroups.Rename(_job, id, name);
         RefreshGroups(null, id);
@@ -220,6 +248,12 @@ public partial class JobView
     {
         Snap();
         CamOperationGroups.SetEnabled(_job, id, enabled);
+        if (Pending)
+        {
+            Refresh(keep: true); // a caixa vale na hora; a operação com mudança continua no painel
+            return;
+        }
+
         Refresh(group: id);
     }
 
@@ -293,12 +327,16 @@ public partial class JobView
     /// <summary>Faz uma mudança de lugar do Core com Desfazer; a operação <paramref name="op"/> (ou o grupo) continua à vista.</summary>
     private void Reorder(Func<IReadOnlyList<int>?> move, int? op, int? group = null)
     {
-        bool could = _undo.CanUndo;
+        if (AskFirst(() => Reorder(move, op, group)))
+        {
+            return;
+        }
+
         Snap();
         if (move() is not { } order)
         {
             _undo.Undo(_job, out _); // nada mudou: não deixa um Desfazer vazio
-            UndoButton.IsEnabled = could;
+            ShowUndo();
             return;
         }
 
@@ -395,6 +433,7 @@ public partial class JobView
         tools.Expanded += (_, _) => _toolsOpen = true;
         tools.Collapsed += (_, _) => _toolsOpen = false;
         Tree.Items.Add(tools);
+        Tree.Items.Add(NewOpsNode());
 
         // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto, a origem e as operações
         string fixtureName = _job.Fixture is { } fx ? JobFixture.NameOf(fx.Kind) ?? fx.Kind : "não definida";
@@ -484,6 +523,7 @@ public partial class JobView
         item.Items.Add(notesItem);
         _drag?.Attach(row.Handle, i);
         _opViews[i] = new OpView(item, row, notesItem, notes, pathItem);
+        row.SetUnapplied(PendingOp == i);
         return item;
 
         TreeViewItem Detail(Control content) => UiKit.StateItem(content, new TreeTag("geo", index));

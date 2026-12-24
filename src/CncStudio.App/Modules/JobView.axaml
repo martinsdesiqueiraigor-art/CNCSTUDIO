@@ -159,9 +159,22 @@
     <!-- Painel direito (290 px): parâmetros da operação ou do item escolhido na árvore; só na aba Operações -->
     <GridSplitter x:Name="PropsSplitter" Grid.Column="3" ResizeDirection="Columns" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para mudar a largura do painel. Duplo clique volta ao padrão." />
     <Border x:Name="RightColumn" Grid.Column="4" Background="{x:Static modules:CamColors.PanelBrush}">
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="OpPanel" Margin="12,10" Spacing="6" />
-      </ScrollViewer>
+      <DockPanel>
+        <!-- CAM-OK-01: rodapé fixo; nada é recalculado antes do OK -->
+        <Border x:Name="PanelFooter" DockPanel.Dock="Bottom" IsVisible="False" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+          <StackPanel Spacing="6">
+            <TextBlock x:Name="PendingText" FontSize="12" />
+            <CheckBox x:Name="KeepCheck" Content="Usar também em trabalhos novos" IsVisible="False" FontSize="12" MinHeight="24" ToolTip.Tip="Guarda uma cópia neste PC. Sem ela, trabalho novo começa com os campos vazios." />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <Button x:Name="CancelButton" Content="Cancelar" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Volta os campos ao que eram." />
+              <Button x:Name="OkButton" Grid.Column="1" Content="OK" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontWeight="SemiBold" ToolTip.Tip="Aplica tudo de uma vez (Enter)." />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="OpPanel" Margin="12,10" Spacing="6" />
+        </ScrollViewer>
+      </DockPanel>
     </Border>
   </Grid>
   <!-- Barra por último no XAML: no Tab ela vem depois da coluna da esquerda e da árvore -->

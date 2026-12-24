@@ -119,6 +119,12 @@ public static class CamJobJson
             root["leftoverMin"] = leftoverMin;
         }
 
+        // CAM-OK-01: valores iniciais das operações novas, só os digitados (campo opcional: a versão não muda)
+        if (job.NewOpValues.Filled > 0)
+        {
+            root["newOpValues"] = job.NewOpValues.ToNode();
+        }
+
         if (job.StockShape is { } shape)
         {
             root["stockShape"] = StockShapeToJson(shape);
@@ -679,6 +685,12 @@ public static class CamJobJson
             else if (root["leftoverMin"] is not null)
             {
                 warnings.Add("Mínimo de sobra do arquivo ignorado (valor inválido): ficou vazio.");
+            }
+
+            job.NewOpValues = CamNewOpValues.FromNode(root["newOpValues"], out IReadOnlyList<string> ignoredValues);
+            if (ignoredValues.Count > 0)
+            {
+                warnings.Add($"Valores iniciais do arquivo ignorados (número inválido): {string.Join(", ", ignoredValues)}. Ficaram vazios.");
             }
 
             if (root["stockShape"] is not null)

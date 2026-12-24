@@ -250,12 +250,30 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
 
+    /// <summary>CAM-OK-01: valores com que a operação nova começa; nascem vazios (nada suposto). Não entram no G-code.</summary>
+    public CamNewOpValues NewOpValues { get; set; } = CamNewOpValues.Empty;
+
     public List<Contour> Contours { get; } = [];
 
     public List<CamOperationSpec> Operations { get; } = [];
 
     /// <summary>CAM-ARVORE-01: grupos da árvore. Vazio = operações soltas, como sempre. O CAM nunca cria grupo sozinho.</summary>
     public List<CamOperationGroup> Groups { get; } = [];
+
+    /// <summary>CAM-OK-01: cópia do trabalho com listas próprias (as operações e os contornos não mudam por dentro).</summary>
+    public CamJob Copy()
+    {
+        var copy = new CamJob
+        {
+            Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
+            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
+            NewOpValues = NewOpValues,
+        };
+        copy.Contours.AddRange(Contours);
+        copy.Operations.AddRange(Operations);
+        copy.Groups.AddRange(Groups);
+        return copy;
+    }
 
     /// <summary>Move uma operação de lugar (posições da lista). Devolve false se algum índice não existe.</summary>
     public bool MoveOperation(int from, int to)

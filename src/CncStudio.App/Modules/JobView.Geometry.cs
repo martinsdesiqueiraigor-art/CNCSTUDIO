@@ -48,7 +48,7 @@ public partial class JobView
     /// <summary>Plano do Assist sobre o STEP: junta os contornos lidos ao trabalho e as operações, com os índices dos contornos ajustados.</summary>
     public void AddStepPlan(IReadOnlyList<Contour> contours, IReadOnlyList<CamOperationSpec> operations)
     {
-        if (operations.Count == 0)
+        if (operations.Count == 0 || AskFirst(() => AddStepPlan(contours, operations)))
         {
             return;
         }
@@ -236,7 +236,7 @@ public partial class JobView
             }
         }
 
-        MarkNewOps(before);
+        StartNewOps(before);
         _partSelection.Clear();
         _partEdges.Clear();
         Refresh(op: made[0]);
@@ -248,7 +248,7 @@ public partial class JobView
     /// <summary>Faces (triângulos) da operação escolhida na árvore, achadas na peça lida: acendem no 3D.</summary>
     private IEnumerable<int> SelectedOpTriangles()
     {
-        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || (SelectedGeometry() ?? _job.Operations[i].Geometry) is not { } geo)
+        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || (SelectedGeometry() ?? Shown(i).Geometry) is not { } geo)
         {
             return [];
         }
@@ -265,7 +265,13 @@ public partial class JobView
             return;
         }
 
-        PropsPanel.Children.Add(Caps("GEOMETRIA (DO 3D)"));
+        TextBlock caption = Caps("GEOMETRIA (DO 3D)");
+        PropsPanel.Children.Add(caption);
+        Track("Geometria", () => $"{geo.Loops}: " + string.Join("; ", geo.Refs), before =>
+        {
+            caption.Text = before is null ? "GEOMETRIA (DO 3D)" : "GEOMETRIA (DO 3D) · mudou";
+            caption.Foreground = before is null ? CamColors.MutedBrush : CamColors.PendingBrush;
+        });
         if (_partFeatures is not { } features)
         {
             PropsPanel.Children.Add(Note("Mostre a peça no 3D (lê o STEP) para ver e editar a geometria desta operação."));
@@ -339,10 +345,7 @@ public partial class JobView
 
     private void SetBottomFromModel(int i, double z)
     {
-        Snap();
-        CamOperationSpec s = _job.Operations[i];
-        _job.Operations[i] = CamJobInfo.SetMissing(s with { Levels = s.Levels with { BottomZ = z } }, CamJobPart.BottomField, false);
-        Refresh(op: i);
+        Edit(i, s => CamJobInfo.SetMissing(s with { Levels = s.Levels with { BottomZ = z } }, CamJobPart.BottomField, false), rebuild: true);
     }
 
     /// <summary>Troca a geometria da operação (lê o contorno da malha de novo). T, avanços e alturas digitados ficam.</summary>
@@ -373,8 +376,7 @@ public partial class JobView
             return;
         }
 
-        Snap();
-        if (CamJobFromGeometry.Update(_job, i, features, faces, edges, loops, PartTopZ) is { } error)
+        if (EditGeometry(i, job => CamJobFromGeometry.Update(job, i, features, faces, edges, loops, PartTopZ)) is { } error)
         {
             Errors.Text = "• " + error;
             return;
@@ -382,9 +384,10 @@ public partial class JobView
 
         _partSelection.Clear();
         _partEdges.Clear();
-        Refresh(op: i);
+        BuildProps();
+        ShowSelectedPath();
         ShowPartInScene();
-        Errors.Text = "• Geometria da operação trocada. " + CamJobPart.MeshContourNote;
+        Errors.Text = "• Geometria da operação trocada: vale depois do OK. " + CamJobPart.MeshContourNote;
     }
 
     // CAM-ILHAS-02: o que o bolsão automático faz com cada laço (resumo, lista, linhas na árvore e cores no 3D)
@@ -395,7 +398,7 @@ public partial class JobView
     private IReadOnlyList<LoopItem> AutoLoops(int i)
     {
         if (_partFeatures is not { } features || i < 0 || i >= _job.Operations.Count
-            || _job.Operations[i] is not { Kind: JobOpKind.Pocket, Geometry: { Loops: LoopFilter.Auto } geo })
+            || Shown(i) is not { Kind: JobOpKind.Pocket, Geometry: { Loops: LoopFilter.Auto } geo })
         {
             return [];
         }

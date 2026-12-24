@@ -300,7 +300,11 @@ public partial class JobView
         }
 
         item.Focus();
-        Choose(row.Items, e.KeyModifiers.HasFlag(KeyModifiers.Control));
+        bool add = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (!AskFirst(() => Choose(row.Items, add)))
+        {
+            Choose(row.Items, add);
+        }
     }
 
     private void Choose(IReadOnlyList<PartItem> items, bool add)
@@ -350,7 +354,8 @@ public partial class JobView
     /// </summary>
     private void ChoiceChanged(PartItem? last, bool fromPart)
     {
-        bool keepOp = fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not (JobOpKind.Rough3D or JobOpKind.Finish3D) };
+        // com mudança à espera, escolher na peça nunca tira a operação do painel
+        bool keepOp = Pending || fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not (JobOpKind.Rough3D or JobOpKind.Finish3D) };
         if (!keepOp && _partList is not null)
         {
             TreeViewItem? row = last is not null && IsChosen(last) ? Reveal(last) : FirstChosen() is { } other ? Reveal(other) : null;

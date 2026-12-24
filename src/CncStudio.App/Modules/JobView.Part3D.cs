@@ -453,7 +453,7 @@ public partial class JobView
     /// <summary>Cria a operação com as faces e arestas dadas (menu da face e painel Geometria).</summary>
     private void AddFrom(JobFaceItem item, IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges)
     {
-        if (_partFeatures is not { } features)
+        if (_partFeatures is not { } features || AskFirst(() => AddFrom(item, faces, edges)))
         {
             return;
         }
@@ -475,7 +475,7 @@ public partial class JobView
             }
         }
 
-        MarkNewOps(before);
+        StartNewOps(before);
         _partSelection.Clear();
         _partEdges.Clear();
         Refresh(op: made.Count > 0 ? made[0] : -1);
