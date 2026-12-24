@@ -1,5 +1,7 @@
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Setup;
 
@@ -61,22 +63,20 @@ public partial class JobView
         ToolTip.SetTip(RemoveButton, group ? "Desfazer o grupo (as operações ficam)" : "Remover operação");
     }
 
-    /// <summary>Faixa do pé: avisos das operações e o que falta no trabalho (peça, bruto, programa, origem e fixação).</summary>
-    private void ShowFooter(int opNotes)
+    /// <summary>Faixa do pé: a contagem da lista única (CAM-AVISOS-01). Lembrete não conta.</summary>
+    private void ShowFooter()
     {
-        List<string> job = [.. CamJobProgram.Problems(_job), .. CamJobZero.Problems(_job)];
-        if (PartStockState() is { Kind: not "ok" } part)
-        {
-            job.Add(part.Text);
-        }
-
-        if (CamJobInfo.FixtureState(_job.Fixture) is { Kind: "pending" } fixture)
-        {
-            job.Add("Fixação: " + fixture.Text);
-        }
-
-        TreeFooter.Show(opNotes + job.Count, _job.Groups.Count, _job.Operations.Count, TotalTime.Text ?? "–",
-            string.Join("\n", [.. job, .. opNotes == 0 ? Array.Empty<string>() : ["Os avisos das operações aparecem ao escolher cada uma com \"!\"."]]));
+        int groups = _job.Groups.Count, operations = _job.Operations.Count;
+        string size = (groups == 0 ? "" : groups == 1 ? "1 grupo · " : $"{groups} grupos · ") + (operations == 1 ? "1 op" : $"{operations} ops");
+        List<CamWarning> open = [.. _warnings.Where(w => w.Level <= CamWarningLevel.Check)];
+        bool red = open.Any(w => w.Level <= CamWarningLevel.Grave);
+        (string kind, string text) = operations == 0 ? ("neutral", "Nenhuma operação")
+            : red ? ("bad", CamWarnings.Summary(open))
+            : open.Count > 0 ? ("pending", $"Atenção: {CamWarnings.Summary(open)} · {size}")
+            : Calculating ? ("neutral", $"Calculando o material… · {size}") : ("ok", $"Pronto para gerar · {size}");
+        const int most = 12;
+        string tip = string.Join("\n", open.Take(most).Select(w => $"{w.Tag} · {w.Text}")) + (open.Count > most ? $"\n+ {open.Count - most}" : "");
+        TreeFooter.ShowState(kind, text, operations == 0 ? "" : TotalTime.Text ?? "–", tip);
     }
 
     private void InitTree()
@@ -456,7 +456,6 @@ public partial class JobView
     private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes, TreeViewItem PathItem);
 
     private readonly Dictionary<int, OpView> _opViews = [];
-    private int _footerNotes;
 
     /// <summary>Linha da operação (<see cref="CamOpRow"/>); dentro dela, aberto só na escolhida: geometria, trajetória, bruto e avisos.</summary>
     private TreeViewItem OpNode(int i, MachineProfile? machine)
@@ -514,73 +513,11 @@ public partial class JobView
         + $" Ø{(CamJobInfo.Unknown(s, CamJobInfo.DiameterField) ? "?" : s.Tool.Diameter.ToString("0.###", CultureInfo.InvariantCulture))}";
 
     /// <summary>
-    /// Avisos da operação: o que falta preencher, erro ao gerar, avisos da trajetória, ferramenta fora do banco e o que o bruto por operação
-    /// achou. Some só quando a causa é corrigida. Sobra no meio do programa ("sobra") é esperada e não conta.
+    /// Selo de cada operação e, na aberta, uma linha com a contagem (também quando o bruto por operação termina, sem refazer a árvore).
+    /// Os textos ficam no console e no Validar; só com lembrete o selo é verde.
     /// </summary>
-    private List<CamOpNote> OpNotes(int i)
-    {
-        var notes = new List<CamOpNote>();
-        CamOperationSpec s = _job.Operations[i];
-        if (!s.Enabled)
-        {
-            return notes;
-        }
-
-        JobOpResult? built = i < _build.Items.Count ? _build.Items[i] : null;
-        (string kind, string text) = TreeState(CamJobInfo.OpState(built, s, MachineSource?.Invoke()?.MaxSpindleRpm));
-        if (OpIncomplete(i))
-        {
-            notes.Add(new CamOpNote("pending", kind == "ok" ? "Incompleta: falta preencher campo" : text));
-        }
-        else if (kind == "pending")
-        {
-            notes.Add(new CamOpNote("pending", "A" + text[1..])); // "aviso: acima do fuso"
-        }
-
-        void Warn(string kind, string? note)
-        {
-            if (note is not null)
-            {
-                notes.Add(new CamOpNote(kind, (kind == "bad" ? "Erro: " : "Aviso: ") + note));
-            }
-        }
-
-        ToolBank? bank = ActiveBank;
-        string? outside = CabinetErrors().FirstOrDefault(c => c.Index == i).Error; // trava o programa
-        Warn("bad", outside);
-        Warn("pending", outside is null ? ToolBankPick.Conflict(s, bank) : null);
-        (string? error, string? check) = CamJobInfo.AdaptiveDepth(i, s, bank);
-        Warn("bad", error);
-        Warn("pending", check);
-        foreach (string w in (built?.Result?.Operation?.Warnings ?? []).Where(w => !IsStartNote(w) && !IsRestInfo(w)))
-        {
-            Warn("pending", w);
-        }
-
-        if (StartBadge(i) is { Kind: "bad" or "pending" } start)
-        {
-            Warn(start.Kind, start.Tip);
-        }
-
-        if (_stockOn && !_stockBusy && _stockProblem is null)
-        {
-            if (StockBadge(i) is { Kind: "bad" or "pending", Text: not LeftoverBadge } stock)
-            {
-                Warn(stock.Kind, stock.Tip);
-            }
-
-            CamStockState? state = _stockTimeline is { } t && i < t.States.Count ? t.States[i] : null;
-            Warn("bad", state?.RapidNote);
-            Warn("pending", state?.WallNote); // FLANGE-AVISOS-01: parede mais alta que o comprimento de corte
-        }
-
-        return notes;
-    }
-
-    /// <summary>Selo e avisos de cada operação (também quando o bruto por operação termina, sem refazer a árvore).</summary>
     private void ShowOpNotes()
     {
-        int total = 0;
         MachineProfile? machine = MachineSource?.Invoke();
         foreach ((int i, OpView view) in _opViews)
         {
@@ -589,16 +526,62 @@ public partial class JobView
                 continue;
             }
 
-            List<CamOpNote> notes = OpNotes(i);
-            total += notes.Count;
-            view.Row.SetState(_job.Operations[i].Enabled, notes);
-            CamOpRow.FillNotes(view.Notes, notes);
-            view.NotesItem.IsVisible = notes.Count > 0;
+            List<CamWarning> mine = [.. _warnings.Where(w => w.Operations.Contains(i) && w.Level != CamWarningLevel.Ok)];
+            view.Row.SetState(_job.Operations[i].Enabled, [.. mine.Where(w => w.Level <= CamWarningLevel.Check)
+                .Select(w => new CamOpNote(w.Level <= CamWarningLevel.Grave ? "bad" : "pending", w.Text))]);
+            FillOpCount(view.Notes, i, mine);
+            view.NotesItem.IsVisible = mine.Count > 0;
             view.PathItem.Header = PathRow(i);
             view.Row.SetTip(OpTip(i, machine));
         }
 
-        ShowFooter(_footerNotes = total);
+        ShowFooter();
+    }
+
+    /// <summary>"1 para conferir · 2 lembretes": o clique mostra as linhas dela no console; se falta algo para gerar, leva ao campo.</summary>
+    private void FillOpCount(StackPanel panel, int index, List<CamWarning> mine)
+    {
+        panel.Children.Clear();
+        if (mine.Count == 0)
+        {
+            return;
+        }
+
+        string open = CamWarnings.Summary(mine);
+        int reminders = CamWarnings.Count(mine, CamWarningLevel.Reminder);
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        if (open.Length > 0)
+        {
+            line.Children.Add(new TextBlock
+            {
+                Text = open, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status(mine.Any(w => w.Level <= CamWarningLevel.Grave) ? "bad" : "pending").Fg,
+            });
+        }
+
+        if (reminders > 0)
+        {
+            line.Children.Add(new TextBlock { Text = (open.Length > 0 ? " · " : "") + CamWarnings.ReminderCount(reminders), FontSize = 11.5, Foreground = CamColors.MutedBrush });
+        }
+
+        CamWarning? missing = mine.FirstOrDefault(w => w.Level == CamWarningLevel.Missing);
+        var button = new Button
+        {
+            Content = line, Padding = new Avalonia.Thickness(0), MinHeight = 0, Background = Brushes.Transparent, BorderThickness = new Avalonia.Thickness(0),
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+        };
+        Avalonia.Controls.ToolTip.SetTip(button, missing is null ? "Mostrar estas linhas em Avisos" : "Ir ao que falta");
+        button.Click += (_, _) =>
+        {
+            if (missing is not null && Go(missing) is { } go)
+            {
+                go();
+            }
+            else
+            {
+                AvisosBox.Reveal(index);
+            }
+        };
+        panel.Children.Add(button);
     }
 
     /// <summary>Só a operação escolhida fica aberta.</summary>
@@ -645,7 +628,7 @@ public partial class JobView
         }
 
         TotalTime.Text = CamTree.ShortTime(SumTime(Enumerable.Range(0, _job.Operations.Count)));
-        ShowFooter(_footerNotes);
+        ShowFooter();
         Timeline.Show(items, SelectedOp());
     }
 

@@ -114,37 +114,11 @@ public partial class JobView
 
     private CamLeftoverCheck LeftoverCheck() => CompareUnavailable() is { } why
         ? new CamLeftoverCheck(null, why)
-        : _stockBusy || _leftover is null
+        : !_stockBusy && _stockProblem is { } problem
+            ? new CamLeftoverCheck(null, "Bruto por operação não calculado: " + problem)
+        : FreshTimeline is null || _leftover is null
             ? new CamLeftoverCheck(null, "O bruto por operação ainda não terminou de calcular")
             : new CamLeftoverCheck(_leftover.End, null, _leftover.TopOnly);
-
-    /// <summary>" · 1 é de sobra de material" no resumo do Validar.</summary>
-    private static string LeftoverSummary(IReadOnlyList<LatheCheckItem> items) =>
-        items.Count(i => i.Target == CamJobValidation.LeftoverTarget && i.State == LatheCheckState.Warning) switch
-        {
-            0 => "",
-            1 => " · 1 é de sobra de material",
-            int n => $" · {n} são de sobra de material",
-        };
-
-    private static TextBlock CheckTitle(string text) => new()
-    {
-        Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.MutedBrush, Margin = new Thickness(0, 6, 0, 0),
-    };
-
-    private void AddLeftoverRows(IReadOnlyList<LatheCheckItem> items)
-    {
-        PropsPanel.Children.Add(CheckTitle("SOBRA DE MATERIAL · FIM DO PROGRAMA"));
-        TextBox min = LeftoverMinBox(out Control row);
-        PropsPanel.Children.Add(row);
-        foreach (LatheCheckItem item in items.Where(CamJobValidation.IsLeftover))
-        {
-            LeftoverRegion? region = item.Target == CamJobValidation.LeftoverTarget ? _leftover?.End?.Operations.FirstOrDefault(o => o.Operation == item.Operation) : null;
-            PropsPanel.Children.Add(region is not null
-                ? CamShell.CheckRow(item, () => ShowLeftover(region, end: true), "Ver no 3D")
-                : CamShell.CheckRow(item, item.Target == CamJobValidation.LeftoverMinTarget ? () => min.Focus(NavigationMethod.Tab) : null));
-        }
-    }
 
     /// <summary>"Avisar sobra acima de [ ] mm": vazio não avisa e nenhum valor é sugerido.</summary>
     private TextBox LeftoverMinBox(out Control row)
@@ -169,6 +143,7 @@ public partial class JobView
                 // refeito depois do evento: o painel some com o campo que ainda está perdendo o foco
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
+                    ShowWarnings(); // muda o que é para conferir em todo lugar
                     if (_validarOpen)
                     {
                         BuildProps();

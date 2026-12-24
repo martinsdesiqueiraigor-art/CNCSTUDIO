@@ -119,13 +119,6 @@ public partial class JobView
         FillStartSection();
     }
 
-    /// <summary>Aviso de "começar no material" vindo do Core: vai como Conferir no console.</summary>
-    private static bool IsStartNote(string line) =>
-        line.Contains("começar no material não aplicado", StringComparison.Ordinal)
-        || (line.Contains(" parte em Z", StringComparison.Ordinal) && line.Contains("confira na simulação", StringComparison.Ordinal))
-        || line.StartsWith("Furação passante:", StringComparison.Ordinal) // CAM-FURO-02: Conferir da mesa e do calço
-        || line.Contains("o resto vem da simulação do bruto", StringComparison.Ordinal); // CAM-RESTO-01
-
     /// <summary>"Começar no material" desta operação no último cálculo (null sem cálculo ou sem estado).</summary>
     private CamStockState? StartState(int index) =>
         !_startPending && !_stockBusy && _stockTimeline is { } t && index < t.States.Count && t.Items.Count == _job.Operations.Count ? t.States[index] : null;

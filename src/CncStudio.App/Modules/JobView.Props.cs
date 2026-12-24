@@ -36,6 +36,8 @@ public partial class JobView
         _opTabs = null;
         _fieldBoxes.Clear();
         _fixtureKind = null;
+        _bankCombo = null;
+        AvisosBox.ShownElsewhere(_validarOpen);
         if (_validarOpen)
         {
             ValidarProps();
@@ -454,6 +456,21 @@ public partial class JobView
         {
             box.BringIntoView();
             box.Focus(NavigationMethod.Tab);
+        });
+    }
+
+    /// <summary>Escolha da ferramenta no armário da operação aberta (null = sem banco ou sem ferramenta ativa).</summary>
+    private ComboBox? _bankCombo;
+
+    /// <summary>Abre a aba Ferramenta com o foco na escolha do armário.</summary>
+    private void FocusTool()
+    {
+        _opTabs?.Select("ferramenta");
+        ComboBox? combo = _bankCombo;
+        Dispatcher.UIThread.Post(() =>
+        {
+            combo?.BringIntoView();
+            combo?.Focus(NavigationMethod.Tab);
         });
     }
 
@@ -1035,6 +1052,7 @@ public partial class JobView
                 }
             };
             PropsPanel.Children.Add(combo);
+            _bankCombo = combo;
         }
 
         BankTool? inBank = ToolBankPick.Find(s.Tool, bank);

@@ -35,10 +35,11 @@ public class BancoT01Tests
     }
 
     [Fact]
-    public void T_sugerido_mantem_o_T_so_da_operacao_reaproveita_o_do_mesmo_F_e_senao_o_menor_livre()
+    public void T_sugerido_reaproveita_o_do_mesmo_F_senao_mantem_o_T_so_da_operacao_e_senao_o_menor_livre()
     {
         CamJob job = Job((Rough, 3), (Small, 1));
-        Assert.Equal(3, ToolBankPick.SuggestT(job, 0, 2)); // única no T3: fica
+        Assert.Equal(1, ToolBankPick.SuggestT(job, 0, 2)); // o F2 já está no T1: não ocupa outro lugar do magazine
+        Assert.Equal(3, ToolBankPick.SuggestT(job, 0, 9)); // F novo e única no T3: fica
 
         job.Operations.Add(ToolBankPick.EmptyTool(CamJobInfo.NewOperation(JobOpKind.Pocket, ContourSide.Outside, 0)));
         Assert.Equal(1, ToolBankPick.SuggestT(job, 2, 2)); // o F2 já está no T1

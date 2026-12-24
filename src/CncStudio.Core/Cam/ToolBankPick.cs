@@ -276,22 +276,22 @@ public static class ToolBankPick
     }
 
     /// <summary>
-    /// T sugerido ao escolher a ferramenta F na operação <paramref name="index"/>: se a operação é a única no seu T, ele fica; senão, o T
-    /// que o mesmo F já usa no trabalho; se não usa nenhum, o menor T livre.
+    /// T sugerido ao escolher a ferramenta F na operação <paramref name="index"/>: o T que o mesmo F já usa no trabalho (CAM-AVISOS-01: a
+    /// mesma ferramenta não ocupa dois lugares do magazine); senão o T atual, se nenhuma outra usa; senão o menor livre. Como no torno.
     /// </summary>
     public static int SuggestT(CamJob job, int index, int f)
     {
         static bool HasT(CamOperationSpec o) => !CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField);
         CamOperationSpec s = job.Operations[index];
         CamOperationSpec[] others = [.. job.Operations.Where((o, i) => i != index && HasT(o))];
-        if (HasT(s) && others.All(o => o.Tool.Number != s.Tool.Number))
-        {
-            return s.Tool.Number;
-        }
-
         if (others.FirstOrDefault(o => o.Tool.F == f) is { } same)
         {
             return same.Tool.Number;
+        }
+
+        if (HasT(s) && others.All(o => o.Tool.Number != s.Tool.Number))
+        {
+            return s.Tool.Number;
         }
 
         var used = others.Select(o => o.Tool.Number).ToHashSet();

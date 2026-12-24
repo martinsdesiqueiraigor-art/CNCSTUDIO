@@ -12,9 +12,10 @@ public enum AvisoNivel { Erro, Aviso, Conferir, Info }
 /// Console de avisos (UI-PRO-P2), embaixo da vista do Trabalho fresa e torno. Junta num lugar só o que antes eram linhas laranja
 /// sob o 3D (avisos do programa e T em conflito com o banco) e o texto vermelho da coluna da árvore (mensagens de andamento e
 /// de erro). Cada linha tem nível: Erro, Aviso, Conferir ou Info. Recolhe e abre; recolhido, mostra a contagem. Só tela: os
-/// textos vêm do Core e das telas, sem mudar.
+/// textos vêm do Core e das telas, sem mudar. CAM-AVISOS-01: na fresa as linhas são a lista única do Core
+/// (<see cref="ShowList"/>, em AvisosConsole.List.cs); o torno continua com os níveis de antes.
 /// </summary>
-public sealed class AvisosConsole : Border
+public sealed partial class AvisosConsole : Border
 {
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _arrow = new() { FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
@@ -39,10 +40,10 @@ public sealed class AvisosConsole : Border
         CornerRadius = new CornerRadius(8);
         Padding = new Thickness(10, 5);
         _header.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { _arrow, _title } };
-        _header.Click += (_, _) => { _open = !_open; Render(); };
+        _header.Click += (_, _) => { ToggleOpen(); Render(); };
         ToolTip.SetTip(_header, "Recolher ou abrir o console de avisos");
         _scroll.Content = _rows;
-        Child = new StackPanel { Children = { _header, _scroll } };
+        Child = new StackPanel { Children = { BuildHeader(), _scroll } };
         Render();
     }
 
@@ -87,6 +88,12 @@ public sealed class AvisosConsole : Border
 
     private void Render()
     {
+        if (_list is not null)
+        {
+            RenderList();
+            return;
+        }
+
         var entries = Entries().ToList();
         _rows.Children.Clear();
         foreach ((AvisoNivel level, string text) in entries)
@@ -168,7 +175,8 @@ public sealed class AvisosConsole : Border
                 Entries = [.. _text.Split('\n')
                     .Select(l => l.Trim().TrimStart('•', '⚠').Trim())
                     .Where(l => l.Length > 0)
-                    .Select(l => (Classify(l), l))];
+                    
+                    .Select(l => (_owner._list is null ? Classify(l) : ClassifyMill(l), l))];
                 _owner.Render();
             }
         }

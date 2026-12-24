@@ -13,7 +13,7 @@ namespace CncStudio.App.Modules;
 
 /// <summary>
 /// CAM-STOCK-03b: peça × bruto na tela. O Core (<see cref="CamStockCompare"/>) compara o bruto simulado com a peça STEP fora da tela;
-/// aqui ficam as cores no 3D (gouge vermelho; a sobra fica em "Ver sobra", CAM-SOBRA-01), o selo de cada operação, a aba Verificação, o erro no console e a chave.
+/// aqui ficam as cores no 3D (gouge vermelho; a sobra fica em "Ver sobra", CAM-SOBRA-01), o selo de cada operação, a aba Verificação e a chave.
 /// Só mostra: nada vai para o arquivo nem para o G-code. Verificação indicativa, nunca garantia.
 /// </summary>
 public partial class JobView
@@ -131,44 +131,17 @@ public partial class JobView
         CamStockCompareSummary s = list[index];
         return s.Verdict switch
         {
-            CamStockVerdict.Gouge => ("gouge", "bad", $"Cortou além da peça: {Cm3(s.GougeVolume)} (indicativo, nunca garantia)."),
-            CamStockVerdict.SmallGouge => ("gouge pequeno", "pending", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
+            // CAM-AVISOS-01: o comparativo soma desde o começo do programa; o selo vermelho é só de quem cortou
+            CamStockVerdict.Gouge when CamWarnings.GougeByOperation(list).TryGetValue(index, out double cut) =>
+                ("gouge", "bad", $"Cortou além da peça: {Cm3(cut)} (indicativo, nunca garantia)."),
+            CamStockVerdict.Gouge => ("gouge antes", "neutral", "Uma operação anterior cortou além da peça; esta não cortou mais."),
+            CamStockVerdict.SmallGouge => ("gouge pequeno", "neutral", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
             CamStockVerdict.Excess when _leftover?.After[index] is { Volume: > 0 } left => (LeftoverBadge, "pending",
                 $"Sobra até aqui: {Volume(left.Volume)}, até {left.Height.ToString("0.0", Br)} mm de altura. É esperado no meio do programa."),
             CamStockVerdict.Excess => ("sem sobra", "ok", "Sem sobra medida nas áreas já usinadas (indicativo)."),
             CamStockVerdict.Ok => ("ok", "ok", "Dentro da tolerância da peça (indicativo)."),
             _ => null,
         };
-    }
-
-    /// <summary>Uma linha de erro por operação com gouge, para o console (nível Erro).</summary>
-    private IEnumerable<string> CompareErrors()
-    {
-        if (!_compareOn || _compareSummary is not { } list)
-        {
-            yield break;
-        }
-
-        foreach (CamStockCompareSummary s in list.Where(x => x.Verdict == CamStockVerdict.Gouge))
-        {
-            string name = s.Index < _job.Operations.Count ? CamJobInfo.OpTitle(s.Index, _job.Operations[s.Index]) : $"Operação {s.Index + 1}";
-            yield return $"Gouge na operação {name}: cortou {Cm3(s.GougeVolume)} além da peça (verificação indicativa, confira na simulação).";
-        }
-    }
-
-    /// <summary>CAM-ACHADOS-02: uma linha por operação com gouge desprezível, para o console (nível Conferir).</summary>
-    private IEnumerable<string> CompareChecks()
-    {
-        if (!_compareOn || _compareSummary is not { } list)
-        {
-            yield break;
-        }
-
-        foreach (CamStockCompareSummary s in list.Where(x => x.Verdict == CamStockVerdict.SmallGouge))
-        {
-            string name = s.Index < _job.Operations.Count ? CamJobInfo.OpTitle(s.Index, _job.Operations[s.Index]) : $"Operação {s.Index + 1}";
-            yield return $"Gouge pequeno na operação {name}: {Mm3(s.GougeVolume)} além da peça (diferença de malha ou de grade): confira na simulação.";
-        }
     }
 
     private static string Mm3(double mm3) => mm3.ToString("0.##", Br) + " mm³";

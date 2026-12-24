@@ -159,7 +159,7 @@ public class CamSobra01Tests(Xunit.Abstractions.ITestOutputHelper output)
 
         job.LeftoverMin = 0.5;
         Assert.Equal(LatheCheckState.Warning, Line().State);
-        Assert.StartsWith("Op. 1 · ", Line().Text);
+        Assert.StartsWith("Op. 1: sobram ", Line().Text);
         Assert.Contains("até 5 mm de altura (X ", Line().Text);
         Assert.DoesNotContain(Check(job, check), i => i.Target == CamJobValidation.LeftoverMinTarget);
 
@@ -174,7 +174,7 @@ public class CamSobra01Tests(Xunit.Abstractions.ITestOutputHelper output)
     public void Validar_sem_simulacao_diz_que_nao_conferiu()
     {
         CamJob job = BlockJob(-5, new PocketParams(50, 0, 1));
-        Assert.Contains(Check(job, new CamLeftoverCheck(null, CamStockCompare.NoPart)), i => i.State == LatheCheckState.Warning && i.Text.StartsWith("Sobra: não conferida (sem peça 3D", StringComparison.Ordinal));
+        Assert.Contains(Check(job, new CamLeftoverCheck(null, CamStockCompare.NoPart)), i => i.State == LatheCheckState.Warning && i.Text.StartsWith("Sobra e corte além da peça: não conferidos (sem peça 3D", StringComparison.Ordinal));
         Assert.DoesNotContain(Check(job, null), i => i.Text.StartsWith("Sobra", StringComparison.Ordinal));
     }
 
@@ -212,7 +212,7 @@ public class CamSobra01Tests(Xunit.Abstractions.ITestOutputHelper output)
         var check = new CamLeftoverCheck(leftover.End(), null, TopOnly: true);
         List<LatheCheckItem> rows = [.. Check(job, check).Where(CamJobValidation.IsLeftover)];
         Assert.Contains(rows, i => i.State == LatheCheckState.Ok && i.Text == "Op. 1 e 4: sem sobra medida");
-        Assert.Contains(rows, i => i.State == LatheCheckState.Info && i.Text.Contains("só na vista de cima", StringComparison.Ordinal));
+        Assert.Contains(rows, i => i.State == LatheCheckState.Warning && i.Text.Contains("só na vista de cima", StringComparison.Ordinal));
         Assert.Equal(2, Assert.Single(rows, i => i.Target == CamJobValidation.LeftoverTarget).Operation);
     }
 
