@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -8,8 +9,8 @@ using CncStudio.Core.Cam;
 namespace CncStudio.App.Modules;
 
 /// <summary>
-/// Painel Validar trabalho da fresa (FRESA-VALIDAR-01): as linhas de <see cref="CamJobValidation.Check"/>, como no torno. Só informa:
-/// nada aqui trava Gerar.
+/// Painel Validar trabalho da fresa (FRESA-VALIDAR-01). CAM-AVISOS-01: a mesma lista do console, da árvore e do rodapé, em quatro
+/// classes; lembretes e conferidos fechados. Só informa: nada aqui trava Gerar.
 /// </summary>
 public partial class JobView
 {
@@ -30,17 +31,48 @@ public partial class JobView
         BuildProps();
     }
 
+    private bool _validarReminders;
+    private bool _validarDone;
+
     private void ValidarProps()
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
-        IReadOnlyList<LatheCheckItem> items = ValidarItems();
-        bool clean = items.All(x => x.State is LatheCheckState.Ok or LatheCheckState.Info);
-        PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items) + LeftoverSummary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
-        AddLeftoverRows(items);
-        PropsPanel.Children.Add(CheckTitle("CONFERÊNCIA DO TRABALHO"));
-        foreach (LatheCheckItem item in items.Where(i => !CamJobValidation.IsLeftover(i)))
+        int missing = CamWarnings.Count(_warnings, CamWarningLevel.Missing), grave = CamWarnings.Count(_warnings, CamWarningLevel.Grave);
+        string summary = CamWarnings.Summary(_warnings);
+        PropsPanel.Children.Add(Calculating && summary.Length == 0 ? UiKit.StatusNote("Calculando o material…", "neutral")
+            : UiKit.StatusNote((summary.Length > 0 ? summary : "Nada para conferir") + (Calculating ? " · calculando o material…" : ""),
+                missing + grave > 0 ? "bad" : summary.Length > 0 ? "pending" : "ok"));
+
+        TextBox min = LeftoverMinBox(out Control minRow);
+        AddCheckRows("FALTA PARA GERAR", CamWarningLevel.Missing, min);
+        AddCheckRows("GRAVE", CamWarningLevel.Grave, min);
+        AddCheckTitle("CONFERIR", "pending");
+        PropsPanel.Children.Add(minRow);
+        AddCheckRows(null, CamWarningLevel.Check, min);
+
+        var folded = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
+        int reminders = CamWarnings.Count(_warnings, CamWarningLevel.Reminder), done = CamWarnings.Count(_warnings, CamWarningLevel.Ok);
+        if (reminders > 0)
         {
-            PropsPanel.Children.Add(CamShell.CheckRow(item, Go(item)));
+            folded.Children.Add(FoldButton(CamWarnings.ReminderCount(reminders), _validarReminders, CamColors.MutedBrush, () => _validarReminders = !_validarReminders));
+        }
+
+        if (done > 0)
+        {
+            Button ok = FoldButton(done == 1 ? "1 conferido ✓" : $"{done} conferidos ✓", _validarDone, UiKit.Status("ok").Fg, () => _validarDone = !_validarDone);
+            Grid.SetColumn(ok, 1);
+            folded.Children.Add(ok);
+        }
+
+        PropsPanel.Children.Add(folded);
+        if (_validarReminders)
+        {
+            AddCheckRows("LEMBRETES", CamWarningLevel.Reminder, min);
+        }
+
+        if (_validarDone)
+        {
+            AddCheckRows("CONFERIDOS", CamWarningLevel.Ok, min);
         }
 
         var close = new Button { Content = "Fechar", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
@@ -52,7 +84,76 @@ public partial class JobView
         PropsPanel.Children.Add(close);
     }
 
-    private IReadOnlyList<LatheCheckItem> ValidarItems() => CamJobValidation.Lines(_warnings);
+    private Button FoldButton(string text, bool open, IBrush color, Action toggle)
+    {
+        var button = new Button
+        {
+            Content = new TextBlock { Text = (open ? "▾ " : "▸ ") + text, FontSize = 12, Foreground = color }, Padding = new Thickness(0, 2), MinHeight = 0,
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        button.Click += (_, _) =>
+        {
+            toggle();
+            BuildProps();
+        };
+        return button;
+    }
+
+    private void AddCheckTitle(string text, string kind) => PropsPanel.Children.Add(new TextBlock
+    {
+        Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = kind == "neutral" ? CamColors.MutedBrush : UiKit.Status(kind).Fg, Margin = new Thickness(0, 6, 0, 0),
+    });
+
+    /// <summary>As linhas de uma classe; sem nenhuma, nem o título aparece.</summary>
+    private void AddCheckRows(string? title, CamWarningLevel level, TextBox min)
+    {
+        CamWarning[] rows = [.. _warnings.Where(w => w.Level == level)];
+        (string mark, string kind) = level switch
+        {
+            CamWarningLevel.Missing or CamWarningLevel.Grave => ("✕", "bad"),
+            CamWarningLevel.Check => ("!", "pending"),
+            CamWarningLevel.Ok => ("✓", "ok"),
+            _ => ("i", "neutral"),
+        };
+        if (title is not null && rows.Length > 0)
+        {
+            AddCheckTitle(title, kind);
+        }
+
+        foreach (CamWarning w in rows)
+        {
+            var text = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            if (w.Operations.Count > 0 || w.Place != "Trabalho")
+            {
+                text.Inlines!.Add(new Run(w.Tag) { FontWeight = FontWeight.Bold });
+                text.Inlines.Add(new Run(" · " + w.Text));
+            }
+            else
+            {
+                text.Text = w.Text;
+            }
+
+            ToolTip.SetTip(text, w.Detail);
+            var body = new StackPanel { Spacing = 2, Children = { text } };
+            (string Text, Action Go)? link = level is CamWarningLevel.Ok ? null
+                : LeftoverOf(w) is { } region ? ("Ver no 3D", () => ShowLeftover(region, end: true))
+                : level == CamWarningLevel.Reminder ? null
+                : w.Target == CamJobValidation.LeftoverMinTarget ? ("Ir ao campo", () => min.Focus(NavigationMethod.Tab))
+                : Go(w) is { } go ? (w.Target == "op" && level != CamWarningLevel.Missing ? "Ir à operação" : "Ir ao campo", go) : null;
+            if (link is { } l)
+            {
+                var button = new Button { Content = l.Text, FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+                button.Click += (_, _) => l.Go();
+                body.Children.Add(button);
+            }
+
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
+            row.Children.Add(new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top });
+            Grid.SetColumn(body, 1);
+            row.Children.Add(body);
+            PropsPanel.Children.Add(row);
+        }
+    }
 
     /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>
     private async Task OpenSetupSheet()
@@ -74,14 +175,13 @@ public partial class JobView
         Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, lines, DateTime.Now), _job.Name);
     }
 
-    /// <summary>Aonde "Ir ao campo" leva: o mesmo lugar da pendência correspondente na barra.</summary>
-    private Action? Go(LatheCheckItem item) => item.Target switch
+    /// <summary>
+    /// Aonde a linha leva: um lugar só para o Validar, a árvore e a barra de baixo. Fecha o Validar e monta de novo as propriedades, senão
+    /// com a operação já escolhida na árvore nada acontecia.
+    /// </summary>
+    private Action? Go(CamWarning item) => item.Target switch
     {
-        "part" => () =>
-        {
-            SetTab(1);
-            GoToTree(t => t.Kind == "part");
-        },
+        "part" => () => ShowInTree(t => t.Kind == "part"), // lá dá para desenhar uma forma; o "Abrir DXF…" fica logo acima da árvore
         "stock" => () => GoToCard("part", PrepStock),
         "zero" => () => GoToCard("zero", PrepOrigin),
         "program" => () => GoToCard("fixture", PrepFixture),
@@ -90,21 +190,51 @@ public partial class JobView
             GoToCard("fixture", PrepFixture);
             _prepFixtureKind?.Focus(NavigationMethod.Tab);
         },
-        "op" when item.Operation is { } op && op < _job.Operations.Count => () =>
+        "newOp" => () =>
         {
             _validarOpen = false;
             SetTab(1);
-            GoToTree(t => t.Kind == "op" && t.Index == op);
             BuildProps();
-            FocusMissingField(op);
+            _paletteButtons.FirstOrDefault(b => b.Button.IsEnabled && b.Item.Kind is not null).Button?.Focus(NavigationMethod.Tab);
+        },
+        { } target when item.Operation is { } op && op < _job.Operations.Count => () =>
+        {
+            ShowInTree(t => t.Kind == "op" && t.Index == op);
+            switch (target)
+            {
+                case CamWarnings.ToolTarget: FocusTool(); break;
+                case CamWarnings.StepTarget: FocusNamed("Passe em Z", "Passe em profundidade"); break;
+                case CamWarnings.SpindleTarget: FocusNamed("Rotação"); break;
+                default: FocusMissingField(op); break;
+            }
         },
         _ => null,
     };
 
+    /// <summary>Põe o cursor no primeiro destes campos que a operação tem.</summary>
+    private void FocusNamed(params string[] fields)
+    {
+        if (fields.FirstOrDefault(_fieldBoxes.ContainsKey) is { } name)
+        {
+            FocusField(_fieldBoxes[name].Tab, _fieldBoxes[name].Box);
+        }
+    }
+
+    private void ShowInTree(Func<TreeTag, bool> match)
+    {
+        _validarOpen = false;
+        _holePanelOpen = false;
+        SetTab(1);
+        GoToTree(match);
+        BuildProps();
+    }
+
     private void GoToCard(string treeKind, Control card)
     {
         _validarOpen = false;
+        _holePanelOpen = false;
         GoToTree(t => t.Kind == treeKind);
+        BuildProps();
         SetTab(0);
         card.BringIntoView();
     }

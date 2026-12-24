@@ -89,6 +89,7 @@ public partial class JobView : UserControl
             {
                 _validarOpen = false; // escolher algo na árvore fecha o Validar
                 ForgetLeftoverJump();
+                AvisosBox.Select(SelectedOp());
             }
 
             ShowTimes();

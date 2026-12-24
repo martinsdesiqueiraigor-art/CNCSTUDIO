@@ -27,6 +27,7 @@ public partial class JobView
     {
         StartChecks();
         _warnings = ListWarnings();
+        AvisosBox.Select(SelectedOp());
         AvisosBox.ShowList(_warnings, w => LeftoverOf(w) is { } region ? () => ShowLeftover(region, end: true) : null, Calculating);
         ShowOpNotes();
     }
@@ -48,6 +49,7 @@ public partial class JobView
             States = timeline?.States,
             Reminders = [.. ScreenReminders()],
             Calculating = Calculating,
+            StockPending = _stockBusy || _startPending,
         });
     }
 

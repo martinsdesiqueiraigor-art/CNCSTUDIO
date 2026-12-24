@@ -48,7 +48,7 @@ public sealed record CamWarning(CamWarningLevel Level, string Text, string? Targ
     public string Full => (Operations.Count > 0 ? $"{Tag}: {LowerFirst(Text)}" : Text) + (Detail is null ? "" : $" ({Detail})");
 
     /// <summary>Primeira letra minúscula no meio da frase; código ("G00", "T5", "STL") e "Ø" ficam como estão.</summary>
-    internal static string LowerFirst(string text) =>
+    public static string LowerFirst(string text) =>
         text.Length > 1 && char.IsUpper(text[0]) && text[0] != 'Ø' && (char.IsLower(text[1]) || text[1] == ' ') ? char.ToLowerInvariant(text[0]) + text[1..] : text;
 }
 
@@ -81,6 +81,9 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 
     /// <summary>O cálculo do material ainda roda: o que falta dele não é "não conferido".</summary>
     public bool Calculating { get; init; }
+
+    /// <summary>O bruto por operação ainda não voltou: o desbaste de resto sem trajetória espera por ele, não é falta.</summary>
+    public bool StockPending { get; init; }
 }
 
 /// <summary>
@@ -237,7 +240,7 @@ public static partial class CamWarnings
 
     /// <summary>Desbaste de resto esperando o material das operações anteriores: não é falta, a trajetória ainda vai sair.</summary>
     private static bool WaitsStock(CamWarningInput input, JobOpResult r) =>
-        input.Calculating && r.Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
+        input.StockPending && r.Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
 
     /// <summary>Operações ligadas sem trajetória: a simulação para na primeira delas.</summary>
     private static IEnumerable<int> NotGenerated(CamWarningInput input) =>

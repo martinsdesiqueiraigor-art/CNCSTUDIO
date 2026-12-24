@@ -131,8 +131,11 @@ public partial class JobView
         CamStockCompareSummary s = list[index];
         return s.Verdict switch
         {
-            CamStockVerdict.Gouge => ("gouge", "bad", $"Cortou além da peça: {Cm3(s.GougeVolume)} (indicativo, nunca garantia)."),
-            CamStockVerdict.SmallGouge => ("gouge pequeno", "pending", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
+            // CAM-AVISOS-01: o comparativo soma desde o começo do programa; o selo vermelho é só de quem cortou
+            CamStockVerdict.Gouge when CamWarnings.GougeByOperation(list).TryGetValue(index, out double cut) =>
+                ("gouge", "bad", $"Cortou além da peça: {Cm3(cut)} (indicativo, nunca garantia)."),
+            CamStockVerdict.Gouge => ("gouge antes", "neutral", "Uma operação anterior cortou além da peça; esta não cortou mais."),
+            CamStockVerdict.SmallGouge => ("gouge pequeno", "neutral", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
             CamStockVerdict.Excess when _leftover?.After[index] is { Volume: > 0 } left => (LeftoverBadge, "pending",
                 $"Sobra até aqui: {Volume(left.Volume)}, até {left.Height.ToString("0.0", Br)} mm de altura. É esperado no meio do programa."),
             CamStockVerdict.Excess => ("sem sobra", "ok", "Sem sobra medida nas áreas já usinadas (indicativo)."),
