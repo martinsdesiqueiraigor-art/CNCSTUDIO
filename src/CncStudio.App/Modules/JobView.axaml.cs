@@ -838,12 +838,6 @@ public partial class JobView : UserControl
 
     private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
 
-    private IEnumerable<JobBarItem> CabinetItems() => CabinetErrors().Select(e => new JobBarItem("pending", e.Error, () =>
-    {
-        SetTab(1);
-        GoToTree(t => t.Kind == "op" && t.Index == e.Index);
-    }));
-
     private void ShowBuildOutput()
     {
         ShowWarnings();
@@ -857,9 +851,7 @@ public partial class JobView : UserControl
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
-        // CAM-ADAPT-01c (achado no .exe): o erro de passe em Z também tira o "Pronto para gerar" da barra
-        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
-        Bar.Update(items, ready, gcode && ready > 0, gcode, busy: _startPending);
+        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending);
         CopyButton.IsEnabled = gcode;
         ProgramChanged?.Invoke();
     }
@@ -953,7 +945,7 @@ public partial class JobView : UserControl
         bool gcode = _build.Ok && _build.Program.Length > 0;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         var items = new List<JobBarItem> { new("pending", stale + " Clique aqui para refazer o programa.", () => Refresh(keep: true)) };
-        items.AddRange(PendingItems());
+        items.AddRange(BarItems());
         Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = false;
         CodeTitle.Text = "Código CNC · " + stale.ToLowerInvariant() + " Não use este código: refaça pela barra.";
@@ -962,109 +954,27 @@ public partial class JobView : UserControl
     }
 
     /// <summary>
-    /// Pendências do Core (<see cref="CamJobInfo.Pending"/>, mesmo texto e mesma ordem) com o lugar aonde cada uma leva. Erro de operação
-    /// é "inválido" (vermelho); o resto é "pendente" (âmbar).
+    /// O que a barra mostra, tirado da lista única (CAM-AVISOS-01), uma linha por falta de verdade, com o mesmo destino do Validar. Trava
+    /// só o que já travava: o que falta para gerar e o passe em Z do desbaste adaptativo maior que o corte (CAM-ADAPT-01c). A fixação não
+    /// definida só avisa. O resto dos graves não entra aqui: o programa sai.
     /// </summary>
-    private List<JobBarItem> PendingItems()
+    private List<JobBarItem> BarItems()
     {
-        double? maxRpm = MachineSource?.Invoke()?.MaxSpindleRpm;
-        IReadOnlyList<string> texts = CamJobInfo.Pending(_job, _build, maxRpm);
-        var targets = new List<(string Kind, Action Go)>();
-        if (_job.Contours.Count == 0)
+        var items = new List<JobBarItem>();
+        List<(string? Error, string? Check)> depths = AdaptiveDepths();
+        bool Deep(CamWarning w) => w is { Level: CamWarningLevel.Grave, Target: CamWarnings.StepTarget, Operation: { } op } && op < depths.Count && depths[op].Error is not null;
+        foreach (CamWarning w in _warnings.Where(w => w.Level == CamWarningLevel.Missing || Deep(w)))
         {
-            // leva ao item Peça: lá dá para desenhar uma forma; o "Abrir DXF…" fica logo acima da árvore
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                GoToTree(t => t.Kind == "part");
-            }));
+            string text = w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text;
+            items.Add(new JobBarItem(w.Operations.Count > 0 ? "bad" : "pending", text, Go(w) ?? (() => { })) { Plain = true });
         }
 
-        if (!CamJobStock.Check(_job).Complete)
+        if (_warnings.FirstOrDefault(w => w.Target == "fixation") is { } fixture)
         {
-            // bruto não definido ou incompleto (os dois travam): leva ao cartão Bruto da Preparação
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "part");
-                SetTab(0);
-                PrepStock.BringIntoView();
-            }));
+            items.Add(new JobBarItem("pending", fixture.Text, Go(fixture)!, Blocking: false) { Plain = true });
         }
 
-        if (_job.Fixture is null)
-        {
-            // leva ao item da árvore e ao campo do tipo, nas propriedades
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "fixture");
-                SetTab(0);
-                _prepFixtureKind?.Focus(NavigationMethod.Tab);
-            }));
-        }
-
-        foreach (string _ in CamJobProgram.Problems(_job))
-        {
-            // número ou G5x: leva ao cartão Fixação da Preparação, onde ficam os dois campos
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "fixture");
-                SetTab(0);
-                PrepFixture.BringIntoView();
-            }));
-        }
-
-        foreach (string _ in CamJobZero.Problems(_job))
-        {
-            // UX-04g PR B: zero da peça leva ao cartão Zero da Preparação
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "zero");
-                SetTab(0);
-                PrepOrigin.BringIntoView();
-            }));
-        }
-
-        if (_job.Operations.Count == 0)
-        {
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                _paletteButtons.FirstOrDefault(b => b.Button.IsEnabled && b.Item.Kind is not null).Button?.Focus(NavigationMethod.Tab);
-            }));
-        }
-
-        for (int i = 0; i < _build.Items.Count; i++)
-        {
-            int index = i;
-            if (!_build.Items[i].Ok)
-            {
-                targets.Add((WaitsStock(i) ? "wait" : "bad", () =>
-                {
-                    SetTab(1);
-                    GoToTree(t => t.Kind == "op" && t.Index == index);
-                    FocusMissingField(index);
-                }));
-            }
-        }
-
-        foreach (int index in CamJobInfo.OverSpindle(_job, maxRpm))
-        {
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                GoToTree(t => t.Kind == "op" && t.Index == index);
-                if (_fieldBoxes.TryGetValue("Rotação", out (string Tab, TextBox Box) rpm))
-                {
-                    FocusField(rpm.Tab, rpm.Box);
-                }
-            }));
-        }
-
-        // Se um dia o Core mudar a lista sem a tela acompanhar, os itens continuam aparecendo (sem atalho).
-        // O Core diz o que trava: a fixação não definida só avisa (os botões continuam ligados).
-        return texts.Select((text, k) => k < targets.Count && texts.Count == targets.Count
-            ? new JobBarItem(targets[k].Kind, text, targets[k].Go, CamJobInfo.Blocks(text))
-            : new JobBarItem("pending", text, () => { }, CamJobInfo.Blocks(text))).Where(x => x.Kind != "wait").ToList(); // quem espera o bruto não é pendência
+        return items;
     }
 
     private static IEnumerable<TreeViewItem> AllItems(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => AllItems(x).Prepend(x));

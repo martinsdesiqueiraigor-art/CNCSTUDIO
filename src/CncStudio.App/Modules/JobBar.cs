@@ -10,7 +10,11 @@ namespace CncStudio.App.Modules;
 /// Item da barra de pendências: "pending" (âmbar) ou "bad" (vermelho), texto e para onde o clique leva. <see cref="Blocking"/> falso
 /// = aviso: tira o "Pronto para gerar", mas não desliga os botões (ex.: fixação não definida).
 /// </summary>
-public sealed record JobBarItem(string Kind, string Text, Action Go, bool Blocking = true);
+public sealed record JobBarItem(string Kind, string Text, Action Go, bool Blocking = true)
+{
+    /// <summary>CAM-AVISOS-01 (fresa): o texto já diz o que falta e em que operação; vai sem "pendente:" ou "inválido:" na frente.</summary>
+    public bool Plain { get; init; }
+}
 
 /// <summary>
 /// Barra inferior dos Trabalhos (fresa e torno, UX-01): resumo do que falta, itens clicáveis, estado da trajetória, do G-code e da
@@ -207,7 +211,7 @@ public sealed class JobBar : Border
     public static Button ItemButton(JobBarItem item, bool compact = false)
     {
         (IBrush fg, IBrush bg) = UiKit.Status(item.Kind);
-        string text = (item.Kind == "bad" ? "✕ inválido: " : "pendente: ") + item.Text;
+        string text = item.Plain ? item.Text : (item.Kind == "bad" ? "✕ inválido: " : "pendente: ") + item.Text;
         var go = new Button
         {
             Content = new TextBlock
