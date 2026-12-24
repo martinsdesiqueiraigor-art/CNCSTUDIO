@@ -76,8 +76,26 @@ public sealed class CamOpRow : Grid
     /// <summary>Tempo à direita da segunda linha.</summary>
     public void SetTime(string text, string? tip = null)
     {
-        _time.Text = text;
-        ToolTip.SetTip(_time, tip);
+        _timeShown = (text, tip);
+        ShowTime();
+    }
+
+    /// <summary>CAM-OK-01: mudança no painel à espera do OK: "sem aplicar" no lugar do tempo.</summary>
+    public void SetUnapplied(bool on)
+    {
+        _unapplied = on;
+        ShowTime();
+    }
+
+    private (string Text, string? Tip) _timeShown = ("", null);
+    private bool _unapplied;
+
+    private void ShowTime()
+    {
+        _time.Text = _unapplied ? "sem aplicar" : _timeShown.Text;
+        _time.Foreground = _unapplied ? CamColors.PendingBrush : CamColors.MutedBrush;
+        _time.FontWeight = _unapplied ? FontWeight.SemiBold : FontWeight.Normal;
+        ToolTip.SetTip(_time, _unapplied ? "Mudanças no painel à espera do OK. O programa e o 3D são os de antes." : _timeShown.Tip);
     }
 
     /// <summary>Selo: ✓ sem aviso, "!" com aviso (a dica lista), "–" fora do programa.</summary>

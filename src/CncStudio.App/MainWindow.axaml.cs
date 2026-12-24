@@ -531,6 +531,18 @@ public partial class MainWindow : Window
     {
         SaveLayout(); // DESK-FAIXA-01 S3
         _settings.Save();
+        if (!_closeConfirmed && Cam.HasPendingEdits)
+        {
+            // CAM-OK-01: primeiro o que está digitado e sem aplicar; depois a pergunta de salvar, como sempre
+            e.Cancel = true;
+            if (await Cam.LeavePendingEditsAsync())
+            {
+                Close();
+            }
+
+            return;
+        }
+
         // CAM-NOVO-01: os trabalhos do CAM mexidos entram na mesma pergunta dos programas
         List<string> unsaved = _documents.Where(d => d.IsDirty).Select(d => d.DisplayName).Concat(Cam.UnsavedJobNames()).ToList();
         if (_closeConfirmed || unsaved.Count == 0)

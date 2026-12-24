@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.App.Dialogs;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
@@ -33,6 +34,9 @@ public partial class JobView
 
     /// <summary>Muda a cada painel montado: um campo de um painel que já saiu da tela não mexe em mais nada.</summary>
     private int _panel;
+
+    /// <summary>Há mudança à espera do OK (pergunta ao sair do app).</summary>
+    public bool HasPendingEdits => Pending;
 
     private bool Pending => _changes > 0 || _draft is not null;
 
@@ -168,7 +172,159 @@ public partial class JobView
         _panel++;
     }
 
+    // ---------------------------------------------------------------- sair com mudança pendente
+
+    private bool _asking;
+
+    /// <summary>
+    /// Antes de sair do painel com mudança à espera: Aplicar, Descartar ou Continuar editando. True = pode seguir (sem mudança, aplicou
+    /// ou descartou).
+    /// </summary>
+    public async Task<bool> LeaveDraftAsync()
+    {
+        ReadTyping();
+        if (!Pending)
+        {
+            return true;
+        }
+
+        if (_asking || TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            return false;
+        }
+
+        _asking = true;
+        try
+        {
+            string question = $"{PendingPlace(full: true)}: {ChangesText(_changes)} sem aplicar.\n\nO que fazer antes de continuar?";
+            int? answer = await new ConfirmDialog(question, ["Aplicar", "Descartar", "Continuar editando"], defaultButton: 0, cancelButton: 2).AskAsync(owner);
+            switch (answer)
+            {
+                case 0:
+                    ApplyDraft();
+                    return !Pending;
+                case 1:
+                    CancelDraft();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        finally
+        {
+            _asking = false;
+        }
+    }
+
+    /// <summary>Com mudança à espera, pergunta e só faz <paramref name="then"/> se puder seguir. False = nada pendente: faça na hora.</summary>
+    private bool AskFirst(Action then)
+    {
+        ReadTyping();
+        if (!Pending)
+        {
+            return false;
+        }
+
+        _ = Run();
+        return true;
+
+        async Task Run()
+        {
+            if (await LeaveDraftAsync())
+            {
+                then();
+            }
+        }
+    }
+
+    /// <summary>A árvore foi para outra linha com mudança à espera: volta para a operação e pergunta. True = segurou.</summary>
+    private bool HoldSelection()
+    {
+        if (!Pending || PendingOp is not { } op || SelectedOp() == op)
+        {
+            return false;
+        }
+
+        var wanted = Tree.SelectedItem as TreeViewItem;
+        var tag = wanted?.Tag as TreeTag;
+        IReadOnlyList<PartItem>? picked = wanted is not null && _pickRows.TryGetValue(wanted, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) ? row.Items : null;
+        // a troca não pode ser desfeita dentro do próprio evento de seleção
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            SelectQuietly(op);
+            if (!AskFirst(Follow))
+            {
+                Follow();
+            }
+        });
+        return true;
+
+        void Follow()
+        {
+            if (picked is not null)
+            {
+                Choose(picked, add: false);
+            }
+            else if (tag is not null)
+            {
+                GoToTree(t => t == tag);
+            }
+        }
+    }
+
+    private void SelectQuietly(int op)
+    {
+        _busy = true;
+        try
+        {
+            Tree.SelectedItem = _opViews.TryGetValue(op, out OpView? view) ? view.Item : null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     // ---------------------------------------------------------------- o que a tela mostra
+
+    private string PendingPlace(bool full = false) => PendingOp is { } op ? (full ? "Operação " : "Op. ") + (op + 1) : "";
+
+    /// <summary>Barra de baixo com mudança à espera: Gerar e Enviar desligados, com o motivo; o clique leva ao campo.</summary>
+    private void ShowPendingBar()
+    {
+        var item = new JobBarItem("pending", $"{PendingPlace()} · {ChangesText(_changes)}: OK ou Cancelar", GoToChange) { Plain = true };
+        Bar.Update([item], 0, false, false, title: "Falta aplicar");
+        CopyButton.IsEnabled = false;
+        CodeTitle.Text = "Código CNC: falta aplicar as mudanças (OK ou Cancelar em Operações)";
+    }
+
+    /// <summary>Abre a aba do primeiro campo mudado e põe o cursor nele.</summary>
+    private void GoToChange()
+    {
+        foreach (PanelField f in _fields.Where(f => _original.TryGetValue(f.Label, out string? o) && o != f.Now()))
+        {
+            if (_fieldBoxes.TryGetValue(f.Label, out (string Tab, TextBox Box) box))
+            {
+                FocusField(box.Tab, box.Box);
+            }
+            else
+            {
+                _opTabs?.Select(f.Tab);
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>Faixa no alto do 3D: a escolha do limite ou o aviso de que a trajetória é a de antes.</summary>
+    private void ShowBanner() => Scene3D.Banner = _limitPick is { } limit ? $"Op. {limit + 1}: clique na aresta do limite · Esc cancela"
+        : _shownPending && PendingOp is { } op ? $"Trajetória de antes das mudanças da op. {op + 1}" : null;
+
+    private void ShowUndo()
+    {
+        UndoButton.IsEnabled = _undo.CanUndo && !Pending;
+        ToolTip.SetTip(UndoButton, Pending ? "Desfazer: antes, aplique ou cancele as mudanças do painel." : "Desfazer");
+    }
 
     private static string ChangesText(int n) => n == 1 ? "1 mudança" : $"{n} mudanças";
 
@@ -201,8 +357,26 @@ public partial class JobView
         }
 
         _shownPending = _changes > 0;
+        ShowUndo();
+        if (_shownPending)
+        {
+            ShowPendingBar();
+        }
+
         if (was != _shownPending)
         {
+            foreach ((int k, OpView view) in _opViews)
+            {
+                view.Row.SetUnapplied(k == PendingOp);
+            }
+
+            ShowBanner();
+            if (!_shownPending)
+            {
+                ShowBuildOutput();
+                CheckFresh();
+            }
+
             FillStockSection();
             FillStartSection();
         }

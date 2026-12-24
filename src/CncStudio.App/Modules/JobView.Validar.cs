@@ -179,7 +179,25 @@ public partial class JobView
     /// Aonde a linha leva: um lugar só para o Validar, a árvore e a barra de baixo. Fecha o Validar e monta de novo as propriedades, senão
     /// com a operação já escolhida na árvore nada acontecia.
     /// </summary>
-    private Action? Go(CamWarning item) => item.Target switch
+    private Action? Go(CamWarning item)
+    {
+        if (GoNow(item) is not { } go)
+        {
+            return null;
+        }
+
+        return () =>
+        {
+            // o campo da própria operação que está no painel não precisa de pergunta
+            bool here = item.Operation is { } op && op == PendingOp;
+            if (here || !AskFirst(go))
+            {
+                go();
+            }
+        };
+    }
+
+    private Action? GoNow(CamWarning item) => item.Target switch
     {
         "part" => () => ShowInTree(t => t.Kind == "part"), // lá dá para desenhar uma forma; o "Abrir DXF…" fica logo acima da árvore
         "stock" => () => GoToCard("part", PrepStock),

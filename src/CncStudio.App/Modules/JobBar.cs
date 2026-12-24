@@ -29,6 +29,7 @@ public sealed class JobBar : Border
     private IReadOnlyList<JobBarItem> _last = [];
     private (int Ready, bool Trajectory, bool GCode) _state;
     private bool _busy;
+    private string? _title;
 
     public Button SendButton { get; } = new() { Content = "Enviar ao Code para simular", Padding = new Thickness(14, 7) };
 
@@ -124,9 +125,11 @@ public sealed class JobBar : Border
     /// <paramref name="items"/>: o que impede de gerar (vazio = pronto). <paramref name="ready"/>: operações ligadas e geradas.
     /// <paramref name="trajectory"/> e <paramref name="gcode"/>: o que o app calculou agora. A simulação o Trabalho não vê: "não verificado".
     /// <paramref name="busy"/>: o programa ainda está sendo calculado; sem item que trave, a barra diz isso no lugar de "Pronto".
+    /// <paramref name="title"/>: resumo próprio (CAM-OK-01: "Falta aplicar"), só no modo de uma linha.
     /// </summary>
-    public void Update(IReadOnlyList<JobBarItem> items, int ready, bool trajectory, bool gcode, bool busy = false)
+    public void Update(IReadOnlyList<JobBarItem> items, int ready, bool trajectory, bool gcode, bool busy = false, string? title = null)
     {
+        _title = title;
         _busy = busy;
         _last = items;
         _state = (ready, trajectory, gcode);
@@ -181,7 +184,8 @@ public sealed class JobBar : Border
         int ready = _state.Ready;
         string ops = $"{ready} {(ready == 1 ? "operação" : "operações")}";
         bool wait = _busy && blocking == 0;
-        string title = wait ? "Calculando o material…"
+        string title = _title is not null ? _title
+            : wait ? "Calculando o material…"
             : ok ? "Pronto para gerar · " + ops
             : blocking > 0
                 ? $"Não dá para gerar: {blocking} {(blocking == 1 ? "item" : "itens")}"

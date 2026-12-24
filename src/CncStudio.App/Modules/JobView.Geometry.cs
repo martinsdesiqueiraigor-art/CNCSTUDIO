@@ -48,7 +48,7 @@ public partial class JobView
     /// <summary>Plano do Assist sobre o STEP: junta os contornos lidos ao trabalho e as operações, com os índices dos contornos ajustados.</summary>
     public void AddStepPlan(IReadOnlyList<Contour> contours, IReadOnlyList<CamOperationSpec> operations)
     {
-        if (operations.Count == 0)
+        if (operations.Count == 0 || AskFirst(() => AddStepPlan(contours, operations)))
         {
             return;
         }

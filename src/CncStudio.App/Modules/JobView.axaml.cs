@@ -86,6 +86,11 @@ public partial class JobView : UserControl
         ActualThemeVariantChanged += (_, _) => Refresh(keep: true, props: false);
         Tree.SelectionChanged += (_, _) =>
         {
+            if (!_busy && HoldSelection())
+            {
+                return;
+            }
+
             _holePanelOpen = false;
             if (!_busy)
             {
@@ -251,7 +256,13 @@ public partial class JobView : UserControl
     /// <summary>Abas Preparação, Operações e Código NC; o CamView põe esta faixa no topo do módulo.</summary>
     public Control TabStrip { get; }
 
-    private StackPanel BuildTabs() => CamShell.BuildTabs(_tabs, SetTab);
+    private StackPanel BuildTabs() => CamShell.BuildTabs(_tabs, tab =>
+    {
+        if (tab == _tab || !AskFirst(() => SetTab(tab)))
+        {
+            SetTab(tab);
+        }
+    });
 
     /// <summary>Mostra a aba (0 Preparação, 1 Operações, 2 Código NC). A faixa de ícones e o painel direito são só de Operações.</summary>
     private void SetTab(int tab)
@@ -341,7 +352,7 @@ public partial class JobView : UserControl
     public void AddOperations(IEnumerable<CamOperationSpec> operations)
     {
         List<CamOperationSpec> list = operations.ToList();
-        if (list.Count == 0)
+        if (list.Count == 0 || AskFirst(() => AddOperations(list)))
         {
             return;
         }
@@ -491,7 +502,7 @@ public partial class JobView : UserControl
     private readonly JobSavedText _saved = new();
 
     /// <summary>CAM-NOVO-01: o trabalho mudou desde o último abrir, salvar ou novo.</summary>
-    public bool HasUnsavedChanges => _saved.IsChanged(CamJobJson.ToJson(_job));
+    public bool HasUnsavedChanges => Pending || _saved.IsChanged(CamJobJson.ToJson(_job));
 
     /// <summary>Nome do trabalho (para a pergunta ao sair do app).</summary>
     public string JobName => _job.Name;
@@ -502,6 +513,11 @@ public partial class JobView : UserControl
     /// </summary>
     public async Task<bool> ConfirmDiscardAsync(bool opening)
     {
+        if (!await LeaveDraftAsync())
+        {
+            return false;
+        }
+
         if (!HasUnsavedChanges || TopLevel.GetTopLevel(this) is not Window owner)
         {
             return true;
@@ -563,8 +579,9 @@ public partial class JobView : UserControl
         _job.Operations.AddRange(j.Operations);
         _job.Groups.Clear();
         _job.Groups.AddRange(j.Groups);
+        ForgetDraft();
         _undo.Clear();
-        UndoButton.IsEnabled = false;
+        ShowUndo();
         _pinnedPaths = [];
         Refresh();
         _saved.Mark(CamJobJson.ToJson(_job));
@@ -645,6 +662,11 @@ public partial class JobView : UserControl
 
     private async Task PaletteClick(CamPaletteItem item)
     {
+        if (!await LeaveDraftAsync())
+        {
+            return;
+        }
+
         switch (item.Action)
         {
             case "novo-trabalho":
@@ -721,7 +743,7 @@ public partial class JobView : UserControl
     {
         Snap();
         _job.Operations[index] = _job.Operations[index] with { Enabled = enabled };
-        Refresh(op: index);
+        Refresh(op: PendingOp ?? index);
     }
 
     /// <summary>Ícone da operação na árvore: o mesmo do botão da faixa que a cria (operação nova só precisa entrar em CamPalette).</summary>
@@ -734,11 +756,16 @@ public partial class JobView : UserControl
     private void Snap()
     {
         _undo.Push(_job, [.. _pinnedPaths]);
-        UndoButton.IsEnabled = true;
+        ShowUndo();
     }
 
     private void Undo()
     {
+        if (Pending)
+        {
+            return;
+        }
+
         int? keep = SelectedOp();
         List<CamOperationSpec> before = [.. _job.Operations];
         if (!_undo.Undo(_job, out HashSet<int>? pins))
@@ -746,7 +773,7 @@ public partial class JobView : UserControl
             return;
         }
 
-        UndoButton.IsEnabled = _undo.CanUndo;
+        ShowUndo();
         _pinnedPaths = [.. pins!.Where(p => p < _job.Operations.Count)];
         Errors.Text = "";
         int? at = keep is { } k ? Math.Min(k, _job.Operations.Count - 1) : null;
@@ -850,6 +877,15 @@ public partial class JobView : UserControl
     private void ShowBuildOutput()
     {
         ShowWarnings();
+        if (Pending)
+        {
+            // programa e 3D são os de antes: nada sai até o OK ou o Cancelar
+            Output.Text = "";
+            ShowPendingBar();
+            ProgramChanged?.Invoke();
+            return;
+        }
+
         bool deep = DepthBlocked;
         bool blocked = deep || CabinetErrors().Count > 0;
         bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
@@ -924,6 +960,12 @@ public partial class JobView : UserControl
     /// </summary>
     public bool CheckFresh()
     {
+        if (Pending)
+        {
+            ShowPendingBar();
+            return true;
+        }
+
         if (DepthBlocked)
         {
             CopyButton.IsEnabled = false;
@@ -991,6 +1033,11 @@ public partial class JobView : UserControl
     /// <summary>Seleciona e foca o item da árvore (as propriedades acompanham a seleção).</summary>
     private void GoToTree(Func<TreeTag, bool> match)
     {
+        if (PendingOp is { } op && !match(new TreeTag("op", op)) && AskFirst(() => GoToTree(match)))
+        {
+            return;
+        }
+
         if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
         {
             for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem parent; up = up.Parent)

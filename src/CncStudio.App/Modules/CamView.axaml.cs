@@ -302,6 +302,12 @@ public partial class CamView : UserControl
         return (files[0].Name, text);
     }
 
+    /// <summary>CAM-OK-01: há mudança do painel da fresa à espera do OK (pergunta ao sair do app).</summary>
+    public bool HasPendingEdits => JobPanel.HasPendingEdits;
+
+    /// <summary>CAM-OK-01: pergunta Aplicar, Descartar ou Continuar editando; false = continuar editando.</summary>
+    public Task<bool> LeavePendingEditsAsync() => JobPanel.LeaveDraftAsync();
+
     /// <summary>CAM-NOVO-01: trabalhos do CAM (fresa e torno) com alteração não salva, para a pergunta ao sair do app.</summary>
     public IReadOnlyList<string> UnsavedJobNames()
     {

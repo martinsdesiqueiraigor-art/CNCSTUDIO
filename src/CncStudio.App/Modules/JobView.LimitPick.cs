@@ -97,7 +97,7 @@ public partial class JobView
         Open("arestas");
         Open(PartGroup.ClosedEdges.ToString());
         View3DButton.IsChecked = true;
-        Scene3D.Banner = $"Op. {i + 1}: clique na aresta do limite · Esc cancela";
+        ShowBanner();
         StyleRows();
         ShowSelectedPath();
         BuildProps();
@@ -112,7 +112,7 @@ public partial class JobView
         }
 
         _limitPick = null;
-        Scene3D.Banner = null;
+        ShowBanner();
         HoverPick([]);
         ShowSelectedPath();
         return true;
