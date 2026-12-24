@@ -99,6 +99,18 @@ public class CamAnel01Tests
         }
     }
 
+    [Fact]
+    public void Parede_em_onda_com_reentrancias_limpa_ate_o_centro()
+    {
+        // cinco reentrâncias em facetas: a volta em arco por cada uma encosta nas vizinhas pelas pontas
+        Contour wall = Contour.FromPoints([.. Enumerable.Range(0, 100).Select(i => (A: i * Math.PI / 50, R: 40 + (7 * Math.Sin(i * Math.PI / 10))))
+            .Select(x => new Point2(x.R * Math.Cos(x.A), x.R * Math.Sin(x.A)))]);
+        CamOperation op = Make(wall);
+        Assert.InRange(Uncut(op, wall), 0, 0.05);
+        NoGouge(op, wall);
+        Assert.Null(Warning(op));
+    }
+
     [Theory]
     [InlineData(PocketStrategy.Parallel)]
     [InlineData(PocketStrategy.Spiral)]

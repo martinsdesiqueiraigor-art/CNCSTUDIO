@@ -177,42 +177,54 @@ internal static class PocketRings
         return raw;
     }
 
-    /// <summary>Emenda os pedaços em laços fechados; pedaço solto ou laço sem área é descartado (a conferência da sobra acusa).</summary>
+    /// <summary>
+    /// Emenda os pedaços em laços fechados. Perto de um canto que acaba sobram pedacinhos soltos: quem não leva a lugar nenhum sai do caminho,
+    /// e o laço fecha assim que volta a um ponto por onde já passou.
+    /// </summary>
     private static List<Contour> Join(List<Segment2> pieces)
     {
         const double gap = 1e-4;
         var loops = new List<Contour>();
-        while (pieces.Count > 0)
+        var chain = new List<Segment2>();
+        while (pieces.Count > 0 || chain.Count > 0)
         {
-            var loop = new List<Segment2> { pieces[0] };
-            pieces.RemoveAt(0);
-            while (loop[^1].End.DistanceTo(loop[0].Start) > gap)
+            if (chain.Count == 0)
             {
-                Point2 end = loop[^1].End;
-                int best = -1;
-                for (int i = 0; i < pieces.Count; i++)
-                {
-                    double distance = pieces[i].Start.DistanceTo(end);
-                    if (distance <= gap && (best < 0 || distance < pieces[best].Start.DistanceTo(end)))
-                    {
-                        best = i;
-                    }
-                }
-
-                if (best < 0)
-                {
-                    loop.Clear();
-                    break;
-                }
-
-                loop.Add(pieces[best]);
-                pieces.RemoveAt(best);
+                chain.Add(pieces[^1]);
+                pieces.RemoveAt(pieces.Count - 1);
             }
 
-            if (loop.Count > 0 && new Contour(loop) is { SignedArea: > 1e-3 } closed)
+            Point2 end = chain[^1].End;
+            int back = chain.FindIndex(s => s.Start.DistanceTo(end) <= gap);
+            if (back >= 0 && new Contour(chain[back..]) is var closed && (back == 0 || Math.Abs(closed.SignedArea) > 1e-3))
             {
-                loops.Add(closed);
+                if (closed.SignedArea > 1e-3)
+                {
+                    loops.Add(closed);
+                }
+
+                chain.RemoveRange(back, chain.Count - back);
+                continue;
             }
+
+            int best = -1;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                double distance = pieces[i].Start.DistanceTo(end);
+                if (distance <= gap && (best < 0 || distance < pieces[best].Start.DistanceTo(end)))
+                {
+                    best = i;
+                }
+            }
+
+            if (best < 0)
+            {
+                chain.RemoveAt(chain.Count - 1);
+                continue;
+            }
+
+            chain.Add(pieces[best]);
+            pieces.RemoveAt(best);
         }
 
         return loops;
@@ -223,7 +235,7 @@ internal static class PocketRings
         List<Point2> all = !a.IsArc && !b.IsArc ? Contour.LineLine(a, b)
             : a.IsArc && b.IsArc ? Contour.CircleCircle(a.Center, a.Radius, b.Center, b.Radius)
             : a.IsArc ? Contour.LineCircle(b, a.Center, a.Radius) : Contour.LineCircle(a, b.Center, b.Radius);
-        return all.Where(p => Contour.ClosestOnSegment(a, p).DistanceTo(p) < 1e-7 && Contour.ClosestOnSegment(b, p).DistanceTo(p) < 1e-7);
+        return all.Where(p => Contour.ClosestOnSegment(a, p).DistanceTo(p) < 1e-6 && Contour.ClosestOnSegment(b, p).DistanceTo(p) < 1e-6);
     }
 
     /// <summary>Onde o ponto cai no trecho, de 0 (começo) a 1 (fim).</summary>
@@ -237,17 +249,14 @@ internal static class PocketRings
 
         double from = Math.Atan2(s.Start.Y - s.Center.Y, s.Start.X - s.Center.X), at = Math.Atan2(p.Y - s.Center.Y, p.X - s.Center.X);
         double turn = s.Ccw ? at - from : from - at;
-        while (turn < -1e-9)
+        while (turn < 0)
         {
             turn += 2 * Math.PI;
         }
 
-        while (turn >= (2 * Math.PI) - 1e-9)
-        {
-            turn -= 2 * Math.PI;
-        }
-
-        return turn / Math.Abs(s.Sweep);
+        // o cruzamento na ponta do arco pode cair um fio antes do começo ou depois do fim: vale a ponta mais perto
+        double sweep = Math.Abs(s.Sweep);
+        return turn <= sweep ? turn / sweep : turn - sweep < (2 * Math.PI) - turn ? 1 : 0;
     }
 
     private static Point2 Middle(Segment2 s)
@@ -383,12 +392,27 @@ internal static class PocketRings
         return (cells, size);
     }
 
-    /// <summary>Retângulo que contém o trecho (no arco, o círculo inteiro): só para pular contas.</summary>
+    /// <summary>Retângulo que contém o trecho: só para pular contas.</summary>
     private readonly record struct Box(double MinX, double MinY, double MaxX, double MaxY)
     {
-        public static Box Of(Segment2 s) => s.IsArc
-            ? new Box(s.Center.X - s.Radius, s.Center.Y - s.Radius, s.Center.X + s.Radius, s.Center.Y + s.Radius)
-            : new Box(Math.Min(s.Start.X, s.End.X), Math.Min(s.Start.Y, s.End.Y), Math.Max(s.Start.X, s.End.X), Math.Max(s.Start.Y, s.End.Y));
+        public static Box Of(Segment2 s)
+        {
+            var b = new Box(Math.Min(s.Start.X, s.End.X), Math.Min(s.Start.Y, s.End.Y), Math.Max(s.Start.X, s.End.X), Math.Max(s.Start.Y, s.End.Y));
+            if (!s.IsArc)
+            {
+                return b;
+            }
+
+            // o arco passa das pontas onde cruza os eixos do círculo
+            double from = Math.Atan2(s.Start.Y - s.Center.Y, s.Start.X - s.Center.X), low = Math.Min(from, from + s.Sweep), high = Math.Max(from, from + s.Sweep);
+            for (double k = Math.Ceiling((low - 1e-9) / (Math.PI / 2)); k * Math.PI / 2 <= high + 1e-9; k++)
+            {
+                double x = s.Center.X + (s.Radius * Math.Cos(k * Math.PI / 2)), y = s.Center.Y + (s.Radius * Math.Sin(k * Math.PI / 2));
+                b = new Box(Math.Min(b.MinX, x), Math.Min(b.MinY, y), Math.Max(b.MaxX, x), Math.Max(b.MaxY, y));
+            }
+
+            return b;
+        }
 
         public bool Touches(Box o) => MinX <= o.MaxX + 1e-6 && o.MinX <= MaxX + 1e-6 && MinY <= o.MaxY + 1e-6 && o.MinY <= MaxY + 1e-6;
 
