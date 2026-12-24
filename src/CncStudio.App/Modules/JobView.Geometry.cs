@@ -260,7 +260,7 @@ public partial class JobView
     /// <summary>Seção "Geometria" do painel da operação feita no 3D: lista, trocar, somar, tirar, laços e o aviso de geometria não achada.</summary>
     private void GeometrySection(int i, CamOperationSpec s)
     {
-        if (s.Geometry is not { } geo || s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D) // no 3D a aresta é o limite (LimitSection)
+        if (s.Geometry is not { } geo || s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D) // no 3D a aresta é o limite (LimitSection); as faces do acabamento, em Onde cortar
         {
             return;
         }
@@ -332,13 +332,18 @@ public partial class JobView
             }
         }
 
+        ModelBottomButton(i, s, faces);
+    }
+
+    /// <summary>Botão que traz o Z do fundo das faces, quando o digitado é outro.</summary>
+    private void ModelBottomButton(int i, CamOperationSpec s, IReadOnlyList<MeshFace> faces)
+    {
         double? model = CamJobFromGeometry.ModelBottomZ(s.Kind, faces);
         if (model is { } z && Math.Abs(z - s.Levels.BottomZ) > 1e-6)
         {
             var take = Choice($"Pegar o Z do fundo do modelo ({Fmt(z)} mm)", false, () => SetBottomFromModel(i, z), "O Z do fundo digitado é diferente do que a face mostra. Só você troca.");
             PropsPanel.Children.Add(Choices(take));
         }
-
     }
 
     private IReadOnlyList<GeoRef> SelectedRefs() => [.. SelectedFaces().Select(JobGeometry.Of), .. SelectedEdges().Select(JobGeometry.Of)];
@@ -387,7 +392,9 @@ public partial class JobView
         BuildProps();
         ShowSelectedPath();
         ShowPartInScene();
-        Errors.Text = "• Geometria da operação trocada: vale depois do OK. " + CamJobPart.MeshContourNote;
+        Errors.Text = _job.Operations[i].Kind == JobOpKind.Finish3D
+            ? "• Faces da operação trocadas: vale depois do OK. Confira o Z do fundo."
+            : "• Geometria da operação trocada: vale depois do OK. " + CamJobPart.MeshContourNote;
     }
 
     // CAM-ILHAS-02: o que o bolsão automático faz com cada laço (resumo, lista, linhas na árvore e cores no 3D)

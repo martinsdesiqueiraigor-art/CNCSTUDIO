@@ -21,31 +21,57 @@ public partial class JobView
 
     private const string LimitHint = "Clique numa aresta fechada, na peça ou na árvore. Esc cancela.";
 
-    /// <summary>Lista do limite (peça inteira ou contorno do trabalho) e o botão da aresta.</summary>
+    /// <summary>
+    /// Lista do limite (peça inteira ou contorno do trabalho) e o botão da aresta. No acabamento chama-se "Onde cortar" e tem também as
+    /// faces escolhidas (CAM-FACE3D-01); vale uma opção por vez.
+    /// </summary>
     private void LimitSection(int i, CamOperationSpec s)
     {
-        Section("Limite de área");
+        bool finish = s.Kind == JobOpKind.Finish3D, onFaces = CamSurface3D.FacesOnly(s);
+        string title = finish ? "Onde cortar" : "Limite de área";
+        Section(title);
         CamJob job = PanelJob(i);
         string? fromPart = JobGeometry.LimitName(job, s);
         var limit = new ComboBox { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
         limit.Items.Add(new ComboBoxItem { Content = "Peça inteira" });
+        int first = finish ? 2 : 1; // linha do primeiro contorno
+        if (finish)
+        {
+            limit.Items.Add(new ComboBoxItem { Content = onFaces ? $"Faces escolhidas ({s.Geometry!.Refs.Count})" : "Faces escolhidas" });
+        }
+
         for (int c = 0; c < job.Contours.Count; c++)
         {
             limit.Items.Add(new ComboBoxItem { Content = fromPart is not null && c == s.ContourIndex ? fromPart + " (da peça)" : CamJobInfo.ContourTitle(job.Contours[c], c) });
         }
 
-        limit.SelectedIndex = Math.Clamp(s.ContourIndex + 1, 0, Math.Max(0, limit.Items.Count - 1));
+        limit.SelectedIndex = onFaces ? 1 : s.ContourIndex < 0 ? 0 : Math.Min(s.ContourIndex + first, limit.Items.Count - 1);
+        int shown = limit.SelectedIndex;
         limit.SelectionChanged += (_, _) =>
         {
-            int chosen = limit.SelectedIndex - 1;
-            if (chosen != s.ContourIndex)
+            int chosen = limit.SelectedIndex;
+            if (chosen < 0 || chosen == shown)
             {
-                EndLimitPick();
-                Edit(i, x => CamJobFromGeometry.WithListLimit(x, chosen), rebuild: true);
+                return;
             }
+
+            if (finish && chosen == 1)
+            {
+                CutOnChosenFaces(i);
+                return;
+            }
+
+            EndLimitPick();
+            Edit(i, x => CamJobFromGeometry.WithListLimit(x, chosen == 0 ? -1 : chosen - first), rebuild: true);
         };
         PropsPanel.Children.Add(limit);
-        TrackCombo("Limite de área", limit, n => ((ComboBoxItem)limit.Items[n]!).Content as string ?? "");
+        TrackCombo(title, limit, n => ((ComboBoxItem)limit.Items[n]!).Content as string ?? "");
+
+        if (onFaces)
+        {
+            FacesSection(i, s);
+            return;
+        }
 
         if (_job.PartStep is not null)
         {
@@ -80,6 +106,69 @@ public partial class JobView
         {
             PropsPanel.Children.Add(Note("O Z só identifica a aresta. O limite vale em X e Y; a profundidade continua nas Alturas."));
         }
+    }
+
+    /// <summary>CAM-FACE3D-01: as faces do acabamento, com tirar, trocar e somar.</summary>
+    private void FacesSection(int i, CamOperationSpec s)
+    {
+        GeoSource geo = s.Geometry!;
+        TextBlock changed = Note("Faces mudadas");
+        changed.Foreground = CamColors.PendingBrush;
+        changed.IsVisible = false;
+        PropsPanel.Children.Add(changed);
+        Track("Faces", () => string.Join("; ", geo.Refs), before => changed.IsVisible = before is not null);
+
+        (IReadOnlyList<MeshFace> faces, _, IReadOnlyList<GeoRef> lost) = _partFeatures is { } features ? JobGeometry.Resolve(features, geo) : ([], [], []);
+        foreach (GeoRef r in geo.Refs)
+        {
+            string name = _partFeatures is { } f && _partList is { } list && !lost.Contains(r) && JobGeometry.Find(f, r) is { } face ? list.Item(face).Title
+                : JobGeometry.Describe(r) + (lost.Contains(r) ? " (não achada na peça)" : "");
+            var row = new DockPanel { Margin = new Avalonia.Thickness(0, 1, 0, 0) };
+            var remove = new Button { Content = "✕", Padding = new Avalonia.Thickness(6, 0), FontSize = 11, IsEnabled = geo.Refs.Count > 1 && _partFeatures is not null };
+            ToolTip.SetTip(remove, geo.Refs.Count > 1 ? "Tirar esta face da operação." : "A operação precisa de ao menos uma face.");
+            remove.Click += (_, _) => ChangeGeometry(i, [.. geo.Refs.Where(x => x != r)], geo.Loops);
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+            row.Children.Add(new TextBlock { Text = name, FontSize = 12, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            PropsPanel.Children.Add(row);
+        }
+
+        if (_partFeatures is null)
+        {
+            PropsPanel.Children.Add(Note("Mostre a peça no 3D para trocar as faces desta operação."));
+            return;
+        }
+
+        if (lost.Count > 0)
+        {
+            PropsPanel.Children.Add(UiKit.StatusNote("Há face que não foi achada nesta peça. Clique nas faces de novo e use Trocar seleção.", "pending"));
+        }
+
+        PropsPanel.Children.Add(Choices(
+            Choice("Trocar seleção", false, HasSelection ? () => ChangeGeometry(i, SelectedRefs(), geo.Loops) : null, "Troca as faces da operação pelas escolhidas na peça. O que foi digitado fica."),
+            Choice("+ Adicionar", false, HasSelection ? () => ChangeGeometry(i, [.. geo.Refs, .. SelectedRefs().Where(r => !geo.Refs.Contains(r))], geo.Loops) : null, "Soma as faces escolhidas na peça.")));
+        PropsPanel.Children.Add(Note("Para trocar ou somar, clique nas faces da peça (Ctrl soma). Fora delas não corta."));
+        if (lost.Count == 0)
+        {
+            ModelBottomButton(i, s, faces);
+        }
+    }
+
+    /// <summary>"Faces escolhidas" na lista: usa o que está escolhido na peça; sem escolha, diz o que fazer e a lista volta.</summary>
+    private void CutOnChosenFaces(int i)
+    {
+        EndLimitPick();
+        if (HasSelection && _partFeatures is not null)
+        {
+            ChangeGeometry(i, SelectedRefs(), LoopFilter.All);
+        }
+        else
+        {
+            Errors.Text = "• Clique antes nas faces da peça (Ctrl soma) e depois escolha Faces escolhidas.";
+        }
+
+        // fora do evento da lista: refazer o painel a devolve ao que vale, também quando a escolha não serve
+        Avalonia.Threading.Dispatcher.UIThread.Post(BuildProps);
     }
 
     private void StartLimitPick(int i)
