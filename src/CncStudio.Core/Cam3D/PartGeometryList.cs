@@ -76,6 +76,11 @@ public sealed class PartGeometryList
             .ThenByDescending(r => r.Items.Count).ThenBy(r => r.Items[0].BottomZ).ThenByDescending(r => r.Items[0].Diameter)];
     }
 
+    private const string CurvedName = "Superfície curva";
+
+    /// <summary>A face é uma superfície curva (a inclinação muda nela), e não parede, chanfro, furo ou raio.</summary>
+    public static bool IsCurved(MeshFeatures features, MeshFace face) => Name(features, face, face.Box.Max.Z).Name == CurvedName;
+
     public static PartGeometryList Of(MeshFeatures features) => new(features);
 
     /// <summary>Linhas na ordem da árvore (por grupo, de cima para baixo na peça).</summary>
@@ -151,7 +156,7 @@ public sealed class PartGeometryList
 
         if (spread > SlopeSpread)
         {
-            return (PartGroup.CurvesAndChamfers, "Superfície curva", false);
+            return (PartGroup.CurvesAndChamfers, CurvedName, false);
         }
 
         // inclinação constante: um círculo sem nada dentro é a ponta de um furo; entre 15° e 75° da vertical, chanfro

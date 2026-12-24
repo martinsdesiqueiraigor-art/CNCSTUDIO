@@ -105,6 +105,79 @@ public class CamFace3D01Tests
     }
 
     [Fact]
+    public void Menu_da_calota_cria_o_acabamento_com_as_faces_e_os_campos_vazios()
+    {
+        (string header, IReadOnlyList<JobFaceItem> items) = FaceMenuRules.ForJob(Faces, Calota, 0);
+        Assert.StartsWith("Superfície curva · Z 0,0 → ", header);
+        Assert.Equal(["Acabamento 3D", "Contorno pela base (por fora, em degraus)"], items.Select(i => i.Label));
+        Assert.Contains(FaceMenuRules.ForJob(Faces, ChanfroDeFora, 0).Items, i => i.Kind == JobOpKind.Finish3D);
+
+        var job = new CamJob();
+        (IReadOnlyList<int> made, string? error) = CamJobFromGeometry.Add(job, JobOpKind.Finish3D, Faces, [Calota, Face("Fundo Ø40", -10)], [], 0);
+        Assert.Null(error);
+        CamOperationSpec s = job.Operations[Assert.Single(made)];
+        Assert.True(CamSurface3D.FacesOnly(s));
+        Assert.Equal((2, -1, -10.0, 0), (s.Geometry!.Refs.Count, s.ContourIndex, s.Levels.BottomZ, job.Contours.Count));
+        IReadOnlyList<string> missing = CamJobInfo.MissingFields(s);
+        Assert.Contains(CamJobInfo.Surface3DStepOverField, missing);
+        Assert.Contains(CamJobInfo.Surface3DToleranceField, missing);
+        Assert.True(missing.Count > 2, string.Join(", ", missing)); // e a ferramenta
+    }
+
+    [Fact]
+    public void Parede_em_pe_furo_face_de_baixo_e_aresta_dizem_por_que_nao_servem()
+    {
+        string? Why(MeshFace f) => CamJobFromGeometry.Unavailable(JobOpKind.Finish3D, Faces, [Calota, f], [], 0);
+        Assert.Contains("em pé", Why(Faces.Faces.First(f => Lista.Item(f).Name == "Parede 100 mm"))!, StringComparison.Ordinal);
+        Assert.Contains("furo", Why(Faces.Faces.First(f => f.Kind == FaceKind.Hole))!, StringComparison.Ordinal);
+        Assert.Contains("para baixo", Why(Faces.Faces.First(f => f.Kind == FaceKind.Plane && f.Normal.Z < -0.99))!, StringComparison.Ordinal);
+        Assert.Contains("não arestas", CamJobFromGeometry.Unavailable(JobOpKind.Finish3D, Faces, [Calota], [Faces.Edges[0]], 0)!, StringComparison.Ordinal);
+        Assert.Null(CamJobFromGeometry.Unavailable(JobOpKind.Finish3D, Faces, [Calota, ChanfroDeFora, Face("Fundo Ø40", -10)], [], 0));
+    }
+
+    [Fact]
+    public void Sobra_e_cobrada_so_nas_faces_escolhidas()
+    {
+        CamJob job = F2(0.5, Calota);
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, F1Part.Bank());
+        CamStockCompare compare = CamStockCompare.Create(timeline, job, Peca, out string? problem)!;
+        Assert.Null(problem);
+        CamLeftoverResult after = CamLeftover.Create(timeline, job, compare).After(Acabamento)!;
+        Assert.InRange(after.GougeVolume, 0, 0.5);
+        // o topo da peça e os outros bolsões não são desta operação
+        LeftoverRegion? mine = after.Operations.FirstOrDefault(o => o.Operation == Acabamento);
+        Assert.True(mine is null || (mine.MinX > 6 && mine.MaxX < 48 && mine.MinY > -15 && mine.MaxY < 27), $"{mine}");
+        Assert.True(mine is null || mine.Volume < 350, $"{mine}");
+    }
+
+    [Fact]
+    public void Trocar_as_faces_guarda_no_arquivo_e_volta_ao_mesmo_programa()
+    {
+        CamJob job = F2(1.5, Calota);
+        string first = CamJobBuilder.Build(job, null).Program;
+        MeshFace fundo = Face("Fundo Ø40", -10);
+        Assert.Null(CamJobFromGeometry.Update(job, Acabamento, Faces, [Calota, fundo], [], LoopFilter.All, 0));
+        Assert.NotEqual(first, CamJobBuilder.Build(job, null).Program);
+
+        CamJob again = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
+        again.PartMesh = Peca;
+        Assert.Equal(2, again.Operations[Acabamento].Geometry!.Refs.Count);
+        Assert.Equal(0, CamJobFromGeometry.Reconcile(again, Faces));
+        Assert.Equal(CamJobBuilder.Build(job, null).Program, CamJobBuilder.Build(again, null).Program);
+
+        Assert.Null(CamJobFromGeometry.Update(again, Acabamento, Faces, [Calota], [], LoopFilter.All, 0));
+        Assert.Equal(first, CamJobBuilder.Build(again, null).Program);
+
+        // de um limite para faces e de volta: um de cada vez
+        CamJob limit = F2(1.5);
+        int contour = limit.Operations[Acabamento].ContourIndex;
+        Assert.Null(CamJobFromGeometry.Update(limit, Acabamento, Faces, [Calota], [], LoopFilter.All, 0));
+        Assert.Equal(-1, limit.Operations[Acabamento].ContourIndex);
+        CamOperationSpec back = CamJobFromGeometry.WithListLimit(limit.Operations[Acabamento], contour);
+        Assert.False(CamSurface3D.FacesOnly(back));
+    }
+
+    [Fact]
     public void Sai_em_Fanuc_e_em_Siemens_e_face_nao_achada_nao_gera()
     {
         CamJob job = F2(1.5, Calota);

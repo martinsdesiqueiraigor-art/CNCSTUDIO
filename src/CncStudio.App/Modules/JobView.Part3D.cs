@@ -418,7 +418,8 @@ public partial class JobView
 
     /// <summary>
     /// Menu da face (CAM-FACE-02, como os CAMs de mercado): fundo plano = Faceamento, Bolsão e Desbaste adaptativo; furo = Furação e
-    /// Contorno por dentro; pino e parede reta = Contorno; parede inclinada = Chanfro e Contorno pela base. O que não serve fica
+    /// Contorno por dentro; pino e parede reta = Contorno; parede inclinada = Chanfro e Contorno pela base; superfície curva e chanfro =
+    /// Acabamento 3D, com todas as faces escolhidas (CAM-FACE3D-01). O que não serve fica
     /// apagado, com o motivo do Core.
     /// </summary>
     private void ShowPartMenu(MeshFeatures features, MeshFace face)
@@ -430,7 +431,7 @@ public partial class JobView
         {
             IReadOnlyList<MeshFace> faces = item.Kind == JobOpKind.Drilling
                 ? [.. _partSelection.Select(i => features.Faces[i]).Where(f => f.Kind == FaceKind.Hole)]
-                : [face];
+                : item.Kind == JobOpKind.Finish3D ? SelectedFaces() : [face];
             string? why = CamJobFromGeometry.Unavailable(item.Kind, features, faces, [], PartTopZ, item.Side);
             var mi = new MenuItem { Header = why is null ? item.Label : item.Label + " — " + why, IsEnabled = why is null };
             if (why is not null)
@@ -448,7 +449,7 @@ public partial class JobView
 
     /// <summary>Cria a operação escolhida no menu da face (CAM-FACE-02: também contorno, chanfro e desbaste adaptativo).</summary>
     private void AddFromFace(JobFaceItem item, MeshFace face) =>
-        AddFrom(item, item.Kind == JobOpKind.Drilling ? [.. SelectedFaces().Where(f => f.Kind == FaceKind.Hole)] : [face], []);
+        AddFrom(item, item.Kind == JobOpKind.Drilling ? [.. SelectedFaces().Where(f => f.Kind == FaceKind.Hole)] : item.Kind == JobOpKind.Finish3D ? SelectedFaces() : [face], []);
 
     /// <summary>Cria a operação com as faces e arestas dadas (menu da face e painel Geometria).</summary>
     private void AddFrom(JobFaceItem item, IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges)
@@ -488,6 +489,8 @@ public partial class JobView
             JobOpKind.Contour or JobOpKind.Chamfer => "Topo e fundo lidos da parede no 3D: confira. ",
             _ => "",
         };
-        Errors.Text = "• Operação criada na árvore. " + note + "Digite T, Ø, rotação e avanços. " + CamJobPart.MeshContourNote;
+        Errors.Text = item.Kind == JobOpKind.Finish3D
+            ? "• Acabamento 3D criado nas faces escolhidas, com o Z do fundo lido delas: confira. Escolha a esférica no armário e digite o passo e a tolerância."
+            : "• Operação criada na árvore. " + note + "Digite T, Ø, rotação e avanços. " + CamJobPart.MeshContourNote;
     }
 }
