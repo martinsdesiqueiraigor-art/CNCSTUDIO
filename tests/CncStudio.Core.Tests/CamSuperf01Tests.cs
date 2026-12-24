@@ -140,4 +140,31 @@ public class CamSuperf01Tests
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Parsing.DiagnosticSeverity.Error);
         Assert.Contains(r.Operation!.Warnings, w => w.StartsWith("Passada na superfície depois dos níveis", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Ligar_sem_passo_deixa_incompleta_e_desligar_volta_ao_programa_de_antes()
+    {
+        CamJob job = F2();
+        string before = CamJobJson.ToJson(job);
+        Assert.DoesNotContain("acompanharSuperficie", before);
+        CamOperationSpec original = job.Operations[1];
+        IReadOnlyList<ToolMove> moves = CamSurface3D.Build(job, original).Operation!.Moves;
+
+        CamOperationSpec on = CamSurface3D.WithFollow(original, true);
+        Assert.Equal([CamJobInfo.Surface3DFollowField], CamJobInfo.MissingFields(on));
+
+        // desligada, o campo vazio não conta
+        CamOperationSpec off = CamSurface3D.WithFollow(on, false);
+        Assert.Empty(CamJobInfo.MissingFields(off));
+        Assert.Equal(moves, CamSurface3D.Build(job, off).Operation!.Moves);
+    }
+
+    [Fact]
+    public void A_caixa_e_o_passo_voltam_do_arquivo()
+    {
+        CamJob job = F2(p => p with { FollowSurface = true, FollowStepOver = 1.5 });
+        Surface3DParams back = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!.Operations[1].Surface3D!;
+        Assert.True(back.FollowSurface);
+        Assert.Equal(1.5, back.FollowStepOver);
+    }
 }

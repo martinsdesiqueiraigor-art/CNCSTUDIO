@@ -336,6 +336,16 @@ public partial class JobView
                 {
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+
+                    // CAM-SUPERF-01: passada que segue a superfície depois dos níveis
+                    Section("Passada na superfície");
+                    Check(i, "Acompanhar a superfície depois dos níveis", sf.FollowSurface, CamSurface3D.WithFollow, rebuild: true);
+                    if (sf.FollowSurface)
+                    {
+                        Num(i, CamJobInfo.Surface3DFollowField, "mm", sf.FollowStepOver, (x, v) => x with { Surface3D = x.Surface3D! with { FollowStepOver = v } },
+                            check: v => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null, caption: "Passo lateral");
+                        PropsPanel.Children.Add(new TextBlock { Text = "Tira o que ficou entre um nível e outro. Usa as mesmas sobras. A descida vai no avanço em Z.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                    }
                 }
                 else
                 {

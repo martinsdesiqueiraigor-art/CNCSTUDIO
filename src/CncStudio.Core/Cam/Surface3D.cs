@@ -47,6 +47,13 @@ public static class CamSurface3D
     /// <summary>Distância entre amostras ao longo de cada passada (mm).</summary>
     public const double SampleStep = 0.5;
 
+    /// <summary>CAM-SUPERF-01: liga ou desliga a passada na superfície. Ligada sem passo digitado, a operação fica Incompleta.</summary>
+    public static CamOperationSpec WithFollow(CamOperationSpec s, bool on)
+    {
+        CamOperationSpec next = s with { Surface3D = s.Surface3D! with { FollowSurface = on } };
+        return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
+    }
+
     /// <summary>Forma da ferramenta pelo código do banco; null = não aceita nesta operação (ou não informada).</summary>
     public static CutterShape? ShapeOf(JobOpKind kind, string? type) => (kind, type) switch
     {

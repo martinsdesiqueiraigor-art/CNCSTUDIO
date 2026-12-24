@@ -536,6 +536,13 @@ public static class CamJobJson
                 node["folgaLimite"] = sf.BoundaryOffset;
             }
 
+            // CAM-SUPERF-01: só com a passada ligada
+            if (sf.FollowSurface)
+            {
+                node["acompanharSuperficie"] = true;
+                node["passoSuperficie"] = sf.FollowStepOver;
+            }
+
             o["surface3d"] = node;
         }
 
@@ -970,6 +977,8 @@ public static class CamJobJson
                     CornerRadius = sf["cornerRadius"] is not null ? Num(sf, "cornerRadius") : 0,
                     Containment = sf["contencao"] is not null && Str(sf, "contencao") == "centro" ? BoundaryContainment.Center : BoundaryContainment.Inside,
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
+                    FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
+                    FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
                 },
             };
         }
