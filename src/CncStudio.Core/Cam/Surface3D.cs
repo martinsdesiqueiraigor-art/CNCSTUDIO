@@ -21,6 +21,12 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
 
     /// <summary>CAM-LIMITE3D-01: folga do limite em mm (+ afasta para fora, − para dentro). Campo opcional do arquivo; ausente = 0.</summary>
     public double BoundaryOffset { get; init; }
+
+    /// <summary>CAM-SUPERF-01: no desbaste, uma passada que segue a superfície depois dos níveis. Campo opcional do arquivo; ausente = sem ela.</summary>
+    public bool FollowSurface { get; init; }
+
+    /// <summary>CAM-SUPERF-01: passo lateral dessa passada (mm); só vale com <see cref="FollowSurface"/>. Nasce vazio (nada suposto).</summary>
+    public double FollowStepOver { get; init; }
 }
 
 /// <summary>CAM-LIMITE3D-01: contenção da ferramenta no limite ("Tool containment" do Fusion).</summary>
@@ -100,7 +106,7 @@ public static class CamSurface3D
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep), shape,
+            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null), shape,
                 p.CornerRadius, area, region);
         }
 

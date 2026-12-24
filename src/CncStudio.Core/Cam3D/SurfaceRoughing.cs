@@ -6,8 +6,9 @@ namespace CncStudio.Core.Cam3D;
 /// <summary>
 /// Parâmetros do desbaste: passo lateral, sobra axial (em Z) e radial (nas paredes) deixadas para o acabamento,
 /// e distância entre amostras (mm). O passo em Z vem de <see cref="CamLevels.StepDown"/>.
+/// <paramref name="SurfaceStepOver"/> (CAM-SUPERF-01): passo lateral da passada que segue a superfície depois dos níveis; null = sem ela.
 /// </summary>
-public sealed record RoughParams(double StepOver, double AxialStock = 0.3, double RadialStock = 0.3, double SampleStep = 0.5);
+public sealed record RoughParams(double StepOver, double AxialStock = 0.3, double RadialStock = 0.3, double SampleStep = 0.5, double? SurfaceStepOver = null);
 
 /// <summary>
 /// Desbaste 3D por níveis (planos de Z constante) com fresa de ponta esférica sobre o modelo (STL).
@@ -55,6 +56,11 @@ public static class SurfaceRoughing
         if (p.AxialStock < 0 || p.RadialStock < 0)
         {
             return new OperationResult(null, "As sobras axial e radial não podem ser negativas.");
+        }
+
+        if (p.SurfaceStepOver is { } follow && !(follow > 0 && follow <= tool.Diameter))
+        {
+            return new OperationResult(null, "O passo lateral da passada na superfície precisa ser maior que zero e no máximo o diâmetro da ferramenta.");
         }
 
         if (p.SampleStep <= 0)
@@ -167,6 +173,14 @@ public static class SurfaceRoughing
             {
                 levelCount++;
             }
+        }
+
+        if (p.SurfaceStepOver is { } surfaceStep)
+        {
+            bool cut = SurfaceFollowPass.Append(moves, cutter, region, tool, levels, p, surfaceStep, (x0b, y0b, x1b, y1b));
+            warnings.Add(cut
+                ? $"Passada na superfície depois dos níveis, passo lateral de {surfaceStep:0.##} mm. Ela pode descer a prumo no material, cerca de um passe em Z: confira se a fresa corta no centro."
+                : "Passada na superfície: não ficou material entre os níveis para ela tirar.");
         }
 
         if (moves.Count == 0)
