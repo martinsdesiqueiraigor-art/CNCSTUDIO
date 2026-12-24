@@ -416,6 +416,9 @@ public sealed record JobOpResult(int Index, bool Skipped, OperationResult? Resul
     public bool Ok => Skipped || Result is { Ok: true };
 
     public string? Error => Result?.Error;
+
+    /// <summary>CAM-RESTO3D-01: a sobra que este resto 3D recebeu das operações anteriores.</summary>
+    internal Cam3D.RestArea3D? RestArea { get; init; }
 }
 
 /// <summary>Programa gerado do Job: o texto, as operações geradas, os avisos e os erros (por operação).</summary>
@@ -479,7 +482,7 @@ public static class CamJobBuilder
     public static bool InOrder(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
+        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true } || o.Surface3D is { Rest: not null }));
     }
 
     /// <summary>BANCO-T-01: duas ferramentas diferentes do armário na mesma posição T não cabem no magazine.</summary>
@@ -570,9 +573,16 @@ public static class CamJobBuilder
         string why = (timeline?.Problem ?? "sem bruto por operação").TrimEnd('.');
         List<string> notes = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && x.o.TopFromStock && x.o.PocketParams is not { Rest: true }).Select(x => CamStockStart.KeptNote(x.i, why))];
         // CAM-RESTO-01: sem bruto por operação o resto não gera (o erro diz o motivo)
-        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || x.Error != CamOperations.RestUnavailable ? x
-            : new JobOpResult(x.Index, false, new OperationResult(null, $"{CamOperations.RestUnavailable} Motivo: {why}.")))];
+        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || !WaitsRest(x) ? x
+            : new JobOpResult(x.Index, false, new OperationResult(null, $"{x.Error} Motivo: {why}.")))];
         return (items, notes);
+    }
+
+    /// <summary>Operação de resto (2D ou 3D) sem trajetória só porque o bruto das anteriores ainda não veio.</summary>
+    public static bool WaitsRest(JobOpResult item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Error is { } e && (e.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) || e.StartsWith(CamSurface3D.RestUnavailable, StringComparison.Ordinal));
     }
 
     internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)

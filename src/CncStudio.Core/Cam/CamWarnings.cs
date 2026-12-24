@@ -240,7 +240,7 @@ public static partial class CamWarnings
 
     /// <summary>Desbaste de resto esperando o material das operações anteriores: não é falta, a trajetória ainda vai sair.</summary>
     private static bool WaitsStock(CamWarningInput input, JobOpResult r) =>
-        input.StockPending && r.Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
+        input.StockPending && CamJobBuilder.WaitsRest(r);
 
     /// <summary>Operações ligadas sem trajetória: a simulação para na primeira delas.</summary>
     private static IEnumerable<int> NotGenerated(CamWarningInput input) =>
@@ -517,7 +517,7 @@ public static partial class CamWarnings
     [
         "Desbaste adaptativo: simule antes de rodar", "Bolsão sem ilhas:", "Bolsão com ilhas:", "Bolsão em zigue-zague:",
         "Desbaste por níveis com fresa", "Área em XY = ", "Bruto = prisma do tamanho do modelo", "A descida de cada trecho é vertical sobre material já retirado",
-        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ",
+        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ", Cam3D.SurfaceRest.Prefix,
         "A ferramenta é mais larga que a peça",
     ];
 

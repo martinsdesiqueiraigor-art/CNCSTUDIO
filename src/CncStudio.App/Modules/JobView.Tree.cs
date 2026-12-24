@@ -522,6 +522,7 @@ public partial class JobView
         TreeViewItem notesItem = Detail(notes);
         item.Items.Add(notesItem);
         _drag?.Attach(row.Handle, i);
+        AttachRestMenu(row, i);
         _opViews[i] = new OpView(item, row, notesItem, notes, pathItem);
         row.SetUnapplied(PendingOp == i);
         return item;

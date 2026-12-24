@@ -25,7 +25,7 @@ public sealed record LeftoverRegion(int Operation, double Volume, double Height,
 /// <summary>Sobra depois de uma operação. Verificação, nunca garantia.</summary>
 public sealed class CamLeftoverResult
 {
-    internal CamLeftoverResult(HeightMap grid, LeftoverCell[] cells, float[] floor, IReadOnlyList<LeftoverRegion> operations, IReadOnlyList<int> clean, double outside, CamStockCompareResult compared)
+    internal CamLeftoverResult(HeightMap grid, LeftoverCell[] cells, float[] floor, int[] owner, IReadOnlyList<LeftoverRegion> operations, IReadOnlyList<int> clean, double outside, CamStockCompareResult compared)
     {
         Columns = grid.Columns;
         Rows = grid.Rows;
@@ -35,6 +35,7 @@ public sealed class CamLeftoverResult
         Heights = grid.Heights.ToArray();
         Cells = cells;
         Floor = floor;
+        Owner = owner;
         Operations = operations;
         OutsideVolume = outside;
         Clean = clean;
@@ -59,6 +60,9 @@ public sealed class CamLeftoverResult
     public IReadOnlyList<float> Floor { get; }
 
     public IReadOnlyList<LeftoverCell> Cells { get; }
+
+    /// <summary>Operação dona de cada célula; −1 = nenhuma.</summary>
+    internal int[] Owner { get; }
 
     /// <summary>Uma entrada por operação com sobra, na ordem do trabalho.</summary>
     public IReadOnlyList<LeftoverRegion> Operations { get; }
@@ -121,7 +125,8 @@ public sealed class CamLeftover
             HeightMap grid = timeline.TopView()!;
             float[] now = grid.Heights.ToArray();
             CamOperationSpec s = job.Operations[i];
-            if (s.Face is null)
+            // CAM-RESTO3D-01: o resto 3D corta a sobra de outra operação, e ela continua a dona da área
+            if (s.Face is null && s.Surface3D is not { Rest: not null })
             {
                 bool[] area = s.Kind == JobOpKind.Drilling ? new bool[now.Length] : Area(grid, job, s, compare.Part);
                 for (int k = 0; k < now.Length; k++)
@@ -267,7 +272,7 @@ public sealed class CamLeftover
         }
 
         int[] clean = [.. owner.Where(o => o >= 0 && found[o] is null).Distinct().Order()];
-        return new CamLeftoverResult(map, cells, floor, operations, clean, outside * cellArea, compared);
+        return new CamLeftoverResult(map, cells, floor, owner, operations, clean, outside * cellArea, compared);
     }
 
     /// <summary>Sobremetal que a operação deixa de propósito (parede e fundo). O bolsão comum tira o da parede no último passe.</summary>

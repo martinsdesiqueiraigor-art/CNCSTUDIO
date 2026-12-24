@@ -26,6 +26,7 @@ public partial class JobView
     private void OpenValidar()
     {
         _holePanelOpen = false;
+        CloseRest();
         _validarOpen = true;
         SetTab(1);
         BuildProps();
@@ -147,6 +148,18 @@ public partial class JobView
                 body.Children.Add(button);
             }
 
+            // CAM-RESTO3D-01: a sobra de uma operação 3D leva ao painel das fresas
+            if (LeftoverOf(w) is { } left && CamRest3D.Applies(_job.Operations[left.Operation]))
+            {
+                var rest = new Button { Content = RestButton, FontSize = 11, Padding = new Thickness(6, 1) };
+                rest.Click += (_, _) => OpenRest(left.Operation);
+                var both = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                Control[] links = [.. body.Children.OfType<Button>()];
+                body.Children.RemoveAll(links);
+                both.Children.AddRange([.. links, rest]);
+                body.Children.Add(both);
+            }
+
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
             row.Children.Add(new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = UiKit.Status(kind).Fg, VerticalAlignment = VerticalAlignment.Top });
             Grid.SetColumn(body, 1);
@@ -240,6 +253,7 @@ public partial class JobView
 
     private void ShowInTree(Func<TreeTag, bool> match)
     {
+        CloseRest();
         _validarOpen = false;
         _holePanelOpen = false;
         SetTab(1);
@@ -249,6 +263,7 @@ public partial class JobView
 
     private void GoToCard(string treeKind, Control card)
     {
+        CloseRest();
         _validarOpen = false;
         _holePanelOpen = false;
         GoToTree(t => t.Kind == treeKind);

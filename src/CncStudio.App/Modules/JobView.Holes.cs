@@ -55,6 +55,7 @@ public partial class JobView
             return;
         }
 
+        CloseRest();
         _holePanelOpen = true;
         _holeChecked.Clear();
         for (int g = 0; g < _holeReport!.Groups.Count; g++)

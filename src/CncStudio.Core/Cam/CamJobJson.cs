@@ -543,6 +543,17 @@ public static class CamJobJson
                 node["passoSuperficie"] = sf.FollowStepOver;
             }
 
+            // CAM-RESTO3D-01: o número que liga o resto à operação de origem, nas duas; o resto leva também o mínimo
+            if (sf.RestKey is { } key)
+            {
+                node["chaveResto"] = key;
+            }
+
+            if (sf.Rest is { } rest)
+            {
+                node["resto"] = new JsonObject { ["origem"] = rest.Source, ["minimo"] = rest.MinRest };
+            }
+
             o["surface3d"] = node;
         }
 
@@ -979,6 +990,8 @@ public static class CamJobJson
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                     FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
                     FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
+                    RestKey = OptionalInt(sf, "chaveResto", required: false),
+                    Rest = sf["resto"] is JsonObject rest ? new Rest3DParams((int)Num(rest, "origem"), Num(rest, "minimo")) : null,
                 },
             };
         }

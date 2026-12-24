@@ -96,6 +96,7 @@ public partial class JobView : UserControl
             _holePanelOpen = false;
             if (!_busy)
             {
+                CloseRest();
                 _validarOpen = false; // escolher algo na árvore fecha o Validar
                 ForgetLeftoverJump();
                 AvisosBox.Select(SelectedOp());

@@ -32,12 +32,14 @@ public partial class JobView
     /// <summary>O painel do que está escolhido na árvore; quem chama é o <see cref="BuildProps"/>.</summary>
     private void BuildPanel()
     {
-        if (_limitPick is { } waiting && (SelectedOp() != waiting || _validarOpen || _holePanelOpen))
+        if (_limitPick is { } waiting && (SelectedOp() != waiting || _validarOpen || _holePanelOpen || _restSource is not null))
         {
             EndLimitPick();
         }
 
         _stockSection = null;
+        _restFill = null;
+        _restResult = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
@@ -56,6 +58,14 @@ public partial class JobView
             return;
         }
 
+        // CAM-RESTO3D-01
+        if (_restSource is { } rest && rest < _job.Operations.Count && CamRest3D.Applies(_job.Operations[rest]))
+        {
+            RestPanel(rest);
+            return;
+        }
+
+        CloseRest();
         if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "part" })
         {
             PartProps();
@@ -197,7 +207,8 @@ public partial class JobView
             {
                 // o chanfro tem um passe só: o fundo é o topo menos a profundidade do chanfro
                 Num(i, "Z fundo", "mm", s.Levels.BottomZ, (x, v) => x with { Levels = x.Levels with { BottomZ = v } });
-                if (s.Kind != JobOpKind.Drilling || s.MissingFields.Contains("Passe em Z")) // a furação desce pelo ciclo: não usa o passe
+                if ((s.Kind != JobOpKind.Drilling || s.MissingFields.Contains("Passe em Z")) // a furação desce pelo ciclo: não usa o passe
+                    && s.Surface3D is not { Rest: not null }) // CAM-RESTO3D-01: no resto 3D ele fica na Estratégia
                 {
                     StepField();
                 }
@@ -325,6 +336,12 @@ public partial class JobView
                 Pick(i, "Estratégia", ["Anéis de fora para dentro", "Zigue-zague", "Anéis de dentro para fora", "Espiral", "Adaptativo"], (int)p.Strategy, (x, n) => CamPalette.WithStrategy(x, (PocketStrategy)n), rebuild: true);
                 break;
             case JobOpKind.Rough3D or JobOpKind.Finish3D when s.Surface3D is { } sf:
+                if (sf.Rest is not null)
+                {
+                    RestProps(i, s, sf);
+                    break;
+                }
+
                 // CAM-3D-01: desbaste e acabamento 3D sobre a peça do Trabalho
                 // CAM-LIMITE3D-01: limite de área (contorno do desenho), contenção e folga
                 LimitSection(i, s);

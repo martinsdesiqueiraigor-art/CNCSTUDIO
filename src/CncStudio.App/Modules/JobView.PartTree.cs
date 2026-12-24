@@ -363,6 +363,7 @@ public partial class JobView
             {
                 _validarOpen = false;
                 _holePanelOpen = false;
+                CloseRest();
                 ForgetLeftoverJump();
                 _busy = true;
                 Tree.SelectedItem = row;
