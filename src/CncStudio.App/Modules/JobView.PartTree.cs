@@ -355,7 +355,7 @@ public partial class JobView
     private void ChoiceChanged(PartItem? last, bool fromPart)
     {
         // com mudança à espera, escolher na peça nunca tira a operação do painel
-        bool keepOp = Pending || fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not (JobOpKind.Rough3D or JobOpKind.Finish3D) };
+        bool keepOp = Pending || fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not JobOpKind.Rough3D } or { Kind: JobOpKind.Finish3D };
         if (!keepOp && _partList is not null)
         {
             TreeViewItem? row = last is not null && IsChosen(last) ? Reveal(last) : FirstChosen() is { } other ? Reveal(other) : null;
@@ -519,9 +519,8 @@ public partial class JobView
         MeshFeatures features = _partFeatures!;
         IReadOnlyList<MeshFace> faces = SelectedFaces();
         IReadOnlyList<MeshEdge> edges = SelectedEdges();
-        bool curved = faces.Any(f => _partList!.Item(f) is { Group: PartGroup.CurvesAndChamfers, Name: "Superfície curva" });
-        IEnumerable<JobFaceItem> items = faces.SelectMany(f => FaceMenuRules.ForJob(features, f, PartTopZ).Items).Concat(edges.Count > 0 ? EdgeOperations : [])
-            .Where(i => !curved || i.Kind != JobOpKind.Chamfer).DistinctBy(i => i.Id);
+        List<JobFaceItem> items = faces.SelectMany(f => FaceMenuRules.ForJob(features, f, PartTopZ).Items).Concat(edges.Count > 0 ? EdgeOperations : [])
+            .DistinctBy(i => i.Id).ToList();
         var reasons = new List<string>();
         foreach (JobFaceItem item in items)
         {
@@ -541,9 +540,9 @@ public partial class JobView
             PropsPanel.Children.Add(Note(r));
         }
 
-        if (curved)
+        if (items.Exists(i => i.Kind == JobOpKind.Finish3D))
         {
-            PropsPanel.Children.Add(Note("Para usinar a superfície inteira, use Desbaste 3D e Acabamento 3D em Operações."));
+            PropsPanel.Children.Add(Note("O Acabamento 3D corta só nas faces escolhidas. Para desbastar, use Desbaste 3D em Operações."));
         }
     }
 }

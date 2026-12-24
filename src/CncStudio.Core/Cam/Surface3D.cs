@@ -101,7 +101,18 @@ public static class CamSurface3D
         OperationResult result;
         if (s.Kind == JobOpKind.Finish3D)
         {
-            result = CamSurfaceFinishAdapter.Run(mesh, s, p, region);
+            (bool[]? faces, string? why) = FacesOnly(s) ? ChosenTriangles(mesh, s.Geometry!) : (null, null);
+            if (why is not null)
+            {
+                return new OperationResult(null, why);
+            }
+
+            result = CamSurfaceFinishAdapter.Run(mesh, s, p, region, faces);
+            if (faces is not null && result.Operation is { } cut)
+            {
+                int n = s.Geometry!.Refs.Count;
+                result = result with { Operation = cut with { Warnings = [.. cut.Warnings, $"{FacesWarning}{n} da peça; fora {(n == 1 ? "dela" : "delas")} não corta."] } };
+            }
         }
         else
         {
@@ -127,6 +138,35 @@ public static class CamSurface3D
         }
 
         return result;
+    }
+
+    /// <summary>Começo do texto que diz em quantas faces a operação corta (só explica: é lembrete).</summary>
+    public const string FacesWarning = "Faces escolhidas: ";
+
+    /// <summary>CAM-FACE3D-01: o acabamento 3D corta só nas faces escolhidas da peça (em vez da peça inteira ou de um limite).</summary>
+    public static bool FacesOnly(CamOperationSpec s) =>
+        s is { Kind: JobOpKind.Finish3D, ContourIndex: < 0, Geometry: { Refs.Count: > 0 } geo } && geo.Refs.All(r => r.Kind == GeoKind.Face);
+
+    /// <summary>Faces reconhecidas de cada malha: a análise é a mesma da tela e só é feita uma vez por peça.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TriangleMesh, MeshFeatures> Analyzed = [];
+
+    /// <summary>Um marcador por triângulo da malha: os das faces guardadas na operação; com o motivo, se alguma não é achada.</summary>
+    internal static (bool[]? Faces, string? Error) ChosenTriangles(TriangleMesh mesh, GeoSource source)
+    {
+        MeshFeatures features = Analyzed.GetValue(mesh, m => MeshFeatures.Analyze(m));
+        (IReadOnlyList<MeshFace> found, _, IReadOnlyList<GeoRef> lost) = JobGeometry.Resolve(features, source);
+        if (lost.Count > 0)
+        {
+            return (null, "Acabamento 3D: há face escolhida que não foi achada nesta peça. Escolha as faces de novo.");
+        }
+
+        var chosen = new bool[mesh.TriangleCount];
+        foreach (int t in found.SelectMany(f => f.Triangles))
+        {
+            chosen[t] = true;
+        }
+
+        return (chosen, null);
     }
 
     /// <summary>
@@ -162,6 +202,6 @@ public static class CamSurface3D
 
 internal static class CamSurfaceFinishAdapter
 {
-    public static OperationResult Run(TriangleMesh mesh, CamOperationSpec s, Surface3DParams p, IReadOnlyList<Point2>? region) =>
-        SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep), region);
+    public static OperationResult Run(TriangleMesh mesh, CamOperationSpec s, Surface3DParams p, IReadOnlyList<Point2>? region, IReadOnlyList<bool>? faces) =>
+        SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep), region, faces);
 }

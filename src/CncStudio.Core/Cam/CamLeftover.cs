@@ -81,7 +81,7 @@ public sealed class CamLeftoverResult
 
 /// <summary>
 /// CAM-SOBRA-01: material que uma operação deveria ter tirado e ficou. Conta o que está acima da peça, dentro da área da operação
-/// e acima do fundo digitado nela. Área: o contorno do bolsão, do faceamento ou do limite do 3D (sem limite, a peça toda) e, em todas,
+/// e acima do fundo digitado nela. Área: o contorno do bolsão, do faceamento ou do limite do 3D (sem limite, a peça toda; com faces escolhidas, só elas) e, em todas,
 /// onde a ferramenta cortou. Furação não conta (o cone da broca é normal) e face girada também não (a comparação é vista de cima).
 /// A tolerância é a do <see cref="CamStockCompare"/>: uma célula em altura e de lado. Não é thread-safe, como o <see cref="CamStockTimeline"/>.
 /// </summary>
@@ -303,6 +303,12 @@ public sealed class CamLeftover
             return area;
         }
 
+        if (CamSurface3D.FacesOnly(s))
+        {
+            FillFaces(grid, job, s, area); // CAM-FACE3D-01
+            return area;
+        }
+
         if (s.ContourIndex < 0 || s.ContourIndex >= job.Contours.Count)
         {
             // 3D sem limite: a peça toda
@@ -332,6 +338,43 @@ public sealed class CamLeftover
         }
 
         return area;
+    }
+
+    /// <summary>Marca as células com o centro debaixo das faces escolhidas (vistas de cima).</summary>
+    private static void FillFaces(HeightMap grid, CamJob job, CamOperationSpec s, bool[] area)
+    {
+        if (job.PartMesh is not { } mesh || CamSurface3D.ChosenTriangles(mesh, s.Geometry!).Faces is not { } faces)
+        {
+            return;
+        }
+
+        Point3 zero = CamJobZero.Position(job) ?? default;
+        for (int t = 0; t < faces.Length; t++)
+        {
+            if (!faces[t])
+            {
+                continue;
+            }
+
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(t);
+            double Side(Point3 p, Point3 q, double x, double y) => ((q.X - p.X) * (y - p.Y)) - ((q.Y - p.Y) * (x - p.X));
+            double turn = Side(a, b, c.X, c.Y);
+            if (Math.Abs(turn) < 1e-12)
+            {
+                continue; // em pé: não aparece de cima
+            }
+
+            int Column(double x) => (int)(((x - zero.X - grid.OriginX) / grid.CellSize) - 0.5);
+            int Line(double y) => (int)(((y - zero.Y - grid.OriginY) / grid.CellSize) - 0.5);
+            for (int row = Math.Max(0, Line(Math.Min(a.Y, Math.Min(b.Y, c.Y)))); row <= Math.Min(grid.Rows - 1, Line(Math.Max(a.Y, Math.Max(b.Y, c.Y))) + 1); row++)
+            {
+                for (int column = Math.Max(0, Column(Math.Min(a.X, Math.Min(b.X, c.X)))); column <= Math.Min(grid.Columns - 1, Column(Math.Max(a.X, Math.Max(b.X, c.X))) + 1); column++)
+                {
+                    double x = grid.CellCenterX(column) + zero.X, y = grid.CellCenterY(row) + zero.Y;
+                    area[(row * grid.Columns) + column] |= Side(a, b, x, y) * turn >= 0 && Side(b, c, x, y) * turn >= 0 && Side(c, a, x, y) * turn >= 0;
+                }
+            }
+        }
     }
 
     /// <summary>Marca as células com o centro dentro do contorno, linha por linha.</summary>

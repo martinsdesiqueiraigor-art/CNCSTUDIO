@@ -97,9 +97,55 @@ public static class CamJobFromGeometry
                     return ([job.Operations.Count - 1], null);
                 }
 
+            case JobOpKind.Finish3D:
+                {
+                    // CAM-FACE3D-01: uma operação só, com todas as faces escolhidas
+                    if (FinishError(features, faces, edges) is { } finishWhy)
+                    {
+                        return ([], finishWhy);
+                    }
+
+                    CamOperationSpec spec = ToolBankPick.EmptyTool(CamJobInfo.NewOperation(JobOpKind.Finish3D, side, -1));
+                    job.Operations.Add(spec with
+                    {
+                        Label = "ACABAMENTO 3D",
+                        Geometry = FinishFaces(faces),
+                        Levels = CamJobPart.AboveTop(spec.Levels, modelTopZ) with { BottomZ = ModelBottomZ(JobOpKind.Finish3D, faces)!.Value },
+                    });
+                    return ([job.Operations.Count - 1], null);
+                }
+
             default:
                 return ([], CamPalette.SoonMessage);
         }
+    }
+
+    private static GeoSource FinishFaces(IReadOnlyList<MeshFace> faces) => new([.. faces.Select(JobGeometry.Of)], LoopFilter.All, []);
+
+    /// <summary>CAM-FACE3D-01: por que a escolha não serve ao acabamento 3D (null = serve).</summary>
+    public static string? FinishError(MeshFeatures features, IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges) =>
+        edges.Count > 0 ? "O acabamento 3D usa faces, não arestas."
+        : faces.Count == 0 ? "Escolha no 3D as faces a acabar (Ctrl soma)."
+        : faces.Select(f => FinishError(features, f)).FirstOrDefault(w => w is not null);
+
+    /// <summary>CAM-FACE3D-01: por que a varredura não acaba esta face (null = acaba). Triângulo torto da malha, sozinho, não muda a resposta.</summary>
+    public static string? FinishError(MeshFeatures features, MeshFace face)
+    {
+        double all = 0, up = 0, down = 0;
+        foreach (int t in face.Triangles)
+        {
+            (Point3 a, Point3 b, Point3 c) = features.Mesh.Triangle(t);
+            Point3 n = Rendering.ViewCamera.Cross(b - a, c - a);
+            double area = Math.Sqrt(n.Dot(n));
+            all += area;
+            up += n.Z > WallSection.VerticalNz * area ? area : 0;
+            down += n.Z < -WallSection.VerticalNz * area ? area : 0;
+        }
+
+        return face.Kind == FaceKind.Hole ? "Parede de furo não se acaba com varredura 3D: use Furação ou Contorno."
+            : up > 0.01 * all ? null
+            : down > 0.01 * all ? "Esta face olha para baixo: a esférica não chega nela por cima."
+            : "Esta parede está em pé, e a varredura não acaba parede vertical: use Contorno.";
     }
 
     /// <summary>CAM-FACE-02: a parede inclinada única da seleção que vira chanfro (ou o motivo de não virar).</summary>
@@ -148,6 +194,8 @@ public static class CamJobFromGeometry
                 return faces.Count == 0 ? "Selecione no 3D a face a aplainar." : faces.Select(f => FacingError(features, f)).FirstOrDefault(w => w is not null);
             case JobOpKind.Chamfer:
                 return ChamferWall(features, faces).Why;
+            case JobOpKind.Finish3D:
+                return FinishError(features, faces, edges);
             case JobOpKind.Drilling:
                 if (faces.Count == 0)
                 {
@@ -691,6 +739,14 @@ public static class CamJobFromGeometry
                     return null;
                 }
 
+            case JobOpKind.Finish3D:
+                if (FinishError(features, faces, edges) is { } finishWhy)
+                {
+                    return finishWhy;
+                }
+
+                job.Operations[index] = spec with { ContourIndex = -1, Geometry = FinishFaces(faces) };
+                return null;
             default:
                 return CamPalette.SoonMessage;
         }
@@ -763,6 +819,7 @@ public static class CamJobFromGeometry
     {
         JobOpKind.Pocket or JobOpKind.Facing when faces.Count == 1 => Math.Round(faces[0].Center.Z, 3),
         JobOpKind.Drilling when faces.Count > 0 && faces.Max(f => f.Box.Min.Z) - faces.Min(f => f.Box.Min.Z) <= 0.01 => Math.Round(faces.Min(f => f.Box.Min.Z), 3),
+        JobOpKind.Finish3D when faces.Count > 0 => Math.Round(faces.Min(f => f.Box.Min.Z), 3),
         _ => null,
     };
 }

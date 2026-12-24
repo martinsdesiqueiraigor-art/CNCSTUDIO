@@ -84,6 +84,143 @@ public sealed class DropCutter : ITipCutter
         return double.IsNegativeInfinity(best) ? null : best - _r;
     }
 
+    /// <summary>
+    /// CAM-FACE3D-01: como a esfera encosta na peça em (x, y): a altura da ponta, se o contato é numa das faces escolhidas (um marcador por
+    /// triângulo) e o Z do ponto de contato. Na aresta entre a face escolhida e a vizinha, só conta enquanto a esfera ainda está de lado
+    /// inteiro na face: rolar por cima da borda já é fora dela. Null se nenhum triângulo escolhido fica por perto.
+    /// </summary>
+    public (double Tip, bool OnFaces, double ContactZ)? Contact(double x, double y, IReadOnlyList<bool> faces)
+    {
+        if (!Near(faces, x, y) || TipHeight(x, y) is not { } tip)
+        {
+            return null;
+        }
+
+        var center = new Point3(x, y, tip + _r);
+        bool onFace = false, outside = false;
+        int touching = 0;
+        double contact = double.PositiveInfinity;
+        var seen = new HashSet<int>();
+        for (int row = Row(y - _r); row <= Row(y + _r); row++)
+        {
+            for (int col = Col(x - _r); col <= Col(x + _r); col++)
+            {
+                foreach (int t in _grid[(row * _cols) + col] ?? [])
+                {
+                    if (!seen.Add(t))
+                    {
+                        continue;
+                    }
+
+                    (Point3 a, Point3 b, Point3 c) = _mesh.Triangle(t);
+                    Point3 n = Cross(b - a, c - a);
+                    double size = Math.Sqrt(n.Dot(n));
+                    if (size < 1e-12)
+                    {
+                        continue;
+                    }
+
+                    Point3 arm = center - Closest(a, b, c, center);
+                    if (Math.Sqrt(arm.Dot(arm)) > _r + ContactTolerance)
+                    {
+                        continue;
+                    }
+
+                    if (!faces[t])
+                    {
+                        outside = true;
+                        continue;
+                    }
+
+                    touching++;
+                    contact = Math.Min(contact, center.Z - arm.Z);
+                    onFace |= Math.Abs(arm.Dot(n)) / size >= _r - FaceTolerance;
+                }
+            }
+        }
+
+        // entre dois triângulos escolhidos (a superfície curva é facetada) a esfera pode apoiar na aresta deles
+        return (tip, onFace || (touching > 1 && !outside), contact);
+    }
+
+    /// <summary>Células da grade com alguma face escolhida: longe delas nem vale fazer a conta.</summary>
+    private (IReadOnlyList<bool>? Faces, bool[] Cells) _chosen = (null, []);
+
+    private bool Near(IReadOnlyList<bool> faces, double x, double y)
+    {
+        if (!ReferenceEquals(_chosen.Faces, faces))
+        {
+            _chosen = (faces, [.. _grid.Select(list => list is not null && list.Exists(t => faces[t]))]);
+        }
+
+        for (int row = Row(y - _r); row <= Row(y + _r); row++)
+        {
+            for (int col = Col(x - _r); col <= Col(x + _r); col++)
+            {
+                if (_chosen.Cells[(row * _cols) + col])
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Folga para dizer que a esfera toca o triângulo (mm).</summary>
+    private const double ContactTolerance = 1e-6;
+
+    /// <summary>Folga para dizer que ela está de lado inteiro na face, e não rolando na borda (mm).</summary>
+    private const double FaceTolerance = 1e-3;
+
+    /// <summary>Ponto do triângulo mais perto de p.</summary>
+    private static Point3 Closest(Point3 a, Point3 b, Point3 c, Point3 p)
+    {
+        Point3 ab = b - a, ac = c - a, ap = p - a;
+        double d1 = ab.Dot(ap), d2 = ac.Dot(ap);
+        if (d1 <= 0 && d2 <= 0)
+        {
+            return a;
+        }
+
+        Point3 bp = p - b;
+        double d3 = ab.Dot(bp), d4 = ac.Dot(bp);
+        if (d3 >= 0 && d4 <= d3)
+        {
+            return b;
+        }
+
+        double vc = (d1 * d4) - (d3 * d2);
+        if (vc <= 0 && d1 >= 0 && d3 <= 0)
+        {
+            return Along(a, ab, d1 / (d1 - d3));
+        }
+
+        Point3 cp = p - c;
+        double d5 = ab.Dot(cp), d6 = ac.Dot(cp);
+        if (d6 >= 0 && d5 <= d6)
+        {
+            return c;
+        }
+
+        double vb = (d5 * d2) - (d1 * d6);
+        if (vb <= 0 && d2 >= 0 && d6 <= 0)
+        {
+            return Along(a, ac, d2 / (d2 - d6));
+        }
+
+        double va = (d3 * d6) - (d5 * d4);
+        if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+        {
+            return Along(b, c - b, (d4 - d3) / (d4 - d3 + (d5 - d6)));
+        }
+
+        double sum = va + vb + vc;
+        return Along(Along(a, ab, vb / sum), ac, vc / sum);
+    }
+
+    private static Point3 Along(Point3 p, Point3 v, double t) => new(p.X + (v.X * t), p.Y + (v.Y * t), p.Z + (v.Z * t));
+
     /// <summary>Altura do centro da esfera que encosta no triângulo (−∞ se ele não limita nesse ponto).</summary>
     private double CenterHeight(int index, double x, double y)
     {
