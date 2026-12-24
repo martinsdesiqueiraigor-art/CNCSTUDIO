@@ -478,14 +478,6 @@ public partial class JobView : UserControl
     private string? _partFoundBeside;
 
     /// <summary>
-    /// CAM-ACHADOS-03: avisos fixos da peça no console (o canal de mensagens é limpo a cada refazer, então o que tem de ficar vai
-    /// aqui): Info da peça achada ao lado do trabalho (até salvar) e Conferir da peça em STL.
-    /// </summary>
-    private (IReadOnlyList<string> Checks, IReadOnlyList<string> Infos) PartNotes() =>
-        (_job.PartStep is { } p && CamJobPart.IsStl(p.Path) ? [CamJobPart.StlUnitNote] : [],
-         _partFoundBeside is { } found && _job.PartStep?.Path == found ? [$"Peça achada ao lado do trabalho: {found}. Salve o trabalho para guardar o caminho novo."] : []);
-
-    /// <summary>
     /// CAM-ACHADOS-02: o perfil da máquina mudou (escolhido ou editado): refaz o trabalho aberto na hora (nó Máquina, programa e bruto
     /// por operação), como ao reabrir.
     /// </summary>
@@ -782,33 +774,6 @@ public partial class JobView : UserControl
     /// <summary>Mensagens de andamento e de erro: vão para o console de avisos (UI-PRO-P2), com a escrita de antes.</summary>
     private AvisosConsole.MessageChannel Errors => AvisosBox.Messages;
 
-    // Avisos do programa e de T em conflito com o banco ativo (UX-04h B2: só avisa; o trabalho usa a cópia dele)
-    private void ShowWarnings()
-    {
-        ToolBank? bank = ActiveBank;
-        IEnumerable<string> conflicts = _job.Operations.Where(o => o.Enabled).Select(o => ToolBankPick.Conflict(o, bank)).OfType<string>();
-        // CAM-AR-01b: avisos de "começar no material" vão como Conferir
-        IEnumerable<string> start = _build.Warnings.Where(IsStartNote);
-        string stockCheck = UsesStockStart
-            ? "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Operações em \"começar no material\" e o desbaste de resto usam este bruto no G-code."
-            : StockStepsCheck;
-        IEnumerable<string> checks = _stockOn && _job.Operations.Count > 0 ? [.. conflicts, stockCheck, .. CompareChecks()] : conflicts;
-        // CAM-ADAPT-01c: passe em Z × comprimento de corte da fresa no banco (erro trava o programa; sem o dado, Conferir)
-        List<(string? Error, string? Check)> depth = AdaptiveDepths();
-        // CAM-RESTO-01: o resumo do resto só informa
-        (IReadOnlyList<string> partChecks, IReadOnlyList<string> partInfos) = PartNotes();
-        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)),
-            [.. partChecks, .. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
-            [.. partInfos, .. _build.Warnings.Where(IsRestInfo)]);
-        // CAM-RAPIDO-01: rápido (G0) no material que as operações anteriores deixaram (Erro, sem travar, como o gouge)
-        IReadOnlyList<string> rapids = _stockOn && !_stockBusy && _stockTimeline is { } tl ? tl.RapidNotes : [];
-        AvisosBox.SetDerivedErrors([.. CompareErrors(), .. rapids, .. depth.Select(d => d.Error).OfType<string>()]);
-        ShowOpNotes();
-    }
-
-    /// <summary>CAM-RESTO-01: resumo do desbaste de resto, só informação.</summary>
-    private static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
-
     private void Refresh(int? op = null, bool keep = false, bool props = true, int? group = null)
     {
         int? keepGroup = keep ? SelectedGroup() : group;
@@ -842,6 +807,7 @@ public partial class JobView : UserControl
             BuildProps();
         }
 
+        _stockBusy = (_stockOn || UsesStockStart) && _job.Operations.Count > 0; // o bruto de antes não vale para o trabalho mudado (StartStock refaz)
         Errors.Text = ""; // os erros de geração ficam na barra inferior (clicáveis); aqui só os avisos ao abrir arquivo
         ShowBuildOutput();
         StartTimes();

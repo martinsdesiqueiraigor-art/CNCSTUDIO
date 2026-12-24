@@ -24,7 +24,17 @@ public static partial class CamWarnings
         }
 
         Rapids(input, list, NotChecked);
-        Gouge(input, list, NotChecked);
+        bool compared = input.Compare?.Any(c => c.Verdict is not (CamStockVerdict.NoState or CamStockVerdict.Disabled)) == true;
+        bool together = !compared && incomplete.Length == 0 && input.Leftover is { End: null }; // sem peça 3D: uma linha só para os dois
+        if (compared)
+        {
+            Gouge(input.Compare!, list, NotChecked);
+        }
+        else if (!together)
+        {
+            NotChecked("Peça × bruto: não conferido");
+        }
+
         Holder(input, list, NotChecked);
         if (incomplete.Length > 0)
         {
@@ -32,7 +42,7 @@ public static partial class CamWarnings
         }
         else if (input.Leftover is { } leftover)
         {
-            Leftover(input.Job, leftover, list, NotChecked);
+            Leftover(input.Job, leftover, list, NotChecked, together);
         }
 
         if (skipped && input.Job.Operations.Any(o => o.Enabled) && !input.Calculating)
@@ -101,14 +111,8 @@ public static partial class CamWarnings
         return found;
     }
 
-    private static void Gouge(CamWarningInput input, List<CamWarning> list, Action<string> notChecked)
+    private static void Gouge(IReadOnlyList<CamStockCompareSummary> compare, List<CamWarning> list, Action<string> notChecked)
     {
-        if (input.Compare is not { } compare || compare.All(c => c.Verdict is CamStockVerdict.NoState or CamStockVerdict.Disabled))
-        {
-            notChecked("Peça × bruto: não conferido");
-            return;
-        }
-
         IReadOnlyDictionary<int, double> cut = GougeByOperation(compare);
         foreach ((int index, double volume) in cut)
         {
@@ -181,12 +185,12 @@ public static partial class CamWarnings
 
     // ---------------------------------------------------------------- sobra (CAM-SOBRA-01)
 
-    private static void Leftover(CamJob job, CamLeftoverCheck check, List<CamWarning> list, Action<string> notChecked)
+    private static void Leftover(CamJob job, CamLeftoverCheck check, List<CamWarning> list, Action<string> notChecked, bool withGouge)
     {
         void Add(CamWarningLevel level, string text, string target = CamJobValidation.LeftoverNote) => list.Add(new CamWarning(level, text, target));
         if (check.End is not { } end)
         {
-            notChecked($"Sobra: não conferida{(check.Problem is { Length: > 0 } why ? $" ({CamWarning.LowerFirst(why).TrimEnd('.')})" : "")}");
+            notChecked($"{(withGouge ? "Sobra e corte além da peça: não conferidos" : "Sobra: não conferida")}{(check.Problem is { Length: > 0 } why ? $" ({CamWarning.LowerFirst(why).TrimEnd('.')})" : "")}");
             return;
         }
 

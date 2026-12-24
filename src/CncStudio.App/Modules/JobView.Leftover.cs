@@ -114,7 +114,9 @@ public partial class JobView
 
     private CamLeftoverCheck LeftoverCheck() => CompareUnavailable() is { } why
         ? new CamLeftoverCheck(null, why)
-        : _stockBusy || _leftover is null
+        : !_stockBusy && _stockProblem is { } problem
+            ? new CamLeftoverCheck(null, "Bruto por operação não calculado: " + problem)
+        : FreshTimeline is null || _leftover is null
             ? new CamLeftoverCheck(null, "O bruto por operação ainda não terminou de calcular")
             : new CamLeftoverCheck(_leftover.End, null, _leftover.TopOnly);
 
@@ -169,6 +171,7 @@ public partial class JobView
                 // refeito depois do evento: o painel some com o campo que ainda está perdendo o foco
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
+                    ShowWarnings(); // muda o que é para conferir em todo lugar
                     if (_validarOpen)
                     {
                         BuildProps();

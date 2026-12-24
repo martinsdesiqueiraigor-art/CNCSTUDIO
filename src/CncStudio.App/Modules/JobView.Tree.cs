@@ -552,7 +552,7 @@ public partial class JobView
         (string? error, string? check) = CamJobInfo.AdaptiveDepth(i, s, bank);
         Warn("bad", error);
         Warn("pending", check);
-        foreach (string w in (built?.Result?.Operation?.Warnings ?? []).Where(w => !IsStartNote(w) && !IsRestInfo(w)))
+        foreach (string w in (built?.Result?.Operation?.Warnings ?? []).Where(w => !IsStartNote(w) && !w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal)))
         {
             Warn("pending", w);
         }

@@ -18,9 +18,6 @@ namespace CncStudio.App.Modules;
 /// </summary>
 public partial class JobView
 {
-    /// <summary>Aviso fixo no console enquanto o bruto por operação está ligado.</summary>
-    internal const string StockStepsCheck = "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Nada vai para o arquivo nem para o G-code.";
-
     private CamStockTimeline? _stockTimeline;
     private CancellationTokenSource? _stockCancel;
     private int _stockVersion;
@@ -257,6 +254,7 @@ public partial class JobView
     /// <summary>Selos, seção das propriedades e rodapé depois de um cálculo (sem refazer a árvore).</summary>
     private void ShowStockStates()
     {
+        ShowWarnings();
         // FRESA-VALIDAR-01: o comparativo terminou (ou foi esquecido): o painel Validar aberto se refaz
         if (_validarOpen && !_stockBusy)
         {
@@ -273,7 +271,6 @@ public partial class JobView
         PaintStartChips();
         FillStartSection();
         UpdateStockStatus();
-        ShowWarnings();
         SyncCompareToggle();
     }
 

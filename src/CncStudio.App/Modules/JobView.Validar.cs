@@ -18,12 +18,6 @@ public partial class JobView
     /// <summary>O painel direito mostra o Validar (botão da faixa) até a árvore mudar de seleção.</summary>
     private bool _validarOpen;
 
-    /// <summary>Programa já simulado e os G00 achados: o painel é refeito várias vezes e a simulação não precisa repetir.</summary>
-    private (string Program, IReadOnlyList<int>? Lines)? _rapids;
-
-    /// <summary>Último resultado do porta, do mesmo bruto e do mesmo banco.</summary>
-    private (CamStockTimeline Timeline, ToolBank? Bank, IReadOnlyList<CamHolderResult> Results)? _holder;
-
     private static readonly CamPaletteGroup ConferirGroup = new("conferir", "Conferir", true,
         [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e G00 no material. Não trava nada."),
          CamPaletteItem.File(CamSheetFile.ActionId, "Folha de setup", "folha", CamSheetFile.ActionId, CamSheetFile.Hint)]);
@@ -58,8 +52,7 @@ public partial class JobView
         PropsPanel.Children.Add(close);
     }
 
-    private IReadOnlyList<LatheCheckItem> ValidarItems() => CamJobValidation.Check(_job, MachineSource?.Invoke(), ActiveBank, _build,
-        _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder(), LeftoverCheck());
+    private IReadOnlyList<LatheCheckItem> ValidarItems() => CamJobValidation.Lines(_warnings);
 
     /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>
     private async Task OpenSetupSheet()
@@ -75,39 +68,10 @@ public partial class JobView
         bool siemens = _job.Dialect == CamDialect.Siemens;
         Errors.Text = "• Montando a folha de setup…";
         Dictionary<int, TimeSpan?> times = await Task.Run(() => CamOpTimes.Estimate(program, ops, siemens, false));
-        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, ValidarItems(), DateTime.Now), _job.Name);
-    }
-
-    /// <summary>CAM-SUPORTE-01: sobre o bruto por operação que a tela já calculou; sem ele, "não conferido".</summary>
-    private IReadOnlyList<CamHolderResult>? Holder()
-    {
-        if (_stockBusy || _stockTimeline is not { } timeline)
-        {
-            return null;
-        }
-
-        ToolBank? bank = ActiveBank;
-        if (_holder is not { } done || !ReferenceEquals(done.Timeline, timeline) || !ReferenceEquals(done.Bank, bank))
-        {
-            _holder = done = (timeline, bank, timeline.CheckHolder(_job, bank));
-        }
-
-        return done.Results;
-    }
-
-    private IReadOnlyList<int>? Rapids()
-    {
-        if (!_build.Ok || _build.Program.Length == 0)
-        {
-            return null;
-        }
-
-        if (_rapids is not { } done || done.Program != _build.Program)
-        {
-            _rapids = done = (_build.Program, CamJobValidation.RapidsInStock(_build.Program, _job.Dialect));
-        }
-
-        return done.Lines;
+        await _checksTask; // a folha não sai com a conferência pela metade
+        // CAM-AVISOS-01: a mesma lista da tela, sem os lembretes (só explicam o programa)
+        IReadOnlyList<LatheCheckItem> lines = CamJobValidation.Lines(_warnings.Where(w => w.Level != CamWarningLevel.Reminder));
+        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, lines, DateTime.Now), _job.Name);
     }
 
     /// <summary>Aonde "Ir ao campo" leva: o mesmo lugar da pendência correspondente na barra.</summary>

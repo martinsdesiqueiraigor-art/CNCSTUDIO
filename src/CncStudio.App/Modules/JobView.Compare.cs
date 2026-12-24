@@ -13,7 +13,7 @@ namespace CncStudio.App.Modules;
 
 /// <summary>
 /// CAM-STOCK-03b: peça × bruto na tela. O Core (<see cref="CamStockCompare"/>) compara o bruto simulado com a peça STEP fora da tela;
-/// aqui ficam as cores no 3D (gouge vermelho; a sobra fica em "Ver sobra", CAM-SOBRA-01), o selo de cada operação, a aba Verificação, o erro no console e a chave.
+/// aqui ficam as cores no 3D (gouge vermelho; a sobra fica em "Ver sobra", CAM-SOBRA-01), o selo de cada operação, a aba Verificação e a chave.
 /// Só mostra: nada vai para o arquivo nem para o G-code. Verificação indicativa, nunca garantia.
 /// </summary>
 public partial class JobView
@@ -139,36 +139,6 @@ public partial class JobView
             CamStockVerdict.Ok => ("ok", "ok", "Dentro da tolerância da peça (indicativo)."),
             _ => null,
         };
-    }
-
-    /// <summary>Uma linha de erro por operação com gouge, para o console (nível Erro).</summary>
-    private IEnumerable<string> CompareErrors()
-    {
-        if (!_compareOn || _compareSummary is not { } list)
-        {
-            yield break;
-        }
-
-        foreach (CamStockCompareSummary s in list.Where(x => x.Verdict == CamStockVerdict.Gouge))
-        {
-            string name = s.Index < _job.Operations.Count ? CamJobInfo.OpTitle(s.Index, _job.Operations[s.Index]) : $"Operação {s.Index + 1}";
-            yield return $"Gouge na operação {name}: cortou {Cm3(s.GougeVolume)} além da peça (verificação indicativa, confira na simulação).";
-        }
-    }
-
-    /// <summary>CAM-ACHADOS-02: uma linha por operação com gouge desprezível, para o console (nível Conferir).</summary>
-    private IEnumerable<string> CompareChecks()
-    {
-        if (!_compareOn || _compareSummary is not { } list)
-        {
-            yield break;
-        }
-
-        foreach (CamStockCompareSummary s in list.Where(x => x.Verdict == CamStockVerdict.SmallGouge))
-        {
-            string name = s.Index < _job.Operations.Count ? CamJobInfo.OpTitle(s.Index, _job.Operations[s.Index]) : $"Operação {s.Index + 1}";
-            yield return $"Gouge pequeno na operação {name}: {Mm3(s.GougeVolume)} além da peça (diferença de malha ou de grade): confira na simulação.";
-        }
     }
 
     private static string Mm3(double mm3) => mm3.ToString("0.##", Br) + " mm³";
