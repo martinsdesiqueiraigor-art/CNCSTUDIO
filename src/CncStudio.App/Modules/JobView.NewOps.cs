@@ -52,6 +52,12 @@ public partial class JobView
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Valores iniciais", FontSize = 18, FontWeight = FontWeight.Bold });
         PropsPanel.Children.Add(Note("Toda operação nova começa com estes valores. Campo vazio nasce vazio e pendente. As que já existem não mudam."));
+        // CAM-LOTE-01: Z seguro e Z de aproximação são medidos do topo; sem ele, a operação nova espera
+        TextBlock noTop = Note("Sem o Z topo, Z seguro e Z de aproximação só entram na operação quando o topo dela for digitado ou lido da peça.");
+        noTop.Foreground = CamColors.PendingBrush;
+        var heights = new Dictionary<string, TextBox>();
+        void ShowNoTop() => noTop.IsVisible = string.IsNullOrWhiteSpace(heights["top"].Text)
+            && !(string.IsNullOrWhiteSpace(heights["safe"].Text) && string.IsNullOrWhiteSpace(heights["clearance"].Text));
         string section = "";
         foreach (CamNewOpValues.Item item in CamNewOpValues.Items)
         {
@@ -67,6 +73,20 @@ public partial class JobView
             var box = new TextBox { Text = _newOpsTyped?.GetValueOrDefault(item.Key) ?? saved, MinHeight = 26, Watermark = "vazio" };
             (Grid field, Action<string?> dash) = CamShell.DashedField(box);
             PropsPanel.Children.Add(Row(item.Name, field, item.Unit, out TextBlock side));
+            if (item.Key is "safe" or "clearance" or "top")
+            {
+                heights[item.Key] = box;
+                if (heights.Count == 3)
+                {
+                    PropsPanel.Children.Add(noTop);
+                    ShowNoTop();
+                    foreach (TextBox h in heights.Values)
+                    {
+                        h.TextChanged += (_, _) => ShowNoTop();
+                    }
+                }
+            }
+
             Action<string?> mark = SideMark(box, side, item.Unit);
             string label = item.Section + "/" + item.Name; // o mesmo nome se repete entre as seções
             _fieldBoxes[label] = ("", box);

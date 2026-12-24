@@ -185,7 +185,14 @@ public partial class JobView
             In("alturas");
             Num(i, "Z seguro (rápido)", "mm", s.Levels.SafeZ, (x, v) => x with { Levels = x.Levels with { SafeZ = v } });
             Num(i, "Z de aproximação", "mm", s.Levels.ClearanceZ, (x, v) => x with { Levels = x.Levels with { ClearanceZ = v } });
-            Num(i, "Z topo da peça", "mm", s.Levels.TopZ, (x, v) => x with { Levels = x.Levels with { TopZ = v } });
+            // CAM-LOTE-01: as alturas dos valores iniciais são medidas do topo: entram quando ele é digitado
+            bool waitsTop = _job.NewOpValues.WaitsTop(_job.Operations[i]);
+            Num(i, CamNewOpValues.TopField, "mm", s.Levels.TopZ, (x, v) => _job.NewOpValues.WithTop(_job.Operations[i], x, v), rebuild: waitsTop);
+            if (waitsTop && s.MissingFields.Contains(CamNewOpValues.TopField))
+            {
+                PropsPanel.Children.Add(UiKit.StatusNote($"Digite o Z topo: {_job.NewOpValues.AboveTopText()} dos valores iniciais entram junto.", "pending"));
+            }
+
             if (s.Kind != JobOpKind.Chamfer)
             {
                 // o chanfro tem um passe só: o fundo é o topo menos a profundidade do chanfro

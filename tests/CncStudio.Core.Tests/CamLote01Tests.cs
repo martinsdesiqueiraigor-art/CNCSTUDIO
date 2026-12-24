@@ -38,4 +38,43 @@ public class CamLote01Tests
         Assert.Equal(2, side.Length);
         Assert.All(side, f => Assert.Contains("contrassaída", WallSection.Of(F1, f).Why, StringComparison.Ordinal));
     }
+
+    // ---------------------------------------------------------------- valores iniciais sem o Z topo
+
+    private static readonly CamNewOpValues SemTopo = new() { Safe = 30, Clearance = 3 };
+
+    private static CamOperationSpec Digita(CamOperationSpec applied, CamOperationSpec now, double top) =>
+        CamJobInfo.SetFieldState(SemTopo.WithTop(applied, now, top), CamNewOpValues.TopField, false, false);
+
+    [Fact]
+    public void Digitar_o_topo_traz_as_alturas_dos_valores_iniciais_e_corrigir_o_topo_corrige_as_duas()
+    {
+        CamOperationSpec nova = SemTopo.Start(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Outside, 0));
+        Assert.True(SemTopo.WaitsTop(nova));
+        Assert.Contains(CamNewOpValues.SafeField, nova.MissingFields);
+
+        CamOperationSpec s = Digita(nova, nova, 5);
+        Assert.Equal((35, 8, 5), (s.Levels.SafeZ, s.Levels.ClearanceZ, s.Levels.TopZ));
+        Assert.False(SemTopo.WaitsTop(s));
+        Assert.DoesNotContain(CamNewOpValues.SafeField, s.MissingFields);
+        s = Digita(nova, s, 0); // ainda sem o OK
+        Assert.Equal((30, 3, 0), (s.Levels.SafeZ, s.Levels.ClearanceZ, s.Levels.TopZ));
+
+        // depois do OK, mudar o topo não mexe mais nas alturas
+        CamOperationSpec depois = Digita(s, s, 10);
+        Assert.Equal((30, 3, 10), (depois.Levels.SafeZ, depois.Levels.ClearanceZ, depois.Levels.TopZ));
+    }
+
+    [Fact]
+    public void Altura_digitada_na_operacao_ganha_e_sem_valor_inicial_nada_entra()
+    {
+        CamOperationSpec nova = SemTopo.Start(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Outside, 0));
+        CamOperationSpec digitada = CamJobInfo.SetFieldState(nova with { Levels = nova.Levels with { SafeZ = 12 } }, CamNewOpValues.SafeField, false, false);
+        CamOperationSpec s = Digita(nova, digitada, 0);
+        Assert.Equal((12, 3), (s.Levels.SafeZ, s.Levels.ClearanceZ));
+
+        s = CamNewOpValues.Empty.WithTop(nova, nova, 0);
+        Assert.Contains(CamNewOpValues.SafeField, s.MissingFields);
+        Assert.False(CamNewOpValues.Empty.WaitsTop(nova));
+    }
 }

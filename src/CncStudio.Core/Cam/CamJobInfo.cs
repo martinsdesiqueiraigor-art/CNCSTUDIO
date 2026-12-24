@@ -7,7 +7,7 @@ public static class CamJobInfo
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
-    private static string N(double v) => v.ToString("0.##", Br);
+    internal static string N(double v) => v.ToString("0.##", Br);
 
     /// <summary>Tipos que o usuário pode criar na árvore (nome mostrado, tipo e lado do contorno quando houver).</summary>
     public static readonly IReadOnlyList<(string Name, JobOpKind Kind, ContourSide Side)> NewKinds =
