@@ -48,6 +48,7 @@ public partial class JobView
         _partMesh = null;
         _partFeatures = null;
         _partList = null;
+        EndLimitPick();
         _job.PartMesh = null; // CAM-3D-01
         ForgetHoles();
         _partSelection.Clear();
@@ -335,7 +336,11 @@ public partial class JobView
     {
         // a operação pinta a região de onde tirou material; a linha de geometria (ou o bruto por operação desligado) pinta a face ou a aresta
         uint color = OpColor(SelectedOp() ?? 0);
-        if (SelectedGeometry() is null && SelectedRegion() is { } region)
+        if (_limitPick is not null)
+        {
+            Scene3D.SetOperation([], [], color); // escolhendo o limite: só a peça e as arestas que servem
+        }
+        else if (SelectedGeometry() is null && SelectedRegion() is { } region)
         {
             Scene3D.SetOperation([], [], color, region, CamJobZero.Position(_job) ?? default, _region!.Value.Volume);
         }
@@ -349,7 +354,7 @@ public partial class JobView
             int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
             // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
-            Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops()]);
+            Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops(), .. LimitEdges()]);
         }
         else
         {
@@ -368,6 +373,12 @@ public partial class JobView
 
         (MeshFace? face, MeshEdge? edge) = features.Pick(e.Origin, e.Direction, e.Tolerance);
         PartItem? clicked = ItemOf(face, edge);
+        if (_limitPick is not null)
+        {
+            PickLimit(clicked is null ? [] : [clicked]);
+            return;
+        }
+
         if (!e.Additive)
         {
             bool same = (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id))

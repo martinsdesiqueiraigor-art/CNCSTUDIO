@@ -49,6 +49,78 @@ public class CamGeom01Tests
         Assert.All(Lista.Rows, r => Assert.DoesNotContain("−0 ", r.ZText + " ", StringComparison.Ordinal));
     }
 
+    private static readonly MeshFeatures NoLugar = MeshFeatures.Analyze(F1Part.Mesh);
+
+    private static MeshEdge Circulo40() =>
+        NoLugar.Edges.Where(e => e.Kind == EdgeKind.Circle && Math.Abs(e.Diameter - 40) < 0.05).MaxBy(e => e.Center.Z)!;
+
+    private static CamJob Trabalho()
+    {
+        CamJob job = CamJobJson.FromJson(F1Part.Read("F1.casillas-job")).Job!;
+        job.PartMesh = F1Part.Mesh;
+        return job;
+    }
+
+    private const int Desbaste3D = 6;
+
+    [Fact]
+    public void Limite_pela_aresta_da_o_mesmo_programa_que_o_circulo_da_lista()
+    {
+        // F2: desbaste e acabamento da calota com o círculo Ø40 da lista como limite
+        CamJob list = CalotaF2(), edge = CalotaF2();
+        Assert.All([0, 1], i => Assert.Null(CamJobFromGeometry.SetLimit(edge, i, Circulo40())));
+        JobBuild a = CamJobBuilder.Build(list, null), b = CamJobBuilder.Build(edge, null);
+        Assert.True(a.Ok && b.Ok, string.Join("; ", a.Errors.Concat(b.Errors)));
+        Assert.Equal(a.Program, b.Program);
+        Assert.All(b.Operations, o => Assert.Contains(o.Warnings, w => w.StartsWith("Limite: contorno da peça, Círculo Ø40 · Z 0 (", StringComparison.Ordinal)));
+    }
+
+    private static CamJob CalotaF2()
+    {
+        CamJob job = CamJobJson.FromJson(File.ReadAllText(Path.Combine(F1Part.Folder, "..", "F2", "F2.casillas-job"))).Job!;
+        job.PartMesh = F1Part.Mesh;
+        job.Operations.RemoveAll(o => o.Kind is not (JobOpKind.Rough3D or JobOpKind.Finish3D));
+        return job;
+    }
+
+    [Fact]
+    public void Limite_pela_aresta_continua_depois_de_salvar_e_abrir_e_a_aresta_perdida_deixa_a_operacao_incompleta()
+    {
+        CamJob job = Trabalho();
+        Assert.Null(CamJobFromGeometry.SetLimit(job, Desbaste3D, Circulo40()));
+        CamJob read = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
+        CamOperationSpec op = read.Operations[Desbaste3D];
+        Assert.Equal("Círculo Ø40 · Z 0", JobGeometry.LimitName(read, op));
+        Assert.Equal(0, CamJobFromGeometry.Reconcile(read, NoLugar));
+        Assert.Empty(CamJobInfo.MissingFields(read.Operations[Desbaste3D]));
+
+        // outra peça, sem essa aresta
+        CamJobFromGeometry.Reconcile(read, MeshFeatures.Analyze(F1Part.Mesh.PlacedTopAtZero().Subset([0, 1])));
+        Assert.Contains(CamJobFromGeometry.ReselectField, CamJobInfo.MissingFields(read.Operations[Desbaste3D]));
+        read.Operations[Desbaste3D] = CamJobFromGeometry.WithListLimit(read.Operations[Desbaste3D], -1);
+        Assert.Empty(CamJobInfo.MissingFields(read.Operations[Desbaste3D]));
+        Assert.Null(read.Operations[Desbaste3D].Geometry);
+    }
+
+    [Fact]
+    public void Aresta_aberta_ou_em_pe_nao_vira_limite_e_escolher_de_novo_nao_junta_contornos()
+    {
+        CamJob job = Trabalho();
+        int before = job.Contours.Count;
+        MeshEdge open = NoLugar.Edges.First(e => !e.Closed), side = NoLugar.Edges.First(e => e.Closed && e.Points.Max(p => p.Z) - e.Points.Min(p => p.Z) > 1);
+        Assert.Contains("aberta", CamJobFromGeometry.SetLimit(job, Desbaste3D, open), StringComparison.Ordinal);
+        Assert.Contains("deitada", CamJobFromGeometry.SetLimit(job, Desbaste3D, side), StringComparison.Ordinal);
+        Assert.Equal((before, -1), (job.Contours.Count, job.Operations[Desbaste3D].ContourIndex));
+
+        for (int k = 0; k < 2; k++)
+        {
+            Assert.Null(CamJobFromGeometry.SetLimit(job, Desbaste3D, Circulo40()));
+            job.Operations[Desbaste3D] = CamJobFromGeometry.WithListLimit(job.Operations[Desbaste3D], -1);
+        }
+
+        Assert.Equal(before + 1, job.Contours.Count);
+    }
+
     /// <summary>A malha da F1 tem triângulos finos tortos na parede dos furos Ø9: não é contrassaída.</summary>
     [Fact]
     public void Furos_da_F1_aceitam_contorno_por_dentro_e_recusam_por_fora_pelo_motivo_certo()

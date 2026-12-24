@@ -1007,6 +1007,11 @@ public partial class JobView : UserControl
     private void Update3D()
     {
         bool on = View3DButton.IsChecked == true;
+        if (!on)
+        {
+            CancelLimitPick();
+        }
+
         Scene3D.IsVisible = on;
         Cube.IsVisible = on;
         Preview.IsVisible = !on;
@@ -1040,7 +1045,7 @@ public partial class JobView : UserControl
             CamShell.StylePathEye(eye, _pinnedPaths.Contains(index), selected == index);
         }
 
-        Scene3D.SetShown(selected is { } s ? _pinnedPaths.Append(s) : _pinnedPaths);
+        Scene3D.SetShown(_limitPick is not null ? [] : selected is { } s ? _pinnedPaths.Append(s) : _pinnedPaths);
         if (View3DButton.IsChecked == true)
         {
             ShowPartInScene();

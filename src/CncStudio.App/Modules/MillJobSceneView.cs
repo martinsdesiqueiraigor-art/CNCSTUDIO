@@ -625,7 +625,7 @@ public sealed class MillJobSceneView : Grid
         get
         {
             PartDisplay mode = _options.EffectivePart(hasSolidPart: _part is not null);
-            return mode == PartDisplay.Solid && _material is not null && _part is not null ? PartDisplay.Transparent : mode;
+            return mode == PartDisplay.Solid && (_material is not null || _banner.IsVisible) && _part is not null ? PartDisplay.Transparent : mode;
         }
     }
 

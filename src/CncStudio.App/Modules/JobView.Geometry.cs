@@ -260,7 +260,7 @@ public partial class JobView
     /// <summary>Seção "Geometria" do painel da operação feita no 3D: lista, trocar, somar, tirar, laços e o aviso de geometria não achada.</summary>
     private void GeometrySection(int i, CamOperationSpec s)
     {
-        if (s.Geometry is not { } geo)
+        if (s.Geometry is not { } geo || s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D) // no 3D a aresta é o limite (LimitSection)
         {
             return;
         }

@@ -275,12 +275,30 @@ public partial class JobView
     private void OnTreePressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
-            || source.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { } item || !_pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row))
+            || source.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { } item)
+        {
+            return;
+        }
+
+        if (_limitPick is not null && item.Tag is TreeTag { Kind: "section" })
+        {
+            e.Handled = true; // escolhendo o limite: o grupo só abre e fecha
+            item.IsExpanded = !item.IsExpanded;
+            return;
+        }
+
+        if (!_pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row))
         {
             return;
         }
 
         e.Handled = true;
+        if (_limitPick is not null)
+        {
+            PickLimit(row.Items);
+            return;
+        }
+
         item.Focus();
         Choose(row.Items, e.KeyModifiers.HasFlag(KeyModifiers.Control));
     }
@@ -332,7 +350,7 @@ public partial class JobView
     /// </summary>
     private void ChoiceChanged(PartItem? last, bool fromPart)
     {
-        bool keepOp = fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op].Geometry is not null;
+        bool keepOp = fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not (JobOpKind.Rough3D or JobOpKind.Finish3D) };
         if (!keepOp && _partList is not null)
         {
             TreeViewItem? row = last is not null && IsChosen(last) ? Reveal(last) : FirstChosen() is { } other ? Reveal(other) : null;
@@ -364,12 +382,18 @@ public partial class JobView
 
     private void OnEscape(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || e.Handled || !IsEffectivelyVisible || !HasSelection || e.Source is TextBox)
+        if (e.Key != Key.Escape || e.Handled || !IsEffectivelyVisible || !(HasSelection || _limitPick is not null) || e.Source is TextBox)
         {
             return;
         }
 
         e.Handled = true;
+        if (_limitPick is not null)
+        {
+            CancelLimitPick();
+            return;
+        }
+
         _partSelection.Clear();
         _partEdges.Clear();
         ChoiceChanged(null, fromPart: false);
@@ -403,7 +427,7 @@ public partial class JobView
         }
 
         (MeshFace? face, MeshEdge? edge) = features.Pick(e.Origin, e.Direction, e.Tolerance);
-        HoverPick(ItemOf(face, edge) is { } item ? [item] : [], e.Screen);
+        HoverPick(ItemOf(face, edge) is { } item && (_limitPick is null || edge is not null) ? [item] : [], e.Screen);
     }
 
     /// <summary>Acende a geometria em branco na peça e na árvore. <paramref name="mouse"/> = onde está o mouse no 3D (null = veio da árvore).</summary>
