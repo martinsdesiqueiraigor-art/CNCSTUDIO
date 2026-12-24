@@ -1,5 +1,5 @@
 # Ficha CAM-RESTO3D-01: Usinar resto
-Tamanho: G · Situação: aguarda a aprovação do Igor (não começar antes)
+Tamanho: G · Aprovada pelo Igor em 24/12 ("Aprovar como está")
 Base: origin/dev em c568cf0 (com os PRs 375 e 376) · Ramo: ajuste-CAM-RESTO3D-01
 Objetivo: clicar em "Usinar resto", marcar fresas menores do armário, e o CAM cria operações que cortam só a sobra das operações 3D.
 Página com as imagens de referência: https://claude.ai/artifact/5KNiDKdCPwg598pfh6ywkW
