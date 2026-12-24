@@ -1,6 +1,12 @@
 namespace CncStudio.Core.Cam;
 
 /// <summary>
+/// Um anel do bolsão. <paramref name="Reenter"/>: ponto de um anel já cortado neste nível por onde a ferramenta volta (sobe, anda por cima e
+/// desce sem cortar) antes deste anel; null = segue direto do anel anterior.
+/// </summary>
+internal sealed record RingStep(Contour Ring, Point2? Reenter);
+
+/// <summary>
 /// CAM-ANEL-01: anéis do bolsão até o centro. O deslocamento exato (<see cref="Contour.OffsetOutside"/>) recusa o contorno quando o raio de um
 /// canto acaba; aqui o canto que acaba some e as retas vizinhas passam a se encontrar em canto vivo.
 /// </summary>
@@ -11,48 +17,74 @@ internal static class PocketRings
 
     /// <summary>
     /// Os mesmos <paramref name="rings"/> quando eles já limpam o fundo; senão, os anéis refeitos a partir do primeiro, no passo digitado, se
-    /// deixarem menos sobra. <paramref name="radius"/>: raio da ferramenta.
+    /// deixarem menos sobra. <paramref name="radius"/>: raio da ferramenta. <paramref name="divided"/>: aceita bolsão que se divide.
     /// </summary>
-    public static List<Contour> Complete(List<Contour> rings, double step, double radius)
+    public static List<RingStep> Complete(List<Contour> rings, double step, double radius, bool divided)
     {
+        List<RingStep> usual = [.. rings.Select(r => new RingStep(r, null))];
         double before = UncutArea(rings[0], rings.SelectMany(c => c.Segments), radius);
         if (before <= 0)
         {
-            return rings;
+            return usual;
         }
 
-        if (Build(rings[0], step) is not { } full || UncutArea(rings[0], full.SelectMany(c => c.Segments), radius) >= before)
-        {
-            return rings;
-        }
-
-        return full;
+        List<RingStep> full = Build(rings[0], step);
+        return (!divided && full.Any(r => r.Reenter is not null)) || UncutArea(rings[0], full.SelectMany(r => r.Ring.Segments), radius) >= before ? usual : full;
     }
 
-    private static List<Contour>? Build(Contour first, double step)
+    /// <summary>
+    /// Anéis de fora para dentro. Onde o bolsão se divide, uma parte é limpa até o centro antes da outra: cada anel vem logo depois do que o
+    /// envolve ou volta a ele por cima (<see cref="RingStep.Reenter"/>).
+    /// </summary>
+    private static List<RingStep> Build(Contour first, double step)
     {
-        var rings = new List<Contour> { first };
-        for (int level = 1; level < 500; level++)
+        List<Point2> region = first.Sample();
+        var levels = new Dictionary<double, List<Contour>>();
+        List<Contour> At(double level) => levels.TryGetValue(level, out List<Contour>? known) ? known : levels[level] = Inward(first, level * step);
+
+        var steps = new List<RingStep> { new(first, null) };
+        Point2 here = first.Segments[0].Start;
+        Contour last = first;
+        void Visit(Contour outer, int level)
         {
-            List<Contour> next = Inward(first, level * step);
-            if (next.Count == 0)
+            List<Point2> area = outer.Sample();
+            List<Contour> next = level >= 500 ? [] : [.. At(level + 1).Where(c => CamOperations.PointInside(area, c.Segments[0].Start))];
+            // parte mais estreita que o passo: um anel no meio dela limpa o centro
+            List<Contour> narrow = [.. At(level + 0.5).Where(h => CamOperations.PointInside(area, h.Segments[0].Start) && h.Sample() is var inside
+                && !next.Any(c => CamOperations.PointInside(inside, c.Segments[0].Start)))];
+            foreach (Contour ring in next.Concat(narrow))
             {
-                // o último trecho é mais estreito que o passo: um anel no meio dele limpa o centro
-                next = Inward(first, (level - 0.5) * step);
-                rings.AddRange(next.Count == 1 ? next : []);
-                return next.Count > 1 ? null : rings;
-            }
+                Point2? reenter = null;
+                Point2 entry = ring.ClosestPoint(here).Point;
+                if (!ReferenceEquals(outer, last) || entry.DistanceTo(here) > 2 * step || !StaysInside(region, here, entry))
+                {
+                    reenter = NearestTo(outer, ring);
+                    here = reenter.Value;
+                }
 
-            if (next.Count > 1)
-            {
-                return null;
+                steps.Add(new RingStep(ring, reenter));
+                here = ring.ClosestPoint(here).Point;
+                last = ring;
+                if (!narrow.Contains(ring))
+                {
+                    Visit(ring, level + 1);
+                }
             }
-
-            rings.Add(next[0]);
         }
 
-        return rings;
+        Visit(first, 0);
+        return steps;
     }
+
+    /// <summary>Ponto de <paramref name="outer"/> mais perto de <paramref name="inner"/>: dali a passagem de um para o outro é a mais curta.</summary>
+    private static Point2 NearestTo(Contour outer, Contour inner) =>
+        inner.Segments.SelectMany(s => new[] { s.Start, Middle(s) }).Select(q => (P: outer.ClosestPoint(q).Point, Q: q))
+            .Concat(outer.Segments.SelectMany(s => new[] { s.Start, Middle(s) }).Select(p => (P: p, Q: inner.ClosestPoint(p).Point)))
+            .MinBy(x => x.P.DistanceTo(x.Q)).P;
+
+    /// <summary>A reta entre os dois pontos fica onde o centro da ferramenta pode andar.</summary>
+    private static bool StaysInside(List<Point2> region, Point2 a, Point2 b) =>
+        Enumerable.Range(1, 15).All(i => CamOperations.PointInside(region, a + ((b - a) * (i / 16.0))));
 
     // ---------------------------------------------------------------- deslocamento que aceita canto que acaba
 

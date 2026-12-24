@@ -81,9 +81,10 @@ public static partial class CamOperations
     }
 
     /// <summary>Bolsão por anéis com entrada e/ou estratégia escolhidas (anéis, de dentro para fora, ou espiral).</summary>
-    private static OperationResult PocketWithOptions(Contour ccw, List<Contour> rings, CamTool tool, CamLevels levels, PocketParams p)
+    private static OperationResult PocketWithOptions(Contour ccw, List<RingStep> steps, CamTool tool, CamLevels levels, PocketParams p)
     {
         bool insideOut = p.Strategy is PocketStrategy.Parallel or PocketStrategy.Spiral;
+        List<Contour> rings = [.. steps.Select(x => x.Ring)];
         List<Contour> seq = insideOut ? [.. Enumerable.Reverse(rings)] : rings;
         var warnings = new List<string>();
         var moves = new List<ToolMove> { Rapid(seq[0].Segments[0].Start, levels.SafeZ) };
@@ -104,18 +105,7 @@ public static partial class CamOperations
                     moves.Add(Along(s, z, tool.FeedXY));
                 }
 
-                for (int i = 1; i < seq.Count; i++)
-                {
-                    Contour ring = seq[i].StartingAt(here);
-                    Point2 s0 = ring.Segments[0].Start;
-                    moves.Add(Feed(s0, z, tool.FeedXY));
-                    foreach (Segment2 s in ring.Segments)
-                    {
-                        moves.Add(Along(s, z, tool.FeedXY));
-                    }
-
-                    here = s0;
-                }
+                here = InnerRings(moves, insideOut ? [.. seq.Select(x => new RingStep(x, null))] : steps, z, tool, levels);
             }
 
             moves.Add(Rapid(here, levels.ClearanceZ));

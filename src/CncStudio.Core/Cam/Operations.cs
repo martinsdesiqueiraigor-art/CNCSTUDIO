@@ -550,10 +550,11 @@ public static partial class CamOperations
         }
 
         // CAM-ANEL-01: canto arredondado acaba antes do bolsão e os anéis paravam ali, com o miolo por cortar
-        rings = PocketRings.Complete(rings, step, r);
+        List<RingStep> steps = PocketRings.Complete(rings, step, r, divided: p.Strategy == PocketStrategy.Rings);
+        rings = [.. steps.Select(x => x.Ring)];
         if (p.UsesOptions)
         {
-            return PocketWithOptions(ccw, rings, tool, levels, p);
+            return PocketWithOptions(ccw, steps, tool, levels, p);
         }
 
         var warnings = new List<string>();
@@ -584,20 +585,7 @@ public static partial class CamOperations
                 moves.Add(Along(s, z, tool.FeedXY));
             }
 
-            Point2 here = rings[0].Segments[0].Start;
-            for (int i = 1; i < rings.Count; i++)
-            {
-                Contour ring = rings[i].StartingAt(here);
-                Point2 s0 = ring.Segments[0].Start;
-                moves.Add(Feed(s0, z, tool.FeedXY));
-                foreach (Segment2 s in ring.Segments)
-                {
-                    moves.Add(Along(s, z, tool.FeedXY));
-                }
-
-                here = s0;
-            }
-
+            Point2 here = InnerRings(moves, steps, z, tool, levels);
             moves.Add(Rapid(here, levels.ClearanceZ));
             previousZ = z;
         }
@@ -616,6 +604,34 @@ public static partial class CamOperations
         moves.Add(Rapid(end.XY, levels.SafeZ));
         warnings.Add("Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.");
         return new OperationResult(new CamOperation("Bolsão", tool, moves, null, warnings), null);
+    }
+
+    /// <summary>Anéis depois do primeiro, na altura <paramref name="z"/>; devolve onde a ferramenta parou.</summary>
+    private static Point2 InnerRings(List<ToolMove> moves, List<RingStep> steps, double z, CamTool tool, CamLevels levels)
+    {
+        Point2 here = steps[0].Ring.Segments[0].Start;
+        foreach (RingStep step in steps.Skip(1))
+        {
+            if (step.Reenter is { } p)
+            {
+                moves.Add(Rapid(here, levels.ClearanceZ));
+                moves.Add(Rapid(p, levels.ClearanceZ));
+                moves.Add(Feed(p, z, tool.FeedZ));
+                here = p;
+            }
+
+            Contour ring = step.Ring.StartingAt(here);
+            Point2 s0 = ring.Segments[0].Start;
+            moves.Add(Feed(s0, z, tool.FeedXY));
+            foreach (Segment2 s in ring.Segments)
+            {
+                moves.Add(Along(s, z, tool.FeedXY));
+            }
+
+            here = s0;
+        }
+
+        return here;
     }
 
     // ---------------------------------------------------------------- Furação

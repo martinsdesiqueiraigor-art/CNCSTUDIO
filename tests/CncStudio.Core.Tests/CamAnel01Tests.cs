@@ -123,6 +123,76 @@ public class CamAnel01Tests
     public void Bolsao_que_ja_saia_limpo_usa_os_mesmos_aneis()
     {
         List<Contour> rings = [Contour.Rectangle(3, 3, 54, 34), Contour.Rectangle(6, 6, 48, 28), Contour.Rectangle(9, 9, 42, 22), Contour.Rectangle(12, 12, 36, 16), Contour.Rectangle(15, 15, 30, 10), Contour.Rectangle(18, 18, 24, 4)];
-        Assert.Same(rings, PocketRings.Complete(rings, 3, 3));
+        Assert.Equal(rings, PocketRings.Complete(rings, 3, 3, divided: true).Select(r => r.Ring));
     }
+
+    /// <summary>Duas salas de 30 × 30 ligadas por um corredor de 11 mm (a Ø6 passa uma vez e meia).</summary>
+    private static readonly Contour Dumbbell = Contour.FromPoints(
+        [new(0, 0), new(30, 0), new(30, 11), new(50, 11), new(50, 0), new(80, 0), new(80, 30), new(50, 30), new(50, 22), new(30, 22), new(30, 30), new(0, 30)]);
+
+    /// <summary>Sala grande com um bolso ao lado que acaba antes dela.</summary>
+    private static readonly Contour SmallBay = Contour.FromPoints(
+        [new(0, 0), new(50, 0), new(50, 16), new(60, 16), new(60, 12), new(72, 12), new(72, 28), new(60, 28), new(60, 24), new(50, 24), new(50, 40), new(0, 40)]);
+
+    public static TheoryData<string> DividedShapes => new() { "duas salas", "bolso ao lado", "duas salas em facetas" };
+
+    [Theory]
+    [MemberData(nameof(DividedShapes))]
+    public void Bolsao_que_se_divide_limpa_todas_as_partes(string shape)
+    {
+        Contour wall = shape == "duas salas" ? Dumbbell : shape == "bolso ao lado" ? SmallBay : RoundedRooms();
+        CamOperation op = Make(wall);
+        Assert.InRange(Uncut(op, wall), 0, 0.05);
+        NoGouge(op, wall);
+
+        // voltar a uma parte: anda por cima e desce onde o fundo já foi cortado neste nível
+        var cut = new List<Segment2>();
+        int reentries = 0;
+        for (int i = 1; i < op.Moves.Count; i++)
+        {
+            ToolMove a = op.Moves[i - 1], b = op.Moves[i];
+            if (b.Kind == MoveKind.Rapid && a.XY.DistanceTo(b.XY) > 1e-9)
+            {
+                Assert.True(a.Z >= Levels.ClearanceZ - 1e-9 && b.Z >= Levels.ClearanceZ - 1e-9, "rápido de lado abaixo da aproximação");
+            }
+            else if (b.Kind != MoveKind.Rapid && a.XY.DistanceTo(b.XY) < 1e-9 && a.Z > 0 && Math.Abs(b.Z + 5) < 1e-6)
+            {
+                reentries++;
+                Assert.True(cut.Min(s => Contour.ClosestOnSegment(s, b.XY).DistanceTo(b.XY)) < 1e-6, $"desce em material em X{b.X} Y{b.Y}");
+            }
+
+            if (b.Kind != MoveKind.Rapid && Math.Abs(a.Z + 5) < 1e-6 && Math.Abs(b.Z + 5) < 1e-6 && (b.IsArc || a.XY.DistanceTo(b.XY) > 1e-9))
+            {
+                cut.Add(Path(a, b));
+            }
+        }
+
+        Assert.True(reentries > 0);
+    }
+
+    /// <summary>As duas salas com cantos de R5 em facetas, como a malha do 3D entrega.</summary>
+    private static Contour RoundedRooms()
+    {
+        var points = new List<Point2>();
+        IReadOnlyList<Segment2> s = Dumbbell.Segments;
+        for (int i = 0; i < s.Count; i++)
+        {
+            Point2 v = s[i].End, u = (s[i].End - s[i].Start).Normalized(), w = (s[(i + 1) % s.Count].End - v).Normalized();
+            if (u.Cross(w) < 0)
+            {
+                points.Add(v);
+                continue;
+            }
+
+            Point2 a = v - (u * 5), center = a + (new Point2(-u.Y, u.X) * 5);
+            points.AddRange(Segment2.Arc(a, v + (w * 5), center, true).Sample(0.01));
+        }
+
+        return Contour.FromPoints(points);
+    }
+
+    [Theory]
+    [InlineData(PocketStrategy.Parallel)]
+    [InlineData(PocketStrategy.Spiral)]
+    public void De_dentro_para_fora_nao_atravessa_a_parede_no_bolsao_que_se_divide(PocketStrategy strategy) => NoGouge(Make(Dumbbell, 60, strategy), Dumbbell);
 }
