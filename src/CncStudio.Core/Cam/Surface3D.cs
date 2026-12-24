@@ -21,6 +21,12 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
 
     /// <summary>CAM-LIMITE3D-01: folga do limite em mm (+ afasta para fora, − para dentro). Campo opcional do arquivo; ausente = 0.</summary>
     public double BoundaryOffset { get; init; }
+
+    /// <summary>CAM-SUPERF-01: no desbaste, uma passada que segue a superfície depois dos níveis. Campo opcional do arquivo; ausente = sem ela.</summary>
+    public bool FollowSurface { get; init; }
+
+    /// <summary>CAM-SUPERF-01: passo lateral dessa passada (mm); só vale com <see cref="FollowSurface"/>. Nasce vazio (nada suposto).</summary>
+    public double FollowStepOver { get; init; }
 }
 
 /// <summary>CAM-LIMITE3D-01: contenção da ferramenta no limite ("Tool containment" do Fusion).</summary>
@@ -40,6 +46,13 @@ public static class CamSurface3D
 
     /// <summary>Distância entre amostras ao longo de cada passada (mm).</summary>
     public const double SampleStep = 0.5;
+
+    /// <summary>CAM-SUPERF-01: liga ou desliga a passada na superfície. Ligada sem passo digitado, a operação fica Incompleta.</summary>
+    public static CamOperationSpec WithFollow(CamOperationSpec s, bool on)
+    {
+        CamOperationSpec next = s with { Surface3D = s.Surface3D! with { FollowSurface = on } };
+        return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
+    }
 
     /// <summary>Forma da ferramenta pelo código do banco; null = não aceita nesta operação (ou não informada).</summary>
     public static CutterShape? ShapeOf(JobOpKind kind, string? type) => (kind, type) switch
@@ -100,7 +113,7 @@ public static class CamSurface3D
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep), shape,
+            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null), shape,
                 p.CornerRadius, area, region);
         }
 
