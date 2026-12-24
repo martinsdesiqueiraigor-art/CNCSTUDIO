@@ -285,4 +285,22 @@ public class CamResto3D01F1Tests
         Assert.Equal(0, leftover.End()!.GougeVolume);
         Resto3D.NeverCutsPart(job, timeline.Items[i].Result!.Operation!);
     }
+
+    /// <summary>O resto do desbaste vem depois do acabamento que corta na mesma área, e a fresa em V do chanfro não o impede.</summary>
+    [Fact]
+    public void Resto_do_desbaste_da_F1_vem_depois_do_acabamento()
+    {
+        CamJob job = Resto3D.Load(F1Part.PathOf("F1.casillas-job"), F1Part.Mesh);
+        CamRest3D rest = Resto3D.Open(job, 6);
+        Assert.InRange(rest.Last, 9, 12);
+        int i = Assert.Single(CamRest3D.Add(job, 6, rest.Last, [Resto3D.T(8)], 0.05));
+        Resto3D.Fill(job, i, 1, 1.5);
+        (CamStockTimeline timeline, CamLeftover leftover) = Resto3D.Simulate(job);
+        Assert.True(timeline.Items[i].Ok, timeline.Items[i].Error);
+        (RestForecast before, RestForecast after) = CamRest3D.Result(job, timeline, i)!.Value;
+        Assert.InRange(before.Volume, 0, 40); // só o que o acabamento não alcançou
+        Assert.True(after.Volume < before.Volume);
+        Assert.Equal(0, timeline.States[i].RapidHits);
+        Assert.Equal(0, leftover.End()!.GougeVolume);
+    }
 }

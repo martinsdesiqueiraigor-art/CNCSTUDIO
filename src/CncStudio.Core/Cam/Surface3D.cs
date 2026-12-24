@@ -322,7 +322,9 @@ public sealed class CamRest3D
             }
         }
 
-        if (leftover.End() is not { } end || CamJobZero.Position(job) is not { } zero)
+        // o que a origem deixou logo depois dela: se outra ainda corta ali (o acabamento sobre o desbaste), o resto vem depois dessa outra
+        RestArea3D? first = CamJobZero.Position(job) is { } origin && leftover.After(source) is { } own ? RestArea3D.From(map, own, source, job.Operations[source], origin) : null;
+        if (first is null || leftover.End() is not { } end || CamJobZero.Position(job) is not { } zero)
         {
             problem = "O bruto por operação não chegou ao fim do programa: complete as operações primeiro.";
             return null;
@@ -335,10 +337,10 @@ public sealed class CamRest3D
             return null;
         }
 
-        return new CamRest3D(mesh, area, source, LastCut(timeline, area, source));
+        return new CamRest3D(mesh, area, source, LastCut(timeline, [.. area.Near.Zip(first.Near, (a, b) => a || b)], source));
     }
 
-    private static int LastCut(CamStockTimeline timeline, RestArea3D area, int source)
+    private static int LastCut(CamStockTimeline timeline, bool[] near, int source)
     {
         int last = source;
         float[]? before = null;
@@ -350,7 +352,7 @@ public sealed class CamRest3D
             }
 
             float[] now = timeline.Map!.Heights.ToArray();
-            if (before is not null && Enumerable.Range(0, now.Length).Any(k => area.Near[k] && before[k] - now[k] > 1e-3f))
+            if (before is not null && Enumerable.Range(0, now.Length).Any(k => near[k] && before[k] - now[k] > 1e-3f))
             {
                 last = i;
             }

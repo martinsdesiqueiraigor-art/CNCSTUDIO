@@ -233,6 +233,8 @@ public sealed partial class CamStockTimeline
         // CAM-AR-01: só confia no bruto simulado quando a forma de cada ferramenta é conhecida pelo banco (topo reto suposto
         // tiraria material demais com fresa de ponta redonda: o bruto simulado ficaria mais baixo que o real)
         HashSet<int> knownShape = [.. handoff.Tools.Where(t => t.Type is { } code && BankToolTypes.FromCode(code) is not null).Select(t => t.Number)];
+        // CAM-RESTO3D-01: a fresa em V do Chanfro não é tipo do armário, mas a forma dela é conhecida (cone do ângulo digitado)
+        HashSet<int> knownShape3D = [.. knownShape, .. handoff.Tools.Where(t => t.Type == CamHandoff.VCutterType).Select(t => t.Number)];
         var cutBy = new List<int>();
         Dialect dialect = job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc;
         // CAM-ACHADOS-01: o Ø de cada T é o da operação (como o pacote leva ao Code), não o do comentário da troca; sem isso uma
@@ -279,7 +281,7 @@ public sealed partial class CamStockTimeline
             else if (item.Error == CamSurface3D.RestUnavailable)
             {
                 // CAM-RESTO3D-01: idem para o resto 3D, com a sobra da operação de origem
-                item = Rest3DInMaterial(job, machine, i, built, map, initialMap, states, knownShape, cutBy, zero, cancellationToken);
+                item = Rest3DInMaterial(job, machine, i, built, map, initialMap, states, knownShape3D, cutBy, zero, cancellationToken);
                 built[i] = item;
             }
 
