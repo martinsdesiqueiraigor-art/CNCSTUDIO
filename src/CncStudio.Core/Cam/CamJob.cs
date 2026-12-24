@@ -225,6 +225,12 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>Altura Z da peça pronta, digitada (um DXF não informa altura). Null = vazia: nada suposto. Não entra no G-code.</summary>
     public double? PartHeight { get; set; }
 
+    /// <summary>
+    /// CAM-SOBRA-01: altura de sobra (mm) a partir da qual o Validar avisa, digitada. Null = vazia: o Validar mostra a sobra e pede o
+    /// valor. Não entra no G-code.
+    /// </summary>
+    public double? LeftoverMin { get; set; }
+
     /// <summary>Troca o bruto: bloco absoluto ou formato novo (o outro fica vazio, para haver uma fonte só).</summary>
     public void SetStock(JobStock? absolute, JobStockShape? shape)
     {

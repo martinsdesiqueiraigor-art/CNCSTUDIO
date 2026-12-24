@@ -46,18 +46,22 @@ public static partial class CamJobValidation
 
     /// <summary>
     /// <paramref name="compare"/>: o comparativo peça × bruto que a tela já calculou (null = desligado ou sem cálculo).
+    /// <paramref name="leftover"/>: a sobra no fim do programa (null = quem chama não confere sobra; nenhuma linha).
     /// <paramref name="rapidsInStock"/>: linhas dos G00 no material na simulação do programa gerado (null = não simulado).
     /// </summary>
     public static IReadOnlyList<LatheCheckItem> Check(CamJob job, MachineProfile? machine, ToolBank? bank, JobBuild build,
-        IReadOnlyList<CamStockCompareSummary>? compare, IReadOnlyList<int>? rapidsInStock, IReadOnlyList<CamHolderResult>? holder = null)
+        IReadOnlyList<CamStockCompareSummary>? compare, IReadOnlyList<int>? rapidsInStock, IReadOnlyList<CamHolderResult>? holder = null,
+        CamLeftoverCheck? leftover = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(build);
-        var list = new List<LatheCheckItem> { PartAndStock(job), ZeroAndFixture(job) };
+        IReadOnlyList<LatheCheckItem> left = leftover is null ? [] : Leftover(job, leftover);
+        var list = new List<LatheCheckItem>(left) { PartAndStock(job), ZeroAndFixture(job) };
         list.AddRange(Operations(job, build));
         list.AddRange(Tools(job, bank));
         list.AddRange(StepDown(job, bank, holder));
-        list.AddRange(Leftovers(build));
+        // a simulação já acusa a operação: a conta do bolsão em anéis não repete
+        list.AddRange(Leftovers(build).Where(i => !left.Any(l => l.Target == LeftoverTarget && l.Operation == i.Operation)));
         list.AddRange(Spindle(job, machine?.MaxSpindleRpm));
         list.AddRange(Program(job));
         list.Add(Rapids(rapidsInStock));

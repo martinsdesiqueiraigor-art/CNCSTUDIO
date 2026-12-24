@@ -40,9 +40,11 @@ public partial class JobView
     {
         PropsPanel.Children.Add(new TextBlock { Text = "Validar trabalho", FontSize = 18, FontWeight = FontWeight.Bold });
         IReadOnlyList<LatheCheckItem> items = ValidarItems();
-        bool clean = items.All(x => x.State == LatheCheckState.Ok);
-        PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
-        foreach (LatheCheckItem item in items)
+        bool clean = items.All(x => x.State is LatheCheckState.Ok or LatheCheckState.Info);
+        PropsPanel.Children.Add(UiKit.StatusNote(LatheJobValidation.Summary(items) + LeftoverSummary(items), clean ? "ok" : items.Any(x => x.State == LatheCheckState.Error) ? "bad" : "pending"));
+        AddLeftoverRows(items);
+        PropsPanel.Children.Add(CheckTitle("CONFERÊNCIA DO TRABALHO"));
+        foreach (LatheCheckItem item in items.Where(i => !CamJobValidation.IsLeftover(i)))
         {
             PropsPanel.Children.Add(CamShell.CheckRow(item, Go(item)));
         }
@@ -57,7 +59,7 @@ public partial class JobView
     }
 
     private IReadOnlyList<LatheCheckItem> ValidarItems() => CamJobValidation.Check(_job, MachineSource?.Invoke(), ActiveBank, _build,
-        _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder());
+        _compareOn && !_stockBusy ? _compareSummary : null, Rapids(), Holder(), LeftoverCheck());
 
     /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>
     private async Task OpenSetupSheet()

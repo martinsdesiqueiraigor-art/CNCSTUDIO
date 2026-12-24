@@ -148,6 +148,9 @@ public sealed class CamStockCompare
     private readonly CamStockTimeline _timeline;
     private readonly float[] _part;
 
+    /// <summary>Topo da peça em cada célula, no referencial do programa (NaN sem peça).</summary>
+    internal float[] Part => _part;
+
     private CamStockCompare(CamStockTimeline timeline, float[] part)
     {
         _timeline = timeline;

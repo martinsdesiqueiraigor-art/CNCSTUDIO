@@ -7,7 +7,15 @@ using CncStudio.Core.Simulation;
 namespace CncStudio.Core.Cam;
 
 /// <summary>Estado de uma linha do Validar: ✓ (ok), ! (aviso) ou ✗ (erro). Nenhum trava Gerar.</summary>
-public enum LatheCheckState { Ok, Warning, Error }
+public enum LatheCheckState
+{
+    Ok,
+    Warning,
+    Error,
+
+    /// <summary>CAM-SOBRA-01: só informação; não conta como aviso.</summary>
+    Info,
+}
 
 /// <summary>
 /// Uma linha do Validar trabalho (TORNO-PERFIL-02). <see cref="Target"/> diz para onde "Ir ao campo" leva: "stock", "fixation", "zero",
