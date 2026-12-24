@@ -135,7 +135,12 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     }
 
     /// <summary>Enquadra a cena inteira na vista pronta.</summary>
-    public void Fit(SceneView view)
+    public void Fit(SceneView view) => FitTo(null, view);
+
+    /// <summary>Enquadra só esta caixa ("Ver no 3D" da sobra, CAM-SOBRA-01).</summary>
+    public void Fit(Bounds3 box, SceneView view) => FitTo(box, view);
+
+    private void FitTo(Bounds3? only, SceneView view)
     {
         if (_snapshot is null)
         {
@@ -145,7 +150,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
         // DESK-3D-01: o "ajustar" enquadra a peça, não a placa nem a morsa (sem peça, a cena toda)
         Bounds3 part = CodeViews ? SceneCamera.PartBounds(_snapshot.Objects) : Bounds3.Empty;
-        Camera = SceneCamera.Fit(part.IsEmpty ? _snapshot.Bounds : part, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        Camera = SceneCamera.Fit(only ?? (part.IsEmpty ? _snapshot.Bounds : part), view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
         Orthographic = CodeViews && view != SceneView.Isometric;
         _fitReach = Camera.Distance;
         RequestNextFrameRendering();

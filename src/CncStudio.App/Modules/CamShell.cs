@@ -13,12 +13,13 @@ namespace CncStudio.App.Modules;
 public static class CamShell
 {
     /// <summary>Linha do Validar (torno e fresa): ✓, ! ou ✗, o texto e, quando não está certo e há destino, "Ir ao campo".</summary>
-    public static Control CheckRow(Core.Cam.LatheCheckItem item, Action? go)
+    public static Control CheckRow(Core.Cam.LatheCheckItem item, Action? go, string goText = "Ir ao campo")
     {
         (string mark, string kind) = item.State switch
         {
             Core.Cam.LatheCheckState.Ok => ("✓", "ok"),
             Core.Cam.LatheCheckState.Warning => ("!", "pending"),
+            Core.Cam.LatheCheckState.Info => ("i", "neutral"),
             _ => ("✗", "bad"),
         };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 3, 0, 0) };
@@ -27,7 +28,7 @@ public static class CamShell
         body.Children.Add(new TextBlock { Text = item.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap });
         if (item.State != Core.Cam.LatheCheckState.Ok && go is not null)
         {
-            var link = new Button { Content = "Ir ao campo", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+            var link = new Button { Content = goText, FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
             link.Click += (_, _) => go();
             body.Children.Add(link);
         }

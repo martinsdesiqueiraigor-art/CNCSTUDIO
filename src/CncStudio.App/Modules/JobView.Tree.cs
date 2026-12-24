@@ -515,7 +515,7 @@ public partial class JobView
 
     /// <summary>
     /// Avisos da operação: o que falta preencher, erro ao gerar, avisos da trajetória, ferramenta fora do banco e o que o bruto por operação
-    /// achou. Some só quando a causa é corrigida. Sobra no meio do programa ("excesso") é esperada e não conta.
+    /// achou. Some só quando a causa é corrigida. Sobra no meio do programa ("sobra") é esperada e não conta.
     /// </summary>
     private List<CamOpNote> OpNotes(int i)
     {
@@ -564,7 +564,7 @@ public partial class JobView
 
         if (_stockOn && !_stockBusy && _stockProblem is null)
         {
-            if (StockBadge(i) is { Kind: "bad" or "pending", Text: not "excesso" } stock)
+            if (StockBadge(i) is { Kind: "bad" or "pending", Text: not LeftoverBadge } stock)
             {
                 Warn(stock.Kind, stock.Tip);
             }

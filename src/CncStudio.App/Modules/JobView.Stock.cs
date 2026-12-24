@@ -63,7 +63,11 @@ public partial class JobView
             SaveStockSteps?.Invoke(on);
             Refresh(keep: true);
         };
-        Scene3D.StepChanged += (_, _) => UpdateStockScene();
+        Scene3D.StepChanged += (_, _) =>
+        {
+            ForgetLeftoverJump();
+            UpdateStockScene();
+        };
         SyncStockToggle();
         InitStart();
         InitCompare();
@@ -134,14 +138,14 @@ public partial class JobView
         try
         {
             await Task.Delay(250, cancel.Token); // digitação seguida: espera parar
-            (CamStockTimeline result, CamStockCompare? compare, IReadOnlyList<CamStockCompareSummary>? summary, string? problem) = await Task.Run(() =>
+            (CamStockTimeline result, CamStockCompare? compare, IReadOnlyList<CamStockCompareSummary>? summary, LeftoverOfJob? leftover, string? problem) = await Task.Run(() =>
             {
                 CamStockTimeline t = CamStockTimeline.Compute(copy, machine, bank, SimulationFactory.DesktopCells, previous, cancel.Token);
                 // CAM-STOCK-03b: peça × bruto no mesmo cálculo (rápido perto da simulação); o Summary mexe no material, por isso o lock
                 lock (t)
                 {
                     CamStockCompare? c = CamStockCompare.Create(t, copy, partMesh, out string? why);
-                    return (t, c, c?.Summary(), why);
+                    return (t, c, c?.Summary(), c is null ? null : LeftoverOfJob.Create(t, copy, c), why);
                 }
             }, cancel.Token);
             if (version != _stockVersion)
@@ -152,6 +156,7 @@ public partial class JobView
             _stockTimeline = result;
             _compare = compare;
             _compareSummary = summary;
+            _leftover = leftover;
             _compareProblem = problem;
         }
         catch (OperationCanceledException)
@@ -433,9 +438,11 @@ public partial class JobView
         CamStockTimeline? timeline = _stockTimeline;
         // com todas pintadas, o material é o do fim do programa
         bool all = Scene3D.Options.PaintAll;
-        int? op = all && timeline is { States.Count: > 0 } ? timeline.States.ToList().FindLastIndex(s => s.Status == CamStockStatus.Ready) is >= 0 and var last ? last : null : SelectedOp();
+        int? lastReady = timeline is { States.Count: > 0 } ? timeline.States.ToList().FindLastIndex(s => s.Status == CamStockStatus.Ready) is >= 0 and var last ? last : null : null;
+        int? op = all ? lastReady : SelectedOp() ?? (_leftoverOn ? lastReady : null); // Ver sobra sem operação escolhida: fim do programa
         bool on = _stockOn && timeline is not null && !_stockBusy && op is { } o && o < timeline.States.Count && View3DButton.IsChecked == true;
-        Scene3D.StepBarVisible = _stockOn && !all && op is not null && View3DButton.IsChecked == true;
+        Scene3D.StepBarVisible = _stockOn && _job.Operations.Count > 0 && View3DButton.IsChecked == true;
+        Scene3D.StepsVisible = !all && SelectedOp() is not null;
         if (!on || timeline!.States[op!.Value].Status == CamStockStatus.NoState)
         {
             Scene3D.SetMaterial(null, default);
@@ -444,8 +451,8 @@ public partial class JobView
         }
 
         int index = all ? op.Value : Scene3D.Step switch { StockStep.Whole => -1, StockStep.Before => op.Value - 1, _ => op.Value };
-        CamStockCompare? compare = _compareOn ? _compare : null;
-        if (compare is not null && _compareView == CompareView.Final)
+        CamLeftover? leftover = _compareOn || _leftoverOn ? _leftover?.Source : null;
+        if (leftover is not null && _compareView == CompareView.Final)
         {
             // fim do programa: o material e as cores são os da última operação com estado
             index = timeline.States.Count - 1;
@@ -460,11 +467,13 @@ public partial class JobView
         }
 
         Core.Geometry.Point3 zero = CamJobZero.Position(_job) ?? default;
-        IReadOnlyList<SceneObjectState>? material = null, overlay = null;
-        CamStockCompareResult? result = null;
+        IReadOnlyList<SceneObjectState>? material = null;
+        CamLeftoverScene? overlay = null;
+        CamLeftoverResult? result = null;
+        bool view = _leftoverOn;
         try
         {
-            (material, overlay, result) = await Task.Run(() => MaterialAndCompare(timeline, compare, index));
+            (material, overlay, result) = await Task.Run(() => MaterialAndLeftover(timeline, leftover, index, view));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -477,7 +486,7 @@ public partial class JobView
         {
             Scene3D.SetMaterial(material, zero);
             Scene3D.SetCompare(overlay, zero);
-            _compareShown = result;
+            _leftoverShown = result;
             FillCompareTab();
         }
     }
@@ -485,7 +494,7 @@ public partial class JobView
     private void ClearCompareScene()
     {
         Scene3D.SetCompare(null, default);
-        _compareShown = null;
+        _leftoverShown = null;
         FillCompareTab();
     }
 
@@ -494,8 +503,9 @@ public partial class JobView
     {
         _compare = null;
         _compareSummary = null;
+        _leftover = null;
+        _leftoverShown = null;
         _compareProblem = null;
-        _compareShown = null;
         _compareFocus = null;
     }
 

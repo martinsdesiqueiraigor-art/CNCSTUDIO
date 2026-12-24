@@ -13,13 +13,13 @@ namespace CncStudio.App.Modules;
 
 /// <summary>
 /// CAM-STOCK-03b: peça × bruto na tela. O Core (<see cref="CamStockCompare"/>) compara o bruto simulado com a peça STEP fora da tela;
-/// aqui ficam as cores no 3D (gouge vermelho, excesso âmbar), o selo de cada operação, a aba Verificação, o erro no console e a chave.
+/// aqui ficam as cores no 3D (gouge vermelho; a sobra fica em "Ver sobra", CAM-SOBRA-01), o selo de cada operação, a aba Verificação, o erro no console e a chave.
 /// Só mostra: nada vai para o arquivo nem para o G-code. Verificação indicativa, nunca garantia.
 /// </summary>
 public partial class JobView
 {
-    /// <summary>Cor do gouge (cortou além da peça) e do excesso (ainda sobra material) no 3D e nas dicas.</summary>
-    internal const uint GougeColor = 0xE05A5A, ExcessColor = 0xE0B040;
+    /// <summary>Cor do gouge (cortou além da peça) no 3D e nas dicas.</summary>
+    internal const uint GougeColor = 0xE05A5A;
 
     private enum CompareView
     {
@@ -35,7 +35,6 @@ public partial class JobView
     private CamStockCompare? _compare;
     private IReadOnlyList<CamStockCompareSummary>? _compareSummary;
     private string? _compareProblem;
-    private CamStockCompareResult? _compareShown;
     private CompareRegion? _compareFocus;
     private StackPanel? _compareTab;
 
@@ -56,7 +55,7 @@ public partial class JobView
     private void InitCompare()
     {
         StockCompareToggle.IsCheckedChanged += (_, _) => SetCompare(StockCompareToggle.IsChecked == true, save: true);
-        Scene3D.CompareToggled += (_, on) => SetCompare(on, save: true);
+        Scene3D.LeftoverToggled += (_, on) => SetLeftoverView(on);
         SyncCompareToggle();
     }
 
@@ -111,9 +110,14 @@ public partial class JobView
         StockCompareToggle.IsChecked = _compareOn;
         StockCompareToggle.Content = "Peça × bruto: " + (_compareOn ? "Ligada" : "Desligada");
         ToolTip.SetTip(StockCompareToggle, why is null
-            ? "Compara o bruto de cada operação com a peça STEP: gouge (cortou além) e excesso (ainda sobra). Indicativo, nunca garantia."
+            ? "Compara o bruto de cada operação com a peça STEP: gouge (cortou além) e sobra (material que ficou). Indicativo, nunca garantia."
             : "Sem comparação agora: " + why);
-        Scene3D.SyncCompareChip(_compareOn, why is null, why);
+        if (why is not null && !_stockBusy)
+        {
+            SetLeftoverView(false);
+        }
+
+        Scene3D.SyncLeftoverChip(_leftoverOn, why is null, why);
     }
 
     /// <summary>Selo da comparação para a operação (texto, tipo de cor, dica) ou null para ficar com o selo do bruto.</summary>
@@ -129,7 +133,9 @@ public partial class JobView
         {
             CamStockVerdict.Gouge => ("gouge", "bad", $"Cortou além da peça: {Cm3(s.GougeVolume)} (indicativo, nunca garantia)."),
             CamStockVerdict.SmallGouge => ("gouge pequeno", "pending", $"Gouge desprezível: {Mm3(s.GougeVolume)} (diferença de malha ou de grade; confira na simulação)."),
-            CamStockVerdict.Excess => ("excesso", "pending", $"Ainda sobra {Cm3(s.ExcessVolume)} acima da peça. É esperado no meio do programa."),
+            CamStockVerdict.Excess when _leftover?.After[index] is { Volume: > 0 } left => (LeftoverBadge, "pending",
+                $"Sobra até aqui: {Volume(left.Volume)}, até {left.Height.ToString("0.0", Br)} mm de altura. É esperado no meio do programa."),
+            CamStockVerdict.Excess => ("sem sobra", "ok", "Sem sobra medida nas áreas já usinadas (indicativo)."),
             CamStockVerdict.Ok => ("ok", "ok", "Dentro da tolerância da peça (indicativo)."),
             _ => null,
         };
@@ -183,72 +189,7 @@ public partial class JobView
             new(r.MinX + zero.X, r.MinY + zero.Y, z), new(r.MaxX + zero.X, r.MinY + zero.Y, z),
             new(r.MaxX + zero.X, r.MaxY + zero.Y, z), new(r.MinX + zero.X, r.MaxY + zero.Y, z),
         ];
-        return [(box, r.Kind == CompareCell.Gouge ? GougeColor : ExcessColor)];
-    }
-
-    /// <summary>
-    /// Material, cores e resultado da comparação para o 3D, calculados fora da tela. O material é montado primeiro (com o instantâneo
-    /// de <paramref name="index"/>); a comparação usa o mesmo instantâneo. Um cálculo de cada vez por bruto.
-    /// </summary>
-    private static (IReadOnlyList<SceneObjectState>? Material, IReadOnlyList<SceneObjectState>? Overlay, CamStockCompareResult? Result) MaterialAndCompare(
-        CamStockTimeline timeline, CamStockCompare? compare, int index)
-    {
-        lock (timeline)
-        {
-            IReadOnlyList<SceneObjectState>? material = MaterialAfter(timeline, index);
-            if (material is null || compare is null)
-            {
-                return (material, null, null);
-            }
-
-            CamStockCompareResult? result = compare.After(index);
-            // CAM-VOXEL-01: com voxel, as alturas da vista de cima (no mesmo estado que a comparação deixou)
-            return (material, result is null ? null : Overlay(result, timeline.Map ?? timeline.TopView()!), result);
-        }
-    }
-
-    /// <summary>Malhas planas de gouge e de excesso um fio acima do material (corridas de células iguais, para ficar leve).</summary>
-    private static IReadOnlyList<SceneObjectState> Overlay(CamStockCompareResult result, HeightMap map)
-    {
-        var list = new List<SceneObjectState>();
-        foreach ((CompareCell kind, string id, uint color) in new[] { (CompareCell.Gouge, "gouge", GougeColor), (CompareCell.Excess, "excesso", ExcessColor) })
-        {
-            var triangles = new List<(Point3, Point3, Point3)>();
-            ReadOnlySpan<float> heights = map.Heights;
-            double cell = result.CellSize;
-            for (int row = 0; row < result.Rows; row++)
-            {
-                int column = 0;
-                while (column < result.Columns)
-                {
-                    if (result.CellAt(column, row) != kind)
-                    {
-                        column++;
-                        continue;
-                    }
-
-                    int start = column;
-                    float h = heights[(row * result.Columns) + column];
-                    while (column < result.Columns && result.CellAt(column, row) == kind && Math.Abs(heights[(row * result.Columns) + column] - h) < 1e-3)
-                    {
-                        column++;
-                    }
-
-                    double x0 = result.OriginX + (start * cell), x1 = result.OriginX + (column * cell);
-                    double y0 = result.OriginY + (row * cell), y1 = y0 + cell;
-                    double z = h + 0.03; // um fio acima da superfície, para não sumir dentro dela
-                    triangles.Add((new Point3(x0, y0, z), new Point3(x1, y0, z), new Point3(x1, y1, z)));
-                    triangles.Add((new Point3(x0, y0, z), new Point3(x1, y1, z), new Point3(x0, y1, z)));
-                }
-            }
-
-            if (triangles.Count > 0)
-            {
-                list.Add(new SceneObjectState(id, SceneRole.Fixture, new TriangleMesh(triangles).ToSolidMesh(color), 1, Point3.Origin, true));
-            }
-        }
-
-        return list;
+        return [(box, GougeColor)];
     }
 
     // ---------------------------------------------------------------- aba Verificação
@@ -269,7 +210,7 @@ public partial class JobView
         }
 
         panel.Children.Clear();
-        panel.Children.Add(new TextBlock { Text = "PEÇA × BRUTO DEPOIS DESTA OPERAÇÃO", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.MutedBrush });
+        panel.Children.Add(new TextBlock { Text = _compareView == CompareView.Final ? "SOBRA NO FIM DO PROGRAMA" : "SOBRA DEPOIS DESTA OPERAÇÃO", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.MutedBrush });
         var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         modes.Children.Add(ModeButton("Desligada", !_compareOn, () => SetCompare(false, save: true)));
         modes.Children.Add(ModeButton("Esta operação", _compareOn && _compareView == CompareView.Operation, () => PickCompareView(CompareView.Operation)));
@@ -295,70 +236,7 @@ public partial class JobView
             return;
         }
 
-        CamStockCompareResult? r = _compareShown;
-        if (r is null)
-        {
-            panel.Children.Add(new TextBlock
-            {
-                Text = _job.Operations.ElementAtOrDefault(index)?.Enabled == false
-                    ? "Operação desligada: o bruto passa igual."
-                    : "Esta operação não tem bruto calculado: veja o estado dela na árvore.",
-                FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap,
-            });
-            panel.Children.Add(UiKit.StatusNote(CamStockCompare.Disclaimer, "neutral"));
-            return;
-        }
-
-        string pt(double v) => v.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
-        // CAM-VOXEL-01: com voxel a comparação é a vista de cima
-        if (_stockTimeline?.UsesVoxels == true)
-        {
-            panel.Children.Add(UiKit.StatusNote(CamStockCompare.VoxelTopOnly, "pending"));
-        }
-
-        panel.Children.Add(Line("Tolerância", pt(r.Tolerance) + " mm"));
-        panel.Children.Add(Line("Gouge", Cm3(r.GougeVolume)));
-        panel.Children.Add(Line("Excesso", Cm3(r.ExcessVolume)));
-        panel.Children.Add(Line("Dentro da tolerância", r.WithinPercent.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + " %"));
-        panel.Children.Add(new TextBlock { Text = "REGIÕES", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.MutedBrush, Margin = new Thickness(0, 6, 0, 0) });
-        if (r.Regions.Count == 0)
-        {
-            panel.Children.Add(new TextBlock { Text = "Nenhuma: tudo dentro da tolerância.", FontSize = 12, Opacity = 0.75 });
-        }
-
-        foreach (CompareRegion region in r.Regions.Take(6))
-        {
-            bool gouge = region.Kind == CompareCell.Gouge;
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            row.Children.Add(new TextBlock
-            {
-                Text = $"{(gouge ? "Gouge" : "Excesso")} · {Cm3(region.Volume)} · X {region.MinX:0}…{region.MaxX:0}, Y {region.MinY:0}…{region.MaxY:0}",
-                FontSize = 12, Foreground = Brush.Parse(gouge ? "#F5A5A5" : "#F0D9A0"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
-            });
-            bool focused = _compareFocus == region;
-            var show = new Button { Content = focused ? "Esconder" : "Ver no 3D", Padding = new Thickness(8, 2), FontSize = 11, Margin = new Thickness(6, 0, 0, 0) };
-            show.Click += (_, _) =>
-            {
-                _compareFocus = _compareFocus == region ? null : region;
-                if (_compareFocus is not null && View3DButton.IsChecked != true)
-                {
-                    View3DButton.IsChecked = true;
-                }
-
-                ShowPartInScene();
-                FillCompareTab();
-            };
-            Grid.SetColumn(show, 1);
-            row.Children.Add(show);
-            panel.Children.Add(row);
-        }
-
-        if (r.Regions.Count > 6)
-        {
-            panel.Children.Add(new TextBlock { Text = $"+ {r.Regions.Count - 6} regiões menores.", FontSize = 11, Opacity = 0.7 });
-        }
-
-        panel.Children.Add(UiKit.StatusNote(CamStockCompare.Disclaimer + " Só mostra: nada vai para o arquivo nem para o G-code.", "neutral"));
+        FillLeftoverTab(index, panel);
     }
 
     private static ToggleButton ModeButton(string text, bool on, Action pick)
@@ -371,6 +249,7 @@ public partial class JobView
     private void PickCompareView(CompareView view)
     {
         _compareFocus = null;
+        _leftoverJump = null;
         _compareView = view;
         if (!_compareOn)
         {

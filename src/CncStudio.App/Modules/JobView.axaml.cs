@@ -37,7 +37,11 @@ public partial class JobView : UserControl
         // chips do 3D: cada mudança vai para o config do app
         Scene3D.OptionsChanged += (_, o) =>
         {
-            SaveViewOptions?.Invoke(o.ToText());
+            if (!Scene3D.LeftoverMode)
+            {
+                SaveViewOptions?.Invoke(o.ToText());
+            }
+
             UpdateStockScene(); // Pintar: Superfície ou Volume, a escolhida ou todas
         };
         InitStock();
@@ -84,6 +88,7 @@ public partial class JobView : UserControl
             if (!_busy)
             {
                 _validarOpen = false; // escolher algo na árvore fecha o Validar
+                ForgetLeftoverJump();
             }
 
             ShowTimes();
@@ -546,7 +551,9 @@ public partial class JobView : UserControl
         CamJobStock.VerifyStepFile(_job, File.Exists);
         _absoluteMode = false;
         ForgetStockMemory();
+        SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
+        _job.LeftoverMin = j.LeftoverMin;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
         _job.PartStep = j.PartStep;
         ForgetPartMesh();

@@ -57,6 +57,9 @@ public static class CamColors
     /// <summary>Cor da peça no 3D do Trabalho fresa, por baixo das cores das operações (exemplo do Igor, 23/12).</summary>
     public const uint PartBase = 0x8E99A8;
 
+    /// <summary>CAM-SOBRA-01, vista "Ver sobra": sobra, contorno dela e sobremetal programado (imagem aprovada, 24/12).</summary>
+    public const uint Leftover = 0xFF1FD0, LeftoverEdge = 0xFF8CF0, ProgrammedStock = 0xC9B27A;
+
     /// <summary>Corte da peça aberta no 3D do Trabalho torno: a mesma cor, mais escura.</summary>
     public const uint PartSection = 0x5B6472;
 
