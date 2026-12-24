@@ -57,14 +57,15 @@ public static class WallSection
             return (null, "Não achei os triângulos da parede (malha aberta?).");
         }
 
-        // CAM-GEOM-01: furo ou pino em pé já foi medido como cilindro; um triângulo fino torto da malha não faz dele uma contrassaída
-        bool upright = face.Kind is FaceKind.Hole or FaceKind.Boss && face.Axis is { } axis && Math.Abs(axis.Z) >= 0.99;
+        double avgNz = sumNz / sumA, avgNh = sumNh / sumA;
+        // CAM-GEOM-01 e CAM-LOTE-01: furo, pino ou canto em pé já foi medido como cilindro; um triângulo fino torto da malha não faz dele
+        // uma contrassaída (só a parede que, na média, olha para baixo)
+        bool upright = face.Axis is { } axis && Math.Abs(axis.Z) >= 0.99 && avgNz > -VerticalNz;
         if (down && !upright)
         {
             return (null, "Parede voltada para baixo (contrassaída): a fresa só chega por cima (3 eixos).");
         }
 
-        double avgNz = sumNz / sumA, avgNh = sumNh / sumA;
         bool inclined = avgNz >= VerticalNz;
         if (avgNh < 0.05)
         {

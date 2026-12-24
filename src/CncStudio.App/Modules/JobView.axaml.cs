@@ -51,6 +51,7 @@ public partial class JobView : UserControl
         InitPartTree();
         InitDraft();
         InitNewOps();
+        Timeline.Pick = index => GoToTree(t => t.Kind == "op" && t.Index == index);
         TabStrip = BuildTabs();
         BuildPalette();
         UndoButton.Click += (_, _) => Undo();

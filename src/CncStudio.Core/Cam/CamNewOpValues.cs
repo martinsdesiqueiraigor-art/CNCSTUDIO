@@ -122,6 +122,48 @@ public sealed record CamNewOpValues
         }
     }
 
+    /// <summary>
+    /// CAM-LOTE-01: a operação esperava o topo (vazio), e ele foi digitado: Z seguro e Z de aproximação dos valores iniciais, que são
+    /// medidos a partir dele, entram junto. Altura digitada pelo usuário fica como está.
+    /// </summary>
+    /// <param name="applied">A operação no trabalho, antes das mudanças do painel.</param>
+    /// <param name="now">A operação como o painel a mostra.</param>
+    public CamOperationSpec WithTop(CamOperationSpec applied, CamOperationSpec now, double top)
+    {
+        ArgumentNullException.ThrowIfNull(applied);
+        ArgumentNullException.ThrowIfNull(now);
+        double before = now.Levels.TopZ;
+        CamOperationSpec s = now with { Levels = now.Levels with { TopZ = top } };
+        if (!WaitsTop(applied))
+        {
+            return s;
+        }
+
+        if (Follows(SafeField, Safe, now.Levels.SafeZ))
+        {
+            s = Set(s, SafeField, top + Safe, (x, v) => x with { Levels = x.Levels with { SafeZ = v } });
+        }
+
+        if (Follows(ClearanceField, Clearance, now.Levels.ClearanceZ))
+        {
+            s = Set(s, ClearanceField, top + Clearance, (x, v) => x with { Levels = x.Levels with { ClearanceZ = v } });
+        }
+
+        return s;
+
+        // vazia, ou preenchida por aqui com o topo digitado antes (corrigir o topo corrige a altura)
+        bool Follows(string field, double? above, double z) => above is { } a && applied.MissingFields.Contains(field)
+            && !now.InvalidFields.Contains(field) && (now.MissingFields.Contains(field) || Math.Abs(z - before - a) < 1e-9);
+    }
+
+    /// <summary>A operação está sem o topo, e há Z seguro ou de aproximação à espera dele.</summary>
+    public bool WaitsTop(CamOperationSpec s) => s.MissingFields.Contains(TopField)
+        && ((Safe is not null && s.MissingFields.Contains(SafeField)) || (Clearance is not null && s.MissingFields.Contains(ClearanceField)));
+
+    /// <summary>O que falta dizer quando há altura sem topo: "Z seguro (topo + 30) e Z de aproximação (topo + 3)"; vazio = nada.</summary>
+    public string AboveTopText() => string.Join(" e ", new[] { (Name: "Z seguro", Value: Safe), (Name: "Z de aproximação", Value: Clearance) }
+        .Where(x => x.Value is not null).Select(x => $"{x.Name} (topo + {CamJobInfo.N(x.Value!.Value)})"));
+
     private static CamOperationSpec Set(CamOperationSpec s, string field, double? value, Func<CamOperationSpec, double, CamOperationSpec> put) =>
         CamJobInfo.SetMissing(value is { } v ? put(s, v) : s, field, value is null);
 
