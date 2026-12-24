@@ -280,7 +280,7 @@ public sealed class Contour
         return candidates.OrderBy(p => p.DistanceTo(pivot)).First();
     }
 
-    private static List<Point2> LineLine(Segment2 a, Segment2 b)
+    internal static List<Point2> LineLine(Segment2 a, Segment2 b)
     {
         Point2 r = a.End - a.Start;
         Point2 s = b.End - b.Start;
@@ -294,7 +294,7 @@ public sealed class Contour
         return [a.Start + (r * t)];
     }
 
-    private static List<Point2> LineCircle(Segment2 line, Point2 center, double radius)
+    internal static List<Point2> LineCircle(Segment2 line, Point2 center, double radius)
     {
         Point2 d = line.End - line.Start;
         Point2 f = line.Start - center;
@@ -318,7 +318,7 @@ public sealed class Contour
         return [line.Start + (d * ((-qb - root) / (2 * qa))), line.Start + (d * ((-qb + root) / (2 * qa)))];
     }
 
-    private static List<Point2> CircleCircle(Point2 c0, double r0, Point2 c1, double r1)
+    internal static List<Point2> CircleCircle(Point2 c0, double r0, Point2 c1, double r1)
     {
         double dist = c0.DistanceTo(c1);
         if (dist < 1e-12 || dist > r0 + r1 + 1e-9 || dist < Math.Abs(r0 - r1) - 1e-9)
