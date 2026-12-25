@@ -149,10 +149,12 @@ public partial class MainWindow : Window
         WireProblemsCard(); // DESK-AVISOS-01
         Graphics.StrongColors = _settings.StrongColors3D; // DESK-3D-01 S4
         Graphics.HighDetail = _settings.HighDetail3D;
+        Graphics.PathFollowsTool = _settings.PathFollowsTool; // SIM-FLUIDA-01
         Graphics.OptionsChanged += (_, _) =>
         {
             _settings.StrongColors3D = Graphics.StrongColors;
             _settings.HighDetail3D = Graphics.HighDetail;
+            _settings.PathFollowsTool = Graphics.PathFollowsTool;
             _settings.Save();
         };
         Closing += OnWindowClosing;

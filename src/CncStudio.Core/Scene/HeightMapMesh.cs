@@ -1,3 +1,4 @@
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Rendering;
 using CncStudio.Core.Simulation;
 
@@ -76,12 +77,13 @@ public sealed class HeightMapMesh : IMaterialMesh
                     continue;
                 }
 
-                _tiles[index] = BuildTile(Map, _palette, column, row);
                 _builtVersion[index] = version;
                 changed.Add(index);
             }
         }
 
+        // SIM-FLUIDA-01: cada bloco só lê o mapa e escreve no próprio lugar; o resultado não depende da ordem
+        Cores.Each(changed.Count, i => _tiles[changed[i]] = BuildTile(Map, _palette, changed[i] % tc, changed[i] / tc));
         return changed;
     }
 

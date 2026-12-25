@@ -115,7 +115,13 @@
           <Flyout Placement="BottomEdgeAlignedLeft">
             <StackPanel Spacing="2" MinWidth="210">
               <CheckBox x:Name="PathCheck" Content="Trajetória" IsChecked="True"
-                        ToolTip.Tip="Trajetória inteira no 2D e no 3D" />
+                        ToolTip.Tip="Trajetória no 2D e no 3D" />
+              <RadioButton x:Name="PathFullRadio" Content="Completa" GroupName="PathExtent" IsChecked="True" Margin="20,0,0,0"
+                           IsEnabled="{Binding #PathCheck.IsChecked}"
+                           ToolTip.Tip="O programa inteiro, do começo ao fim" />
+              <RadioButton x:Name="PathFollowRadio" Content="Acompanhando a usinagem" GroupName="PathExtent" Margin="20,0,0,0"
+                           IsEnabled="{Binding #PathCheck.IsChecked}"
+                           ToolTip.Tip="Só o que a ferramenta já percorreu" />
               <CheckBox x:Name="RapidsCheck" Content="Rápidos (G00)" IsChecked="True"
                         ToolTip.Tip="Mostrar os avanços rápidos junto da trajetória" />
               <CheckBox x:Name="ToolCheck" Content="Ferramenta" IsChecked="True" />
@@ -246,6 +252,11 @@
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
       <g:ControlPanelOverlay x:Name="PanelOverlay" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" ZIndex="5" />
+      <!-- SIM-FLUIDA-01: cálculo demorado com a simulação parada -->
+      <Border x:Name="BusyNote" IsVisible="False" IsHitTestVisible="False" ZIndex="6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="10"
+              Background="#E6161B22" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="6" Padding="14,8">
+        <TextBlock Text="Calculando…" FontSize="13" Foreground="#E6EDF3" />
+      </Border>
     </Grid>
   </DockPanel>
 </UserControl>
