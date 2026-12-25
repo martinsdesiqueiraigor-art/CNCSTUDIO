@@ -61,7 +61,10 @@ public partial class JobView
         _panel++;
         _fields.Clear();
         _bankWrites.Clear();
+        TextBox? typing = _validarOpen && _leftoverBox is { IsFocused: true } ? _leftoverBox : null;
+        _leftoverBox = typing is null ? _leftoverBox : null; // continua no campo novo: sair deste não vale como terminar de digitar
         BuildPanel();
+        KeepLeftoverTyping(typing);
         if (_draft is null && _newOpsTyped is null)
         {
             _original = [];
