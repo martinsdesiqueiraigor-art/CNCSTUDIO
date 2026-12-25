@@ -246,6 +246,11 @@
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
       <g:ControlPanelOverlay x:Name="PanelOverlay" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" ZIndex="5" />
+      <!-- SIM-FLUIDA-01: cálculo demorado com a simulação parada -->
+      <Border x:Name="BusyNote" IsVisible="False" IsHitTestVisible="False" ZIndex="6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="10"
+              Background="#E6161B22" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="6" Padding="14,8">
+        <TextBlock Text="Calculando…" FontSize="13" Foreground="#E6EDF3" />
+      </Border>
     </Grid>
   </DockPanel>
 </UserControl>

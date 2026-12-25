@@ -113,7 +113,7 @@ public partial class GraphicsPanel : UserControl
         };
         PauseButton.Click += (_, _) => Pause();
         ResetButton.Click += (_, _) => { Pause(); Enqueue(s => s.Reset()); };
-        EndButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { Enqueue(s => s.RunToEnd()); } };
+        EndButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { _reportEnd = true; Enqueue(s => s.RunToEnd()); } };
         NextLineButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { Enqueue(s => s.AdvanceLine()); } };
         PreviousLineButton.Click += (_, _) => { Pause(); PreviousLine(); };
         NextPassButton.Click += (_, _) => { Pause(); if (CncStudio.App.Account.LicenseGate.Check("simular")) { NextPass(); } };
@@ -155,6 +155,7 @@ public partial class GraphicsPanel : UserControl
 
         PositionSlider.AddHandler(PointerPressedEvent, (_, _) => _quietLine = false, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         ToolMarks.MarkClicked += (_, _) => _quietLine = false;
+        _busyTimer.Tick += OnBusyTick; // SIM-FLUIDA-01
         _timer.Tick += OnTick;
         SetSpeedIndex(DefaultSpeedIndex, user: false);
         SyncModeChecks();
@@ -413,6 +414,7 @@ public partial class GraphicsPanel : UserControl
         }
 
         _generation++;
+        _reportEnd = false;
         _glFitted = false;
         _rapidsShown = -1;
         _imageKey = null;
@@ -600,6 +602,9 @@ public partial class GraphicsPanel : UserControl
         PauseButton.IsEnabled = false;
     }
 
+    /// <summary>SIM-FLUIDA-01: até 4 quadros por segundo a velocidade escolhida é respeitada; mais lento que isso, a simulação atrasa em vez de saltar.</summary>
+    private const double MaxTickSeconds = 0.25;
+
     private void OnTick(object? sender, EventArgs e)
     {
         if (_pendingWork > 0)
@@ -614,7 +619,7 @@ public partial class GraphicsPanel : UserControl
         }
 
         TimeSpan now = _clock.Elapsed;
-        double seconds = Math.Min(0.1, (now - _lastTick).TotalSeconds);
+        double seconds = Math.Min(MaxTickSeconds, (now - _lastTick).TotalSeconds);
         _lastTick = now;
 
         // DESK-SIM-01 S2: o relógio anda no tempo da máquina × velocidade; cada movimento dura o que a máquina levaria
@@ -627,6 +632,7 @@ public partial class GraphicsPanel : UserControl
         _playTime += seconds * SpeedFactor;
         if (_playTime >= _timing.Total)
         {
+            _reportEnd = true;
             Enqueue(s => s.RunToEnd());
             Pause();
             return;
@@ -723,6 +729,7 @@ public partial class GraphicsPanel : UserControl
         bool highDetail = HighDetailCheck.IsChecked == true;
         Bounds3 stockBounds = _stockBounds;
         Interlocked.Increment(ref _pendingWork);
+        WatchBusy();
 
         _workQueue = _workQueue.ContinueWith(_ =>
         {
@@ -1123,9 +1130,34 @@ public partial class GraphicsPanel : UserControl
             }
         }
 
-        if (frame.IsFinished)
+        // SIM-FLUIDA-01: com outro cálculo na fila (ex.: voltar ao início), o quadro do fim é antigo e não para o play
+        if (frame.IsFinished && _pendingWork == 0)
         {
             Pause();
+        }
+    }
+
+    /// <summary>SIM-FLUIDA-01: chegou ao fim pelo play ou pelo botão: o editor vai à última linha (ao editar o programa, não).</summary>
+    private bool _reportEnd;
+
+    /// <summary>SIM-FLUIDA-01: cálculo demorado com a simulação parada (ir ao fim, HD, saltos): mostra "Calculando…" até acabar.</summary>
+    private readonly DispatcherTimer _busyTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+
+    private void WatchBusy()
+    {
+        if (!_timer.IsEnabled && !_busyTimer.IsEnabled)
+        {
+            _busyTimer.Start();
+        }
+    }
+
+    private void OnBusyTick(object? sender, EventArgs e)
+    {
+        bool busy = _pendingWork > 0 && !_timer.IsEnabled;
+        BusyNote.IsVisible = busy;
+        if (!busy)
+        {
+            _busyTimer.Stop();
         }
     }
 
@@ -1204,7 +1236,9 @@ public partial class GraphicsPanel : UserControl
         string stock = Stock is not null && (Stock.Machine == MachineKind.Lathe) == lathe ? "bruto informado" : "bruto automático";
         StatusText.Text = $"{state} · {stock}";
 
-        if (frame.LineNumber > 0 && frame.LineNumber != _lastReportedLine && !frame.IsFinished && !_quietLine)
+        bool atEnd = frame.IsFinished && _reportEnd;
+        _reportEnd &= !frame.IsFinished;
+        if (frame.LineNumber > 0 && frame.LineNumber != _lastReportedLine && (!frame.IsFinished || atEnd) && (!_quietLine || atEnd))
         {
             _lastReportedLine = frame.LineNumber;
             LineReached?.Invoke(this, frame.LineNumber);
