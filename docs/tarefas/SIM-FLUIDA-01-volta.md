@@ -18,6 +18,8 @@
 \* O trecho de 85% a 100x chega ao fim do programa durante a medida (85x) e não entra no ritmo.
 Uma medida de 4,5 s por ponto; varia um pouco de uma rodada para outra. O limite da tela é cerca de 30 quadros por segundo.
 
+**No programa completo** (contado na tela, sem HD): 50x foi de 8 a 10 para 22 quadros por segundo; 100x, de 7 para 22, com o programa de 50 min em 30 s (antes, 40 s).
+
 **Decisões:**
 - A cópia para a placa (1 a 6 ms) e o desenho (cerca de 10 ms) foram medidos em separado e não eram o gargalo. Por isso a peça não foi simplificada.
 - O 2D + 3D ficou sem mais ajustes: o Igor não usa as duas vistas juntas em programa grande.
@@ -31,14 +33,15 @@ Uma medida de 4,5 s por ponto; varia um pouco de uma rodada para outra. O limite
 - Aprovados: suíte completa do Core, 3504, com 2 novos que comparam os blocos e a caixa com os feitos do zero e conferem até onde vai a trajetória.
 - Reprovados: nenhum
 - Na tela real do gráfico, em janela de teste: as duas trajetórias no 3D e no 2D + 3D, o menu Mostrar, o aviso "Calculando…", a última linha ao ir ao fim e a volta ao 2D depois de andar só no 3D.
-- Não executados: `CncStudio.App.Tests`, a simulação na web e o torno na tela.
+- Não executados: `CncStudio.App.Tests`, a simulação na web.
+- No programa completo (`.exe` deste ramo): molde até o fim a 50x e 100x, 0 erros e 0 avisos; T1 até o fim no 3D, vista 2D do torno e as duas trajetórias.
 - Teste mestre (8 G-codes): verde
 - Testes alterados: nenhum
 
 **Limitações e pendências:**
 - Com HD melhorou, mas ainda não é fluido.
 - Ir ao fim continua levando cerca de 7 s neste programa sem HD: agora há aviso, mas a conta é a mesma. Com HD não foi medido.
-- A escolha da trajetória gravada entre aberturas não foi testada no programa completo.
+- Ao passar do 3D para o 2D, o desenho antigo aparece por um instante, até chegar o quadro novo.
 
 **Como validar:** abrir o `.exe` deste ramo com um programa grande de fresa.
 1. Em 3D, com sólido e trajetória, simular a 50x: movimento contínuo.
