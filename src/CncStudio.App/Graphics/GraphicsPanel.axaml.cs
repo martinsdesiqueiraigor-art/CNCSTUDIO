@@ -710,6 +710,7 @@ public partial class GraphicsPanel : UserControl
         }
 
         GraphicsViewKind view = ViewKind;
+        bool flat = View.IsVisible; // SIM-FLUIDA-01: só no 3D, o 2D escondido não é pintado
         int generation = _generation;
         bool solid = SolidCheck.IsChecked == true;
         bool section = SectionCheck.IsChecked == true;
@@ -728,7 +729,7 @@ public partial class GraphicsPanel : UserControl
             try
             {
                 action?.Invoke(simulation);
-                GraphicsFrame frame = Capture(simulation, path, view, generation, solid, section, map, turning, stockBounds);
+                GraphicsFrame frame = Capture(simulation, path, view, flat, generation, solid, section, map, turning, stockBounds);
                 if (scene is not null)
                 {
                     frame = frame with { Scene = SceneOf(scene, simulation, section, palette, transparent, highDetail) };
@@ -1020,13 +1021,13 @@ public partial class GraphicsPanel : UserControl
     }
 
     /// <summary>Monta o quadro (roda na fila de segundo plano). Reaproveita a imagem se nada mudou.</summary>
-    private GraphicsFrame Capture(IMaterialSimulation simulation, ToolPath path, GraphicsViewKind view, int generation,
+    private GraphicsFrame Capture(IMaterialSimulation simulation, ToolPath path, GraphicsViewKind view, bool flat, int generation,
         bool solid, bool section, HeightMap? map, TurningStock? turning, Bounds3 stockBounds)
     {
         SolidImage? image = null;
         TurningProfile? profile = null;
 
-        if (solid && view != GraphicsViewKind.Orbit3D && view.Camera() is { } camera)
+        if (flat && solid && view != GraphicsViewKind.Orbit3D && view.Camera() is { } camera)
         {
             var key = (generation, simulation.Version, view, section);
             if (_imageKey == key && _cachedImage is not null)
@@ -1043,7 +1044,7 @@ public partial class GraphicsPanel : UserControl
             }
         }
 
-        if (turning is not null && view == GraphicsViewKind.LatheZX)
+        if (flat && turning is not null && view == GraphicsViewKind.LatheZX)
         {
             profile = new TurningProfile(turning.MinZ, turning.SliceLength, turning.Outer.ToArray(), turning.Inner.ToArray(), turning.InitialOuter)
             {
@@ -1105,7 +1106,11 @@ public partial class GraphicsPanel : UserControl
             pass = (_passStarts[p], PathPasses.EndOf(_passStarts, p, frame.MoveCount));
         }
 
-        View.SetProgress(atEnd ? null : frame.MoveIndex, pass);
+        if (View.IsVisible)
+        {
+            View.SetProgress(atEnd ? null : frame.MoveIndex, pass); // escondido, só ao voltar para o 2D (SetMode pede um quadro)
+        }
+
         UpdateCoordinates(frame);
         UpdateRapidsButton(frame);
 

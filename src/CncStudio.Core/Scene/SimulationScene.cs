@@ -73,9 +73,15 @@ public sealed class SceneObject
     /// <summary>Muda quando a malha é trocada: o motor reenvia a malha à placa de vídeo.</summary>
     public int Version { get; private set; }
 
+    /// <summary>SIM-FLUIDA-01: caixa da malha, feita uma vez (a malha não muda depois de pronta).</summary>
+    internal Bounds3 MeshBounds => _meshBounds ??= Mesh.Bounds;
+
+    private Bounds3? _meshBounds;
+
     internal void Replace(SolidMesh mesh)
     {
         Mesh = mesh;
+        _meshBounds = null;
         Version++;
     }
 }
@@ -279,7 +285,7 @@ public sealed class SimulationScene
             {
                 if (o.Visible && o.Role is not (SceneRole.Tool or SceneRole.Holder) && o.Mesh.VertexCount > 0)
                 {
-                    Bounds3 b = o.Mesh.Bounds;
+                    Bounds3 b = o.MeshBounds;
                     box = box.Include(b.Min + o.Offset).Include(b.Max + o.Offset);
                 }
             }
@@ -302,7 +308,7 @@ public sealed class SimulationScene
         {
             foreach (int index in _mill.Update())
             {
-                SceneObject tile = _objects.First(o => o.Id == "material/" + index);
+                SceneObject tile = _objects[index]; // os blocos do material são os primeiros da lista (BuildStatic)
                 tile.Replace(_mill.Tile(index));
                 changed.Add(tile);
             }
