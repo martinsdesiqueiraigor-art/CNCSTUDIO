@@ -614,6 +614,10 @@ public partial class LatheJobView : UserControl
 
         Update3D();
         BuildSequence();
+        if (props)
+        {
+            CamFrame.Show(this); // o clique dado durante o cálculo acha o campo novo
+        }
     }
 
     /// <summary>Linha de status: operações incompletas e o número do programa que está no trabalho (nada inventado).</summary>

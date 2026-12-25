@@ -867,6 +867,10 @@ public partial class JobView : UserControl
 
         UpdatePreview();
         Update3D();
+        if (props)
+        {
+            CamFrame.Show(this); // o clique dado durante o cálculo acha o campo novo
+        }
     }
 
     /// <summary>

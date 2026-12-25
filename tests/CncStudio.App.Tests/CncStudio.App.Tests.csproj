@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Testes da tela numa janela real do Windows, aberta fora da área visível. Fora da solução principal de propósito: não rodam
+       no Linux. Rodar à parte: dotnet test tests/CncStudio.App.Tests -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CncStudio.App\CncStudio.App.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\pecas-teste\F1\F1.casillas-*" Link="pecas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\pecas-teste\T1\T1.casillas-*" Link="pecas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
