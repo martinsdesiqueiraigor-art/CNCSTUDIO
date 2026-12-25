@@ -30,7 +30,7 @@ De 1 a 3 repetições por caso; os tempos só valem para este PC. "Apagar" e "De
 
 **Testes:**
 - Aprovados: suíte completa do Core, 3.502. Os novos comparam a altura e o contato com a conta antiga bit a bit, na F2 e numa malha torta, em vários raios.
-- G-code antes e depois (sha256): molde em STEP e em STL de 7,6 e 64 mil triângulos, com e sem "Usinar resto"; esférica, toroidal e topo, com e sem passada na superfície; F1 e F2. Todos iguais. No resto de antes, 1, 2, 7 e 28 processadores também dão o mesmo.
+- G-code antes e depois (sha256): molde em STEP (com e sem "Usinar resto") e em STL de 7,6 e 64 mil triângulos (sem); esférica, toroidal e topo, com e sem passada na superfície; F1 e F2. Todos iguais. No resto de antes, 1, 2, 7 e 28 processadores também dão o mesmo.
 - Reprovados: nenhum
 - Não executados: 2 testes que a suíte já pula; `CncStudio.App.Tests` e o CAM na web.
 - Teste mestre (8 G-codes): verde
