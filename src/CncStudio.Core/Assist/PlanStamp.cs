@@ -111,7 +111,7 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         }
 
         string material = input.Material is { } m
-            ? string.Join('|', m.Name, m.Group, N(m.SurfaceSpeed), N(m.FeedPerTooth), N(m.DepthFactor), m.Draft)
+            ? string.Join('|', m.Name, m.Group, N(m.SurfaceSpeed), N(m.FeedPerTooth), N(m.DepthFactor), m.Draft) + (m.DrillSpeed is null && m.DrillFeed is null ? "" : $"|{V(m.DrillSpeed)}|{V(m.DrillFeed)}")
             : "(nenhum)";
         string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
         return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)");

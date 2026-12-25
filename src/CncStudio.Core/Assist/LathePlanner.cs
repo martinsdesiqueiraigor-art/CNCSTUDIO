@@ -332,7 +332,7 @@ public static class LathePlanner
         LatheOperationSpec Op(LatheOpKind kind, string label, double speed, double rpm = 0)
         {
             LatheOperationSpec spec = ToolBankPick.ApplyLathe(new LatheOperationSpec(kind, new LatheTool(t)), tool, t);
-            // torneamento usa a velocidade do material; só a broca usa a rotação do cadastro
+            // torneamento usa a velocidade do material; só a broca usa a rotação do cadastro ou da broca do material
             return spec with { Tool = spec.Tool with { SurfaceSpeed = speed, MaxRpm = maxRpm, Rpm = rpm }, Label = label, SafeZ = safeZ, SafeDiameter = safeD, Clearance = clearance };
         }
 
@@ -345,7 +345,11 @@ public static class LathePlanner
 
         LatheOperationSpec Hole(string label, double bottom, double peck)
         {
-            double rpm = Record(tool.Rpm, "rotação"), feed = Record(tool.FeedZ, "avanço Z");
+            // o cadastro vale mais; o que faltar na broca vem do material (Igor, 25/12), sem passar da rotação máxima
+            bool drill = tool.Type == BankToolType.Drill;
+            double? byMaterial = drill && tool.Rpm is not > 0 && input.Material?.DrillRpm(tool.Diameter) is { } r ? (maxRpm > 0 ? Math.Min(r, maxRpm) : r) : null;
+            double rpm = byMaterial ?? Record(tool.Rpm, "rotação");
+            double feed = drill && tool.FeedZ is not > 0 && input.Material?.DrillFeed is > 0 and { } perRev ? perRev * rpm : Record(tool.FeedZ, "avanço Z");
             if (rpm > maxRpm && maxRpm > 0)
             {
                 missing.Add($"F{tool.Number} ({tool.Name}): {N(rpm)} rpm do cadastro passa da rotação máxima ({N(maxRpm)}).");

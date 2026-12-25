@@ -19,6 +19,11 @@ Ordem do Igor em 25/12/2026, depois do teste do Assist com a Bolted Flange: "Cor
   - `StepPlanSourceTests`: `Face_do_flange_com_chanfro_...` agora espera o degrau aberto (o nome mudou).
   - `AssistStepF1Tests`: a F1 ganha "Degrau F1 -10" no começo, e os índices andam um. A conferência de contornos deixa de fora os do degrau, como o plano faz.
 
+**Broca por material (ordem do Igor em 25/12: "Criar vc e avanço para aço e inox"):**
+- Bibliotecas › Materiais ganha dois campos opcionais: velocidade de corte e avanço da broca, para fresa e torno. Vazios nos itens iniciais.
+- A rotação e o avanço do cadastro da broca continuam valendo mais. O que faltar nele vem do material; sem os dois, tudo fica como antes. No torno, a rotação calculada não passa da máxima; furo de centro continua pedindo o cadastro.
+- Testes: `AssistDrillDataTests` (2) e um em `LathePlannerTests`, novos; nenhum alterado. Suíte do Core: 3.514 aprovados, 0 falhas, 2 já ignorados. Build do App sem erro; os campos não foram vistos na tela.
+
 **Limitações e pendências:**
 - Não testado no .exe do Windows nem com o arquivo STEP da Bolted Flange.
 - O CAM só gera o degrau depois que as sobras do bruto forem digitadas.

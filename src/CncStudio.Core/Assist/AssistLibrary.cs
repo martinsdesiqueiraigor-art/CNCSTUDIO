@@ -47,6 +47,15 @@ public sealed record MaterialEntry(string Name, MaterialGroup Group, double Surf
     /// <summary>ASSIST-TORNO-01: dados de torno (vazios até o usuário preencher).</summary>
     public TurningData Turning { get; init; } = new();
 
+    /// <summary>Velocidade de corte da broca (m/min), na fresa e no torno. Null = não informada. O cadastro da broca no banco vale mais.</summary>
+    public double? DrillSpeed { get; init; }
+
+    /// <summary>Avanço da broca (mm por volta), na fresa e no torno. Null = não informado. O cadastro da broca no banco vale mais.</summary>
+    public double? DrillFeed { get; init; }
+
+    /// <summary>Rotação da broca pela velocidade de corte do material. Null = material sem o dado ou Ø inválido.</summary>
+    public double? DrillRpm(double? diameter) => DrillSpeed is > 0 and { } v && diameter is > 0 and { } d ? Math.Round(v * 1000 / (Math.PI * d)) : null;
+
     /// <summary>
     /// ASSIST-FRESA-02: maior avanço por dente que o plano usa, em parte do Ø da fresa. O valor do material é um só para todos os
     /// diâmetros e quebraria fresa fina; as tabelas de metal duro em alumínio ficam perto de 0,8% do Ø (Ø3 a Ø12).
@@ -76,6 +85,7 @@ public sealed record MaterialEntry(string Name, MaterialGroup Group, double Surf
         : !Enum.IsDefined(Group) ? $"Grupo desconhecido em \"{Name}\"."
         : !(double.IsFinite(SurfaceSpeed) && SurfaceSpeed > 0 && double.IsFinite(FeedPerTooth) && FeedPerTooth > 0 && double.IsFinite(DepthFactor) && DepthFactor > 0)
             ? $"Números do material \"{Name}\" precisam ser positivos."
+        : !new[] { DrillSpeed, DrillFeed }.All(v => v is not { } x || (double.IsFinite(x) && x > 0)) ? $"Números de broca do material \"{Name}\" precisam ser positivos."
         : !Turning.IsValid ? $"Números de torno do material \"{Name}\" precisam ser positivos (sobremetal pode ser 0)."
         : null;
 }

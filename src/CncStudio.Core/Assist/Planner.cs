@@ -242,12 +242,12 @@ public static class AssistPlanner
             return new CamTool(0, t.Diameter.Value, rpm, feed, Math.Round(feed * 0.4), t.Name ?? "");
         }
 
-        // Broca: rotação e avanço do cadastro (Igor, 22/12). O que faltar é calculado com a conta da fresa ÷ 4, com aviso
+        // Broca: rotação e avanço do cadastro (Igor, 22/12). O que faltar vem da broca do material (Igor, 25/12); sem ela, da conta da fresa ÷ 4, com aviso
         CamTool DrillTool(BankTool t)
         {
             (double calcRpm, double calcFeed) = material.SuggestMill(t.Diameter!.Value, 2)!.Value;
-            double rpm = t.Rpm is > 0 and double r ? r : calcRpm;
-            double feed = (t.FeedXY ?? t.FeedZ) is > 0 and double f ? f : Math.Max(30, Math.Round(calcFeed / 4 * rpm / calcRpm));
+            double rpm = t.Rpm is > 0 and double r ? r : material.DrillRpm(t.Diameter) ?? calcRpm;
+            double feed = (t.FeedXY ?? t.FeedZ) is > 0 and double f ? f : material.DrillFeed is > 0 and double perRev ? Math.Max(1, Math.Round(perRev * rpm)) : Math.Max(30, Math.Round(calcFeed / 4 * rpm / calcRpm));
             double feedZ = t.FeedZ is > 0 and double z ? z : feed;
             return new CamTool(0, t.Diameter.Value, rpm, feed, feedZ, t.Name ?? "");
         }
@@ -257,8 +257,15 @@ public static class AssistPlanner
             double diff = t.Diameter!.Value - hole;
             bool noRpm = t.Rpm is not > 0, noFeed = (t.FeedXY ?? t.FeedZ) is not > 0;
             string text = $"Broca para furo Ø{N(hole)}: {NameOf(t)} Ø{N(t.Diameter.Value)} ({(Math.Abs(diff) < 0.005 ? "mesmo diâmetro" : $"diferença {(diff >= 0 ? "+" : "")}{N(diff)} mm")}). Critério: broca do armário com Ø a menos de 0,05 mm do furo.";
+            string lacks = noRpm && noFeed ? "rotação nem avanço" : noRpm ? "rotação" : "avanço";
+            if ((noRpm || noFeed) && (!noRpm || material.DrillSpeed is > 0) && (!noFeed || material.DrillFeed is > 0))
+            {
+                string[] from = [.. new[] { noRpm ? $"{N(material.DrillSpeed!.Value)} m/min" : null, noFeed ? $"{N(material.DrillFeed!.Value)} mm por volta" : null }.OfType<string>()];
+                return text + $" F{t.Number} não tem {lacks} no armário: usa a broca do material {material.Name} ({string.Join(" e ", from)}).";
+            }
+
             return noRpm || noFeed
-                ? text + $" F{t.Number} não tem {(noRpm && noFeed ? "rotação nem avanço" : noRpm ? "rotação" : "avanço")} no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca."
+                ? text + $" F{t.Number} não tem {lacks} no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca."
                 : text;
         }
 
