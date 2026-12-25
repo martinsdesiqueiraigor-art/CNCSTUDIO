@@ -83,6 +83,20 @@ public partial class LatheJobView
         ApplyModel(m.FileName, rename: false);
     }
 
+    private const string DefaultName = "TORNO";
+
+    /// <summary>Nome que veio do arquivo da peça; null = digitado ou lido do trabalho salvo.</summary>
+    private string? _nameFromPart;
+
+    /// <summary>A peça dá o nome só ao trabalho que ainda não tem um: nome digitado ou de trabalho salvo fica como está.</summary>
+    private void NameFromPart(string fileName)
+    {
+        if (_job.Name == DefaultName || _job.Name == _nameFromPart)
+        {
+            _job.Name = _nameFromPart = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
+        }
+    }
+
     private void ApplyModel(string fileName, bool rename)
     {
         RevolutionAxis? axis = ModelAxis.SelectedIndex switch { 1 => RevolutionAxis.X, 2 => RevolutionAxis.Y, 3 => RevolutionAxis.Z, _ => null };
@@ -95,7 +109,7 @@ public partial class LatheJobView
 
         if (rename)
         {
-            _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
+            NameFromPart(fileName);
         }
 
         _job.Profile = r.Contours!.Outside;

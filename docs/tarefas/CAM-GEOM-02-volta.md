@@ -26,6 +26,11 @@
 - Na fresa, com o Inspecionar ligado, o menu de operações não abre no clique da face, para não cobrir a medida; elas continuam no painel.
 - Usado à mão no `.exe`, num trabalho com a flange e 4 operações: menu do botão direito, medidas no 3D e no Perfil, Shift + clique (16 mm entre a face da frente e o ressalto), linhas não paralelas e os dois Esc. Daí saiu um ajuste: com cota na tela, a trajetória do Perfil fica apagada, porque a medida se perdia no meio dos passes (conferido por foto com o T1, não no `.exe`). Na fresa, conferido só na janela de teste.
 
+**Correções de 25/12 (depois do teste do Assist do torno):**
+- Furo passante: o clique no furo soma a ponta da broca no Z do fundo, também quando a broca é escolhida ou trocada depois. Sem Ø ou ângulo da ponta no banco, nada é somado. Z digitado fica como está.
+- Nome: a peça só dá nome ao trabalho que ainda se chama TORNO ou que recebeu o nome da peça anterior.
+- Testes: Core completo, 3521 aprovados, 0 falhas, 2 já ignorados; novos `LatheDrillTipTests` (2) e um em `CamGeom01Tests`. `CamGeom01Tests.Operacao_nasce_da_geometria_escolhida` é instável neste PC: falhou por tempo esgotado no clique também sem estas correções (2 de 3 vezes no commit anterior; 5 de 5 com elas). O teste não foi alterado. Não testado no `.exe`.
+
 **Como validar:** `Bolted Flange.step`
 1. Início, Trabalho de torno, Abrir peça: a árvore mostra 3 faces, Ø44, Ø100, furo Ø24 e "6 × Furo Ø9 em Ø70" em violeta.
 2. Clicar no Ø44 no Perfil, no 3D ou na lista: acende nos três e o painel oferece Torneamento externo, Canal radial e Rosca externa.

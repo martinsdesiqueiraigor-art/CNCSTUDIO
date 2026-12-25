@@ -258,6 +258,9 @@ public partial class LatheJobView
 
     // ---------------------------------------------------------------- campos da operação escolhida
 
+    /// <summary>Z de trás da peça, para saber se o furo é passante; null = sem face de trás no desenho.</summary>
+    private double? PartBackZ => _geo.Items.FirstOrDefault(x => x.IsBack)?.ZBack;
+
     /// <summary>O clique preenche os campos da operação; no torneamento, marca ou tira o trecho.</summary>
     private void FillOperation(int i, LatheGeoItem item)
     {
@@ -282,7 +285,7 @@ public partial class LatheJobView
             return;
         }
 
-        (LatheOperationSpec? filled, string? why) = LatheFromGeometry.Fill(s, item);
+        (LatheOperationSpec? filled, string? why) = LatheFromGeometry.Fill(s, item, PartBackZ);
         if (filled is null)
         {
             Errors.Text = "• " + why;
@@ -302,7 +305,7 @@ public partial class LatheJobView
         {
             null => "Clique na peça, no perfil ou na lista. Ctrl soma.",
             LatheOpKind.Facing => "Faceamento: clique na face da frente para o Z final.",
-            LatheOpKind.Drilling => "Furação: clique no furo para o Z do fundo.",
+            LatheOpKind.Drilling => "Furação: clique no furo para o Z do fundo. No passante, a ponta da broca escolhida já soma.",
             LatheOpKind.Threading => "Rosca: clique no diâmetro para Ø e Z.",
             LatheOpKind.Grooving => "Canal: clique no fundo para Ø, Z e largura.",
             LatheOpKind.Parting => "Sangramento: clique na face de trás para o Z.",
@@ -437,7 +440,7 @@ public partial class LatheJobView
     /// <summary>Operação nova com a geometria escolhida já marcada.</summary>
     private void CreateFrom(LatheGeoChoice choice)
     {
-        (LatheOperationSpec? spec, string? why) = LatheFromGeometry.Create(choice, Chosen(), _job.Stock);
+        (LatheOperationSpec? spec, string? why) = LatheFromGeometry.Create(choice, Chosen(), _job.Stock, PartBackZ);
         if (spec is null)
         {
             Errors.Text = "• " + why;

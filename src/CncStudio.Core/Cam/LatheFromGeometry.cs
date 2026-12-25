@@ -12,8 +12,9 @@ public static class LatheFromGeometry
     private const double Near = 0.005;
 
     /// <summary>Preenche os campos da operação com a geometria. Devolve a operação nova ou o motivo de não servir.</summary>
-    /// <remarks>O torneamento marca trechos seguidos: use <see cref="Turning"/>.</remarks>
-    public static (LatheOperationSpec? Spec, string? Why) Fill(LatheOperationSpec s, LatheGeoItem item)
+    /// <remarks>O torneamento marca trechos seguidos: use <see cref="Turning"/>. <paramref name="partBackZ"/>: Z de trás da peça; com ele, o furo que
+    /// chega lá é passante e a ponta da broca escolhida soma no Z do fundo.</remarks>
+    public static (LatheOperationSpec? Spec, string? Why) Fill(LatheOperationSpec s, LatheGeoItem item, double? partBackZ = null)
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(item);
@@ -30,7 +31,7 @@ public static class LatheFromGeometry
                 return item.IsFront ? (Set(s with { Facing = f with { FinalFaceZ = item.ZFront } }, "Z da face pronta"), null)
                     : (null, "Faceamento: clique na face da frente.");
             case LatheOpKind.Drilling when s.Drill is { } d:
-                return item.Contour == LatheContourKind.Bore ? (Set(s with { Drill = d with { BottomZ = item.ZBack } }, "Z do fundo"), null)
+                return item.Contour == LatheContourKind.Bore ? (Set(s with { Drill = d with { BottomZ = DrillBottom(s.Tool, item.ZBack, partBackZ) } }, "Z do fundo"), null)
                     : (null, "Furação: clique no furo do centro.");
             case LatheOpKind.Parting when s.Parting is { } p:
                 return item.IsBack ? (Set(s with { Parting = p with { CutZ = item.ZBack } }, "Z do corte"), null)
@@ -52,6 +53,33 @@ public static class LatheFromGeometry
             default:
                 return (null, "Esta operação não usa a geometria do desenho.");
         }
+    }
+
+    /// <summary>Comprimento da ponta (mm) da broca escolhida; 0 sem broca ou sem o Ø ou o ângulo no banco (nada suposto).</summary>
+    public static double TipLength(LatheTool tool)
+    {
+        ArgumentNullException.ThrowIfNull(tool);
+        return tool is { Type: BankToolType.Drill, Diameter: { } d, TipAngle: > 0 and < 180 and { } a } ? d / 2 / Math.Tan(a * Math.PI / 360) : 0;
+    }
+
+    private static double DrillBottom(LatheTool tool, double holeBackZ, double? partBackZ) =>
+        partBackZ is { } back && Math.Abs(holeBackZ - back) < Near ? R(holeBackZ - TipLength(tool)) : holeBackZ;
+
+    /// <summary>
+    /// Broca trocada: se o Z do fundo era o de trás da peça (com ou sem a ponta da broca anterior), o furo é passante e o Z passa a somar a
+    /// ponta da nova. Outro Z, digitado, fica como está.
+    /// </summary>
+    public static LatheOperationSpec WithDrillTip(LatheOperationSpec before, LatheOperationSpec after, double? partBackZ)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        if (after.Kind != LatheOpKind.Drilling || after.Drill is not { } d || partBackZ is not { } back || after.MissingFields.Contains("Z do fundo")
+            || (Math.Abs(d.BottomZ - back) >= Near && Math.Abs(d.BottomZ - (back - TipLength(before.Tool))) >= Near))
+        {
+            return after;
+        }
+
+        return after with { Drill = d with { BottomZ = DrillBottom(after.Tool, back, back) } };
     }
 
     public const string NotTurned = "Fora do centro de giro: o torno não faz.";
@@ -115,12 +143,12 @@ public static class LatheFromGeometry
     }
 
     /// <summary>Operação nova com a geometria já marcada e o resto vazio (nem a ferramenta da operação anterior vem junto).</summary>
-    public static (LatheOperationSpec? Spec, string? Why) Create(LatheGeoChoice choice, IReadOnlyList<LatheGeoItem> items, LatheJobStock? stock)
+    public static (LatheOperationSpec? Spec, string? Why) Create(LatheGeoChoice choice, IReadOnlyList<LatheGeoItem> items, LatheJobStock? stock, double? partBackZ = null)
     {
         ArgumentNullException.ThrowIfNull(choice);
         ArgumentNullException.ThrowIfNull(items);
         LatheOperationSpec blank = LatheJobInfo.NewBlank(choice.Kind, choice.Internal, null, stock);
-        return choice.Kind == LatheOpKind.Turning ? Turning(blank, items) : items.Count == 1 ? Fill(blank, items[0]) : (null, "Escolha um trecho só.");
+        return choice.Kind == LatheOpKind.Turning ? Turning(blank, items) : items.Count == 1 ? Fill(blank, items[0], partBackZ) : (null, "Escolha um trecho só.");
     }
 
     /// <summary>A operação usa esta geometria (o trecho marcado, ou os campos iguais às medidas dela).</summary>

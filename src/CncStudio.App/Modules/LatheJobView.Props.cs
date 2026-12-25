@@ -855,7 +855,7 @@ public partial class LatheJobView
             {
                 BankTool t = choices[combo.SelectedIndex];
                 int position = ToolBankPick.LatheSuggestT(_job, i, t.Number);
-                Edit(i, x => ApplyBankWidth(LatheJobInfo.SetMissing(ToolBankPick.ApplyLathe(x, t, position), LatheJobInfo.ToolNumberField, false), t), rebuild: true);
+                Edit(i, x => LatheFromGeometry.WithDrillTip(x, ApplyBankWidth(LatheJobInfo.SetMissing(ToolBankPick.ApplyLathe(x, t, position), LatheJobInfo.ToolNumberField, false), t), PartBackZ), rebuild: true);
             }
         };
         PropsPanel.Children.Add(combo);

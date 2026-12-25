@@ -368,7 +368,7 @@ public partial class LatheJobView : UserControl
             return;
         }
 
-        _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
+        NameFromPart(fileName);
         ForgetModel();
         _job.Profile = set.Outside;
         _job.Bore = set.Bore;
@@ -510,6 +510,7 @@ public partial class LatheJobView : UserControl
     private void LoadJob(LatheJob j)
     {
         _job.Name = j.Name;
+        _nameFromPart = null;
         _job.Dialect = j.Dialect;
         _job.ProgramNumber = j.ProgramNumber;
         _job.WorkOffset = j.WorkOffset;

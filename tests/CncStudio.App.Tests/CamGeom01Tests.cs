@@ -40,6 +40,27 @@ public class CamGeom01Tests
         window.Close();
     });
 
+    [Fact]
+    public Task Abrir_peca_nao_troca_o_nome_que_o_trabalho_ja_tem() => RealWindow.Run(() =>
+    {
+        var view = new LatheJobView();
+        var window = new RealWindow(view);
+        void Open(string file) => typeof(LatheJobView).GetMethod("NameFromPart", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(view, [file]);
+        Open("eixo.step");
+        Assert.Equal("EIXO", view.Job.Name); // trabalho novo: o nome vem da peça
+        Open("flange.step");
+        Assert.Equal("FLANGE", view.Job.Name);
+        view.Job.Name = "T2";
+        Open("eixo.step");
+        Assert.Equal("T2", view.Job.Name);
+        Assert.Null(view.OpenText(Part("T1.casillas-job")));
+        string saved = view.Job.Name;
+        Open("eixo.step");
+        Assert.Equal(saved, view.Job.Name);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
     /// <summary>Clica no meio de um trecho do Perfil, como o mouse.</summary>
     private static void ClickLine(RealWindow window, string key)
     {
