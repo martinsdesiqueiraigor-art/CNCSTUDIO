@@ -81,4 +81,27 @@ public class CamTyping02Tests
         Assert.Equal(0, lost);
         window.Close();
     });
+
+    [Fact]
+    public Task Validar_o_calculo_termina_no_meio_da_digitacao() => RealWindow.Run(async () =>
+    {
+        RealWindow window = await Mill();
+        window.Call("OpenValidar");
+        await RealWindow.Until(() => window.Get<object?>("_checksRunning") is null, "conferências");
+        await Task.Delay(500);
+        window.Click(window.Center(MinBox(window)));
+        window.Type("0,");
+        await Task.Delay(300);
+        window.Call("ShowStockStates"); // o bruto por operação terminou
+        await Task.Delay(300);
+        window.Type("5");
+        window.Enter();
+        await Task.Delay(500);
+
+        Assert.Equal(0.5, window.Get<CamJob>("_job").LeftoverMin);
+        window.Close();
+    });
+
+    private static TextBox MinBox(RealWindow window) =>
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window.Get<StackPanel>("OpPanel")).OfType<TextBox>().Single(b => b.Watermark == "digite");
 }

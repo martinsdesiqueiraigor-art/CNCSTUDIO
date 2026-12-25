@@ -120,6 +120,25 @@ public partial class JobView
             ? new CamLeftoverCheck(null, "O bruto por operação ainda não terminou de calcular")
             : new CamLeftoverCheck(_leftover.End, null, _leftover.TopOnly);
 
+    /// <summary>Campo "Avisar sobra acima de" do Validar aberto.</summary>
+    private TextBox? _leftoverBox;
+
+    /// <summary>
+    /// CAM-RESTO3D-02: o Validar é refeito quando um cálculo termina. Se a pessoa está digitando em "Avisar sobra acima de", o texto e o
+    /// cursor passam para o campo novo; antes o que já estava digitado e o resto se perdiam.
+    /// </summary>
+    private void KeepLeftoverTyping(TextBox? typing)
+    {
+        if (typing is null || _leftoverBox is not { } box)
+        {
+            return;
+        }
+
+        box.Text = typing.Text;
+        box.CaretIndex = typing.CaretIndex;
+        box.Focus();
+    }
+
     /// <summary>"Avisar sobra acima de [ ] mm": vazio não avisa e nenhum valor é sugerido.</summary>
     private TextBox LeftoverMinBox(out Control row)
     {
@@ -152,7 +171,14 @@ public partial class JobView
             }
         }
 
-        box.LostFocus += (_, _) => Commit();
+        _leftoverBox = box;
+        box.LostFocus += (_, _) =>
+        {
+            if (ReferenceEquals(_leftoverBox, box))
+            {
+                Commit();
+            }
+        };
         box.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
