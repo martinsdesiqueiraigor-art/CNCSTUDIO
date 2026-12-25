@@ -125,6 +125,19 @@ public class AssistEstrategia01Tests
     }
 
     [Fact]
+    public void Broca_de_banco_de_outro_material_nao_passa_na_frente_e_avisa()
+    {
+        BankTool fast = B9 with { Rpm = 3500, FeedXY = 350 };
+        PlanInput input = Flange(None, D16, D50, fast, PlanBank.Drill(910, 9)) with { Material = Aluminum with { DrillSpeed = 20, DrillFeed = 0.13 } };
+        PlanResult plan = AssistPlanner.Plan(input);
+        Assert.Contains("Furo Ø9 F910", Labels(plan));
+        Assert.DoesNotContain(plan.Notes, n => n.StartsWith("Atenção", StringComparison.Ordinal));
+        plan = AssistPlanner.Plan(input with { Tools = [D16, D50, fast] });
+        Assert.Equal(3500, plan.Operations.First(o => o.Label == "Furo Ø9").Tool.SpindleRpm);
+        Assert.Single(plan.Notes, n => n.StartsWith("Atenção: F3", StringComparison.Ordinal) && n.Contains("20 m/min", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Bolsao_tem_aneis_e_adaptativo()
     {
         Contour Box(double x, double y, double w) => new([Segment2.Line(new(x, y), new(x + w, y)), Segment2.Line(new(x + w, y), new(x + w, y + w)), Segment2.Line(new(x + w, y + w), new(x, y + w)), Segment2.Line(new(x, y + w), new(x, y))]);

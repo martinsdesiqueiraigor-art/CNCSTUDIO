@@ -21,7 +21,7 @@ public sealed partial class AssistView
     private readonly Dictionary<int, int> _positions = [];
     private readonly Dictionary<int, (TextBox Box, TextBlock Status)> _positionFields = [];
     private readonly TextBlock _planResult = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
-    private readonly Button _planApply = new() { Content = "Aplicar ao Trabalho (CAM)", Padding = new Thickness(16, 6), IsEnabled = false };
+    private readonly Button _planApply = new() { Content = "Criar banco da peça e aplicar ao Trabalho", Padding = new Thickness(16, 6), IsEnabled = false, Classes = { "accent" } };
     private PlanResult? _plan;
     private readonly StackPanel _planToolsPanel = new() { Spacing = 4 };
     private readonly StackPanel _planDepthsPanel = new() { Spacing = 4 };
@@ -48,9 +48,6 @@ public sealed partial class AssistView
 
     private readonly RadioButton _srcDrawing = new() { Content = "Desenho (DXF)", GroupName = "planSource", IsChecked = true };
     private readonly RadioButton _srcStep = new() { Content = "Peça STEP do Trabalho", GroupName = "planSource" };
-
-    /// <summary>Armário ativo da fresa, o mesmo do CAM; null = não há.</summary>
-    public Func<ToolBank?>? PlanCabinet { get; set; }
 
     /// <summary>Operações que o Trabalho fresa já tem (T ocupados no magazine).</summary>
     public Func<IReadOnlyList<CamOperationSpec>>? PlanJobOperations { get; set; }
@@ -149,7 +146,14 @@ public sealed partial class AssistView
                     return;
                 }
 
-                List<string> notes = [.. review.Notes, .. ViseNotes()];
+                // o banco da peça primeiro: sem ele gravado, nada muda no Trabalho
+                if (CreatePartBank(plan, out ToolBank bank) is { } notSaved)
+                {
+                    _planResult.Text = "⚠ O banco da peça não foi gravado e nada foi aplicado: " + notSaved;
+                    return;
+                }
+
+                List<string> notes = [$"Banco \"{bank.Name}\" criado com {bank.Tools.Count} ferramentas e ativo na fresa. O armário geral não mudou.", .. review.Notes, .. ViseNotes()];
                 if (ViseFixture() is { } fixture)
                 {
                     SetPlanFixture?.Invoke(fixture);
@@ -179,7 +183,7 @@ public sealed partial class AssistView
                 _planResult.Text = applied;
             }
         };
-        Button toReview = new() { Content = "Continuar: Revisar", Padding = new Thickness(16, 6) };
+        Button toReview = new() { Content = "Continuar: Revisar", Padding = new Thickness(16, 6), Classes = { "accent" } };
         toReview.Click += (_, _) =>
         {
             if (_plan is { Ok: true })
@@ -193,19 +197,26 @@ public sealed partial class AssistView
         };
         _secSuggest.Children.Add(new TextBlock { Text = "2 · Sugerir: o Assist propõe as operações", FontWeight = FontWeight.SemiBold });
         buttons.Children.Add(suggest);
-        buttons.Children.Add(toReview);
         _secSuggest.Children.Add(buttons);
         _secSuggest.Children.Add(_planSuggested);
+        _secSuggest.Children.Add(WithBack(0, toReview));
         _secReview.Children.Add(new TextBlock { Text = "3 · Revisar: ferramentas, profundidades, alturas Z e fixação", FontWeight = FontWeight.SemiBold });
         _secReview.Children.Add(_planMissing);
         _secReview.Children.Add(_planToolsPanel);
         _secReview.Children.Add(_planDepthsPanel);
-        _secReview.Children.Add(_planApply);
+        _secReview.Children.Add(WithBack(1, _planApply));
         form.Children.Add(_secPrepare);
         form.Children.Add(_secSuggest);
         form.Children.Add(_secReview);
         form.Children.Add(_planResult);
         _planPage = new Border { Padding = new Thickness(0, 10), Child = form };
+    }
+
+    private StackPanel WithBack(int step, Button next)
+    {
+        Button back = new() { Content = "Voltar", Padding = new Thickness(16, 6) };
+        back.Click += (_, _) => ShowStep(step);
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { back, next } };
     }
 
     private readonly StackPanel _secPrepare = new() { Spacing = 8 };
@@ -266,6 +277,8 @@ public sealed partial class AssistView
         _planSuggested.Children.Clear();
         _positions.Clear();
         _positionFields.Clear();
+        _extraTools.Clear();
+        _allCabinet = false;
         _planResult.Text = "";
         _reviewedDepths.Clear();
         _modelDepthKeys.Clear();
@@ -531,7 +544,8 @@ public sealed partial class AssistView
             Mark(status, "pendente: presumida, digite o valor", "pending");
             var box = new TextBox { Width = 90, Watermark = d.Presumed.ToString("0.##", Br) };
             int key = d.Key;
-            if (_useStep)
+            bool fromModel = _useStep && !AssistPlanner.IsCenter(plan.Operations[key]); // a profundidade do centro não está no modelo
+            if (fromModel)
             {
                 _reviewedDepths[key] = d.Presumed;
                 _modelDepthKeys.Add(key);
@@ -545,7 +559,7 @@ public sealed partial class AssistView
                 {
                     _reviewedDepths[key] = v;
                     // o evento de texto também chega depois de preencher o valor do STEP: valor igual ao lido continua "do modelo STEP"
-                    if (_useStep && Math.Abs(v - d.Presumed) < 0.0005)
+                    if (fromModel && Math.Abs(v - d.Presumed) < 0.0005)
                     {
                         _modelDepthKeys.Add(key);
                         Mark(status, "do modelo STEP", "ok");
@@ -613,7 +627,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
+        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
     }
 
     private void LoadPlan()
@@ -736,6 +750,9 @@ public sealed partial class AssistView
             return;
         }
 
+        ForgetChoicesOfOtherDrawing(input);
+        input = input with { Choices = new Dictionary<string, string>(_choices) };
+
         // ASSIST-STEP-01: o desbaste adaptativo leva segundos para testar; a conta é feita fora da tela, sobre uma cópia das listas
         PlanInput frozen = input with { Contours = [.. input.Contours], Tools = [.. input.Tools] };
         _planResult.Text = "Calculando o plano…";
@@ -765,7 +782,7 @@ public sealed partial class AssistView
         }
 
         ShowSuggestion(plan, input);
-        ShowPlanTools(plan, input);
+        ShowPartBank(plan);
         ShowPlanDepths(plan, input);
         RefreshPlanApply();
     }

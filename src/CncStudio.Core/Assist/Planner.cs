@@ -5,7 +5,7 @@ namespace CncStudio.Core.Assist;
 
 /// <summary>
 /// Dados do plano automático 2D. <see cref="Thickness"/>: espessura do bruto (topo da peça em Z0).
-/// <see cref="Tools"/>: ferramentas do armário ativo da fresa, o mesmo do CAM (ASSIST-BANCO-01); o plano só usa estas.
+/// <see cref="Tools"/>: ferramentas do armário (ASSIST-BANCO-01), no App as de todos os bancos da fresa (<see cref="PartBank.Cabinet"/>); o plano só usa estas.
 /// <see cref="MaxSpindleRpm"/>: limite do fuso do perfil da máquina ativa; null = não informado (rotação "não verificada").
 /// </summary>
 public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness, MaterialEntry? Material, IReadOnlyList<BankTool> Tools, double MaxHoleDrillDiameter = 20, double? MaxSpindleRpm = null)
@@ -88,8 +88,8 @@ public static class AssistPlanner
     /// <summary>Motivo do bloqueio quando não há material escolhido.</summary>
     public const string MissingMaterial = "Escolha o material antes de sugerir: sem material o Assist não calcula rotação nem avanço. Nenhuma operação foi sugerida.";
 
-    /// <summary>Motivo do bloqueio quando o armário ativo não tem ferramenta em uso.</summary>
-    public const string EmptyCabinet = "O armário ativo da fresa está vazio. Cadastre ou importe as ferramentas no banco de ferramentas, escolha o armário ativo e sugira de novo. O Assist só usa ferramentas do armário.";
+    /// <summary>Motivo do bloqueio quando o armário não tem ferramenta em uso.</summary>
+    public const string EmptyCabinet = "Não há ferramenta em uso nos bancos da fresa: o armário está vazio. Cadastre ou importe as ferramentas no banco de ferramentas e sugira de novo. O Assist só usa ferramentas do armário.";
 
     /// <summary>
     /// Rotação e avanço da operação vieram do cadastro da ferramenta (não do material): furo com broca que tem rotação e avanço no armário.
@@ -299,6 +299,22 @@ public static class AssistPlanner
             return new CamTool(0, t.Diameter.Value, rpm, feed, feedZ, t.Name ?? "");
         }
 
+        // ASSIST-ESTRATEGIA-01: o armário geral junta bancos de materiais diferentes. No mesmo Ø, a broca sem corte próprio vem antes quando
+        // o material tem os dados da broca; e o corte do cadastro bem acima do material sai com aviso (a regra continua: vale o cadastro)
+        bool OwnCut(BankTool t) => material.DrillSpeed is > 0 && material.DrillFeed is > 0 && t.Rpm is > 0;
+
+        void WarnFastDrill(BankTool t)
+        {
+            if (t.Rpm is > 0 and double rpm && material.DrillSpeed is > 0 and double limit && Math.PI * t.Diameter!.Value * rpm / 1000 is var speed && speed > limit * 1.2)
+            {
+                string text = $"Atenção: {NameOf(t)} tem {N(rpm)} rpm no cadastro ({N(speed)} m/min) e a broca de {material.Name} pede {N(limit)} m/min. O plano usa o cadastro: confira antes de cortar.";
+                if (!notes.Contains(text))
+                {
+                    notes.Add(text);
+                }
+            }
+        }
+
         string DrillNote(BankTool t, double hole)
         {
             double diff = t.Diameter!.Value - hole;
@@ -340,7 +356,7 @@ public static class AssistPlanner
             foreach (IGrouping<double, Contour> g in some.GroupBy(HoleSize).OrderBy(g => g.Key))
             {
                 List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
-                    .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(t => t.Number).ToList();
+                    .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(OwnCut).ThenBy(t => t.Number).ToList();
                 string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
                 string part = (g.Count() > 1 ? "Furos" : "Furo") + $" Ø{N(g.Key)}";
                 string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "");
@@ -391,6 +407,7 @@ public static class AssistPlanner
                     if (center is not null)
                     {
                         double start = StartDepth(ops, ops.Count, input, c);
+                        WarnFastDrill(center);
                         CamTool mark = Use(center, () => DrillTool(center), $"Furo de centro: {NameOf(center)} marca {(g.Count() > 1 ? "os furos" : "o furo")} Ø{N(g.Key)} antes da broca. Digite a profundidade na revisão.");
                         marks.Add(new CamOperationSpec(JobOpKind.Drilling, mark, new CamLevels(50, 2, 0, -Math.Round(start + CenterMark(center, g.Key), 2), 5))
                         {
@@ -399,6 +416,7 @@ public static class AssistPlanner
                         });
                     }
 
+                    WarnFastDrill(bankDrill);
                     CamTool drill = Use(bankDrill, () => DrillTool(reaching), DrillNote(bankDrill, g.Key));
                     CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = all.IndexOf(c), Label = HoleLabel(g.Key, depthHole) };
                     if (spec.Drill!.Peck == 0)
@@ -560,7 +578,7 @@ public static class AssistPlanner
             bool through = IsThrough(depth, input);
             double solid = depth - StartDepth(ops, ops.Count, input, c);
             List<BankTool> drills = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter >= size / 2 && t.Diameter <= size - (2 * HoleWallStock) + 1e-9
-                && MissingData(t).Count == 0 && Reaches(t, through ? solid + TipOf(t) : solid)).OrderByDescending(t => t.Diameter).ThenBy(t => t.Number)];
+                && MissingData(t).Count == 0 && Reaches(t, through ? solid + TipOf(t) : solid)).OrderByDescending(t => t.Diameter).ThenBy(OwnCut).ThenBy(t => t.Number)];
             Serve(drills, $"Furo Ø{N(size)}");
             foreach (BankTool d in drills)
             {
@@ -584,6 +602,7 @@ public static class AssistPlanner
         {
             double size = HoleSize(c);
             (BankTool d, BankTool m, CamLevels levels, PocketParams p) = pair;
+            WarnFastDrill(d);
             CamTool drill = Use(d, () => DrillTool(d), $"Furo Ø{N(size)}: {NameOf(d)} Ø{N(d.Diameter!.Value)} abre o furo (a maior do armário que deixa material na parede) e a fresa termina no diâmetro.");
             CamTool tool = Use(m, () => MillTool(m), $"Fresa {NameOf(m)} Ø{N(m.Diameter!.Value)}: a maior do armário que desce dentro do furo de Ø{N(d.Diameter.Value)}. Critério só de geometria: não avalia material, balanço nem rigidez.");
             double peck = depth > 3 * d.Diameter.Value ? Math.Round(d.Diameter.Value, 1) : 0;

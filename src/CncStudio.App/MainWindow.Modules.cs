@@ -248,8 +248,24 @@ public partial class MainWindow
         Assist.SetPlanFixture = Cam.SetJobFixtureIfEmpty;
         Assist.SetPlanStock = Cam.FillJobFromPlan;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
-        // ASSIST-BANCO-01: o mesmo armário ativo da fresa que o CAM usa
-        Assist.PlanCabinet = () => ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId);
+        // ASSIST-ESTRATEGIA-01: o Assist procura em todos os bancos da fresa e cria um banco só com as ferramentas da peça
+        Assist.PlanCabinet = () => PartBank.Cabinet(_settings.Banks, ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId),
+            [.. Cam.JobPlanOperations.Select(o => o.Tool.F).OfType<int>()]);
+        Assist.PlanBanks = () => _settings.Banks;
+        Assist.PlanPartName = () => Cam.MillJob.JobName;
+        Assist.SavePartBank = bank =>
+        {
+            if (Cam.ToolBanks.SaveFromJob(bank) is { } error)
+            {
+                return error;
+            }
+
+            _settings.ActiveMillBankId = bank.Id;
+            _settings.Save();
+            Cam.RefreshBank();
+            StartAnalysis();
+            return null;
+        };
         Assist.ApplyPlan = operations =>
         {
             Cam.ApplyPlan(operations);

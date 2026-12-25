@@ -24,15 +24,24 @@ Ordem do Igor em 25/12/2026, depois do teste do Assist com a Bolted Flange: "Cor
 - A rotação e o avanço do cadastro da broca continuam valendo mais. O que faltar nele vem do material; sem os dois, tudo fica como antes. No torno, a rotação calculada não passa da máxima; furo de centro continua pedindo o cadastro.
 - Testes: `AssistDrillDataTests` (2) e um em `LathePlannerTests`, novos; nenhum alterado. Suíte do Core: 3.514 aprovados, 0 falhas, 2 já ignorados. Build do App sem erro; os campos não foram vistos na tela.
 
+**Estratégias e banco da peça (ASSIST-ESTRATEGIA-01; o Igor aprovou as duas imagens em 25/12):**
+- **Sugerir:** um cartão por parte da peça, com até três estratégias, a recomendada marcada. Clicar em outra refaz o plano. Degrau: bolsão aberto com a maior fresa, adaptativo, ou bolsão aberto com a fresa do contorno. Furo grande: broca e fresa, só fresa, ou mandrilhar (apagada, não existe no CAM). Furos: centro e broca, ou só broca. Bolsões: anéis ou adaptativo.
+- O adaptativo do degrau e do bolsão só é testado quando escolhido, porque a conta é demorada. Se o CAM não gerar, o plano volta para a recomendada, com aviso.
+- **Armário geral:** o Assist procura em todos os bancos da fresa, sem repetir ferramenta igual. F repetido com ferramenta diferente ganha outro número só no banco da peça. Bancos criados para peças ficam fora da procura.
+- **Revisar:** quadro do banco da peça (T, uso, origem, situação) e do armário geral, com "Pôr no banco da peça". Aplicar cria um banco novo com o nome do Trabalho e o deixa ativo na fresa; se não gravar, nada é aplicado. Nenhum banco existente muda.
+- **Furo de centro:** a profundidade é digitada (o STEP não a tem) e precisa passar do fundo do degrau ou bolsão.
+- **Broca de banco de outro material:** a regra "vale o cadastro" continua. No mesmo Ø, a broca sem rotação própria vem antes quando o material tem os dados da broca, e rotação 20% acima do material sai com aviso em destaque. Sem os dados da broca no material não há como avisar.
+- Diferença das imagens: a tabela das operações e as notas continuam embaixo dos cartões, e o armário mostra as do plano e mais cinco, com "Mostrar todas".
+- Testes novos: `AssistEstrategia01Tests` (12, Core) e `AssistEstrategia01ViewTests` (2, App, com clique de verdade). Nenhum existente alterado. Suíte do Core em três partes: 3.526 aprovados, 0 falhas, 2 já ignorados, com o teste mestre.
+
 **Limitações e pendências:**
 - Não testado no .exe do Windows nem com o arquivo STEP da Bolted Flange.
 - O CAM só gera o degrau depois que as sobras do bruto forem digitadas.
 - A escolha é só por geometria: não avalia potência, rigidez nem fixação.
 - Fresa que corta menos que a altura do degrau serve se o balanço passar da altura; o plano avisa para conferir o corpo.
 - Mandrilhar não existe no CAM da fresa.
-- Armário geral, banco por peça e estratégias por operação: imagem primeiro, código depois do OK.
 
 **Como validar:**
-1. Trabalho novo de fresa com a Bolted Flange e o banco "F1 aluminio".
-2. Assist: material, Sugerir. Devem aparecer Degrau, furos Ø9, furo Ø24 e contorno, sem fresa Ø2.
-3. Revisar, aplicar, digitar as sobras do bruto no Trabalho, gerar e simular.
+1. Trabalho novo de fresa com a Bolted Flange e qualquer banco da fresa.
+2. Assist: material, Sugerir; trocar uma estratégia e ver o plano mudar. Devem aparecer Degrau, furos Ø9, furo Ø24 e contorno, sem fresa Ø2.
+3. Revisar, criar o banco da peça e aplicar, digitar as sobras do bruto no Trabalho, gerar e simular.
