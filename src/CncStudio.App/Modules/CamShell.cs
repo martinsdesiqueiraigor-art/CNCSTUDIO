@@ -184,7 +184,7 @@ public static class CamShell
                 }
 
                 Button button = PaletteButton(row, double.NaN, LineButtonHeight);
-                button.Padding = new Thickness(7, 0);
+                button.Padding = new Thickness(6, 0);
                 button.Opacity = item.Soon ? 0.6 : 1;
                 ToolTip.SetShowOnDisabled(button, true);
                 Avalonia.Automation.AutomationProperties.SetName(button, item.Soon ? item.Name + " (em breve)" : item.Name);
@@ -212,7 +212,7 @@ public static class CamShell
         content.Children.Add(UiKit.Icon("operacoes", CamColors.Accent, 14));
         content.Children.Add(new TextBlock { Text = "Operações ▾", FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         Button button = PaletteButton(content, double.NaN, LineButtonHeight);
-        button.Padding = new Thickness(9, 0);
+        button.Padding = new Thickness(8, 0);
         AttachOperationsMenu(button, menu);
         return button;
     }

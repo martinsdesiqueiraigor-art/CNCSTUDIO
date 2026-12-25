@@ -46,13 +46,13 @@
     <DockPanel>
       <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="6,0,0,0" Margin="6,0,0,0" />
       <!-- CAM-STOCK-02: bruto depois de cada operação (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <!-- CAM-STOCK-03b: peça × bruto (gouge e sobra), preferência do app -->
       <!-- CAM-AR-01b: operações novas começam no material (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
-      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" />
+        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="3" />
       </ScrollViewer>
     </DockPanel>
   </Border>

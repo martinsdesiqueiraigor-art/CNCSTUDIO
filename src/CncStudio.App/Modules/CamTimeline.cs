@@ -137,11 +137,18 @@ public sealed class CamTimeline : Border
             if (_compact)
             {
                 // faixa estreita: só o número da operação, no meio
-                bar.Padding = new Thickness(3, 0);
+                bar.Padding = new Thickness(0);
                 bar.HorizontalContentAlignment = HorizontalAlignment.Center;
                 string number = (it.Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 label.Text = number;
-                bar.SizeChanged += (_, e) => label.Text = e.NewSize.Width >= NameWidth ? it.Title : number;
+                label.TextTrimming = TextTrimming.None;
+                bar.SizeChanged += (_, e) =>
+                {
+                    bool name = e.NewSize.Width >= NameWidth;
+                    label.Text = name ? it.Title : number;
+                    label.TextTrimming = name ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+                    label.Margin = new Thickness(name ? 5 : 0, 0);
+                };
             }
 
             string tip = $"{it.Title}\n{CamOpTimes.Text(it.Time)}{(it.Time is null ? "" : " (estimado)")}";

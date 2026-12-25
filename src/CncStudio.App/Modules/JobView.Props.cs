@@ -1070,7 +1070,7 @@ public partial class JobView
     /// <summary>Seletor do banco ativo no fim da faixa de operações. A escolha fica no App (config.json), nunca no trabalho.</summary>
     private void BuildBankSelector()
     {
-        _bankSelector = new ComboBox { Width = 118, Height = CamShell.LineButtonHeight, MinHeight = 0, Padding = new Avalonia.Thickness(8, 0, 0, 0), PlaceholderText = "Sem banco", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        _bankSelector = new ComboBox { Width = 106, Height = CamShell.LineButtonHeight, MinHeight = 0, Padding = new Avalonia.Thickness(8, 0, 0, 0), PlaceholderText = "Sem banco", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(_bankSelector, "Banco ativo");
         _bankSelector.SelectionChanged += (_, _) =>
         {
