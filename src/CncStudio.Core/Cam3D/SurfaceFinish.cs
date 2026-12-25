@@ -75,7 +75,8 @@ public static class SurfaceFinish
         }
 
         double floor = levels.BottomZ;
-        double? OnFaces(double x, double y) => cutter.Contact(x, y, faces!) is { OnFaces: true } c && c.ContactZ >= floor - FloorTolerance ? c.Tip : null;
+        DropCutter.ChosenFaces? chosen = faces is null ? null : cutter.Choose(faces);
+        double? OnFaces(double x, double y) => cutter.Contact(x, y, chosen!) is { OnFaces: true } c && c.ContactZ >= floor - FloorTolerance ? c.Tip : null;
         if (faces is not null)
         {
             List<Point3> corners = [.. Enumerable.Range(0, model.TriangleCount).Where(t => faces[t]).SelectMany(t => { (Point3 q0, Point3 q1, Point3 q2) = model.Triangle(t); return new[] { q0, q1, q2 }; })];
