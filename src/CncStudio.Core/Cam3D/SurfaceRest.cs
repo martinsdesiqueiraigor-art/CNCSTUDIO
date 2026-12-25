@@ -51,6 +51,14 @@ public sealed class RestArea3D
 
     public bool IsEmpty => !Target.Contains(true);
 
+    /// <summary>CAM-DESEMPENHO-01: a mesma sobra no mesmo material, valor a valor (sem tolerância).</summary>
+    internal bool SameAs(RestArea3D other) => ReferenceEquals(this, other)
+        || (Wall.Equals(other.Wall) && Floor.Equals(other.Floor) && BottomZ.Equals(other.BottomZ)
+            && _shape.OriginX.Equals(other._shape.OriginX) && _shape.OriginY.Equals(other._shape.OriginY) && _shape.CellSize.Equals(other._shape.CellSize)
+            && _shape.Columns == other._shape.Columns && _shape.Rows == other._shape.Rows && _shape.TopZ.Equals(other._shape.TopZ) && _shape.BottomZ.Equals(other._shape.BottomZ)
+            && _heights.AsSpan().SequenceEqual(other._heights) && Target.AsSpan().SequenceEqual(other.Target) && Low.AsSpan().SequenceEqual(other.Low)
+            && (_empty is null ? other._empty is null : other._empty is not null && _empty.AsSpan().SequenceEqual(other._empty)));
+
     /// <summary>Cópia do material como está antes da operação de resto.</summary>
     internal HeightMap Material() => Material(_heights);
 
