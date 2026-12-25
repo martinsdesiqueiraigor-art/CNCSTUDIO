@@ -370,9 +370,13 @@ public sealed partial class LatheProfileView : Control
             context.DrawGeometry(null, new Pen(new SolidColorBrush(Of(g.Key)), 5, lineCap: PenLineCap.Round), Many(g.Select(p => p.Points), Map, closed: false));
         }
 
-        context.DrawGeometry(null, CutPen, Many(_ops.Cut, Map, closed: false));
-        context.DrawGeometry(null, RapidPen, Many(_ops.Rapid, Map, closed: false));
-        context.DrawGeometry(null, EntryPen, Many(_ops.Entry, Map, closed: false));
+        // com cota na tela a trajetória fica apagada: as duas são linhas finas azuis e a medida se perdia no meio dos passes
+        using (context.PushOpacity(_cotas.Count > 0 ? 0.22 : 1))
+        {
+            context.DrawGeometry(null, CutPen, Many(_ops.Cut, Map, closed: false));
+            context.DrawGeometry(null, RapidPen, Many(_ops.Rapid, Map, closed: false));
+            context.DrawGeometry(null, EntryPen, Many(_ops.Entry, Map, closed: false));
+        }
 
         foreach (LatheGeoItem item in _marked)
         {

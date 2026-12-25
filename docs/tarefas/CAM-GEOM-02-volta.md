@@ -24,7 +24,7 @@
 - Canal de face: as medidas continuam digitadas.
 - "Em corte" e "Pintar" valem para a simulação; na peça sem operação escolhida, só "Transparente" muda a vista.
 - Na fresa, com o Inspecionar ligado, o menu de operações não abre no clique da face, para não cobrir a medida; elas continuam no painel.
-- Conferido na janela real do Windows, com a flange (STEP) e o T1, no torno e na fresa. O `.exe` montado ainda não foi usado à mão.
+- Usado à mão no `.exe`, num trabalho com a flange e 4 operações: menu do botão direito, medidas no 3D e no Perfil, Shift + clique (16 mm entre a face da frente e o ressalto), linhas não paralelas e os dois Esc. Daí saiu um ajuste: com cota na tela, a trajetória do Perfil fica apagada, porque a medida se perdia no meio dos passes (conferido por foto com o T1, não no `.exe`). Na fresa, conferido só na janela de teste.
 
 **Como validar:** `Bolted Flange.step`
 1. Início, Trabalho de torno, Abrir peça: a árvore mostra 3 faces, Ø44, Ø100, furo Ø24 e "6 × Furo Ø9 em Ø70" em violeta.
