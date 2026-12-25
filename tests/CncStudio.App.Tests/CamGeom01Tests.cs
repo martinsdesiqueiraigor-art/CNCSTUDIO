@@ -92,4 +92,37 @@ public class CamGeom01Tests
         Assert.Equal(2, view.Job.Operations[1].Turning!.Region!.From);
         window.Close();
     });
+
+    [Fact]
+    public Task Inspecionar_mede_sem_atrapalhar_a_escolha() => RealWindow.Run(async () =>
+    {
+        var view = new LatheJobView();
+        var window = new RealWindow(view);
+        Assert.Null(view.OpenText(Part("T1.casillas-job")));
+        await Task.Delay(300);
+        ((CamTreePair)window.Call("get_Rows")!).SelectedItem = null;
+        window.Call("SetInspect", true);
+        await Task.Delay(100);
+        Assert.Contains("Inspecionar ligado", Texts(view));
+
+        var chosen = window.Get<List<string>>("_chosen");
+        var measured = window.Get<List<LatheGeoPick>>("_measured");
+        LatheGeometryList geo = window.Get<LatheGeometryList>("_geo");
+        LatheGeoItem[] cylinders = [.. geo.Of(LatheGeoGroup.Outside).Where(i => i.Shape == LatheGeoShape.Cylinder)];
+        ClickLine(window, cylinders[0].Key);
+        await RealWindow.Until(() => measured.Count == 1 && chosen.Count == 1, "medida e escolha");
+
+        // Shift: só a distância
+        window.Call("OnGeometryClicked", geo.PickOf(cylinders[1]), Avalonia.Input.KeyModifiers.Shift);
+        Assert.Equal([cylinders[0].Key], chosen);
+        Assert.NotNull(window.Peek("_measuredGap"));
+
+        window.Escape(); // o primeiro Esc apaga só as medidas
+        await RealWindow.Until(() => measured.Count == 0, "Esc nas medidas");
+        Assert.Single(chosen);
+        window.Escape();
+        await RealWindow.Until(() => chosen.Count == 0, "Esc na escolha");
+        Assert.Contains("Inspecionar ligado", Texts(view));
+        window.Close();
+    });
 }

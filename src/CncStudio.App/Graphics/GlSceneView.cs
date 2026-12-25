@@ -107,6 +107,9 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     /// <summary>Clique simples (sem arrastar) com o botão esquerdo: raio do olho pelo ponto clicado.</summary>
     public event EventHandler<SceneClickEventArgs>? SceneClicked;
 
+    /// <summary>CAM-GEOM-01: botão direito solto sem arrastar (arrastando, ele move a vista).</summary>
+    public event EventHandler? MenuRequested;
+
     /// <summary>CAM-GEOM-01: o mouse parado ou passando na vista, sem arrastar (null = saiu ou começou a arrastar). No máximo um a cada 40 ms.</summary>
     public event EventHandler<SceneClickEventArgs?>? SceneHovered;
 
@@ -183,6 +186,15 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
 
     /// <summary>Enquadra só esta caixa ("Ver no 3D" da sobra, CAM-SOBRA-01).</summary>
     public void Fit(Bounds3 box, SceneView view) => FitTo(box, view);
+
+    /// <summary>Enquadra a caixa sem girar a vista.</summary>
+    public void Frame(Bounds3 box)
+    {
+        (double azimuth, double elevation, bool flat) = (Camera.Azimuth, Camera.Elevation, Orthographic);
+        FitTo(box, SceneView.Isometric);
+        Camera = Camera with { Azimuth = azimuth, Elevation = elevation };
+        Orthographic = flat;
+    }
 
     private void FitTo(Bounds3? only, SceneView view)
     {
@@ -952,13 +964,18 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerReleased(e);
         bool click = _drag is not null && !_moved && !_panning;
+        bool menu = _drag is not null && !_moved && e.InitialPressMouseButton == MouseButton.Right;
         _drag = null;
         e.Pointer.Capture(null);
         if (click)
         {
             Point at = e.GetPosition(this);
             (Point3 origin, Point3 direction, double tolerance) = RayAt(at.X, at.Y);
-            SceneClicked?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, e.KeyModifiers.HasFlag(KeyModifiers.Control), at));
+            SceneClicked?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, e.KeyModifiers.HasFlag(KeyModifiers.Control), at) { Shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift) });
+        }
+        else if (menu)
+        {
+            MenuRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -1011,4 +1028,7 @@ public sealed class SceneClickEventArgs(Point3 origin, Point3 direction, double 
     public double Tolerance { get; } = tolerance;
 
     public bool Additive { get; } = additive;
+
+    /// <summary>Shift apertado: no Inspecionar, mede a distância até a geometria de antes.</summary>
+    public bool Shift { get; init; }
 }

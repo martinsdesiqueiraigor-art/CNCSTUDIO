@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CncStudio.App.Graphics;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Rendering;
 using CncStudio.Core.Scene;
@@ -60,6 +61,9 @@ public sealed class JobSceneView : Grid
         Child = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush },
     };
 
+    private readonly InspectOverlay _inspect;
+    private SolidMesh? _measured;
+    private int _measuredVersion;
     private SceneSnapshot? _scene;
     private SolidMesh? _hover;
     private int _hoverVersion;
@@ -80,6 +84,7 @@ public sealed class JobSceneView : Grid
         Children.Add(_gl);
         Children.Add(_status);
         Children.Add(_legend);
+        Children.Add(_inspect = new InspectOverlay(_gl));
         Children.Add(_label);
         _gl.Failed += (_, message) =>
         {
@@ -142,7 +147,18 @@ public sealed class JobSceneView : Grid
         _scene = scene;
         _status.IsVisible = false;
         _gl.IsVisible = true;
-        _gl.Show(_hover is null ? scene : scene with { Objects = [.. scene.Objects, new SceneObjectState("mouse", SceneRole.PaintedFace, _hover, _hoverVersion, Point3.Origin, true)] });
+        List<SceneObjectState> objects = [.. scene.Objects];
+        if (_measured is not null)
+        {
+            objects.Add(new SceneObjectState("medida", SceneRole.PaintedFace, _measured, _measuredVersion, Point3.Origin, true));
+        }
+
+        if (_hover is not null)
+        {
+            objects.Add(new SceneObjectState("mouse", SceneRole.PaintedFace, _hover, _hoverVersion, Point3.Origin, true));
+        }
+
+        _gl.Show(scene with { Objects = objects });
     }
 
     /// <summary>Acende em branco o que está sob o mouse; null apaga.</summary>
@@ -155,11 +171,37 @@ public sealed class JobSceneView : Grid
 
         _hover = faces;
         _hoverVersion++;
+        Again();
+    }
+
+    private void Again()
+    {
         if (_scene is { } scene && _gl.IsVisible && !_status.IsVisible)
         {
             Present(scene);
         }
     }
+
+    /// <summary>Inspecionar: pinta a geometria medida de azul e mostra o quadro; <paramref name="facts"/> null apaga.</summary>
+    public void SetInspect(SolidMesh? faces, InspectFacts? facts, Point3 at = default, InspectGap? gap = null, string? note = null)
+    {
+        _inspect.Show(facts, at, gap, note);
+        if (faces is not null || _measured is not null)
+        {
+            _measured = faces;
+            _measuredVersion++;
+            Again();
+        }
+    }
+
+    /// <summary>Botão direito parado na vista.</summary>
+    public event EventHandler? MenuRequested
+    {
+        add => _gl.MenuRequested += value;
+        remove => _gl.MenuRequested -= value;
+    }
+
+    public void Frame(Bounds3 box) => _gl.Frame(box);
 
     /// <summary>Etiqueta ao lado do mouse; null esconde.</summary>
     public void ShowLabel(string? text, Point at)

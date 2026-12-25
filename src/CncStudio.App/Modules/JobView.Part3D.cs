@@ -5,6 +5,7 @@ using Avalonia.Media;
 using CncStudio.App.Graphics;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
+using CncStudio.Core.Geometry;
 using CncStudio.Step;
 
 namespace CncStudio.App.Modules;
@@ -48,6 +49,7 @@ public partial class JobView
         _partMesh = null;
         _partFeatures = null;
         _partList = null;
+        ClearMeasure();
         EndLimitPick();
         _job.PartMesh = null; // CAM-3D-01
         ForgetHoles();
@@ -304,6 +306,7 @@ public partial class JobView
         _job.PartMesh = placed;
         _partFeatures = null;
         _partList = null;
+        ClearMeasure();
         ForgetHoles();
         _partSelection.Clear();
         _partEdges.Clear();
@@ -379,6 +382,11 @@ public partial class JobView
             return;
         }
 
+        if (Measure(face, edge, TouchPoint(features, e, edge), e.Shift))
+        {
+            return;
+        }
+
         if (!e.Additive)
         {
             bool same = (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id))
@@ -410,10 +418,27 @@ public partial class JobView
         // STEP-CONT-01: com a operação do 3D aberta, ela continua no painel (Trocar seleção, + Adicionar); senão o painel mostra a escolha
         ChoiceChanged(clicked, fromPart: true);
 
-        if (face is not null && _partSelection.Contains(face.Id))
+        if (!_inspect && face is not null && _partSelection.Contains(face.Id)) // conferindo, o menu cobriria a medida; as operações seguem no painel
         {
             ShowPartMenu(features, face);
         }
+    }
+
+    /// <summary>Ponto da peça no raio do clique; na aresta, o ponto dela mais perto do raio.</summary>
+    private static Point3 TouchPoint(MeshFeatures features, SceneClickEventArgs e, MeshEdge? edge)
+    {
+        if (edge is null)
+        {
+            (MeshFace? hit, double distance) = features.PickFace(e.Origin, e.Direction);
+            return hit is null ? default : Point3.Lerp(e.Origin, e.Origin + e.Direction, distance);
+        }
+
+        return edge.Points.MinBy(p =>
+        {
+            Point3 d = p - e.Origin;
+            double along = (d.X * e.Direction.X) + (d.Y * e.Direction.Y) + (d.Z * e.Direction.Z);
+            return ((d.X * d.X) + (d.Y * d.Y) + (d.Z * d.Z) - (along * along)) / Math.Max(along * along, 1e-9);
+        });
     }
 
     /// <summary>

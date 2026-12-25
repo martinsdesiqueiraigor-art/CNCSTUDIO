@@ -29,7 +29,7 @@ public sealed record LatheProfileOperations(IReadOnlyList<LathePaint> Paint, IRe
 /// trecho = GeometryClicked. CAM-TORNO-PADRAO-01: o que a operação escolhida cortou na cor dela e só a trajetória dela (corte azul,
 /// entrada verde, rápido amarelo tracejado), como na fresa.
 /// </summary>
-public sealed class LatheProfileView : Control
+public sealed partial class LatheProfileView : Control
 {
     private static readonly Color Outside = Color.Parse("#4C9BE8");
     private static readonly Color Bore = Color.Parse("#6CC28A");
@@ -74,6 +74,9 @@ public sealed class LatheProfileView : Control
 
     /// <summary>CAM-GEOM-01: clique perto de um trecho (contorno de fora, furo ou faces), com as teclas apertadas.</summary>
     public event EventHandler<(LatheGeoItem Item, KeyModifiers Keys)>? GeometryClicked;
+
+    /// <summary>Botão direito no desenho.</summary>
+    public event EventHandler? MenuRequested;
 
     /// <summary>Trecho sob o mouse; null = nenhum.</summary>
     public event EventHandler<LatheGeoItem?>? GeometryHovered;
@@ -146,6 +149,12 @@ public sealed class LatheProfileView : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (e.GetCurrentPoint(this).Properties.IsRightButtonPressed && _geo.Items.Count > 0)
+        {
+            MenuRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && HitAt(e.GetPosition(this)) is { } hit)
         {
             GeometryClicked?.Invoke(this, (hit, e.KeyModifiers));
@@ -248,6 +257,17 @@ public sealed class LatheProfileView : Control
         const double margin = 40;
         var legend = LegendLayout(rTop, out double legendHeight);
         double topMargin = Math.Max(margin, legendHeight + (ChuckBox(rTop) is not null ? 26 : 8)); // espaço da legenda e do rótulo da castanha
+        if (Inspecting)
+        {
+            topMargin += 30; // e das cotas em cima da peça
+        }
+
+        if (Math.Abs(legendHeight - _legendHeight) > 0.5)
+        {
+            _legendHeight = legendHeight;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => LegendResized?.Invoke(_legendHeight));
+        }
+
         double bottomMargin = HasLengthDims ? 76 : margin; // as cotas de comprimento ficam embaixo do eixo
         double scale = Math.Min((Bounds.Width - (2 * margin)) / w, (Bounds.Height - topMargin - bottomMargin) / h);
         if (scale <= 0 || double.IsNaN(scale) || double.IsInfinity(scale))
@@ -378,6 +398,7 @@ public sealed class LatheProfileView : Control
         }
 
         DrawDims(context, Map, maxY);
+        DrawInspect(context, Map);
 
         // legenda numa faixa no alto, à esquerda (à direita fica o botão 3D); quebra a linha quando não cabe
         foreach ((string text, Color color, Point at) in legend)

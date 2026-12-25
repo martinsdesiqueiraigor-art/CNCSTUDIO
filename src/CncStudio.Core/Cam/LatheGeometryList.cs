@@ -36,6 +36,9 @@ public sealed record LatheGeoItem(string Key, LatheGeoGroup Group, LatheGeoShape
         ? (Group switch { LatheGeoGroup.Bore => "Furo do centro ", LatheGeoGroup.Outside => "Diâmetro externo ", _ => "" }) + Name : Name;
 }
 
+/// <summary>Clique numa geometria: onde tocou (cena do 3D) e em qual triângulo (−1 = sem malha).</summary>
+public sealed record LatheGeoPick(LatheGeoItem Item, Point3 At, int Triangle);
+
 /// <summary>
 /// CAM-GEOM-01: as geometrias da peça de torno com nome, Z e triângulos do 3D. Os trechos saem do perfil (o mesmo do programa); a malha só diz
 /// onde eles estão no 3D e o que não é de torno (furo fora do centro, rasgo, face plana).
@@ -78,16 +81,40 @@ public sealed class LatheGeometryList
     };
 
     /// <summary>Geometria no raio do clique e o ponto tocado; null = fora da peça.</summary>
-    public (LatheGeoItem Item, Point3 At)? Pick(Point3 origin, Point3 direction)
+    public LatheGeoPick? Pick(Point3 origin, Point3 direction)
     {
         if (Mesh.TriangleCount == 0)
         {
             return null;
         }
 
-        (int tri, double t) = (_features ??= MeshFeatures.Analyze(Mesh)).PickTriangle(origin, direction);
-        return tri >= 0 && _ofTriangle[tri] is { } item ? (item, Point3.Lerp(origin, origin + direction, t)) : null;
+        (int tri, double t) = Features.PickTriangle(origin, direction);
+        return tri >= 0 && _ofTriangle[tri] is { } item ? new LatheGeoPick(item, Point3.Lerp(origin, origin + direction, t), tri) : null;
     }
+
+    /// <summary>A geometria como se tivesse sido clicada no 3D (veio da lista ou do Perfil).</summary>
+    public LatheGeoPick PickOf(LatheGeoItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.Triangles.Count == 0)
+        {
+            Point2 m = item.Line is { } s ? s.Sample(0.02).First() : default;
+            return new LatheGeoPick(item, SceneMeshes.LatheToWorld(new Point3(m.Y, 0, m.X)), -1);
+        }
+
+        int tri = item.Triangles[0];
+        (Point3 a, Point3 b, Point3 c) = Mesh.Triangle(tri);
+        return new LatheGeoPick(item, new Point3((a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, (a.Z + b.Z + c.Z) / 3), tri);
+    }
+
+    /// <summary>Face da malha que foi clicada (cada furo é uma, mesmo juntos na lista).</summary>
+    public MeshFace? FaceOf(LatheGeoPick pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        return pick.Triangle < 0 ? null : Features.Faces[Features.FaceOf(pick.Triangle)];
+    }
+
+    private MeshFeatures Features => _features ??= MeshFeatures.Analyze(Mesh);
 
     /// <summary><paramref name="placed"/>: a malha do arquivo já na posição (<see cref="LatheRevolutionResult.Placed"/>); null = gira o perfil.</summary>
     public static LatheGeometryList Of(LatheProfile? outside, LatheProfile? bore, LatheProfile? face, TriangleMesh? placed = null)

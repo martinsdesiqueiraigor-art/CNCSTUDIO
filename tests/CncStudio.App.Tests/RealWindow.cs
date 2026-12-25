@@ -33,6 +33,8 @@ internal sealed class RealWindow
 
     public T Get<T>(string field) => (T)_view.GetType().GetField(field, Inner)!.GetValue(_view)!;
 
+    public object? Peek(string field) => _view.GetType().GetField(field, Inner)!.GetValue(_view);
+
     public void Set(string field, object value) => _view.GetType().GetField(field, Inner)!.SetValue(_view, value);
 
     public object? Call(string method, params object?[] args) => _view.GetType().GetMethod(method, Inner)!.Invoke(_view, args);

@@ -34,10 +34,12 @@ public partial class LatheJobView
 
     private void InitGeometry()
     {
-        Preview.GeometryClicked += (_, hit) => OnGeometryClicked(hit.Item, hit.Keys);
+        Preview.GeometryClicked += (_, hit) => OnGeometryClicked(_geo.PickOf(hit.Item), hit.Keys);
         Preview.GeometryHovered += (_, item) => Hover(item);
-        Scene3D.SceneClicked += (_, e) => OnGeometryClicked(_geo.Pick(e.Origin, e.Direction)?.Item, e.Additive ? KeyModifiers.Control : KeyModifiers.None);
+        Scene3D.SceneClicked += (_, e) => OnGeometryClicked(_geo.Pick(e.Origin, e.Direction),
+            (e.Additive ? KeyModifiers.Control : KeyModifiers.None) | (e.Shift ? KeyModifiers.Shift : KeyModifiers.None));
         Scene3D.SceneHovered += (_, e) => Hover(e is null ? null : _geo.Pick(e.Origin, e.Direction)?.Item, e?.Screen);
+        InitInspect();
         SetupTree.AddHandler(PointerPressedEvent, OnGeometryRowPressed, RoutingStrategies.Tunnel);
         TopLevel? top = null;
         AttachedToVisualTree += (_, _) =>
@@ -64,6 +66,7 @@ public partial class LatheJobView
         _geoFrom = from;
         _geo = LatheGeometryList.Of(from.Profile, from.Bore, from.FaceProfile, from._placedMesh);
         _hovered = null;
+        ClearMeasures();
         _chosen.RemoveAll(k => _geo.Find(k) is null);
     }
 
@@ -138,7 +141,7 @@ public partial class LatheJobView
 
         e.Handled = true;
         item.Focus(); // grava o campo que estava sendo digitado; a árvore pode ser refeita aqui
-        if (_geo.Find(key) is { } geo)
+        if (_geo.Find(key) is { } geo && !Measure(_geo.PickOf(geo), e.KeyModifiers))
         {
             Choose(geo, e.KeyModifiers.HasFlag(KeyModifiers.Control));
         }
@@ -147,13 +150,14 @@ public partial class LatheJobView
     // ---------------------------------------------------------------- escolha
 
     /// <summary>Clique no Perfil ou no 3D (null = fora da peça).</summary>
-    private void OnGeometryClicked(LatheGeoItem? item, KeyModifiers keys)
+    private void OnGeometryClicked(LatheGeoPick? pick, KeyModifiers keys)
     {
-        if (item is null)
+        if (pick is null || Measure(pick, keys))
         {
             return;
         }
 
+        LatheGeoItem item = pick.Item;
         if (SelectedOp() is { } op && op < _job.Operations.Count)
         {
             FillOperation(op, item);
@@ -227,7 +231,12 @@ public partial class LatheJobView
             return;
         }
 
-        if (_chosen.Count > 0)
+        if (_measured.Count > 0)
+        {
+            e.Handled = true; // o primeiro Esc apaga só as medidas
+            ClearMeasures();
+        }
+        else if (_chosen.Count > 0)
         {
             e.Handled = true;
             ClearChoice();
@@ -299,6 +308,11 @@ public partial class LatheJobView
             LatheOpKind.Parting => "Sangramento: clique na face de trás para o Z.",
             _ => null,
         };
+        List<LatheGeoItem> lines = op ? [.. _geo.Items.Where(x => x.Line is not null && LatheFromGeometry.Uses(_job, _job.Operations[SelectedOp()!.Value], x))] : [];
+        Preview.SetNames(lines);
+        PickPill.IsVisible = op && _geo.Items.Count > 0 && View3DButton.IsChecked != true;
+        PickPillText.Text = op ? $"{SelectedOp() + 1} · {(_job.Operations[SelectedOp()!.Value] is { Label.Length: > 0 } named ? named.Label : LatheJobInfo.KindName(_job.Operations[SelectedOp()!.Value]))}: {(lines.Count == 1 ? "1 linha" : $"{lines.Count} linhas")}" : null;
+        ShowMeasures();
         PickHint.IsVisible = text is not null;
         PickHintText.Text = text;
         PickHintText.Foreground = op ? CamColors.AccentTextBrush : CamColors.MutedBrush;
@@ -323,7 +337,7 @@ public partial class LatheJobView
         Put("peca/fora", SceneRole.PaintedFace, mesh.Subset(loose.SelectMany(x => x.Triangles)), CamColors.NotTurned);
         Put("peca/escolha", SceneRole.PaintedFace, mesh.Subset(chosen.SelectMany(x => x.Triangles)), CamColors.Chosen);
         Bounds3 bounds = Bounds3.Empty.Include(mesh.Bounds.Min).Include(mesh.Bounds.Max);
-        Scene3D.ShowPart(new SceneSnapshot(objects, [], bounds, ScenePalette.Realistic) { IsLathe = true, PartOpacity = 0.3f }, _geo, _geo.Of(LatheGeoGroup.NotTurned).Count > 0);
+        Scene3D.ShowPart(new SceneSnapshot(objects, [], bounds, ScenePalette.Realistic) { IsLathe = true, PartOpacity = clear ? 0.3f : 1f }, _geo, _geo.Of(LatheGeoGroup.NotTurned).Count > 0);
 
         void Put(string id, SceneRole role, TriangleMesh part, uint color)
         {

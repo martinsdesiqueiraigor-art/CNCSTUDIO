@@ -131,7 +131,7 @@ public sealed class MillJobSceneView : Grid
             Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Children = { _bar, _banner, _legend },
+            Children = { _bar, _banner, _inspectPill, _legend },
         });
         _stepBar.Children.Add(_whole);
         _stepBar.Children.Add(_before);
@@ -158,6 +158,7 @@ public sealed class MillJobSceneView : Grid
             Child = _stepBar,
             [!IsVisibleProperty] = _stepBar[!IsVisibleProperty],
         });
+        Children.Add(_inspect = new InspectOverlay(_gl));
         Children.Add(_hoverLabel);
         _whole.Click += (_, _) => PickStep(StockStep.Whole);
         _before.Click += (_, _) => PickStep(StockStep.Before);
@@ -437,6 +438,52 @@ public sealed class MillJobSceneView : Grid
 
     // CAM-GEOM-01: o que está sob o mouse, em branco, por cima da cena pronta (não refaz a cena)
     private SceneSnapshot? _scene;
+    private readonly InspectOverlay _inspect;
+    private readonly Border _inspectPill = InspectOverlay.Pill();
+    private SolidMesh? _measuredFaces;
+    private float[] _measuredLines = [];
+    private int _measuredVersion;
+
+    /// <summary>Etiqueta "Inspecionar ligado".</summary>
+    public bool Inspecting
+    {
+        set => _inspectPill.IsVisible = value;
+    }
+
+    /// <summary>Inspecionar: pinta de azul a geometria medida e mostra o quadro; <paramref name="facts"/> null apaga.</summary>
+    public void SetInspect(IReadOnlyCollection<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, InspectFacts? facts, Point3 at = default, InspectGap? gap = null, string? note = null)
+    {
+        _inspect.Show(facts, at, gap, note);
+        float[] segments = Segments(lines);
+        if (triangles.Count > 0 || segments.Length > 0 || _measuredFaces is not null || _measuredLines.Length > 0)
+        {
+            _measuredFaces = triangles.Count > 0 ? _part?.Subset(triangles).ToSolidMesh(Linear(CamColors.Measured)) : null;
+            _measuredLines = segments;
+            _measuredVersion++;
+            Present();
+        }
+    }
+
+    /// <summary>Botão direito parado na vista.</summary>
+    public event EventHandler? MenuRequested
+    {
+        add => _gl.MenuRequested += value;
+        remove => _gl.MenuRequested -= value;
+    }
+
+    /// <summary>Enquadra a peça sem girar a vista.</summary>
+    public void FramePart()
+    {
+        if (_part is { } part)
+        {
+            _gl.Frame(part.Bounds);
+        }
+        else
+        {
+            _gl.Fit(SceneView.Isometric);
+        }
+    }
+
     private SolidMesh? _hoverFaces;
     private float[] _hoverLines = [];
     private int _hoverVersion;
@@ -518,6 +565,16 @@ public sealed class MillJobSceneView : Grid
         if (_scene is not { } scene)
         {
             return;
+        }
+
+        if (_measuredFaces is { } blue)
+        {
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState(PartId + "/medida", SceneRole.PaintedFace, blue, _measuredVersion, Point3.Origin, true)] };
+        }
+
+        if (_measuredLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _measuredLines, CamColors.Measured)] };
         }
 
         if (_hoverFaces is { } faces)

@@ -159,6 +159,13 @@
                 <TextBlock x:Name="ChainCount" FontSize="11" Foreground="#F5B26B" VerticalAlignment="Center" />
               </StackPanel>
             </Border>
+            <!-- CAM-GEOM-01: embaixo da legenda, a operação que recebe as linhas (laranja) e o sinal do Inspecionar (azul) -->
+            <StackPanel x:Name="Pills" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,34,64,8" Spacing="4" IsHitTestVisible="False">
+              <Border x:Name="PickPill" HorizontalAlignment="Left" Padding="10,3" CornerRadius="11" Background="#E6332313" BorderBrush="{x:Static modules:CamColors.AccentBrush}" BorderThickness="1" IsVisible="False">
+                <TextBlock x:Name="PickPillText" FontSize="11" FontWeight="SemiBold" Foreground="{x:Static modules:CamColors.AccentTextBrush}" />
+              </Border>
+              <Decorator x:Name="InspectPill" IsVisible="False" />
+            </StackPanel>
             <!-- CAM-GEOM-01: o que clicar agora (no torneamento, a caixa Encadear já diz) -->
             <Border x:Name="PickHint" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,4" CornerRadius="6" Background="#E61B1D22" BorderBrush="#2C3037" BorderThickness="1" IsHitTestVisible="False" IsVisible="False">
               <TextBlock x:Name="PickHintText" FontSize="11" />

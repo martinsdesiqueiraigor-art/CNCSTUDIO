@@ -34,9 +34,9 @@ public class LatheGeometryTests
     public void Clique_no_3D_acha_o_trecho()
     {
         LatheGeometryList list = Flange();
-        Assert.Equal("Ø44", list.Pick(new Point3(-8, 3, 200), new Point3(0, 0, -1))!.Value.Item.Name);
-        Assert.Equal("Ø100", list.Pick(new Point3(-20, 3, 200), new Point3(0, 0, -1))!.Value.Item.Name);
-        Assert.True(list.Pick(new Point3(100, 1, 17), new Point3(-1, 0, 0))!.Value.Item.IsFront);
+        Assert.Equal("Ø44", list.Pick(new Point3(-8, 3, 200), new Point3(0, 0, -1))!.Item.Name);
+        Assert.Equal("Ø100", list.Pick(new Point3(-20, 3, 200), new Point3(0, 0, -1))!.Item.Name);
+        Assert.True(list.Pick(new Point3(100, 1, 17), new Point3(-1, 0, 0))!.Item.IsFront);
         Assert.Null(list.Pick(new Point3(100, 0, 90), new Point3(-1, 0, 0)));
     }
 
@@ -135,5 +135,36 @@ public class LatheGeometryTests
         Assert.Equal(lines, list.Items.Count(i => i.Contour is not null));
         Assert.All(list.Items, i => Assert.NotEmpty(i.Triangles));
         Assert.Equal(list.Items.Count, list.Items.Select(i => i.Key).Distinct().Count());
+    }
+
+    private static string Text(Core.Cam3D.InspectFacts f) => $"{f.Kind} | {f.Value} | {string.Join(" | ", f.Lines.Select(l => $"{l.Label} {l.Text}"))}";
+
+    [Fact]
+    public void Inspecionar_mostra_as_medidas_do_perfil()
+    {
+        LatheGeometryList list = Flange();
+        Assert.Equal("Diâmetro externo | Ø100 mm | Comprimento 10 mm | Z −16 → −26", Text(LatheInspect.Of(Named(list, "Ø100"))));
+        Assert.Equal("Ressalto | Ø100 / Ø44 mm | Largura no raio 28 mm | Z −16", Text(LatheInspect.Of(Named(list, "Ressalto"))));
+        Assert.EndsWith(" | Ø9 mm | Quantidade 6 | Centros em Ø70 mm | Profundidade 10 mm | Z −16 → −26", Text(LatheInspect.Of(list.Of(LatheGeoGroup.NotTurned)[0])));
+
+        LatheProfile p = LatheProfile.From([Segment2.Line(new(0, 20), new(-2, 22)), Segment2.Line(new(-2, 22), new(-20, 28)),
+            Segment2.Arc(new(-20, 28), new(-23, 31), new(-20, 31), ccw: false), Segment2.Line(new(-23, 31), new(-40, 31))], out _)!;
+        Assert.Equal(["2×45°", "18,4°", "R3", null], LatheGeometryList.Of(p, null, null).Of(LatheGeoGroup.Outside).Select(LatheInspect.ShortText));
+    }
+
+    [Fact]
+    public void Distancia_so_entre_paralelas()
+    {
+        LatheGeometryList list = Flange();
+        LatheGeoItem hub = Named(list, "Ø44"), disc = Named(list, "Ø100"), front = list.Items.Single(i => i.IsFront), shoulder = Named(list, "Ressalto"), hole = list.Of(LatheGeoGroup.NotTurned)[0];
+        Core.Cam3D.InspectGap? Gap(LatheGeoItem a, LatheGeoItem b) => LatheInspect.Gap(list, list.PickOf(a), list.PickOf(b));
+        Assert.Equal(("16 mm", "28 mm"), (Gap(front, shoulder)!.Text, Gap(hub, disc)!.Text));
+        Assert.Equal("35 mm", Gap(hub, hole)!.Text); // centro do furo até o eixo
+        Assert.Null(Gap(front, hub));
+
+        // dois furos vizinhos do mesmo grupo: 6 em Ø70 ficam a 35, 60,6 ou 70 mm
+        LatheGeoPick first = list.PickOf(hole);
+        LatheGeoPick other = hole.Triangles.Select(t => first with { Triangle = t }).First(x => list.FaceOf(x)!.Id != list.FaceOf(first)!.Id);
+        Assert.Contains(Math.Round(LatheInspect.Gap(list, first, other)!.Value, 1), new[] { 35, 60.6, 70 });
     }
 }

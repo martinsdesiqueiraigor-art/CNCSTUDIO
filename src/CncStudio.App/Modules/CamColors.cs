@@ -61,7 +61,7 @@ public static class CamColors
     public const uint Hover = 0xEAF6FF;
 
     /// <summary>CAM-GEOM-01: geometria escolhida e, no torno, o que fica fora do centro de giro (violeta).</summary>
-    public const uint Chosen = 0xFF9F1C, NotTurned = 0x8B6FD8;
+    public const uint Chosen = 0xFF9F1C, NotTurned = 0x8B6FD8, Measured = 0x4C9BE8;
 
     /// <summary>CAM-SOBRA-01, vista "Ver sobra": sobra, contorno dela e sobremetal programado (imagem aprovada, 24/12).</summary>
     public const uint Leftover = 0xFF1FD0, LeftoverEdge = 0xFF8CF0, ProgrammedStock = 0xC9B27A;
