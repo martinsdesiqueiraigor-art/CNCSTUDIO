@@ -283,6 +283,11 @@ public static class PlanReview
             foreach (int i in d.OperationIndexes)
             {
                 CamOperationSpec op = ops[i];
+                if (AssistPlanner.IsCenter(op) && AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) is > 0 and double start && value <= start + 1e-9)
+                {
+                    return new PlanReviewResult(null, $"\"{d.Label}\": a profundidade ({value:0.##} mm) não chega no material, que ali começa a {start:0.##} mm do topo. Digite mais que isso.");
+                }
+
                 if (op.Drill is { } hole)
                 {
                     // a profundidade digitada decide de novo se o furo é passante

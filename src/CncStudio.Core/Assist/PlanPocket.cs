@@ -22,7 +22,7 @@ internal static class PlanPocket
     public const double CornerSlack = 0.05;
 
     /// <summary>Acima disto o plano não sugere fresa para bolsão (o mesmo limite dos anéis).</summary>
-    private const double MaxDiameter = 20;
+    public const double MaxDiameter = 20;
 
     /// <summary>Quina com giro maior que isto é canto vivo: nenhuma fresa faz, então não limita a escolha.</summary>
     private const double SharpTurn = Math.PI / 4;

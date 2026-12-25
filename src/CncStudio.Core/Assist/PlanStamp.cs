@@ -16,7 +16,7 @@ namespace CncStudio.Core.Assist;
 /// Zero negativo vale como zero; NaN e infinitos são diferenciados entre si.
 /// </para>
 /// </summary>
-public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "")
+public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "", string Choices = "")
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -113,8 +113,9 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         string material = input.Material is { } m
             ? string.Join('|', m.Name, m.Group, N(m.SurfaceSpeed), N(m.FeedPerTooth), N(m.DepthFactor), m.Draft) + (m.DrillSpeed is null && m.DrillFeed is null ? "" : $"|{V(m.DrillSpeed)}|{V(m.DrillFeed)}")
             : "(nenhum)";
-        string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
-        return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)");
+        string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.StickOut), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
+        return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)",
+            string.Join(';', (input.Choices ?? new Dictionary<string, string>()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")));
     }
 
     /// <summary>Nomes (em português) do que mudou de <paramref name="planned"/> para este registro.</summary>
@@ -144,6 +145,11 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         if (Spindle != planned.Spindle)
         {
             changed.Add("limite de rotação da máquina");
+        }
+
+        if (Choices != planned.Choices)
+        {
+            changed.Add("estratégia");
         }
 
         return changed;
