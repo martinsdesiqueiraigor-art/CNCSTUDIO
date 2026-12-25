@@ -59,9 +59,8 @@ public partial class JobView
 
     private void SyncStartToggle()
     {
-        NewOpsStockToggle.IsChecked = _newOpsFromStock;
-        NewOpsStockToggle.Content = "Novas no material: " + (_newOpsFromStock ? "Ligado" : "Desligado");
-        ToolTip.SetTip(NewOpsStockToggle, "Operações novas (Faceamento, Contorno, Bolsão) nascem com \"Topo a partir de: Material\": começam no bruto que sobrou das operações anteriores. "
+        CamShell.ShowToggle(NewOpsStockToggle, "Novas no material", _newOpsFromStock, "Ligado", "Desligado",
+            "Operações novas (Faceamento, Contorno, Bolsão) nascem com \"Topo a partir de: Material\": começam no bruto que sobrou das operações anteriores. "
             + "Muda o G-code; confira na simulação. As operações que já existem não mudam.");
     }
 

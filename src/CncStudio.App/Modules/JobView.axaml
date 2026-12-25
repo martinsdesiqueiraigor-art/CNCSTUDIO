@@ -40,19 +40,19 @@
   </UserControl.Styles>
   <ThemeVariantScope RequestedThemeVariant="Dark">
   <Grid RowDefinitions="Auto,*,Auto,Auto" Background="{x:Static modules:CamColors.BgBrush}">
-  <!-- Faixa de ícones agrupada (CamPalette, Core): só na aba Operações -->
-  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-    <!-- banco ativo (UX-04h B2) fixo à direita, fora da rolagem: sempre à vista em 1280×720 -->
+  <!-- Faixa de botões em uma linha (CamPalette, Core): só na aba Operações -->
+  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,7">
+    <!-- CAM-TELA-01: uma linha só. Banco ativo (UX-04h B2) fixo à direita, fora da rolagem: sempre à vista em 1280×720 -->
     <DockPanel>
-      <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="8,0,0,0" Margin="6,0,0,0" />
+      <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="6,0,0,0" Margin="6,0,0,0" />
       <!-- CAM-STOCK-02: bruto depois de cada operação (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação: Ligado" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
+      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <!-- CAM-STOCK-03b: peça × bruto (gouge e sobra), preferência do app -->
       <!-- CAM-AR-01b: operações novas começam no material (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material: Desligado" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
-      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto: Ligada" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
+      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto" Padding="8,2" MinHeight="26" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="0" />
+        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" />
       </ScrollViewer>
     </DockPanel>
   </Border>

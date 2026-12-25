@@ -666,13 +666,13 @@ public partial class JobView : UserControl
     private readonly List<(CamPaletteItem Item, Button Button)> _paletteButtons = [];
 
     /// <summary>
-    /// Monta a faixa grande a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
+    /// Monta a faixa a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
     /// botões que ainda não existem, o selo "em breve" (apagados). Arquivo abre e salva como os botões antigos da coluna.
     /// </summary>
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick));
         BuildBankSelector();
         UpdatePalette();
     }

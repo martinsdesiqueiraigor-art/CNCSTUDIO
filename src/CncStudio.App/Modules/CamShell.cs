@@ -146,6 +146,98 @@ public static class CamShell
         return list;
     }
 
+    /// <summary>Altura dos botões da faixa de uma linha.</summary>
+    public const double LineButtonHeight = 28;
+
+    /// <summary>
+    /// CAM-TELA-01: a faixa em uma linha só, para sobrar altura para a vista: os mesmos botões e o mesmo menu, sem os nomes dos grupos.
+    /// "Em breve" continua só com o ícone apagado e o nome na dica.
+    /// </summary>
+    public static List<(CamPaletteItem Item, Button Button)> BuildPaletteLine(Panel palette, IEnumerable<CamPaletteGroup> groups, Func<CamPaletteItem, Task> click)
+    {
+        palette.Children.Clear();
+        var list = new List<(CamPaletteItem, Button)>();
+        StackPanel? menu = null;
+        foreach (CamPaletteGroup group in groups)
+        {
+            if (group.Id is not ("arquivo" or "fixacao") && group.Items.Any(i => i.Action is null))
+            {
+                if (menu is null)
+                {
+                    menu = new StackPanel { Spacing = 1, MinWidth = 210 };
+                    Separate();
+                    palette.Children.Add(OperationsMenuLine(menu));
+                }
+
+                AddMenuGroup(menu, group, click, list);
+                continue;
+            }
+
+            Separate();
+            foreach (CamPaletteItem item in group.Items.OrderBy(i => i.Id == "abrir-dxf")) // Novo, Abrir, Salvar e, no fim, o DXF
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
+                row.Children.Add(UiKit.Icon2(item.Icon, item.Soon ? CamColors.Muted : CamColors.Text, item.Soon ? CamColors.Muted : CamColors.Select, 15));
+                if (!item.Soon)
+                {
+                    row.Children.Add(new TextBlock { Text = item.Name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+                }
+
+                Button button = PaletteButton(row, double.NaN, LineButtonHeight);
+                button.Padding = new Thickness(7, 0);
+                button.Opacity = item.Soon ? 0.6 : 1;
+                ToolTip.SetShowOnDisabled(button, true);
+                Avalonia.Automation.AutomationProperties.SetName(button, item.Soon ? item.Name + " (em breve)" : item.Name);
+                CamPaletteItem picked = item;
+                button.Click += async (_, _) => await click(picked);
+                palette.Children.Add(button);
+                list.Add((item, button));
+            }
+        }
+
+        return list;
+
+        void Separate()
+        {
+            if (palette.Children.Count > 0)
+            {
+                palette.Children.Add(new Border { Width = 1, Margin = new Thickness(2, 3), Background = CamColors.BorderStrongBrush });
+            }
+        }
+    }
+
+    private static Button OperationsMenuLine(StackPanel menu)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(UiKit.Icon("operacoes", CamColors.Accent, 14));
+        content.Children.Add(new TextBlock { Text = "Operações ▾", FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        Button button = PaletteButton(content, double.NaN, LineButtonHeight);
+        button.Padding = new Thickness(9, 0);
+        AttachOperationsMenu(button, menu);
+        return button;
+    }
+
+    private static void AttachOperationsMenu(Button button, StackPanel menu)
+    {
+        button.BorderBrush = CamColors.AccentBrush;
+        var scroll = new ScrollViewer { Content = menu, MaxHeight = 520, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var flyout = new Flyout { Content = scroll, Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
+        button.Flyout = flyout;
+        ToolTip.SetTip(button, "Adicionar uma operação ao trabalho");
+        Avalonia.Automation.AutomationProperties.SetName(button, "Operações");
+        MenuFlyouts.AddOrUpdate(menu, flyout);
+    }
+
+    /// <summary>Chave ligada ou desligada da faixa: "✓" quando ligada, além da cor; o estado por extenso vai na dica e no nome acessível.</summary>
+    public static void ShowToggle(Avalonia.Controls.Primitives.ToggleButton toggle, string name, bool on, string onText, string offText, string tip)
+    {
+        string state = on ? onText : offText;
+        toggle.IsChecked = on;
+        toggle.Content = on ? "✓ " + name : name;
+        ToolTip.SetTip(toggle, $"{name}: {state}\n{tip}");
+        Avalonia.Automation.AutomationProperties.SetName(toggle, $"{name}: {state}");
+    }
+
     private static Button PaletteButton(Control content, double width, double height) => new()
     {
         Content = content, Width = width, Height = height, Padding = new Thickness(2, 3), MinHeight = 0,
@@ -160,16 +252,10 @@ public static class CamShell
         content.Children.Add(UiKit.Icon2("faceamento", CamColors.Text, CamColors.Accent, 22));
         content.Children.Add(new TextBlock { Text = "Operações ▾", FontSize = 11, LineHeight = 13, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         Button button = PaletteButton(content, 92, PaletteButtonHeight);
-        button.BorderBrush = CamColors.AccentBrush;
-        var scroll = new ScrollViewer { Content = menu, MaxHeight = 520, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        var flyout = new Flyout { Content = scroll, Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
-        button.Flyout = flyout;
-        ToolTip.SetTip(button, "Adicionar uma operação ao trabalho");
-        Avalonia.Automation.AutomationProperties.SetName(button, "Operações");
+        AttachOperationsMenu(button, menu);
         var box = new StackPanel { Spacing = 2 };
         box.Children.Add(button);
         box.Children.Add(new TextBlock { Text = "ADICIONAR", FontSize = 10, Foreground = CamColors.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center });
-        MenuFlyouts.AddOrUpdate(menu, flyout);
         return box;
     }
 
