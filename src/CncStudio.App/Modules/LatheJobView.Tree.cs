@@ -67,7 +67,7 @@ public partial class LatheJobView
             job.Add("Peça: falta o perfil");
         }
 
-        if (LatheJobInfo.StockProblem(_job.Stock) is { } stock)
+        if (LatheJobInfo.StockProblem(_job) is { } stock)
         {
             job.Add(stock);
         }
@@ -406,7 +406,7 @@ public partial class LatheJobView
         setup.IsExpanded = true;
         // bruto do trabalho (TORNO-T1), digitado na Preparação; sem ele, a linha mostra o Ø digitado nas operações
         setup.Items.Add(Info("stock", CamTree.InfoRow("bruto", "Bruto:", After("Bruto do trabalho: ", After("Bruto: ", LatheJobInfo.JobStockTitle(_job.Stock) ?? LatheJobInfo.StockTitle(_job))),
-            LatheJobInfo.StockProblem(_job.Stock), "Clique para abrir na Preparação.")));
+            LatheJobInfo.StockProblem(_job), "Clique para abrir na Preparação.")));
         IReadOnlyList<string> zeroProblems = LatheZero.Problems(_job);
         setup.Items.Add(Info("zero", CamTree.InfoRow("zero", "Origem:", After("Origem ", LatheJobInfo.OriginTitle(_job)),
             zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação.")));

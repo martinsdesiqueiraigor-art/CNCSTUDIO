@@ -665,7 +665,7 @@ public partial class LatheJobView : UserControl
 
         // Bruto incompleto (DESK-01) e zero (TORNO-T5): o Core lista esses dois antes das operações; sem alvo aqui a lista
         // de atalhos ficava mais curta que a de textos e nenhum item da barra levava a lugar nenhum (UI-PRO-P1b)
-        if (LatheJobInfo.StockProblem(_job.Stock) is not null)
+        if (LatheJobInfo.StockProblem(_job) is not null)
         {
             targets.Add(("pending", () =>
             {
