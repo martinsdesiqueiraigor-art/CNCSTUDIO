@@ -60,6 +60,9 @@ public static class CamColors
     /// <summary>CAM-GEOM-01: geometria sob o mouse.</summary>
     public const uint Hover = 0xEAF6FF;
 
+    /// <summary>CAM-GEOM-01: geometria escolhida e, no torno, o que fica fora do centro de giro (violeta).</summary>
+    public const uint Chosen = 0xFF9F1C, NotTurned = 0x8B6FD8, Measured = 0x4C9BE8;
+
     /// <summary>CAM-SOBRA-01, vista "Ver sobra": sobra, contorno dela e sobremetal programado (imagem aprovada, 24/12).</summary>
     public const uint Leftover = 0xFF1FD0, LeftoverEdge = 0xFF8CF0, ProgrammedStock = 0xC9B27A;
 
@@ -83,6 +86,9 @@ public static class CamColors
     public static readonly IBrush BorderStrongBrush = Brush.Parse(BorderStrong);
     public static readonly IBrush TextBrush = Brush.Parse(Text);
     public static readonly IBrush MutedBrush = Brush.Parse(Muted);
+    public static readonly IBrush NotTurnedBrush = new SolidColorBrush(NotTurned | 0xFF000000);
+    public static readonly IBrush NotTurnedBackBrush = Brush.Parse("#2A2440");
+    public static readonly IBrush NotTurnedTextBrush = Brush.Parse("#B79CF5");
     public static readonly IBrush AccentBrush = Brush.Parse(Accent);
     public static readonly IBrush AccentTextBrush = Brush.Parse(AccentText);
     public static readonly IBrush AccentBgBrush = Brush.Parse(AccentBg);

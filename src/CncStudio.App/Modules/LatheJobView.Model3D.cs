@@ -25,17 +25,20 @@ public partial class LatheJobView
 
     private async Task OpenModel()
     {
-        if (PickModel is null || await PickModel() is not { } file)
+        if (PickModel is not null && await PickModel() is { } file)
         {
-            return;
+            await OpenModelFile(file.Name, file.Data);
         }
+    }
 
-        bool isStep = file.Name.EndsWith(".step", StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(".stp", StringComparison.OrdinalIgnoreCase);
+    private async Task OpenModelFile(string fileName, byte[] data)
+    {
+        bool isStep = fileName.EndsWith(".step", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".stp", StringComparison.OrdinalIgnoreCase);
         Errors.Text = isStep ? "Lendo o STEP…" : "Lendo o STL…";
         TriangleMesh? mesh;
         if (isStep)
         {
-            StepResult step = await Task.Run(() => StepMeshReader.Read(file.Data));
+            StepResult step = await Task.Run(() => StepMeshReader.Read(data));
             mesh = step.Mesh;
             if (mesh is null)
             {
@@ -45,7 +48,7 @@ public partial class LatheJobView
         }
         else
         {
-            StlResult stl = await Task.Run(() => StlReader.Read(file.Data));
+            StlResult stl = await Task.Run(() => StlReader.Read(data));
             mesh = stl.Mesh;
             if (mesh is null)
             {
@@ -60,7 +63,7 @@ public partial class LatheJobView
         ModelFlip.IsChecked = false;
         _modelLoading = false;
         _modelMesh = mesh;
-        ApplyModel(file.Name, rename: true);
+        ApplyModel(fileName, rename: true);
     }
 
     /// <summary>Eixo ou "virar" mudou: relê o mesmo arquivo; trabalho aberto do disco sem o arquivo na memória pede para abrir de novo.</summary>
@@ -73,11 +76,25 @@ public partial class LatheJobView
 
         if (_modelMesh is null)
         {
-            Errors.Text = $"• Para trocar o eixo ou virar, abra de novo o {m.FileName} (Abrir 3D).";
+            Errors.Text = $"• Para trocar o eixo ou virar, abra de novo o {m.FileName} (Abrir peça).";
             return;
         }
 
         ApplyModel(m.FileName, rename: false);
+    }
+
+    private const string DefaultName = "TORNO";
+
+    /// <summary>Nome que veio do arquivo da peça; null = digitado ou lido do trabalho salvo.</summary>
+    private string? _nameFromPart;
+
+    /// <summary>A peça dá o nome só ao trabalho que ainda não tem um: nome digitado ou de trabalho salvo fica como está.</summary>
+    private void NameFromPart(string fileName)
+    {
+        if (_job.Name == DefaultName || _job.Name == _nameFromPart)
+        {
+            _job.Name = _nameFromPart = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
+        }
     }
 
     private void ApplyModel(string fileName, bool rename)
@@ -92,12 +109,13 @@ public partial class LatheJobView
 
         if (rename)
         {
-            _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
+            NameFromPart(fileName);
         }
 
         _job.Profile = r.Contours!.Outside;
         _job.Bore = r.Contours.Bore;
         _job.FaceProfile = r.Contours.Face;
+        _placedMesh = r.Placed;
         _job.Model = new LatheModelSource(Path.GetFileName(fileName), r.Axis, ModelFlip.IsChecked == true);
         ModelRow.IsVisible = true;
         Refresh(keep: true);
@@ -111,7 +129,7 @@ public partial class LatheJobView
     private void ForgetModel()
     {
         _job.Model = null;
-        _modelMesh = null;
+        _modelMesh = _placedMesh = null;
         ModelRow.IsVisible = false;
     }
 
@@ -119,7 +137,7 @@ public partial class LatheJobView
     private void LoadModel(LatheModelSource? model)
     {
         _job.Model = model;
-        _modelMesh = null;
+        _modelMesh = _placedMesh = null;
         _modelLoading = true;
         ModelAxis.SelectedIndex = model is null ? 0 : (int)model.Axis + 1;
         ModelFlip.IsChecked = model?.Flipped == true;

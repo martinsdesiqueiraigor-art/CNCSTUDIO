@@ -72,78 +72,35 @@ public static class CamShell
         }
     }
 
-    /// <summary>Altura dos botões da faixa (UI-02: mais baixa que a do UX-04c, para sobrar tela em 1280×720).</summary>
-    public const double PaletteButtonHeight = 62;
+    /// <summary>Ação "Abrir peça": STEP, STL ou DXF, na fresa e no torno.</summary>
+    public const string OpenPartAction = "abrir-peca";
 
     /// <summary>
-    /// Monta a faixa a partir dos grupos do Core, na mesma ordem: ícone de 2 cores e nome. UI-02, para caber em 1280×720 sem
-    /// rolar: o grupo só de arquivo (Novo, Abrir…) vira uma grade compacta 2 × 2; o botão "em breve" fica estreito, só com o ícone
-    /// apagado (o nome e o "em breve" vão para a dica). Devolve cada botão com o seu item, para a tela apagar o que não serve.
+    /// CAM-GEOM-01: Novo, Abrir, Salvar e Abrir peça na linha do topo do módulo, à vista nas três abas da fresa e do torno. O clique
+    /// devolve a ação de arquivo do Trabalho.
     /// </summary>
-    public static List<(CamPaletteItem Item, Button Button)> BuildPalette(Panel palette, IEnumerable<CamPaletteGroup> groups, Func<CamPaletteItem, Task> click, double minButtonWidth = 60, bool opsMenu = false)
+    public static void BuildFileBar(Panel bar, Action<string> click)
     {
-        palette.Children.Clear();
-        var list = new List<(CamPaletteItem, Button)>();
-        bool first = true;
-        StackPanel? menuPanel = null; // UI-PRO-P3a: com opsMenu, os grupos de operação viram um menu "Operações" (mesmos botões, mesma lista)
-        foreach (CamPaletteGroup group in groups)
+        (string Name, string Icon, string Action, string Tip)[] items =
+        [
+            ("Novo", "novo", "novo-trabalho", "Começa um trabalho vazio (pergunta antes se há alteração não salva)."),
+            ("Abrir", "abrir", "abrir-trabalho", "Abre um trabalho salvo (.casillas-job)."),
+            ("Salvar", "salvar", "salvar-trabalho", "Salva o trabalho (.casillas-job)."),
+            ("Abrir peça", "abrir-dxf", OpenPartAction, "Abre a peça em STEP, STL ou DXF."),
+        ];
+        foreach ((string name, string icon, string action, string tip) in items)
         {
-            bool inMenu = opsMenu && group.Id is not ("arquivo" or "fixacao") && group.Items.Any(i => i.Action is null);
-            if (inMenu)
-            {
-                if (menuPanel is null)
-                {
-                    if (!first)
-                    {
-                        palette.Children.Add(new Border { Width = 1, Margin = new Thickness(6, 4, 6, 16), Background = CamColors.BorderBrush });
-                    }
-
-                    first = false;
-                    menuPanel = new StackPanel { Spacing = 1, MinWidth = 210 };
-                    palette.Children.Add(OperationsMenuBox(menuPanel));
-                }
-
-                AddMenuGroup(menuPanel, group, click, list);
-                continue;
-            }
-
-            if (!first)
-            {
-                palette.Children.Add(new Border { Width = 1, Margin = new Thickness(6, 4, 6, 16), Background = CamColors.BorderBrush });
-            }
-
-            first = false;
-            bool fileGroup = group.Items.Count > 0 && group.Items.All(i => i.Action is not null);
-            Panel buttons = fileGroup
-                ? new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("*,*"), ColumnSpacing = 3, RowSpacing = 3, Height = PaletteButtonHeight }
-                : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
-            int n = 0;
-            bool stacked = group.Id == "conferir"; // CAM-FOLHA-01: Folha de setup embaixo do Validar, com o nome inteiro
-            foreach (CamPaletteItem item in group.Items)
-            {
-                Button button = fileGroup ? FileButton(item, stacked ? 112 : 84) : item.Soon ? SoonButton(item) : OpButton(item, minButtonWidth);
-                if (fileGroup)
-                {
-                    Grid.SetColumn(button, stacked ? 0 : n % 2);
-                    Grid.SetRow(button, stacked ? n : n / 2);
-                }
-
-                n++;
-                ToolTip.SetShowOnDisabled(button, true);
-                Avalonia.Automation.AutomationProperties.SetName(button, item.Action is not null ? item.Name : item.Soon ? item.Name + " (em breve)" : "Adicionar " + item.Name);
-                CamPaletteItem picked = item;
-                button.Click += async (_, _) => await click(picked);
-                buttons.Children.Add(button);
-                list.Add((item, button));
-            }
-
-            var box = new StackPanel { Spacing = 2 };
-            box.Children.Add(buttons);
-            box.Children.Add(new TextBlock { Text = group.Title.ToUpperInvariant(), FontSize = 10, Foreground = CamColors.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center });
-            palette.Children.Add(box);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(UiKit.Icon2(icon, CamColors.Text, CamColors.Select, 15));
+            row.Children.Add(new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+            Button button = PaletteButton(row, double.NaN, LineButtonHeight);
+            button.Padding = new Thickness(8, 0);
+            button.BorderBrush = CamColors.SelectBrush;
+            ToolTip.SetTip(button, tip);
+            Avalonia.Automation.AutomationProperties.SetName(button, name);
+            button.Click += (_, _) => click(action);
+            bar.Children.Add(button);
         }
-
-        return list;
     }
 
     /// <summary>Altura dos botões da faixa de uma linha.</summary>
@@ -158,9 +115,10 @@ public static class CamShell
         palette.Children.Clear();
         var list = new List<(CamPaletteItem, Button)>();
         StackPanel? menu = null;
-        foreach (CamPaletteGroup group in groups)
+        // CAM-GEOM-01: o arquivo (Novo, Abrir, Salvar, Abrir peça) fica no topo do módulo (BuildFileBar); as operações vêm primeiro
+        foreach (CamPaletteGroup group in groups.Where(g => g.Id != "arquivo").OrderBy(g => g.Id switch { "conferir" => 2, "fixacao" => 1, _ => 0 }))
         {
-            if (group.Id is not ("arquivo" or "fixacao") && group.Items.Any(i => i.Action is null))
+            if (group.Id != "fixacao" && group.Items.Any(i => i.Action is null))
             {
                 if (menu is null)
                 {
@@ -174,7 +132,7 @@ public static class CamShell
             }
 
             Separate();
-            foreach (CamPaletteItem item in group.Items.OrderBy(i => i.Id == "abrir-dxf")) // Novo, Abrir, Salvar e, no fim, o DXF
+            foreach (CamPaletteItem item in group.Items)
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
                 row.Children.Add(UiKit.Icon2(item.Icon, item.Soon ? CamColors.Muted : CamColors.Text, item.Soon ? CamColors.Muted : CamColors.Select, 15));
@@ -245,20 +203,6 @@ public static class CamShell
         Background = CamColors.CardBrush, BorderBrush = CamColors.BorderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
     };
 
-    /// <summary>Botão "Operações ▾" da faixa (UI-PRO-P3a): abre o menu com todas as operações, por grupo. Criar operação = dois cliques.</summary>
-    private static StackPanel OperationsMenuBox(StackPanel menu)
-    {
-        var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(UiKit.Icon2("faceamento", CamColors.Text, CamColors.Accent, 22));
-        content.Children.Add(new TextBlock { Text = "Operações ▾", FontSize = 11, LineHeight = 13, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-        Button button = PaletteButton(content, 92, PaletteButtonHeight);
-        AttachOperationsMenu(button, menu);
-        var box = new StackPanel { Spacing = 2 };
-        box.Children.Add(button);
-        box.Children.Add(new TextBlock { Text = "ADICIONAR", FontSize = 10, Foreground = CamColors.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center });
-        return box;
-    }
-
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<StackPanel, Flyout> MenuFlyouts = new();
 
     /// <summary>Um grupo do menu: título pequeno e uma linha por operação (ícone e nome). "Em breve" fica apagado.</summary>
@@ -299,46 +243,6 @@ public static class CamShell
             menu.Children.Add(button);
             list.Add((item, button));
         }
-    }
-
-    /// <summary>Botão de operação: ícone de 2 cores e nome (até 2 linhas, nunca quebrando no meio da palavra).</summary>
-    private static Button OpButton(CamPaletteItem item, double minButtonWidth)
-    {
-        var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(UiKit.Icon2(item.Icon, CamColors.Text, CamColors.Accent, 22));
-        content.Children.Add(new TextBlock
-        {
-            Text = item.Name, FontSize = 11, LineHeight = 13, MaxLines = 2, TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-        });
-        double word = item.Name.Split(' ').Max(w =>
-        {
-            // mede com a mesma fonte do botão (Inter): medir com a padrão quebrava "Faceamento" no Windows
-            var probe = new TextBlock { Text = w, FontSize = 11, FontFamily = CamColors.UiFont };
-            probe.Measure(Size.Infinity);
-            return probe.DesiredSize.Width;
-        });
-        return PaletteButton(content, Math.Max(minButtonWidth, Math.Ceiling(word) + 14), PaletteButtonHeight);
-    }
-
-    /// <summary>Botão "em breve": estreito, só o ícone apagado; o nome está na dica.</summary>
-    private static Button SoonButton(CamPaletteItem item)
-    {
-        Button b = PaletteButton(UiKit.Icon2(item.Icon, CamColors.Muted, CamColors.Muted, 20), 38, PaletteButtonHeight);
-        b.Opacity = 0.6;
-        return b;
-    }
-
-    /// <summary>Botão de arquivo da grade 2 × 2: ícone pequeno e nome na mesma linha.</summary>
-    private static Button FileButton(CamPaletteItem item, double width)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Left };
-        row.Children.Add(UiKit.Icon2(item.Icon, CamColors.Text, CamColors.Select, 16));
-        row.Children.Add(new TextBlock { Text = item.Name, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-        Button b = PaletteButton(row, width, (PaletteButtonHeight - 3) / 2);
-        b.HorizontalContentAlignment = HorizontalAlignment.Left;
-        b.Padding = new Thickness(6, 0);
-        return b;
     }
 
     /// <summary>Seções do painel de propriedades que o usuário fechou (pelo título; valem enquanto o app está aberto).</summary>

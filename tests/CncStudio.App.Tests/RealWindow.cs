@@ -33,6 +33,8 @@ internal sealed class RealWindow
 
     public T Get<T>(string field) => (T)_view.GetType().GetField(field, Inner)!.GetValue(_view)!;
 
+    public object? Peek(string field) => _view.GetType().GetField(field, Inner)!.GetValue(_view);
+
     public void Set(string field, object value) => _view.GetType().GetField(field, Inner)!.SetValue(_view, value);
 
     public object? Call(string method, params object?[] args) => _view.GetType().GetMethod(method, Inner)!.Invoke(_view, args);
@@ -59,6 +61,19 @@ internal sealed class RealWindow
     {
         Point p = c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), _window)!.Value;
         return ((int)(p.X * _window.RenderScaling), (int)(p.Y * _window.RenderScaling));
+    }
+
+    /// <summary>Ponto de um controle na janela, em pixels da tela.</summary>
+    public (int X, int Y) At(Control c, Point at)
+    {
+        Point p = c.TranslatePoint(at, _window)!.Value;
+        return ((int)(p.X * _window.RenderScaling), (int)(p.Y * _window.RenderScaling));
+    }
+
+    public void Escape()
+    {
+        Send(0x100, 0x1B, 1);
+        Send(0x101, 0x1B, unchecked((int)0xC0000001));
     }
 
     public void Click((int X, int Y) at)

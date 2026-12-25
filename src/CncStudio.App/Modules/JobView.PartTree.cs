@@ -38,6 +38,7 @@ public partial class JobView
     private void InitPartTree()
     {
         Scene3D.SceneHovered += OnPartHovered;
+        InitInspect();
         SetupTree.AddHandler(PointerPressedEvent, OnTreePressed, RoutingStrategies.Tunnel);
         TopLevel? top = null;
         AttachedToVisualTree += (_, _) =>
@@ -304,6 +305,16 @@ public partial class JobView
         }
 
         item.Focus();
+        if (row.Items is [{ } one] && _partFeatures is { } features)
+        {
+            MeshFace? face = one.Kind == GeoKind.Face ? features.Faces[one.Id] : null;
+            MeshEdge? edge = one.Kind == GeoKind.Edge ? features.Edges[one.Id] : null;
+            if (Measure(face, edge, face?.Center ?? edge!.Points[0], e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+            {
+                return;
+            }
+        }
+
         bool add = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (!AskFirst(() => Choose(row.Items, add)))
         {
@@ -392,7 +403,7 @@ public partial class JobView
 
     private void OnEscape(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || e.Handled || !IsEffectivelyVisible || !(HasSelection || _limitPick is not null) || e.Source is TextBox)
+        if (e.Key != Key.Escape || e.Handled || !IsEffectivelyVisible || !(HasSelection || _limitPick is not null || _measured is not null) || e.Source is TextBox)
         {
             return;
         }
@@ -404,9 +415,13 @@ public partial class JobView
             return;
         }
 
-        _partSelection.Clear();
-        _partEdges.Clear();
-        ChoiceChanged(null, fromPart: false);
+        if (_measured is not null)
+        {
+            ClearMeasure(); // o primeiro Esc apaga só a medida
+            return;
+        }
+
+        ClearPartChoice();
     }
 
     private void StyleRows()

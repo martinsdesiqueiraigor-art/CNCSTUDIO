@@ -434,12 +434,37 @@ public partial class JobView : UserControl
 
     private async Task OpenDxf()
     {
-        if (PickDxf is null || await PickDxf() is not { } file)
+        if (PickDxf is not null && await PickDxf() is { } file)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+    }
+
+    /// <summary>CAM-GEOM-01: "Abrir peça": STEP ou STL viram a peça 3D; DXF, o desenho.</summary>
+    private async Task OpenPart()
+    {
+        if (PickPart is null || await PickPart() is not { } file)
         {
             return;
         }
 
-        DxfImportResult r = DxfImporter.ParseInMillimeters(file.Text);
+        if (file.IsDxf)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+        else if (file.Path is { } path)
+        {
+            await ImportPartStep(path);
+        }
+        else
+        {
+            Errors.Text = "• O trabalho guarda o caminho da peça: escolha um arquivo que esteja no computador.";
+        }
+    }
+
+    private void OpenDxfText(string fileName, string text)
+    {
+        DxfImportResult r = DxfImporter.ParseInMillimeters(text);
         if (CamJobPart.CannotSwitch(_job, toStep: false) is { } why)
         {
             Errors.Text = "• " + why;
@@ -459,7 +484,7 @@ public partial class JobView : UserControl
         _job.Contours.Clear();
         _job.Contours.AddRange(r.Contours);
         _openChains = r.OpenChains.Count;
-        _job.Name = Path.GetFileNameWithoutExtension(file.Name).ToUpperInvariant();
+        _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
         Refresh();
         // bloco por sobra: o bruto segue o desenho novo com as mesmas sobras, e a tela avisa
         List<string> notes = [.. r.Warnings];
@@ -553,16 +578,44 @@ public partial class JobView : UserControl
     }
 
     /// <summary>DESK-01: trabalho novo (vazio, como ao abrir o app). CAM-NOVO-01: com alteração não salva, pergunta antes.</summary>
-    private async Task NewJob()
+    public async Task<bool> StartNewAsync()
     {
         if (!await ConfirmDiscardAsync(opening: false))
         {
-            return;
+            return false;
         }
 
+        LoadBlank();
+        return true;
+    }
+
+    /// <summary>CAM-GEOM-01: "Abrir desenho" do Início: o DXF num trabalho novo. False = cancelou; o trabalho aberto fica como estava.</summary>
+    public async Task<bool> StartFromDrawingAsync()
+    {
+        if (PickDxf is null || await PickDxf() is not { } file || !await ConfirmDiscardAsync(opening: false))
+        {
+            return false;
+        }
+
+        LoadBlank();
+        OpenDxfText(file.Name, file.Text);
+        return true;
+    }
+
+    /// <summary>CAM-GEOM-01: o trabalho tem peça, desenho ou operação, ou mudou: aparece no "Abertos agora" do Início.</summary>
+    public bool HasContent => _job.Contours.Count > 0 || _job.PartStep is not null || _job.Operations.Count > 0 || HasUnsavedChanges;
+
+    /// <summary>"Abrir peça" (STEP, STL ou DXF); null = cancelou.</summary>
+    public Func<Task<CamPartFile?>>? PickPart { get; set; }
+
+    private void LoadBlank()
+    {
+        _validarOpen = false;
         LoadJob(new CamJob { NewOpValues = _newOpsOfPc });
+        JobPath = null;
         View3DButton.IsChecked = false;
-        Errors.Text = "• Trabalho novo. Abra um DXF, escolha o STEP da peça (Preparação) ou desenhe uma forma.";
+        SetTab(1);
+        Errors.Text = "• Trabalho novo. Abra a peça (STEP, STL ou DXF) ou desenhe uma forma.";
     }
 
     /// <summary>Troca o trabalho da tela pelo dado (abrir ou novo).</summary>
@@ -685,7 +738,7 @@ public partial class JobView : UserControl
         UpdatePalette();
     }
 
-    /// <summary>Ação de arquivo da faixa ("novo-trabalho", "abrir-dxf", "abrir-trabalho", "salvar-trabalho"), para a tela inicial do CAM (UI-06).</summary>
+    /// <summary>Ação de arquivo do topo do CAM (<see cref="CamShell.BuildFileBar"/>).</summary>
     public Task RunFileAction(string action) => PaletteClick(CamPaletteItem.File(action, action, "", action, ""));
 
     private async Task PaletteClick(CamPaletteItem item)
@@ -698,7 +751,10 @@ public partial class JobView : UserControl
         switch (item.Action)
         {
             case "novo-trabalho":
-                await NewJob();
+                await StartNewAsync();
+                return;
+            case CamShell.OpenPartAction:
+                await OpenPart();
                 return;
             case "abrir-dxf":
                 await OpenDxf();

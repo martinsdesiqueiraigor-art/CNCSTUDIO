@@ -448,6 +448,13 @@ public sealed class MeshFeatures
     /// <summary>Primeira região atingida pelo raio (origem, direção) e a distância até ela.</summary>
     public (MeshFace? Face, double Distance) PickFace(Point3 origin, Point3 direction)
     {
+        (int tri, double t) = PickTriangle(origin, direction);
+        return tri < 0 ? (null, 0) : (Faces[_faceOfTriangle[tri]], t);
+    }
+
+    /// <summary>Primeiro triângulo atingido pelo raio e a distância até ele (−1 = nenhum).</summary>
+    public (int Triangle, double Distance) PickTriangle(Point3 origin, Point3 direction)
+    {
         double best = double.MaxValue;
         int bestTri = -1;
         for (int i = 0; i < _mesh.TriangleCount; i++)
@@ -466,7 +473,7 @@ public sealed class MeshFeatures
             }
         }
 
-        return bestTri < 0 ? (null, 0) : (Faces[_faceOfTriangle[bestTri]], best);
+        return bestTri < 0 ? (-1, 0) : (bestTri, best);
     }
 
     /// <summary>

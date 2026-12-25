@@ -86,7 +86,6 @@ public sealed partial class AvisosConsole
     /// <summary>Troca a lista. <paramref name="show3D"/>: o que "Ver no 3D" faz (null = a linha não tem). <paramref name="calculating"/>: o material ainda está sendo calculado.</summary>
     public void ShowList(IReadOnlyList<CamWarning> list, Func<CamWarning, Action?> show3D, bool calculating)
     {
-        _open &= _list is not null; // na fresa começa recolhido
         _list = list;
         _show3D = show3D;
         _calculating = calculating;

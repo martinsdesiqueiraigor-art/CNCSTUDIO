@@ -8,12 +8,20 @@ namespace CncStudio.App.Modules;
 public partial class LatheJobView
 {
     // só da tela: o que está aberto na árvore
-    private bool _partOpen, _toolsOpen;
+    private bool _toolsOpen, _setupOpen = true;
+
+    /// <summary>CAM-GEOM-01: as duas partes da árvore, com uma escolha só, como na fresa.</summary>
+    private CamTreePair Rows { get; }
+
+    private readonly CamTreeSplit _split;
+    private readonly CamTreeHeader _setupHeader = new("Peça e fixação", folds: true);
+    private readonly CamTreeHeader _opsHeader = new("Operações", folds: false);
+    private string _setupPending = "";
     private readonly HashSet<int> _closedGroups = [];
     private bool _allOpsOpen; // depois do Expandir, todas as operações ficam abertas
     private readonly Dictionary<int, CamGroupRow> _groupRows = [];
 
-    private int? SelectedGroup() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
+    private int? SelectedGroup() => Rows.SelectedItem?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
 
     private CamTreeDrag? _drag;
 
@@ -67,7 +75,7 @@ public partial class LatheJobView
             job.Add("Peça: falta o perfil");
         }
 
-        if (LatheJobInfo.StockProblem(_job.Stock) is { } stock)
+        if (LatheJobInfo.StockProblem(_job) is { } stock)
         {
             job.Add(stock);
         }
@@ -78,9 +86,18 @@ public partial class LatheJobView
 
     private void InitTree()
     {
-        TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher tudo", () => OpenAll(false)));
-        TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir tudo", () => OpenAll(true)));
-        TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true)));
+        SetupHeaderSlot.Child = _setupHeader;
+        _setupHeader.AddAction("recolher", "Recolher peça, ferramentas e fixação", () => OpenSetup(false));
+        _setupHeader.AddAction("expandir", "Expandir peça, ferramentas e fixação", () => OpenSetup(true));
+        _setupHeader.Folded += () =>
+        {
+            _split.SetOpen(!_split.IsOpen);
+            ShowHeaders();
+        };
+        OpsHeaderSlot.Child = _opsHeader;
+        _opsHeader.AddAction("recolher", "Recolher todas as operações", () => OpenOperations(false));
+        _opsHeader.AddAction("expandir", "Expandir todas as operações", () => OpenOperations(true));
+        _opsHeader.AddAction("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true));
         CamTree.SetIcon(NewGroupButton, "pasta-mais", "Novo grupo");
         NewGroupButton.Click += (_, _) => NewGroup();
         CamTree.SetIcon(DuplicateButton, "duplicar", "Duplicar operação");
@@ -166,8 +183,28 @@ public partial class LatheJobView
 
     // ---------------------------------------------------------------- grupos
 
-    /// <summary>Abre ou fecha a árvore inteira: peça, ferramentas, grupos e operações; a fixação, que guarda as operações, fica aberta.</summary>
-    private void OpenAll(bool open)
+    private void OpenSetup(bool open)
+    {
+        foreach (TreeViewItem item in CamTreePair.All(SetupTree).ToList())
+        {
+            item.IsExpanded = open;
+        }
+    }
+
+    /// <summary>Títulos das duas partes; com a de cima recolhida, o resumo e o que falta nela.</summary>
+    private void ShowHeaders()
+    {
+        int tools = LatheJobInfo.ToolLines(_job).Count;
+        string summary = PartText() + (_split.IsOpen ? "" : $" · {(tools == 1 ? "1 ferramenta" : $"{tools} ferramentas")} · {LatheJobInfo.WorkOffsetName(_job.WorkOffset)}");
+        _setupHeader.Show(summary, _split.IsOpen, _split.IsOpen || _setupPending.Length == 0 ? null : _setupPending);
+        _opsHeader.Show(_job.Operations.Count.ToString(CultureInfo.InvariantCulture), true, null);
+    }
+
+    /// <summary>De onde vem a peça: o arquivo 3D ou o perfil.</summary>
+    private string PartText() => _job.Model?.FileName ?? (_job.Profile is null ? "não definida" : After("Perfil: ", LatheJobInfo.ProfileTitle(_job.Profile)));
+
+    /// <summary>Abre ou fecha os grupos e as operações.</summary>
+    private void OpenOperations(bool open)
     {
         _allOpsOpen = open;
         _closedGroups.Clear();
@@ -176,9 +213,9 @@ public partial class LatheJobView
             _closedGroups.UnionWith(_job.Groups.Select(g => g.Id));
         }
 
-        foreach (TreeViewItem item in AllItems(Tree).ToList())
+        foreach (TreeViewItem item in CamTreePair.All(Tree).ToList())
         {
-            item.IsExpanded = open || item.Tag is TreeTag { Kind: "fixation" };
+            item.IsExpanded = open;
         }
     }
 
@@ -190,7 +227,7 @@ public partial class LatheJobView
         Refresh(group: id);
         if (_groupRows.TryGetValue(id, out CamGroupRow? row))
         {
-            Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "group" } t && t.Index == id);
+            Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag { Kind: "group" } t && t.Index == id);
             row.BeginRename();
         }
     }
@@ -335,8 +372,6 @@ public partial class LatheJobView
 
     private readonly Dictionary<int, Button> _pathEyes = [];
 
-    private static IEnumerable<TreeViewItem> AllItems(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => AllItems(x).Prepend(x));
-
     // ---------------------------------------------------------------- árvore
 
     private void BuildTree(int? selectOp, string? selectTag = null, int? selectGroup = null)
@@ -344,6 +379,7 @@ public partial class LatheJobView
         _groupRows.Clear();
         _opViews.Clear();
         _pathEyes.Clear();
+        SetupTree.Items.Clear();
         Tree.Items.Clear();
         TreeViewItem? select = null;
         MachineProfile? machine = MachineSource?.Invoke();
@@ -360,29 +396,14 @@ public partial class LatheJobView
             return item;
         }
 
-        // TORNO-PERFIL-01: os contornos da peça, com a cor do desenho
-        (LatheContourKind Kind, LatheProfile? Profile, string Color)[] contours =
-            [(LatheContourKind.Outside, _job.Profile, "#4C9BE8"), (LatheContourKind.Bore, _job.Bore, "#6CC28A"), (LatheContourKind.Face, _job.FaceProfile, "#C792EA")];
-        TreeViewItem part = Info("part", CamTree.InfoRow("peca", "Peça:", _job.Profile is null ? "não definida" : After("Perfil: ", LatheJobInfo.ProfileTitle(_job.Profile)),
-            _job.Profile is null ? "falta o perfil (DXF, 3D ou pontos)" : null, "Clique para abrir na Preparação."));
-        foreach ((LatheContourKind kind, LatheProfile? p, string color) in contours)
+        // CAM-GEOM-01: com perfil, as geometrias da peça; sem ele, a linha que leva à Preparação
+        UpdateGeometry();
+        if (_job.Profile is null)
         {
-            if (p is not null)
-            {
-                DockPanel row = CamTree.InfoRow("contorno", LatheContours.TitleOf(kind, p), "");
-                row.Children[0] = new Border
-                {
-                    Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(2), Background = Avalonia.Media.Brush.Parse(color),
-                    Margin = new Avalonia.Thickness(3, 0, 9, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                };
-                part.Items.Add(UiKit.StateItem(row, new TreeTag("part", 0)));
-            }
+            SetupTree.Items.Add(Info("part", CamTree.InfoRow("peca", "Peça:", PartText(), "falta o perfil (DXF, 3D ou pontos)", "Clique para abrir na Preparação.")));
         }
 
-        part.IsExpanded = _partOpen;
-        part.Expanded += (_, _) => _partOpen = true;
-        part.Collapsed += (_, _) => _partOpen = false;
-        Tree.Items.Add(part);
+        select = AddGeometryRows(selectTag == "pick") ?? select;
 
         IReadOnlyList<string> lines = LatheJobInfo.ToolLines(_job);
         TreeViewItem tools = UiKit.StateItem(CamTree.InfoRow("ferramentas", "Ferramentas:", lines.Count == 0 ? "nenhuma" : lines.Count.ToString(CultureInfo.InvariantCulture)));
@@ -394,19 +415,21 @@ public partial class LatheJobView
         tools.IsExpanded = _toolsOpen;
         tools.Expanded += (_, _) => _toolsOpen = true;
         tools.Collapsed += (_, _) => _toolsOpen = false;
-        Tree.Items.Add(tools);
+        SetupTree.Items.Add(tools);
 
-        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto, a origem e as operações
+        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto e a origem; as operações ficam na parte de baixo
         string fixationName = After("Fixação: ", LatheFixation.Title(_job.Fixation));
         IReadOnlyList<string> programProblems = LatheJobProgram.Problems(_job);
         (string Kind, string Text) setupState = programProblems.Count > 0 ? ("pending", string.Join(" · ", programProblems)) : LatheFixation.State(_job.Fixation);
         DockPanel setupRow = CamTree.InfoRow("fixacao", $"Fixação 1 · {LatheJobInfo.WorkOffsetName(_job.WorkOffset)} · {fixationName}", "", setupState.Kind == "pending" ? setupState.Text : null, setupState.Kind == "pending" ? null : setupState.Text);
         setupRow.Children.OfType<TextBlock>().First().FontWeight = Avalonia.Media.FontWeight.SemiBold;
         TreeViewItem setup = Info("fixation", setupRow);
-        setup.IsExpanded = true;
+        setup.IsExpanded = _setupOpen;
+        setup.Expanded += (_, _) => _setupOpen = true;
+        setup.Collapsed += (_, _) => _setupOpen = false;
         // bruto do trabalho (TORNO-T1), digitado na Preparação; sem ele, a linha mostra o Ø digitado nas operações
         setup.Items.Add(Info("stock", CamTree.InfoRow("bruto", "Bruto:", After("Bruto do trabalho: ", After("Bruto: ", LatheJobInfo.JobStockTitle(_job.Stock) ?? LatheJobInfo.StockTitle(_job))),
-            LatheJobInfo.StockProblem(_job.Stock), "Clique para abrir na Preparação.")));
+            LatheJobInfo.StockProblem(_job), "Clique para abrir na Preparação.")));
         IReadOnlyList<string> zeroProblems = LatheZero.Problems(_job);
         setup.Items.Add(Info("zero", CamTree.InfoRow("zero", "Origem:", After("Origem ", LatheJobInfo.OriginTitle(_job)),
             zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação.")));
@@ -417,11 +440,11 @@ public partial class LatheJobView
 
         foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
         {
-            ItemsControl parent = setup;
+            ItemsControl parent = Tree;
             if (block.Group is { } group)
             {
                 TreeViewItem node = GroupNode(group, block.Operations);
-                setup.Items.Add(node);
+                Tree.Items.Add(node);
                 parent = node;
                 if (selectGroup == group.Id)
                 {
@@ -440,14 +463,18 @@ public partial class LatheJobView
             }
         }
 
-        Tree.Items.Add(setup);
+        SetupTree.Items.Add(setup);
+        string?[] missing = [_job.Profile is null ? "Peça: falta o perfil" : null, LatheJobInfo.StockProblem(_job), .. programProblems, .. zeroProblems];
+        _setupPending = string.Join(" · ", missing.OfType<string>());
+        ShowHeaders();
         Library.Update(ToolLibraryRows());
         if (select is not null)
         {
-            Tree.SelectedItem = select;
+            Rows.SelectedItem = select;
         }
 
         OpenSelectedOp();
+        DropChoiceForOperation();
     }
 
     /// <summary>O que cada operação tem na árvore, para acertar tempo, selo e avisos sem refazer tudo.</summary>

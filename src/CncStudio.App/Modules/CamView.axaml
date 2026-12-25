@@ -14,7 +14,13 @@
   <Border DockPanel.Dock="Top" Background="{x:Static modules:CamColors.ChromeBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="14,0" Height="40">
     <Grid ColumnDefinitions="Auto,*,Auto">
       <TextBlock Text="Casillas CAM" Foreground="{x:Static modules:CamColors.AccentBrush}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,18,0" />
-      <ContentControl Grid.Column="1" x:Name="HeaderSlot" VerticalAlignment="Bottom" ClipToBounds="True" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" ClipToBounds="True">
+        <ContentControl x:Name="HeaderSlot" VerticalAlignment="Bottom" />
+        <!-- CAM-GEOM-01: arquivo do trabalho à vista em Preparação, Operações e Código NC, na fresa e no torno -->
+        <StackPanel x:Name="FileBar" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Border Width="1" Height="24" Margin="0,0,6,0" Background="{x:Static modules:CamColors.BorderStrongBrush}" />
+        </StackPanel>
+      </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
         <TextBlock x:Name="OtherTitle" Foreground="{x:Static modules:CamColors.MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
         <ToggleButton x:Name="HomeTab" Content="Início" Padding="14,4" ToolTip.Tip="Tela inicial do CAM: trabalhos e recentes" />

@@ -11,6 +11,9 @@ public enum RevolutionAxis { X, Y, Z }
 public sealed record LatheRevolutionResult(LatheContourSet? Contours, string? Error, RevolutionAxis Axis, IReadOnlyList<Segment2> Chain)
 {
     public bool Ok => Contours is not null;
+
+    /// <summary>CAM-GEOM-01: a malha na posição do 3D do torno (X da cena = Z do desenho, frente em 0), para escolher as faces nela.</summary>
+    public TriangleMesh? Placed { get; init; }
 }
 
 /// <summary>
@@ -25,6 +28,9 @@ public static class LatheRevolution
 
     // facetas com a normal mais torta que isto (seno) não são de revolução: rasgo, furo transversal, sextavado
     private const double TwistLimit = 0.2;
+
+    // aresta que abre menos que 40° em volta do eixo é faceta de círculo; acima disso é face plana de verdade (sextavado)
+    private const double ChordCos = 0.766;
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
     public static LatheRevolutionResult FromMesh(TriangleMesh mesh, RevolutionAxis? axis = null, bool flip = false)
@@ -54,14 +60,20 @@ public static class LatheRevolution
             }
         }
 
-        // corta em alguns meridianos espalhados e fica com o corte que a maioria dá (rasgo ou ressalto num lado só fica de fora)
+        // corta em alguns meridianos espalhados, longe dos detalhes que não são de revolução, e fica com o corte que a maioria dá
+        // (rasgo ou ressalto num lado só fica de fora). Corte partido em pedaços (passou por um furo) só vale se não houver inteiro.
         List<Point2>? polyline = null;
         int best = -1;
-        var cuts = CutAngles(mesh, frame)
-            .Select(a => Chain(Section(mesh, frame, a, scale * 1e-6), scale * 1e-5))
-            .Where(c => c is { Count: >= 2 })
-            .Select(c => (Line: c!, Key: Math.Round(PathLength(c!) / (scale * 1e-4))))
+        var cuts = CutAngles(mesh, frame, twisted, scale * 1e-5)
+            .Select(a => (Line: Chain(Section(mesh, frame, a, scale * 1e-6), scale * 1e-5, out bool whole), Whole: whole))
+            .Where(c => c.Line is { Count: >= 2 })
+            .Select(c => (Line: c.Line!, c.Whole, Key: Math.Round(PathLength(c.Line!) / (scale * 1e-4))))
             .ToList();
+        if (cuts.Any(c => c.Whole))
+        {
+            cuts.RemoveAll(c => !c.Whole);
+        }
+
         foreach (var group in cuts.GroupBy(c => c.Key))
         {
             if (group.Count() > best)
@@ -106,7 +118,23 @@ public static class LatheRevolution
             warnings.Add($"Não é de revolução entre Z{F(z0)} e Z{F(z1)} (rasgo, furo fora do eixo ou faces planas): o perfil usa o corte que foge desse detalhe.");
         }
 
-        return new LatheRevolutionResult(set with { Warnings = warnings }, null, chosen, chain);
+        return new LatheRevolutionResult(set with { Warnings = warnings }, null, chosen, chain) { Placed = Place(mesh, frame, zMax) };
+    }
+
+    /// <summary>Gira a malha para o eixo do torno (sem espelhar, mesmo virada) e leva a frente ao Z0.</summary>
+    private static TriangleMesh Place(TriangleMesh mesh, Frame frame, double zMax)
+    {
+        Point3 To(Point3 p)
+        {
+            (double u, double v) = frame.Radial(p);
+            return Scene.SceneMeshes.LatheToWorld(new Point3(u, frame.Flip ? -v : v, frame.Axial(p) - zMax));
+        }
+
+        return new TriangleMesh(Enumerable.Range(0, mesh.TriangleCount).Select(i =>
+        {
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(i);
+            return (To(a), To(b), To(c));
+        }));
     }
 
     /// <summary>Eixo com as facetas mais "de revolução" (normal no plano do eixo).</summary>
@@ -196,12 +224,11 @@ public static class LatheRevolution
     }
 
     /// <summary>
-    /// Ângulos do corte: meridianos da malha (ângulos com mais vértices), para os raios saírem exatos, espalhados (20° ou mais entre
-    /// eles), até 8.
+    /// Ângulos do corte: meridianos da malha que passam por mais anéis de vértices, para os raios saírem exatos, espalhados (20° ou
+    /// mais entre eles), até 8. Os que cruzam um detalhe que não é de revolução (furo fora do eixo, rasgo) só entram se não houver outro.
     /// </summary>
-    private static List<double> CutAngles(TriangleMesh mesh, Frame frame)
+    private static List<double> CutAngles(TriangleMesh mesh, Frame frame, IReadOnlyList<int> twisted, double tol)
     {
-        var count = new Dictionary<long, int>();
         double rMax = 0;
         for (int i = 0; i < mesh.TriangleCount; i++)
         {
@@ -213,22 +240,28 @@ public static class LatheRevolution
             }
         }
 
+        // anéis (Z, raio) que têm vértice em cada ângulo
+        var rings = new Dictionary<long, HashSet<(long, long)>>();
         for (int i = 0; i < mesh.TriangleCount; i++)
         {
             var (a, b, c) = mesh.Triangle(i);
             foreach (Point3 p in new[] { a, b, c })
             {
                 (double u, double v) = frame.Radial(p);
-                if (Math.Sqrt((u * u) + (v * v)) > rMax * 0.05)
+                double r = Math.Sqrt((u * u) + (v * v));
+                if (r > rMax * 0.05)
                 {
-                    long key = (long)Math.Round(Math.Atan2(v, u) * 180 / Math.PI * 100);
-                    count[key == -18000 ? 18000 : key] = count.GetValueOrDefault(key == -18000 ? 18000 : key) + 1;
+                    long key = AngleKey(Math.Atan2(v, u));
+                    (rings.TryGetValue(key, out var set) ? set : rings[key] = []).Add(((long)Math.Round(frame.Axial(p) / tol), (long)Math.Round(r / tol)));
                 }
             }
         }
 
+        bool[] detail = DetailAngles(mesh, frame, twisted);
+        List<long> ordered = [.. rings.OrderByDescending(kv => kv.Value.Count).ThenBy(kv => Math.Abs(kv.Key)).Select(kv => kv.Key)];
+        List<long> clean = [.. ordered.Where(k => !detail[Slot(k)])];
         var chosen = new List<long>();
-        foreach (long key in count.OrderByDescending(kv => kv.Value).ThenBy(kv => Math.Abs(kv.Key)).Select(kv => kv.Key))
+        foreach (long key in clean.Count > 0 ? clean : ordered)
         {
             if (chosen.All(k => AngleGap(k, key) >= 2000))
             {
@@ -241,6 +274,76 @@ public static class LatheRevolution
         }
 
         return chosen.Count == 0 ? [0.0] : [.. chosen.Select(k => k / 100.0 * Math.PI / 180)];
+    }
+
+    /// <summary>Ângulo em centésimos de grau, de -17999 a 18000.</summary>
+    private static long AngleKey(double radians)
+    {
+        long key = (long)Math.Round(radians * 180 / Math.PI * 100);
+        return key == -18000 ? 18000 : key;
+    }
+
+    /// <summary>Casa de 0,1° (0 a 3599) de um ângulo em centésimos de grau.</summary>
+    private static int Slot(long key) => (int)((((key + 36000) % 36000) / 10) % 3600);
+
+    /// <summary>
+    /// Casas de 0,1° cobertas pelos triângulos que não são de revolução. Vão de até 5° entre duas cobertas também conta: a parede de um
+    /// furo paralelo ao eixo fica de frente para o eixo no meio dele, e ali parece de revolução.
+    /// </summary>
+    private static bool[] DetailAngles(TriangleMesh mesh, Frame frame, IReadOnlyList<int> twisted)
+    {
+        const int slots = 3600, gapLimit = 50;
+        bool[] hit = new bool[slots];
+        foreach (int i in twisted)
+        {
+            var (a, b, c) = mesh.Triangle(i);
+            double[] deg = [.. new[] { a, b, c }.Select(p =>
+            {
+                (double u, double v) = frame.Radial(p);
+                return Math.Atan2(v, u) * 180 / Math.PI;
+            })];
+
+            // os três ângulos perto do primeiro (sem a volta de ±180°)
+            double lo = deg[0], hi = deg[0];
+            foreach (double d in deg.Skip(1))
+            {
+                double near = deg[0] + Math.IEEERemainder(d - deg[0], 360);
+                lo = Math.Min(lo, near);
+                hi = Math.Max(hi, near);
+            }
+
+            for (int k = (int)Math.Floor(lo * 10) - 1; k <= (int)Math.Ceiling(hi * 10) + 1; k++)
+            {
+                hit[((k % slots) + slots) % slots] = true;
+            }
+        }
+
+        int first = Array.IndexOf(hit, true);
+        if (first < 0)
+        {
+            return hit;
+        }
+
+        int last = first;
+        for (int k = first + 1; k <= first + slots; k++)
+        {
+            if (!hit[k % slots])
+            {
+                continue;
+            }
+
+            if (k - last <= gapLimit)
+            {
+                for (int j = last + 1; j < k; j++)
+                {
+                    hit[j % slots] = true;
+                }
+            }
+
+            last = k;
+        }
+
+        return hit;
     }
 
     private static long AngleGap(long a, long b)
@@ -270,6 +373,25 @@ public static class LatheRevolution
     private static List<(Point2 A, Point2 B)> Section(TriangleMesh mesh, Frame frame, double angle, double eps)
     {
         double cu = Math.Cos(angle), cv = Math.Sin(angle);
+        Point2 ToZr(Point3 q)
+        {
+            (double u, double v) = frame.Radial(q);
+            return new Point2(frame.Axial(q), (cu * u) + (cv * v));
+        }
+
+        // Aresta curta entre dois meridianos: o ponto do meio fica na corda, abaixo do raio verdadeiro. Na mesma roda de vértices, ou na
+        // parede de um cilindro ou cone, o raio certo é o das pontas (Ø44 saía 43,996 quando o meridiano do corte não era o do cilindro).
+        Point2 OnEdge(Point3 a, Point3 b, double t)
+        {
+            Point2 cut = ToZr(Point3.Lerp(a, b, t));
+            (double au, double av) = frame.Radial(a);
+            (double bu, double bv) = frame.Radial(b);
+            double ra = Math.Sqrt((au * au) + (av * av)), rb = Math.Sqrt((bu * bu) + (bv * bv));
+            bool ring = Math.Abs(ra - rb) < eps, wall = Math.Abs(frame.Axial(a) - frame.Axial(b)) > eps;
+            bool near = ((au * bu) + (av * bv)) > ra * rb * ChordCos;
+            return cut.Y > 0 && near && (ring || wall) ? new Point2(cut.X, ra + ((rb - ra) * t)) : cut;
+        }
+
         var result = new List<(Point2, Point2)>();
         for (int i = 0; i < mesh.TriangleCount; i++)
         {
@@ -284,18 +406,18 @@ public static class LatheRevolution
                 }
             }
 
-            var hits = new List<Point3>();
+            var hits = new List<Point2>();
             for (int k = 0; k < 3; k++)
             {
                 int j = (k + 1) % 3;
                 if (d[k] == 0)
                 {
-                    hits.Add(p[k]);
+                    hits.Add(ToZr(p[k]));
                 }
 
                 if ((d[k] < 0 && d[j] > 0) || (d[k] > 0 && d[j] < 0))
                 {
-                    hits.Add(Point3.Lerp(p[k], p[j], d[k] / (d[k] - d[j])));
+                    hits.Add(OnEdge(p[k], p[j], d[k] / (d[k] - d[j])));
                 }
             }
 
@@ -304,13 +426,7 @@ public static class LatheRevolution
                 continue;
             }
 
-            Point2 ToZr(Point3 q)
-            {
-                (double u, double v) = frame.Radial(q);
-                return new Point2(frame.Axial(q), (cu * u) + (cv * v));
-            }
-
-            Point2 s = ToZr(hits[0]), e = ToZr(hits[1]);
+            Point2 s = hits[0], e = hits[1];
             if (s.Y < 0 && e.Y < 0)
             {
                 continue;
@@ -334,8 +450,10 @@ public static class LatheRevolution
     }
 
     /// <summary>Encadeia os pedaços (sem repetidos) numa linha só: começa numa ponta solta; sem ponta (laço), começa em qualquer nó.</summary>
-    private static List<Point2>? Chain(List<(Point2 A, Point2 B)> pieces, double tol)
+    /// <remarks><paramref name="whole"/>: a linha usou todos os pedaços (corte inteiro, sem parte solta).</remarks>
+    private static List<Point2>? Chain(List<(Point2 A, Point2 B)> pieces, double tol, out bool whole)
     {
+        whole = false;
         // nós iguais dentro da tolerância (procura nas casas vizinhas da grade)
         var grid = new Dictionary<(long, long), List<int>>();
         var nodes = new List<Point2>();
@@ -420,6 +538,7 @@ public static class LatheRevolution
             cur = next;
         }
 
+        whole = used.Count == edges.Count;
         return [.. path.Select(i => nodes[i])];
     }
 

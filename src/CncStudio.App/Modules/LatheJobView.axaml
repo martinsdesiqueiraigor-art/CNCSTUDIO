@@ -62,12 +62,12 @@
   <ThemeVariantScope RequestedThemeVariant="Dark">
   <Grid RowDefinitions="Auto,*,Auto,Auto" Background="{x:Static modules:CamColors.BgBrush}">
   <!-- Faixa de ícones agrupada (CamPalette.LatheGroups, Core): só na aba Operações -->
-  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
+  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,7">
     <!-- banco ativo do torno (UX-04h D1) fixo à direita, fora da rolagem, como no Trabalho fresa -->
     <DockPanel>
       <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="8,0,0,0" Margin="6,0,0,0" />
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="0" />
+        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="3" />
       </ScrollViewer>
     </DockPanel>
   </Border>
@@ -80,15 +80,14 @@
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="290" MinWidth="260" MaxWidth="520" />
     </Grid.ColumnDefinitions>
-    <!-- Árvore de operações (CAM-TORNO-PADRAO-01: a mesma da fresa): o que vale para o trabalho todo em cima (máquina, material, peça, ferramentas); dentro da
-         Fixação 1, o bruto, a origem, os grupos e as operações -->
+    <!-- Árvore de operações (CAM-TORNO-PADRAO-01: a mesma da fresa): o que vale para o trabalho todo em cima (máquina, material, peça, ferramentas e a
+         Fixação 1 com o bruto e a origem); embaixo, os grupos e as operações (CAM-GEOM-01) -->
     <Border Grid.Column="0" Background="{x:Static modules:CamColors.PanelBrush}">
       <DockPanel Margin="8,8,8,0">
         <StackPanel DockPanel.Dock="Top" Spacing="5">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="NameBox" MinHeight="26" FontSize="12" FontWeight="SemiBold" ToolTip.Tip="Nome do trabalho" />
-            <StackPanel Grid.Column="1" x:Name="TreeActions" Orientation="Horizontal" Spacing="1" />
-            <Border Grid.Column="2" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
+            <Border Grid.Column="1" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
               <TextBlock x:Name="TotalTime" Text="–" FontSize="11.5" VerticalAlignment="Center" Foreground="{x:Static modules:CamColors.MutedBrush}" />
             </Border>
           </Grid>
@@ -106,12 +105,22 @@
             <Button x:Name="UndoButton" Classes="treebar" IsEnabled="False" />
           </StackPanel>
         </DockPanel>
-        <Grid Margin="0,6,0,0" ClipToBounds="True">
-          <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-          <!-- lugar onde a operação arrastada vai cair -->
-          <Canvas IsHitTestVisible="False">
-            <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
-          </Canvas>
+        <!-- CAM-TELA-01: em cima a peça e a fixação, embaixo só as operações; cada parte rola sozinha (CamTreeSplit) -->
+        <Grid x:Name="TreeParts" Margin="-8,6,-8,0" RowDefinitions="Auto,*,7,*">
+          <Border x:Name="SetupHeaderSlot" />
+          <TreeView x:Name="SetupTree" Grid.Row="1" Margin="8,0" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+          <GridSplitter x:Name="PartsSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" MinHeight="0" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para dividir o espaço entre a peça e as operações. Duplo clique volta ao padrão." />
+          <Border Grid.Row="2" Width="34" Height="3" CornerRadius="2" IsHitTestVisible="False" IsVisible="{Binding #PartsSplitter.IsVisible}" Background="{x:Static modules:CamColors.MutedBrush}" />
+          <DockPanel Grid.Row="3">
+            <Border x:Name="OpsHeaderSlot" DockPanel.Dock="Top" />
+            <Grid Margin="8,0" ClipToBounds="True">
+              <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              <!-- lugar onde a operação arrastada vai cair -->
+              <Canvas IsHitTestVisible="False">
+                <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
+              </Canvas>
+            </Grid>
+          </DockPanel>
         </Grid>
       </DockPanel>
     </Border>
@@ -119,7 +128,7 @@
     <DockPanel Grid.Column="2">
       <modules:AvisosConsole x:Name="AvisosBox" DockPanel.Dock="Bottom" Margin="10,0,10,4" />
       <!-- UI-05: linha do tempo das operações (só na aba Operações) -->
-      <modules:CamTimeline x:Name="Timeline" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
+      <modules:CamTimeline x:Name="Timeline" Compact="True" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
       <Grid>
         <!-- Aba Operações: perfil 2D e 3D, com os mesmos botões -->
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
@@ -138,7 +147,7 @@
             <modules:JobSceneView x:Name="Scene3D" IsVisible="False" />
             <ToggleButton x:Name="View3DButton" Content="3D" Padding="12,4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" />
             <modules:ViewCube x:Name="Cube" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,48,8,0" IsVisible="False" />
-            <TextBlock x:Name="PreviewHint" Text="Informe o perfil da peça (faixa Arquivo › Abrir DXF, ou os pontos na Preparação) para começar." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
+            <TextBlock x:Name="PreviewHint" Text="Abra a peça (STEP, STL ou DXF) no botão do topo, ou digite os pontos do perfil na Preparação." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.7" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
             <!-- TORNO-PERFIL-01: caixa Encadear (tela Torno-Operacao do quadro), só com uma operação de torneamento escolhida -->
             <Border x:Name="ChainBox" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,8,8,36" Padding="8,5" CornerRadius="6" Background="#1B1D22" BorderBrush="#2C3037" BorderThickness="1" IsVisible="False">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -149,6 +158,17 @@
                 <Button x:Name="ChainClearButton" Content="Limpar" FontSize="11" Padding="8,2" />
                 <TextBlock x:Name="ChainCount" FontSize="11" Foreground="#F5B26B" VerticalAlignment="Center" />
               </StackPanel>
+            </Border>
+            <!-- CAM-GEOM-01: embaixo da legenda, a operação que recebe as linhas (laranja) e o sinal do Inspecionar (azul) -->
+            <StackPanel x:Name="Pills" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,34,64,8" Spacing="4" IsHitTestVisible="False">
+              <Border x:Name="PickPill" HorizontalAlignment="Left" Padding="10,3" CornerRadius="11" Background="#E6332313" BorderBrush="{x:Static modules:CamColors.AccentBrush}" BorderThickness="1" IsVisible="False">
+                <TextBlock x:Name="PickPillText" FontSize="11" FontWeight="SemiBold" Foreground="{x:Static modules:CamColors.AccentTextBrush}" />
+              </Border>
+              <Decorator x:Name="InspectPill" IsVisible="False" />
+            </StackPanel>
+            <!-- CAM-GEOM-01: o que clicar agora (no torneamento, a caixa Encadear já diz) -->
+            <Border x:Name="PickHint" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,4" CornerRadius="6" Background="#E61B1D22" BorderBrush="#2C3037" BorderThickness="1" IsHitTestVisible="False" IsVisible="False">
+              <TextBlock x:Name="PickHintText" FontSize="11" />
             </Border>
             <!-- TORNO-TNR-01: linha Info sob o desenho (tela Torno-Operacao do quadro), só a parte da compensação -->
             <Border x:Name="OpInfo" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,3" CornerRadius="4" Background="#CC16181C" IsVisible="False">
@@ -189,7 +209,7 @@
                     <ComboBoxItem Content="Contorno de fora" />
                     <ComboBoxItem Content="Furo" />
                   </ComboBox>
-                  <TextBox x:Name="PointsBox" AcceptsReturn="True" MinHeight="110" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="12" />
+                  <TextBox x:Name="PointsBox" AcceptsReturn="True" Watermark="0 16&#10;-2 20&#10;-25 20" MinHeight="110" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="12" />
                   <Button x:Name="UsePointsButton" Content="Usar estes pontos" Padding="10,5" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
