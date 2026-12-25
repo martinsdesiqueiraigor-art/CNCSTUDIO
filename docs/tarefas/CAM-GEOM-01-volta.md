@@ -1,41 +1,33 @@
 ## CAM-GEOM-01: relatório
-**Feito:**
-- Fatia 1: as faces e arestas da peça têm nome, grupo e Z. Corrigido o STEP: paredes e raios do bolsão da F1 saíam como uma face só.
-- Fatia 2: árvore e peça ligadas. O mouse acende em branco dos dois lados, o clique escolhe (laranja), Ctrl soma ou tira, Esc limpa. O painel "Geometria" mostra Z, diâmetro e os botões para criar operação.
-- Fatia 3: no desbaste e no acabamento 3D, "Escolher na peça" e clique numa aresta fechada, na peça ou na árvore. Fica salvo no trabalho; se a aresta sumir, a operação fica Incompleta.
-- Fatia 4: conferência e este relatório.
-- O cálculo de trajetória não mudou.
+**Feito:** (telas aprovadas pelo Igor em 25/12/2026; um commit por etapa. Este ramo sai do TORNO-STEP-01, PR 382, e leva o commit dele junto)
+- **Telas:** Novo, Abrir, Salvar e Abrir peça ficam na linha do topo, nas três abas. O Início começa um trabalho novo e mostra os que estão abertos, com Continuar. O torno segue o padrão da fresa: árvore dividida, avisos em uma linha. "Abrir peça" lê STEP, STL ou DXF.
+- **Geometrias do torno:** a parte de cima da árvore lista Faces, Diâmetros externos, Furo do centro e, em violeta, "Não é de torno" (furos fora do centro, que não mudam o perfil). Lista, 3D e Perfil andam juntos; Ctrl soma. O 3D mostra a peça mesmo sem operação. Com uma operação escolhida, o clique preenche os campos dela: face da frente no Faceamento, linhas seguidas no Torneamento, fundo no Canal, diâmetro na Rosca, furo na Furação, face de trás no Sangramento.
+- **Inspecionar (torno e fresa):** chave no menu do botão direito parado, junto com Enquadrar a peça e Limpar a escolha; arrastar com o direito continua movendo a vista. Fica ligada enquanto se cria e edita. No 3D, quadro com as medidas; no Perfil, cotas de desenho (comprimento, Ø, R, chanfro, ângulo do cone). **Shift + clique mede a distância** até a geometria de antes, sem mudar a escolha, só quando são paralelas. O primeiro Esc apaga as medidas; o segundo limpa a escolha.
+- **Criar pela geometria:** o painel mostra as medidas, onde ela é usada e as operações que ela permite. A operação nasce com o trecho marcado; ferramenta, passo e avanço ficam vazios.
 
 **Arquivos:**
-- Core: `PartGeometryList.cs` (novo), `MeshFeatures.cs`, `JobFromGeometry.cs`, `JobGeometry.cs`, `Surface3D.cs` (só o texto do limite) e `WallSection.cs`.
-- App: `JobView.PartTree.cs` e `JobView.LimitPick.cs` (novos), `GlSceneView.cs`, `MillJobSceneView.cs`, `CamTree.cs`, `CamColors.cs` e as partes de `JobView`.
-- Testes: `CamGeom01Tests.cs` (novo) e um teste a mais em `StepMeshReaderTests.cs`.
-- Fora da lista da ficha: `WallSection.cs`. "Contorno por dentro" recusava os furos Ø9 da F1 como contrassaída, por causa de triângulos tortos da malha.
+- Core: `LatheGeometryList`, `LatheFromGeometry`, `LatheInspect`, `MeshInspect` (novos); `LatheRevolution` (malha na posição do torno), `MeshFeatures` (triângulo do clique)
+- App: `CamShell`, `CamView`, `CamHomeView`, `CamTree`, `CamColors`, `AvisosConsole*`; `LatheJobView*` (novos `.PartGeometry` e `.Inspect`), `LatheProfileView*`, `JobSceneView`; `JobView*` (novo `.Inspect`), `MillJobSceneView`; `GlSceneView`, `InspectOverlay` (novo)
+- Testes: `LatheGeometryTests`, `MeshInspectTests`, `CamGeom01Tests` (novos), `RealWindow` (Esc e ponto na tela)
 
 **Testes:**
-- Aprovados: suíte inteira do Core, 3429 (uma vez, no fim); 2 pulados que já eram pulados no `dev`
+- Aprovados: suíte completa do Core, 3519 (2 já eram ignorados); `CamGeom01Tests` (4) e `CamTyping02Tests` (3), com janela real do Windows
 - Reprovados: nenhum
-- `CncStudio.Step.Tests`: 9 aprovados, rodados na fatia 1
-- Não executados: o .exe do Windows
-- Teste mestre (8 G-codes): verde, sem programa de referência alterado
-- Testes existentes alterados: nenhum
-
-**Conferido na tela (Linux, 1280×720, mouse e teclado de verdade):**
-- F1 em STL: 59 faces e 39 arestas (o STEP dá as mesmas linhas, conferido por teste). Mouse na calota acende "Superfície curva"; clique na peça marca a linha.
-- F1, op. 7: aresta Ø40 escolhida na peça e pela árvore; clique numa face diz o motivo e continua esperando; Esc, trocar de operação e Desfazer funcionam. Salvo e aberto de novo, o limite continua.
-- F2, op. 2: o limite pela aresta dá o mesmo programa que o "Círculo Ø40" da lista.
-- Trabalho só com DXF e T1 (torno): abrem, com a árvore no formato de antes.
+- Não executados: `CncStudio.Step.Tests` (o projeto STEP não mudou)
+- Teste mestre (8 G-codes): verde, sem mudança
+- Testes alterados: nenhum. Em `TornoStep01Tests`, a flange de teste passou de `private` para `internal`, para ser usada pelos testes novos
 
 **Limitações e pendências:**
-- F1, op. 7: com o limite Ø40 a fresa Ø16 não acha o que cortar, e as ops. 7 e 8 param com o motivo escrito. Acontece igual com o círculo da lista, e também com "Centro no limite". Na F2, com a Ø6, funciona. O arquivo da F1 ficou como estava (Peça inteira).
-- As faces do STEP e do STL são lidas da malha: as medidas são para conferir no desenho.
-- O menu da face ainda chama a calota de "Parede inclinada" e oferece Chanfro. Fica para a etapa 7.
-- Grupo com mais de 200 linhas mostra as 200 primeiras; o resto se escolhe clicando na peça.
-- Falta conferir no .exe do Windows.
+- O `.casillas-job` guarda o perfil, não a peça 3D. Trabalho reaberto mostra no 3D o perfil girado, sem os furos fora do centro, até abrir a peça de novo.
+- Rosca interna: o clique preenche só o Z, porque o furo desenhado não é o Ø nominal.
+- Canal de face: as medidas continuam digitadas.
+- "Em corte" e "Pintar" valem para a simulação; na peça sem operação escolhida, só "Transparente" muda a vista.
+- Na fresa, com o Inspecionar ligado, o menu de operações não abre no clique da face, para não cobrir a medida; elas continuam no painel.
+- Conferido na janela real do Windows, com a flange (STEP) e o T1, no torno e na fresa. O `.exe` montado ainda não foi usado à mão.
 
-**Como validar:** abrir `tests/pecas-teste/F1/F1.casillas-job` com o armário da F1, mostrar a peça no 3D.
-1. Abrir Peça, Faces, "Superfícies curvas e chanfros" e passar o mouse em "Superfície curva": a calota acende em branco.
-2. Clicar num furo Ø9 na peça: a linha dele fica marcada. Esc limpa.
-3. Abrir `F2.casillas-job`, op. 2, Estratégia, "Escolher na peça" e clicar na aresta Ø40: o programa continua gerando.
-4. Salvar, abrir de novo e mostrar a peça: o limite continua "Círculo Ø40 · Z 0 (da peça)".
-5. Trabalho só com DXF e T1: como antes.
+**Como validar:** `Bolted Flange.step`
+1. Início, Trabalho de torno, Abrir peça: a árvore mostra 3 faces, Ø44, Ø100, furo Ø24 e "6 × Furo Ø9 em Ø70" em violeta.
+2. Clicar no Ø44 no Perfil, no 3D ou na lista: acende nos três e o painel oferece Torneamento externo, Canal radial e Rosca externa.
+3. Botão direito parado, Inspecionar: clicar nos trechos mostra as cotas. Na face da frente e depois Shift + clique no ressalto: 16.
+4. Criar um Faceamento e clicar na face da frente: "Z da face pronta" recebe 0.
+5. Na fresa, com a mesma peça no 3D, repetir o passo 3.
