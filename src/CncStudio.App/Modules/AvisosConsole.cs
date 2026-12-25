@@ -19,7 +19,7 @@ public sealed partial class AvisosConsole : Border
 {
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _arrow = new() { FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-    private readonly Button _header = new() { Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly Button _header = new() { Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer _scroll = new() { MaxHeight = 92, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, AllowAutoHide = false, Margin = new Thickness(0, 4, 0, 0) };
     private readonly StackPanel _rows = new() { Spacing = 2 };
 
@@ -34,12 +34,12 @@ public sealed partial class AvisosConsole : Border
     public AvisosConsole()
     {
         Messages = new MessageChannel(this);
+        _graveBox = new Border { Child = _graveTag, Background = UiKit.Status("bad").Bg, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 0), Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
         Background = CamColors.PanelBrush;
         BorderBrush = CamColors.BorderBrush;
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(8);
         Padding = new Thickness(10, 5);
-        _header.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { _arrow, _title } };
         _header.Click += (_, _) => { ToggleOpen(); Render(); };
         ToolTip.SetTip(_header, "Recolher ou abrir o console de avisos");
         _scroll.Content = _rows;
@@ -126,7 +126,7 @@ public sealed partial class AvisosConsole : Border
         _ => "info",
     };
 
-    private static Control Row(AvisoNivel level, string text)
+    private static Grid Row(AvisoNivel level, string text, bool oneLine = false)
     {
         (IBrush fg, IBrush bg) = level switch
         {
@@ -146,7 +146,16 @@ public sealed partial class AvisosConsole : Border
             VerticalAlignment = VerticalAlignment.Top,
             Child = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = fg, HorizontalAlignment = HorizontalAlignment.Center },
         };
-        var body = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = CamColors.TextBrush };
+        var body = new TextBlock
+        {
+            Text = text, FontSize = 12, Foreground = CamColors.TextBrush, TextWrapping = oneLine ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            TextTrimming = oneLine ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+        };
+        if (oneLine)
+        {
+            ToolTip.SetTip(body, text);
+        }
+
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         grid.Children.Add(tag);
         Grid.SetColumn(body, 1);

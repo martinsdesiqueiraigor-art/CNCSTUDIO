@@ -8,11 +8,17 @@ namespace CncStudio.App.Modules;
 
 /// <summary>
 /// CAM-AVISOS-01: o console da fresa, com a lista única do Core (<see cref="CamWarnings.List"/>): graves no alto, o que é para conferir
-/// embaixo e os lembretes fechados num botão. O que falta para gerar fica na barra de baixo e no Validar, não aqui.
+/// embaixo e os lembretes fechados num botão. CAM-TELA-01: começa recolhido, em uma linha; o erro grave aparece nela. O que falta para gerar fica na barra de baixo e no Validar, não aqui.
 /// </summary>
 public sealed partial class AvisosConsole
 {
     private readonly TextBlock _state = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), IsVisible = false };
+    // recolhido e com erro grave: a operação e o texto do primeiro, e à direita o que é para conferir
+    private readonly TextBlock _graveTag = new() { FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status("bad").Fg };
+    private readonly Border _graveBox;
+    private readonly TextBlock _graveText = new() { FontSize = 12, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+    private readonly TextBlock _checkCount = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status("pending").Fg, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0), IsVisible = false };
+    private static readonly IBrush GraveLineBrush = Brush.Parse("#2A1A1C"), GraveBorderBrush = Brush.Parse("#7A3030");
     private readonly Button _reminderButton = new() { FontSize = 11, Padding = new Thickness(8, 1), MinHeight = 0, CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Right, IsVisible = false };
 
     private IReadOnlyList<CamWarning>? _list;
@@ -25,7 +31,14 @@ public sealed partial class AvisosConsole
 
     private Grid BuildHeader()
     {
-        ((StackPanel)_header.Content!).Children.Add(_state);
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,*,Auto") };
+        foreach ((int column, Control part) in new Control[] { _arrow, _title, _state, _graveBox, _graveText, _checkCount }.Index())
+        {
+            Grid.SetColumn(part, column);
+            line.Children.Add(part);
+        }
+
+        _header.Content = line;
         _reminderButton.Click += (_, _) =>
         {
             _remindersOpen = !_remindersOpen;
@@ -73,6 +86,7 @@ public sealed partial class AvisosConsole
     /// <summary>Troca a lista. <paramref name="show3D"/>: o que "Ver no 3D" faz (null = a linha não tem). <paramref name="calculating"/>: o material ainda está sendo calculado.</summary>
     public void ShowList(IReadOnlyList<CamWarning> list, Func<CamWarning, Action?> show3D, bool calculating)
     {
+        _open &= _list is not null; // na fresa começa recolhido
         _list = list;
         _show3D = show3D;
         _calculating = calculating;
@@ -124,6 +138,19 @@ public sealed partial class AvisosConsole
         _state.Text = _calculating ? (grave + check == 0 ? "calculando o material…" : text + " · calculando o material…") : text;
         _state.FontWeight = grave + check == 0 || (_elsewhere && !open) ? FontWeight.Normal : FontWeight.SemiBold;
         _state.Foreground = grave + check == 0 || (_elsewhere && !open) ? CamColors.MutedBrush : UiKit.Status(grave > 0 ? "bad" : "pending").Fg;
+        CamWarning? worst = open || _elsewhere ? null : list.FirstOrDefault(w => w.Level == CamWarningLevel.Grave);
+        _graveBox.IsVisible = _graveText.IsVisible = worst is not null;
+        _checkCount.IsVisible = worst is not null && check > 0;
+        Background = worst is null ? CamColors.PanelBrush : GraveLineBrush;
+        BorderBrush = worst is null ? CamColors.BorderBrush : GraveBorderBrush;
+        if (worst is not null)
+        {
+            _state.Text = CamWarnings.Summary(list.Where(w => w.Level == CamWarningLevel.Grave)) + (_calculating ? " · calculando o material…" : "");
+            _graveTag.Text = worst.Tag;
+            _graveText.Text = worst.Text;
+            _checkCount.Text = CamWarnings.Summary(list.Where(w => w.Level == CamWarningLevel.Check));
+        }
+
         _reminderButton.IsVisible = reminders > 0 && (!_elsewhere || open);
         _reminderButton.Content = (_remindersOpen ? "▾ " : "▸ ") + CamWarnings.ReminderCount(reminders);
 
@@ -131,7 +158,7 @@ public sealed partial class AvisosConsole
         _rows.Spacing = 0;
         foreach ((AvisoNivel level, string message) in Messages.Entries)
         {
-            _rows.Children.Add(Row(level, message)); // andamento ou erro de um comando (abrir, salvar): aparece mesmo com o console fechado
+            _rows.Children.Add(Row(level, message, oneLine: !open)); // andamento ou erro de um comando (abrir, salvar): aparece mesmo com o console fechado
         }
 
         if (open)

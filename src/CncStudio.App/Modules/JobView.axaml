@@ -113,8 +113,8 @@
     <GridSplitter x:Name="TreeSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para mudar a largura da árvore. Duplo clique volta ao padrão." />
     <DockPanel Grid.Column="2">
       <modules:AvisosConsole x:Name="AvisosBox" DockPanel.Dock="Bottom" Margin="10,0,10,4" />
-      <!-- UI-05: linha do tempo das operações (só na aba Operações) -->
-      <modules:CamTimeline x:Name="Timeline" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
+      <!-- UI-05 e CAM-TELA-01: tempo das operações em uma linha (só na aba Operações) -->
+      <modules:CamTimeline x:Name="Timeline" Compact="True" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
       <Grid>
         <!-- Aba Operações: vista 2D/3D (a mesma de antes) -->
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
