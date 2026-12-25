@@ -216,6 +216,12 @@ public sealed class AppSettings
     /// <summary>Largura do painel de propriedades do Trabalho fresa (0 = padrão de 290 px).</summary>
     public double CamPropsWidth { get; set; }
 
+    /// <summary>CAM-TELA-01: fração da altura da árvore da fresa para a parte de cima, peça e fixação (0 = padrão). Preferência local, fora do trabalho.</summary>
+    public double CamTreeTopShare { get; set; }
+
+    /// <summary>CAM-TELA-01: parte de cima da árvore da fresa aberta.</summary>
+    public bool CamTreeTopOpen { get; set; } = true;
+
     /// <summary>Chips do 3D do Trabalho fresa (texto de CamViewOptions; vazio = padrões). Preferência local, fora do trabalho.</summary>
     public string CamView3D { get; set; } = "";
 

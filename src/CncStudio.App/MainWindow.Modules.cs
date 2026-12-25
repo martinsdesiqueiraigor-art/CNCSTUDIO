@@ -103,6 +103,14 @@ public partial class MainWindow
             _settings.CamPropsWidth = props;
             _settings.Save();
         };
+        // CAM-TELA-01: divisão da árvore da fresa (preferência local)
+        Cam.JobTreeParts = (_settings.CamTreeTopShare, _settings.CamTreeTopOpen);
+        Cam.SaveJobTreeParts = (share, open) =>
+        {
+            _settings.CamTreeTopShare = share;
+            _settings.CamTreeTopOpen = open;
+            _settings.Save();
+        };
         // chips do 3D do Trabalho fresa (UX-04d): preferência local do app, fora do .casillas-job
         Cam.JobViewOptions = _settings.CamView3D;
         Cam.SaveJobViewOptions = text =>

@@ -254,7 +254,7 @@ public partial class JobView
             return false;
         }
 
-        var wanted = Tree.SelectedItem as TreeViewItem;
+        var wanted = Rows.SelectedItem;
         var tag = wanted?.Tag as TreeTag;
         IReadOnlyList<PartItem>? picked = wanted is not null && _pickRows.TryGetValue(wanted, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) ? row.Items : null;
         // a troca não pode ser desfeita dentro do próprio evento de seleção
@@ -290,7 +290,7 @@ public partial class JobView
         _busy = true;
         try
         {
-            Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t == tag);
+            Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t == tag);
         }
         finally
         {

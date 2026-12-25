@@ -66,15 +66,14 @@
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="290" MinWidth="260" MaxWidth="520" />
     </Grid.ColumnDefinitions>
-    <!-- Árvore de operações (CAM-ARVORE-01): o que vale para o trabalho todo em cima (máquina, material, peça, ferramentas); dentro da
-         Fixação 1, o bruto, a origem, os grupos e as operações -->
+    <!-- Árvore de operações (CAM-ARVORE-01 e CAM-TELA-01): em cima máquina, material, peça, ferramentas e a Fixação 1 com o bruto e a
+         origem; embaixo os grupos e as operações -->
     <Border Grid.Column="0" Background="{x:Static modules:CamColors.PanelBrush}">
       <DockPanel Margin="8,8,8,0">
         <StackPanel DockPanel.Dock="Top" Spacing="5">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="NameBox" MinHeight="26" FontSize="12" FontWeight="SemiBold" ToolTip.Tip="Nome do trabalho" />
-            <StackPanel Grid.Column="1" x:Name="TreeActions" Orientation="Horizontal" Spacing="1" />
-            <Border Grid.Column="2" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
+            <Border Grid.Column="1" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
               <TextBlock x:Name="TotalTime" Text="–" FontSize="11.5" VerticalAlignment="Center" Foreground="{x:Static modules:CamColors.MutedBrush}" />
             </Border>
           </Grid>
@@ -92,12 +91,22 @@
             <Button x:Name="UndoButton" Classes="treebar" IsEnabled="False" />
           </StackPanel>
         </DockPanel>
-        <Grid Margin="0,6,0,0" ClipToBounds="True">
-          <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-          <!-- lugar onde a operação arrastada vai cair -->
-          <Canvas IsHitTestVisible="False">
-            <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
-          </Canvas>
+        <!-- CAM-TELA-01: em cima a peça e a fixação, embaixo só as operações; cada parte rola sozinha (CamTreeSplit) -->
+        <Grid x:Name="TreeParts" Margin="-8,6,-8,0" RowDefinitions="Auto,*,7,*">
+          <Border x:Name="SetupHeaderSlot" />
+          <TreeView x:Name="SetupTree" Grid.Row="1" Margin="8,0" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+          <GridSplitter x:Name="PartsSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" MinHeight="0" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para dividir o espaço entre a peça e as operações. Duplo clique volta ao padrão." />
+          <Border Grid.Row="2" Width="34" Height="3" CornerRadius="2" IsHitTestVisible="False" IsVisible="{Binding #PartsSplitter.IsVisible}" Background="{x:Static modules:CamColors.MutedBrush}" />
+          <DockPanel Grid.Row="3">
+            <Border x:Name="OpsHeaderSlot" DockPanel.Dock="Top" />
+            <Grid Margin="8,0" ClipToBounds="True">
+              <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              <!-- lugar onde a operação arrastada vai cair -->
+              <Canvas IsHitTestVisible="False">
+                <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
+              </Canvas>
+            </Grid>
+          </DockPanel>
         </Grid>
       </DockPanel>
     </Border>

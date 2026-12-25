@@ -94,6 +94,8 @@ public static class CamTree
 /// <summary>CAM-GEOM-01: linha de uma face ou aresta da peça: quadradinho da cor (laranja = escolhida, branco = mouse), nome e Z à direita.</summary>
 public sealed class CamGeoRow : DockPanel
 {
+    private readonly TextBlock _op = new() { FontSize = 10.5, Foreground = CamColors.TextBrush };
+    private readonly Border _used;
     private readonly Border _swatch = new() { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
 
     public CamGeoRow(string name, string z)
@@ -102,14 +104,26 @@ public sealed class CamGeoRow : DockPanel
         Background = Brushes.Transparent;
         MinHeight = 22;
         var height = new TextBlock { Text = z, FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 0) };
+        _used = new Border
+        {
+            Child = _op, IsVisible = false, BorderBrush = CamColors.SelectBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
         SetDock(height, Dock.Right);
+        SetDock(_used, Dock.Right);
         SetDock(_swatch, Dock.Left);
         Children.Add(height);
+        Children.Add(_used);
         Children.Add(_swatch);
         Children.Add(new TextBlock { Text = name, FontSize = 12, Foreground = CamColors.TextBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-        Show(false, false);
+        Show(false, false, null);
     }
 
-    public void Show(bool chosen, bool hovered) =>
-        _swatch.Background = hovered ? CamColors.HoverBrush : chosen ? CamColors.ChosenBrush : CamColors.IdleBrush;
+    /// <param name="usedBy">Número da operação escolhida que usa esta geometria (null = não usa).</param>
+    public void Show(bool chosen, bool hovered, int? usedBy)
+    {
+        _swatch.Background = hovered ? CamColors.HoverBrush : chosen ? CamColors.ChosenBrush : usedBy is not null ? CamColors.SelectBrush : CamColors.IdleBrush;
+        _used.IsVisible = usedBy is not null;
+        _op.Text = "op. " + usedBy?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 }

@@ -66,19 +66,19 @@ public partial class JobView
         }
 
         CloseRest();
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "part" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "part" })
         {
             PartProps();
             return;
         }
 
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "fixture" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "fixture" })
         {
             FixtureProps();
             return;
         }
 
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "zero" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" })
         {
             ZeroProps();
             return;
