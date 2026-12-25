@@ -125,4 +125,28 @@ public class CamGeom01Tests
         Assert.Contains("Inspecionar ligado", Texts(view));
         window.Close();
     });
+
+    [Fact]
+    public Task Operacao_nasce_da_geometria_escolhida() => RealWindow.Run(async () =>
+    {
+        var view = new LatheJobView();
+        var window = new RealWindow(view);
+        LatheJob job = LatheJobJson.FromJson(Part("T1.casillas-job")).Job!;
+        job.Operations.Clear();
+        Assert.Null(view.OpenText(LatheJobJson.ToJson(job)));
+        await Task.Delay(300);
+        ((CamTreePair)window.Call("get_Rows")!).SelectedItem = null;
+        LatheGeoItem item = window.Get<LatheGeometryList>("_geo").Of(LatheGeoGroup.Outside).First(i => i.Shape == LatheGeoShape.Cylinder);
+        ClickLine(window, item.Key);
+        await RealWindow.Until(() => Texts(view).Contains("CRIAR OPERAÇÃO"), "painel");
+        await Task.Delay(100);
+        Button thread = view.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content is "Rosca externa");
+        window.Click(window.Center(thread));
+        await RealWindow.Until(() => view.Job.Operations.Count == 1, "rosca");
+        LatheOperationSpec s = view.Job.Operations[0];
+        Assert.Equal((LatheOpKind.Threading, item.Diameter, item.ZFront, item.ZBack), (s.Kind, s.Thread!.MajorDiameter, s.Thread.StartZ, s.Thread.EndZ));
+        Assert.Contains("Passo", s.MissingFields);
+        Assert.Contains(LatheJobInfo.ToolNumberField, s.MissingFields);
+        window.Close();
+    });
 }

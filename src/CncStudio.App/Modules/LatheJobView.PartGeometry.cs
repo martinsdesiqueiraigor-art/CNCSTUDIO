@@ -377,6 +377,52 @@ public partial class LatheJobView
             Fact("Usada em", "op. " + string.Join(", ", uses));
         }
 
+        if (chosen.Any(i => i.Group == LatheGeoGroup.NotTurned))
+        {
+            foreach (LatheGeoItem loose in chosen.Where(i => i.Group == LatheGeoGroup.NotTurned))
+            {
+                PropsPanel.Children.Add(new Border
+                {
+                    Background = CamColors.NotTurnedBackBrush, BorderBrush = CamColors.NotTurnedBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 7), Margin = new Thickness(0, 6, 0, 0),
+                    Child = new StackPanel
+                    {
+                        Spacing = 3,
+                        Children =
+                        {
+                            new TextBlock { Text = loose.Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.NotTurnedTextBrush, TextWrapping = TextWrapping.Wrap },
+                            Note(LatheFromGeometry.NotTurned + " Ficam na lista e não mudam o perfil."),
+                        },
+                    },
+                });
+            }
+
+            return;
+        }
+
+        PropsPanel.Children.Add(Caps("CRIAR OPERAÇÃO"));
+        IReadOnlyList<LatheGeoChoice> choices = LatheFromGeometry.Choices(chosen);
+        string? why = _job.Operations.Any(o => o.Kind == LatheOpKind.Parting) ? LatheParting.LastOperation : null;
+        foreach (LatheGeoChoice choice in choices)
+        {
+            Button button = Choice(choice.Label, false, why is null ? () => CreateFrom(choice) : null, why);
+            button.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            button.Margin = new Thickness(0, 0, 0, 4);
+            if (choice == choices[0] && why is null)
+            {
+                button.Classes.Add("accent");
+                button.ClearValue(BackgroundProperty);
+                button.ClearValue(BorderBrushProperty);
+                button.ClearValue(ForegroundProperty);
+            }
+
+            PropsPanel.Children.Add(button);
+        }
+
+        PropsPanel.Children.Add(Note(why ?? (choices.Count > 0
+            ? "A operação já nasce com este trecho marcado. O que o desenho não diz (ferramenta, passo da rosca, avanço) fica vazio para você preencher."
+            : chosen.Count > 1 ? "Para criar uma operação com vários trechos, escolha trechos seguidos do mesmo contorno." : "Nenhuma operação usa só esta face. No torneamento, some o diâmetro vizinho com Ctrl.")));
+
         void Fact(string name, string value)
         {
             var row = new DockPanel { MinHeight = 22 };
@@ -386,5 +432,21 @@ public partial class LatheJobView
             row.Children.Add(new TextBlock { Text = name, FontSize = 12, Foreground = CamColors.MutedBrush });
             PropsPanel.Children.Add(row);
         }
+    }
+
+    /// <summary>Operação nova com a geometria escolhida já marcada.</summary>
+    private void CreateFrom(LatheGeoChoice choice)
+    {
+        (LatheOperationSpec? spec, string? why) = LatheFromGeometry.Create(choice, Chosen(), _job.Stock);
+        if (spec is null)
+        {
+            Errors.Text = "• " + why;
+            return;
+        }
+
+        Errors.Text = "";
+        Snap();
+        _job.Operations.Add(spec);
+        Refresh(op: _job.Operations.Count - 1);
     }
 }

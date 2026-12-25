@@ -87,6 +87,7 @@ public static class CamColors
     public static readonly IBrush TextBrush = Brush.Parse(Text);
     public static readonly IBrush MutedBrush = Brush.Parse(Muted);
     public static readonly IBrush NotTurnedBrush = new SolidColorBrush(NotTurned | 0xFF000000);
+    public static readonly IBrush NotTurnedBackBrush = Brush.Parse("#2A2440");
     public static readonly IBrush NotTurnedTextBrush = Brush.Parse("#B79CF5");
     public static readonly IBrush AccentBrush = Brush.Parse(Accent);
     public static readonly IBrush AccentTextBrush = Brush.Parse(AccentText);
