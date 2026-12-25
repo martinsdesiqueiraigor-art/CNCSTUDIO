@@ -168,6 +168,18 @@ public partial class CamView : UserControl
         }
     }
 
+    /// <summary>CAM-TELA-01: divisão guardada da árvore da fresa (fração da parte de cima, 0 = padrão; aberta).</summary>
+    public (double Share, bool Open) JobTreeParts
+    {
+        set => JobPanel.SetTreeParts(value.Share, value.Open);
+    }
+
+    /// <summary>Guarda a divisão da árvore da fresa.</summary>
+    public Action<double, bool>? SaveJobTreeParts
+    {
+        set => JobPanel.SaveTreeParts = value;
+    }
+
     /// <summary>Escolhas guardadas dos chips do 3D do Trabalho fresa (texto do config).</summary>
     public string JobViewOptions
     {

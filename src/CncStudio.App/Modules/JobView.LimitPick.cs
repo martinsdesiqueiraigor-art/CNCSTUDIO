@@ -178,7 +178,7 @@ public partial class JobView
         _partEdges.Clear();
         Errors.Text = "";
         _partOpen = true;
-        if (Tree.Items.Count > 0 && Tree.Items[0] is TreeViewItem part)
+        if (SetupTree.Items.Count > 0 && SetupTree.Items[0] is TreeViewItem part)
         {
             part.IsExpanded = true;
         }

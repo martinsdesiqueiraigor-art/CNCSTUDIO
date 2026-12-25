@@ -72,9 +72,7 @@ public partial class JobView
 
     private void SyncStockToggle()
     {
-        StockStepsToggle.IsChecked = _stockOn;
-        StockStepsToggle.Content = "Bruto por operação: " + (_stockOn ? "Ligado" : "Desligado");
-        ToolTip.SetTip(StockStepsToggle, _stockOn
+        CamShell.ShowToggle(StockStepsToggle, "Bruto por operação", _stockOn, "Ligado", "Desligado", _stockOn
             ? "Calcula o bruto depois de cada operação (fora da tela). Clique numa operação para ver no 3D. Desligue para voltar ao 3D de antes."
             : "Ligue para calcular o bruto depois de cada operação e ver no 3D.");
     }

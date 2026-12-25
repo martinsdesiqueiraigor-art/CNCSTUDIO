@@ -18,7 +18,7 @@ public partial class JobView
     /// <summary>O que está digitado no painel, por chave do valor; null = nada mudado.</summary>
     private Dictionary<string, string>? _newOpsTyped;
 
-    private bool ShowsNewOps => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: NewOpsKind };
+    private bool ShowsNewOps => Rows.SelectedItem?.Tag is TreeTag { Kind: NewOpsKind };
 
     private CamNewOpValues _newOpsOfPc = CamNewOpValues.Empty;
 

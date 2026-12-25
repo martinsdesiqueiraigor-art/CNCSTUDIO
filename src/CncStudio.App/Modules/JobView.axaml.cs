@@ -44,6 +44,8 @@ public partial class JobView : UserControl
 
             UpdateStockScene(); // Pintar: Superfície ou Volume, a escolhida ou todas
         };
+        Rows = new CamTreePair(SetupTree, Tree);
+        _split = new CamTreeSplit(TreeParts, PartsSplitter);
         InitStock();
         // M3D-2: clique numa face da peça STEP no 3D
         Scene3D.SceneClicked += OnPartClicked;
@@ -86,7 +88,7 @@ public partial class JobView : UserControl
             Refresh(keep: true);
         };
         ActualThemeVariantChanged += (_, _) => Refresh(keep: true, props: false);
-        Tree.SelectionChanged += (_, _) =>
+        Rows.Changed += () =>
         {
             if (!_busy && HoldSelection())
             {
@@ -114,14 +116,14 @@ public partial class JobView : UserControl
             if (!_busy)
             {
                 // Zero da fixação: o lugar dele é o cartão Zero da Preparação
-                if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
                 {
                     SetTab(0);
                     PrepOrigin.BringIntoView();
                 }
 
                 // Bruto da fixação: o lugar dele é o cartão Bruto da Preparação
-                if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" } && _tab != 0)
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" } && _tab != 0)
                 {
                     SetTab(0);
                     PrepStock.BringIntoView();
@@ -237,6 +239,20 @@ public partial class JobView : UserControl
     {
         get => _panes.Save;
         set => _panes.Save = value;
+    }
+
+    /// <summary>Guarda a divisão da árvore (fração da parte de cima, 0 = padrão; aberta) nas preferências do app.</summary>
+    public Action<double, bool>? SaveTreeParts
+    {
+        get => _split.Save;
+        set => _split.Save = value;
+    }
+
+    /// <summary>Divisão guardada da árvore (CAM-TELA-01).</summary>
+    public void SetTreeParts(double share, bool open)
+    {
+        _split.Set(share, open);
+        ShowHeaders();
     }
 
     /// <summary>Escolhas dos chips do 3D (texto do config do app; inválido = padrão). Não vão para o .casillas-job.</summary>
@@ -642,21 +658,21 @@ public partial class JobView : UserControl
     private sealed record TreeTag(string Kind, int Index);
 
     /// <summary>Operação escolhida na árvore; a linha de geometria (só leitura) vale pela operação dona.</summary>
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
+    private int? SelectedOp() => Rows.SelectedItem?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
-    private int? SelectedContour() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
+    private int? SelectedContour() => Rows.SelectedItem?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
 
     /// <summary>Botões da faixa, na ordem de <see cref="CamPalette.VisibleGroups"/> (para apagar/acender conforme a seleção).</summary>
     private readonly List<(CamPaletteItem Item, Button Button)> _paletteButtons = [];
 
     /// <summary>
-    /// Monta a faixa grande a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
+    /// Monta a faixa a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
     /// botões que ainda não existem, o selo "em breve" (apagados). Arquivo abre e salva como os botões antigos da coluna.
     /// </summary>
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick));
         BuildBankSelector();
         UpdatePalette();
     }
@@ -830,17 +846,17 @@ public partial class JobView : UserControl
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
-            string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
+            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
             bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
             if (keepChoice && FirstChosen() is { } chosen)
             {
-                Tree.SelectedItem = Reveal(chosen);
+                Rows.SelectedItem = Reveal(chosen);
             }
 
             if (keepItem is not null)
             {
-                Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
+                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
             }
         }
         finally
@@ -1042,8 +1058,6 @@ public partial class JobView : UserControl
         return items;
     }
 
-    private static IEnumerable<TreeViewItem> AllItems(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => AllItems(x).Prepend(x));
-
     /// <summary>Seleciona e foca o item da árvore (as propriedades acompanham a seleção).</summary>
     private void GoToTree(Func<TreeTag, bool> match)
     {
@@ -1052,14 +1066,21 @@ public partial class JobView : UserControl
             return;
         }
 
-        if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
+        if (Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
         {
             for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem parent; up = up.Parent)
             {
                 parent.IsExpanded = true; // dentro de grupo recolhido
             }
 
-            Tree.SelectedItem = item;
+            if (CamTreePair.All(SetupTree).Contains(item) && !_split.IsOpen)
+            {
+                _split.SetOpen(true);
+                ShowHeaders();
+                TreeParts.UpdateLayout();
+            }
+
+            Rows.SelectedItem = item;
             item.BringIntoView();
             item.Focus(NavigationMethod.Tab);
         }
@@ -1132,7 +1153,7 @@ public partial class JobView : UserControl
     {
         if (ContourItem(index) is { } item)
         {
-            Tree.SelectedItem = item;
+            Rows.SelectedItem = item;
         }
     }
 

@@ -71,7 +71,7 @@ public partial class JobView
     private readonly Dictionary<TreeViewItem, GeoSource> _geoRows = [];
 
     /// <summary>CAM-VISTA3D-01: geometria da linha escolhida na árvore (a inteira ou só uma face ou aresta); null com a operação escolhida.</summary>
-    private GeoSource? SelectedGeometry() => Tree.SelectedItem is TreeViewItem item && _geoRows.TryGetValue(item, out GeoSource? geo) ? geo : null;
+    private GeoSource? SelectedGeometry() => Rows.SelectedItem is { } item && _geoRows.TryGetValue(item, out GeoSource? geo) ? geo : null;
 
     /// <summary>Nó "Geometria" da operação feita no 3D, com uma linha por face ou aresta (só leitura; o mouse acende no 3D).</summary>
     private TreeViewItem? GeometryNode(int opIndex, CamOperationSpec spec)

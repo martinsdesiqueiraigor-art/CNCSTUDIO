@@ -107,9 +107,7 @@ public partial class JobView
     private void SyncCompareToggle()
     {
         string? why = CompareUnavailable();
-        StockCompareToggle.IsChecked = _compareOn;
-        StockCompareToggle.Content = "Peça × bruto: " + (_compareOn ? "Ligada" : "Desligada");
-        ToolTip.SetTip(StockCompareToggle, why is null
+        CamShell.ShowToggle(StockCompareToggle, "Peça × bruto", _compareOn, "Ligada", "Desligada", why is null
             ? "Compara o bruto de cada operação com a peça STEP: gouge (cortou além) e sobra (material que ficou). Indicativo, nunca garantia."
             : "Sem comparação agora: " + why);
         if (why is not null && !_stockBusy)

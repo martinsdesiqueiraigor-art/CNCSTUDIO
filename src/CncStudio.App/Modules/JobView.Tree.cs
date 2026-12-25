@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Setup;
 
@@ -11,11 +12,21 @@ namespace CncStudio.App.Modules;
 public partial class JobView
 {
     // só da tela: o que está aberto na árvore
-    private bool _partOpen, _toolsOpen;
+    private bool _partOpen, _toolsOpen, _setupOpen = true;
+
+    /// <summary>CAM-TELA-01: "Expandir" nas operações: todas abertas até o Recolher (sem isso, só a escolhida).</summary>
+    private bool _allOpsOpen;
+
+    /// <summary>As duas partes da árvore, com uma escolha só.</summary>
+    private CamTreePair Rows { get; }
+
+    private readonly CamTreeSplit _split;
+    private readonly CamTreeHeader _setupHeader = new("Peça e fixação", folds: true);
+    private readonly CamTreeHeader _opsHeader = new("Operações", folds: false);
     private readonly HashSet<int> _closedGroups = [];
     private readonly Dictionary<int, CamGroupRow> _groupRows = [];
 
-    private int? SelectedGroup() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
+    private int? SelectedGroup() => Rows.SelectedItem?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
 
     /// <summary>Cor da operação na árvore e no 3D: é dela e não muda quando troca de lugar.</summary>
     private uint OpColor(int index) => CamColors.OperationColor(index < _job.Operations.Count ? _job.Operations[index].Color ?? index : index);
@@ -89,9 +100,18 @@ public partial class JobView
 
     private void InitTree()
     {
-        TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher todos os grupos", () => OpenGroups(false)));
-        TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir todos os grupos", () => OpenGroups(true)));
-        TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", Recalculate));
+        SetupHeaderSlot.Child = _setupHeader;
+        _setupHeader.AddAction("recolher", "Recolher peça, ferramentas e fixação", () => OpenSetup(false));
+        _setupHeader.AddAction("expandir", "Expandir peça, ferramentas e fixação", () => OpenSetup(true));
+        _setupHeader.Folded += () =>
+        {
+            _split.SetOpen(!_split.IsOpen);
+            ShowHeaders();
+        };
+        OpsHeaderSlot.Child = _opsHeader;
+        _opsHeader.AddAction("recolher", "Recolher todas as operações", () => OpenOperations(false));
+        _opsHeader.AddAction("expandir", "Expandir todas as operações", () => OpenOperations(true));
+        _opsHeader.AddAction("refazer-tudo", "Recalcular trajetórias", Recalculate);
         CamTree.SetIcon(NewGroupButton, "pasta-mais", "Novo grupo");
         NewGroupButton.Click += (_, _) => NewGroup();
         CamTree.SetIcon(DuplicateButton, "duplicar", "Duplicar operação");
@@ -188,19 +208,53 @@ public partial class JobView
 
     // ---------------------------------------------------------------- grupos
 
-    private void OpenGroups(bool open)
+    /// <summary>Botões da parte de baixo: grupos e operações, com tudo o que há dentro delas.</summary>
+    private void OpenOperations(bool open)
     {
+        _allOpsOpen = open;
         _closedGroups.Clear();
         if (!open)
         {
             _closedGroups.UnionWith(_job.Groups.Select(g => g.Id));
         }
 
-        foreach (TreeViewItem item in AllItems(Tree).Where(x => x.Tag is TreeTag { Kind: "group" }))
+        foreach (TreeViewItem item in CamTreePair.All(Tree))
         {
             item.IsExpanded = open;
         }
     }
+
+    /// <summary>Botões da parte de cima. Os grupos da peça só são montados quando abrem, e abrir um pode criar outros dentro.</summary>
+    private void OpenSetup(bool open)
+    {
+        if (open)
+        {
+            var done = new HashSet<string>();
+            while (_sections.Keys.Where(k => !done.Contains(k)).ToList() is { Count: > 0 } next)
+            {
+                done.UnionWith(next);
+                next.ForEach(Open);
+            }
+        }
+
+        foreach (TreeViewItem item in CamTreePair.All(SetupTree).ToList())
+        {
+            item.IsExpanded = open;
+        }
+    }
+
+    /// <summary>Títulos das duas partes; com a de cima recolhida, o resumo e o que falta nela.</summary>
+    private void ShowHeaders()
+    {
+        int tools = CamJobInfo.ToolLines(_job).Count;
+        string summary = PartText() + (_split.IsOpen ? "" : $" · {(tools == 1 ? "1 ferramenta" : $"{tools} ferramentas")} · {CamJobInfo.WorkOffsetName(_job)} · {FixtureText()}");
+        _setupHeader.Show(summary, _split.IsOpen, _split.IsOpen || _setupPending.Length == 0 ? null : _setupPending);
+        _opsHeader.Show(_job.Operations.Count.ToString(CultureInfo.InvariantCulture), true, null);
+    }
+
+    private string _setupPending = "";
+
+    private string FixtureText() => _job.Fixture is { } fx ? JobFixture.NameOf(fx.Kind) ?? fx.Kind : "não definida";
 
     /// <summary>Cria o grupo no fim e já abre a troca do nome.</summary>
     private void NewGroup()
@@ -401,6 +455,8 @@ public partial class JobView
         _geoRows.Clear();
         _stockChips.Clear();
         HoverGeometry(null); // as linhas antigas somem: o mouse não está mais sobre nenhuma
+        double setupAt = ScrollOf(SetupTree)?.Offset.Y ?? 0;
+        SetupTree.Items.Clear();
         Tree.Items.Clear();
         TreeViewItem? select = null;
         MachineProfile? machine = MachineSource?.Invoke();
@@ -420,7 +476,7 @@ public partial class JobView
         part.IsExpanded = _partOpen;
         part.Expanded += (_, e) => _partOpen |= ReferenceEquals(e.Source, part);
         part.Collapsed += (_, e) => _partOpen &= !ReferenceEquals(e.Source, part);
-        Tree.Items.Add(part);
+        SetupTree.Items.Add(part);
 
         IReadOnlyList<string> lines = CamJobInfo.ToolLines(_job);
         TreeViewItem tools = UiKit.StateItem(CamTree.InfoRow("ferramentas", "Ferramentas:", lines.Count == 0 ? "nenhuma" : lines.Count.ToString(CultureInfo.InvariantCulture)));
@@ -432,11 +488,11 @@ public partial class JobView
         tools.IsExpanded = _toolsOpen;
         tools.Expanded += (_, _) => _toolsOpen = true;
         tools.Collapsed += (_, _) => _toolsOpen = false;
-        Tree.Items.Add(tools);
-        Tree.Items.Add(NewOpsNode());
+        SetupTree.Items.Add(tools);
+        SetupTree.Items.Add(NewOpsNode());
 
-        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto, a origem e as operações
-        string fixtureName = _job.Fixture is { } fx ? JobFixture.NameOf(fx.Kind) ?? fx.Kind : "não definida";
+        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto e a origem
+        string fixtureName = FixtureText();
         IReadOnlyList<string> zeroProblems = CamJobZero.Problems(_job);
         // UX-04g: número ou G5x vazio ou inválido deixa a fixação pendente, com o motivo
         IReadOnlyList<string> programProblems = CamJobProgram.Problems(_job);
@@ -447,6 +503,11 @@ public partial class JobView
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("bruto", "Bruto:", StockText(), hasPart ? partPending : null, "Clique para abrir na Preparação."), new TreeTag("stock", 0)));
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Origem:", CamJobInfo.OriginTitle(_job).Replace("Origem ", "", StringComparison.Ordinal),
             zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação."), new TreeTag("zero", 0)));
+        setup.IsExpanded = _setupOpen;
+        setup.Expanded += (_, _) => _setupOpen = true;
+        setup.Collapsed += (_, _) => _setupOpen = false;
+        SetupTree.Items.Add(setup);
+        _setupPending = string.Join("\n", new[] { partPending, setupState.Kind == "pending" ? setupState.Text : null, zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null }.OfType<string>());
         if (selectOp is { } wanted && wanted < _job.Operations.Count && _job.Operations[wanted].Group is { } home)
         {
             _closedGroups.Remove(home); // a operação escolhida (ou que acabou de entrar no grupo) fica à vista
@@ -454,11 +515,11 @@ public partial class JobView
 
         foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
         {
-            ItemsControl parent = setup;
+            ItemsControl parent = Tree;
             if (block.Group is { } group)
             {
                 TreeViewItem node = GroupNode(group, block.Operations);
-                setup.Items.Add(node);
+                Tree.Items.Add(node);
                 parent = node;
                 if (selectGroup == group.Id)
                 {
@@ -477,15 +538,25 @@ public partial class JobView
             }
         }
 
-        Tree.Items.Add(setup);
+        ShowHeaders();
         Library.Update(ToolLibraryRows());
         if (select is not null)
         {
-            Tree.SelectedItem = select;
+            Rows.SelectedItem = select;
         }
 
+        // refazer a árvore não tira a lista de cima do lugar
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (ScrollOf(SetupTree) is { } view)
+            {
+                view.Offset = view.Offset.WithY(Math.Min(setupAt, Math.Max(0, view.Extent.Height - view.Viewport.Height)));
+            }
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
         OpenSelectedOp();
     }
+
+    private static ScrollViewer? ScrollOf(TreeView tree) => tree.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
 
     /// <summary>O que cada operação tem na árvore, para acertar tempo, selo e avisos sem refazer tudo.</summary>
     private sealed record OpView(TreeViewItem Item, CamOpRow Row, TreeViewItem NotesItem, StackPanel Notes, TreeViewItem PathItem);
@@ -621,14 +692,26 @@ public partial class JobView
         panel.Children.Add(button);
     }
 
-    /// <summary>Só a operação escolhida fica aberta.</summary>
+    /// <summary>Só a operação escolhida fica aberta (ou todas, depois do Expandir); a geometria dela fica marcada em cima.</summary>
     private void OpenSelectedOp()
     {
         int? selected = SelectedOp();
         foreach ((int i, OpView view) in _opViews)
         {
-            view.Item.IsExpanded = i == selected;
+            view.Item.IsExpanded = _allOpsOpen || i == selected;
         }
+
+        if (selected is { } at && _opViews.TryGetValue(at, out OpView? chosen))
+        {
+            // a operação de cima fechou e as linhas subiram: a escolhida volta inteira à vista, com o nome dela
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                chosen.Item.BringIntoView();
+                chosen.Row.BringIntoView();
+            }, Avalonia.Threading.DispatcherPriority.Background);
+        }
+
+        ShowUsedGeometry();
 
         UpdateTreeButtons();
     }

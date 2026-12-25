@@ -66,19 +66,19 @@ public partial class JobView
         }
 
         CloseRest();
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "part" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "part" })
         {
             PartProps();
             return;
         }
 
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "fixture" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "fixture" })
         {
             FixtureProps();
             return;
         }
 
-        if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "zero" })
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" })
         {
             ZeroProps();
             return;
@@ -1070,8 +1070,7 @@ public partial class JobView
     /// <summary>Seletor do banco ativo no fim da faixa de operações. A escolha fica no App (config.json), nunca no trabalho.</summary>
     private void BuildBankSelector()
     {
-        _bankSelector = new ComboBox { Width = 140, PlaceholderText = "Nenhum banco de fresa", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(_bankSelector, "Banco de onde a operação escolhe a ferramenta. Fica guardado no Casillas, não no arquivo do trabalho.");
+        _bankSelector = new ComboBox { Width = 106, Height = CamShell.LineButtonHeight, MinHeight = 0, Padding = new Avalonia.Thickness(8, 0, 0, 0), PlaceholderText = "Sem banco", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         Avalonia.Automation.AutomationProperties.SetName(_bankSelector, "Banco ativo");
         _bankSelector.SelectionChanged += (_, _) =>
         {
@@ -1090,10 +1089,8 @@ public partial class JobView
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => Refresh(keep: true));
             }
         };
-        var box = new StackPanel { Spacing = 3 };
-        box.Children.Add(new Border { Height = CamShell.PaletteButtonHeight, Child = _bankSelector });
-        box.Children.Add(new TextBlock { Text = "BANCO ATIVO", FontSize = 10, Foreground = CamColors.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center });
-        BankSlot.Child = box;
+        _bankSelector.SelectionChanged += (_, _) => BankTip(); // o nome comprido não cabe na faixa: vai inteiro na dica
+        BankSlot.Child = _bankSelector;
         FillBankSelector();
     }
 
@@ -1123,7 +1120,12 @@ public partial class JobView
         {
             _fillingBanks = false;
         }
+
+        BankTip();
     }
+
+    private void BankTip() => ToolTip.SetTip(_bankSelector!, $"Banco ativo: {(_bankSelector!.SelectedItem as ComboBoxItem)?.Content ?? "nenhum banco de fresa"}\n"
+        + "Banco de onde a operação escolhe a ferramenta. Fica guardado no Casillas, não no arquivo do trabalho.");
 
     /// <summary>
     /// Escolher a ferramenta no banco ativo (preenche T, Ø e nome; rotação e avanços só se cadastrados), o que o banco diz dela, o aviso

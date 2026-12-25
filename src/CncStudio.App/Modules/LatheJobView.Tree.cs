@@ -10,6 +10,7 @@ public partial class LatheJobView
     // só da tela: o que está aberto na árvore
     private bool _partOpen, _toolsOpen;
     private readonly HashSet<int> _closedGroups = [];
+    private bool _allOpsOpen; // depois do Expandir, todas as operações ficam abertas
     private readonly Dictionary<int, CamGroupRow> _groupRows = [];
 
     private int? SelectedGroup() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "group" } t ? t.Index : null;
@@ -77,8 +78,8 @@ public partial class LatheJobView
 
     private void InitTree()
     {
-        TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher todos os grupos", () => OpenGroups(false)));
-        TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir todos os grupos", () => OpenGroups(true)));
+        TreeActions.Children.Add(CamTree.IconButton("recolher", "Recolher tudo", () => OpenAll(false)));
+        TreeActions.Children.Add(CamTree.IconButton("expandir", "Expandir tudo", () => OpenAll(true)));
         TreeActions.Children.Add(CamTree.IconButton("refazer-tudo", "Recalcular trajetórias", () => Refresh(keep: true)));
         CamTree.SetIcon(NewGroupButton, "pasta-mais", "Novo grupo");
         NewGroupButton.Click += (_, _) => NewGroup();
@@ -165,17 +166,19 @@ public partial class LatheJobView
 
     // ---------------------------------------------------------------- grupos
 
-    private void OpenGroups(bool open)
+    /// <summary>Abre ou fecha a árvore inteira: peça, ferramentas, grupos e operações; a fixação, que guarda as operações, fica aberta.</summary>
+    private void OpenAll(bool open)
     {
+        _allOpsOpen = open;
         _closedGroups.Clear();
         if (!open)
         {
             _closedGroups.UnionWith(_job.Groups.Select(g => g.Id));
         }
 
-        foreach (TreeViewItem item in AllItems(Tree).Where(x => x.Tag is TreeTag { Kind: "group" }))
+        foreach (TreeViewItem item in AllItems(Tree).ToList())
         {
-            item.IsExpanded = open;
+            item.IsExpanded = open || item.Tag is TreeTag { Kind: "fixation" };
         }
     }
 
@@ -556,7 +559,7 @@ public partial class LatheJobView
         int? selected = SelectedOp();
         foreach ((int i, OpView view) in _opViews)
         {
-            view.Item.IsExpanded = i == selected;
+            view.Item.IsExpanded = _allOpsOpen || i == selected;
         }
 
         UpdateTreeButtons();

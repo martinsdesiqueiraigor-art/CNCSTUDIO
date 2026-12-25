@@ -38,7 +38,7 @@ public partial class JobView
     private void InitPartTree()
     {
         Scene3D.SceneHovered += OnPartHovered;
-        Tree.AddHandler(PointerPressedEvent, OnTreePressed, RoutingStrategies.Tunnel);
+        SetupTree.AddHandler(PointerPressedEvent, OnTreePressed, RoutingStrategies.Tunnel);
         TopLevel? top = null;
         AttachedToVisualTree += (_, _) =>
         {
@@ -59,6 +59,7 @@ public partial class JobView
     {
         _sections.Clear();
         _pickRows.Clear();
+        _contourRows.Clear();
         _hovered = [];
         if (_job.PartStep is null)
         {
@@ -143,7 +144,10 @@ public partial class JobView
                 row.Children.Insert(0, text);
             }
 
-            node.Items.Add(UiKit.StateItem(row, new TreeTag("contour", i)));
+            TreeViewItem item = UiKit.StateItem(row, new TreeTag("contour", i));
+            _contourRows[i] = item;
+            StyleContourRow(i);
+            node.Items.Add(item);
         }
     }
 
@@ -155,7 +159,7 @@ public partial class JobView
             section.Fill();
         }
 
-        return AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "contour" } t && t.Index == index)
+        return Rows.Items.FirstOrDefault(x => x.Tag is TreeTag { Kind: "contour" } t && t.Index == index)
             ?? section.Item?.Items.OfType<TreeViewItem>().FirstOrDefault(x => x.Tag is TreeTag { Kind: "contour" } t && t.Index == index);
     }
 
@@ -233,14 +237,14 @@ public partial class JobView
         }
 
         _partOpen = true;
-        if (Tree.Items.Count > 0 && Tree.Items[0] is TreeViewItem part)
+        if (SetupTree.Items.Count > 0 && SetupTree.Items[0] is TreeViewItem part)
         {
             part.IsExpanded = true;
         }
 
         Open(item.Kind == GeoKind.Face ? "faces" : "arestas");
         Open(item.Group.ToString());
-        bool whole = row.Items.All(IsChosen);
+        bool whole = row.Items.All(IsChosen) || (_used.Contains(item) && row.Items.All(_used.Contains));
         if (!whole)
         {
             Open(RowKey(row));
@@ -269,12 +273,12 @@ public partial class JobView
     private PartItem? FirstChosen() => Chosen().FirstOrDefault();
 
     /// <summary>O painel direito é o da escolha: a linha marcada na árvore é uma geometria da peça (ou o grupo dela, na peça muito grande).</summary>
-    private bool ShowsChoice => HasSelection && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "pick" or "section" };
+    private bool ShowsChoice => HasSelection && Rows.SelectedItem?.Tag is TreeTag { Kind: "pick" or "section" };
 
     /// <summary>Clique numa linha de geometria: escolhe; com Ctrl, soma ou tira. A seta de abrir continua com a árvore.</summary>
     private void OnTreePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
+        if (!e.GetCurrentPoint(SetupTree).Properties.IsLeftButtonPressed || e.Source is not Visual source || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
             || source.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { } item)
         {
             return;
@@ -335,7 +339,7 @@ public partial class JobView
     /// <summary>A seta do teclado levou a árvore a uma linha de geometria: ela vira a escolha.</summary>
     private void ChooseSelectedRow()
     {
-        if (Tree.SelectedItem is TreeViewItem item && _pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) && !row.Items.All(IsChosen))
+        if (Rows.SelectedItem is { } item && _pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) && !row.Items.All(IsChosen))
         {
             _partSelection.Clear();
             _partEdges.Clear();
@@ -366,7 +370,7 @@ public partial class JobView
                 CloseRest();
                 ForgetLeftoverJump();
                 _busy = true;
-                Tree.SelectedItem = row;
+                Rows.SelectedItem = row;
                 _busy = false;
                 AvisosBox.Select(SelectedOp());
             }
@@ -384,7 +388,7 @@ public partial class JobView
         UpdatePalette();
     }
 
-    private bool ShowsPick => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "pick" };
+    private bool ShowsPick => Rows.SelectedItem?.Tag is TreeTag { Kind: "pick" };
 
     private void OnEscape(object? sender, KeyEventArgs e)
     {
@@ -416,10 +420,67 @@ public partial class JobView
     private void StyleRow(TreeViewItem item)
     {
         (CamGeoRow row, IReadOnlyList<PartItem> items) = _pickRows[item];
-        bool chosen = items.All(IsChosen), hovered = _hovered.Count > 0 && items.All(_hovered.Contains);
-        row.Show(chosen, hovered);
-        item.Background = hovered ? CamColors.SelectBgBrush : chosen ? CamColors.AccentBgBrush : Brushes.Transparent;
-        item.BorderBrush = hovered ? CamColors.HoverBrush : chosen ? CamColors.AccentBrush : Brushes.Transparent;
+        bool chosen = items.All(IsChosen), hovered = _hovered.Count > 0 && items.All(_hovered.Contains), used = _used.Count > 0 && items.All(_used.Contains);
+        row.Show(chosen, hovered, used ? _usedBy + 1 : null);
+        item.Background = hovered ? CamColors.SelectBgBrush : chosen ? CamColors.AccentBgBrush : used ? CamColors.SelectBgBrush : Brushes.Transparent;
+        item.BorderBrush = hovered ? CamColors.HoverBrush : chosen ? CamColors.AccentBrush : used ? CamColors.SelectBrush : Brushes.Transparent;
+    }
+
+    // ---------------------------------------------------------------- geometria da operação escolhida (CAM-TELA-01)
+
+    /// <summary>Faces, arestas e contornos que a operação escolhida usa: azuis na parte de cima, com o número dela.</summary>
+    private readonly HashSet<PartItem> _used = [];
+    private readonly HashSet<int> _usedContours = [];
+    private readonly Dictionary<int, TreeViewItem> _contourRows = [];
+    private int? _usedBy;
+
+    /// <summary>Acerta as linhas azuis; se a operação escolhida é outra e a peça está aberta, abre o grupo da primeira geometria e a traz para a vista.</summary>
+    private void ShowUsedGeometry()
+    {
+        int? op = SelectedOp() is { } i && i < _job.Operations.Count ? i : null;
+        bool other = op != _usedBy;
+        _usedBy = op;
+        _used.Clear();
+        _usedContours.Clear();
+        if (op is { } at)
+        {
+            CamOperationSpec spec = _job.Operations[at];
+            if (spec.Geometry is { } geo && _partFeatures is { } features && _partList is { } list)
+            {
+                (IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges, _) = JobGeometry.Resolve(features, geo);
+                _used.UnionWith([.. faces.Select(list.Item), .. edges.Select(list.Item)]);
+            }
+
+            _usedContours.UnionWith(Enumerable.Range(0, _job.Contours.Count).Where(c => CamJobFromGeometry.UsesContour(spec, c)));
+        }
+
+        StyleRows();
+        foreach (int c in _contourRows.Keys)
+        {
+            StyleContourRow(c);
+        }
+
+        if (!other || !_partOpen || !_split.IsOpen)
+        {
+            return;
+        }
+
+        if (_used.Count > 0)
+        {
+            Reveal(_used.First());
+        }
+        else if (_usedContours.Count > 0 && ContourItem(_usedContours.Min()) is { } row)
+        {
+            Open(ContourSection);
+            Dispatcher.UIThread.Post(() => row.BringIntoView(), DispatcherPriority.Background);
+        }
+    }
+
+    private void StyleContourRow(int index)
+    {
+        bool used = _usedContours.Contains(index);
+        _contourRows[index].Background = used ? CamColors.SelectBgBrush : Brushes.Transparent;
+        _contourRows[index].BorderBrush = used ? CamColors.SelectBrush : Brushes.Transparent;
     }
 
     // ---------------------------------------------------------------- mouse

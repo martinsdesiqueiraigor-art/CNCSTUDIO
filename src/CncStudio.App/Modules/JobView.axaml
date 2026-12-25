@@ -40,19 +40,19 @@
   </UserControl.Styles>
   <ThemeVariantScope RequestedThemeVariant="Dark">
   <Grid RowDefinitions="Auto,*,Auto,Auto" Background="{x:Static modules:CamColors.BgBrush}">
-  <!-- Faixa de ícones agrupada (CamPalette, Core): só na aba Operações -->
-  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-    <!-- banco ativo (UX-04h B2) fixo à direita, fora da rolagem: sempre à vista em 1280×720 -->
+  <!-- Faixa de botões em uma linha (CamPalette, Core): só na aba Operações -->
+  <Border x:Name="PaletteBar" Grid.Row="0" Background="{x:Static modules:CamColors.BandBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,0,0,1" Padding="8,6,8,7">
+    <!-- CAM-TELA-01: uma linha só. Banco ativo (UX-04h B2) fixo à direita, fora da rolagem: sempre à vista em 1280×720 -->
     <DockPanel>
-      <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="8,0,0,0" Margin="6,0,0,0" />
+      <Border x:Name="BankSlot" DockPanel.Dock="Right" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1,0,0,0" Padding="6,0,0,0" Margin="6,0,0,0" />
       <!-- CAM-STOCK-02: bruto depois de cada operação (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação: Ligado" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
+      <ToggleButton x:Name="StockStepsToggle" DockPanel.Dock="Right" IsChecked="True" Content="Bruto por operação" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <!-- CAM-STOCK-03b: peça × bruto (gouge e sobra), preferência do app -->
       <!-- CAM-AR-01b: operações novas começam no material (preferência do app, nunca no trabalho) -->
-      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material: Desligado" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
-      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto: Ligada" Padding="10,3" MinHeight="26" FontSize="12" CornerRadius="13" VerticalAlignment="Center" Margin="6,0,0,0" />
+      <ToggleButton x:Name="NewOpsStockToggle" DockPanel.Dock="Right" IsChecked="False" Content="Novas no material" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
+      <ToggleButton x:Name="StockCompareToggle" DockPanel.Dock="Right" IsChecked="True" Content="Peça × bruto" Padding="7,0" Height="26" MinHeight="0" VerticalContentAlignment="Center" FontSize="11.5" CornerRadius="13" VerticalAlignment="Center" Margin="4,0,0,0" />
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="0" />
+        <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="3" />
       </ScrollViewer>
     </DockPanel>
   </Border>
@@ -66,15 +66,14 @@
       <ColumnDefinition Width="5" />
       <ColumnDefinition Width="290" MinWidth="260" MaxWidth="520" />
     </Grid.ColumnDefinitions>
-    <!-- Árvore de operações (CAM-ARVORE-01): o que vale para o trabalho todo em cima (máquina, material, peça, ferramentas); dentro da
-         Fixação 1, o bruto, a origem, os grupos e as operações -->
+    <!-- Árvore de operações (CAM-ARVORE-01 e CAM-TELA-01): em cima máquina, material, peça, ferramentas e a Fixação 1 com o bruto e a
+         origem; embaixo os grupos e as operações -->
     <Border Grid.Column="0" Background="{x:Static modules:CamColors.PanelBrush}">
       <DockPanel Margin="8,8,8,0">
         <StackPanel DockPanel.Dock="Top" Spacing="5">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBox x:Name="NameBox" MinHeight="26" FontSize="12" FontWeight="SemiBold" ToolTip.Tip="Nome do trabalho" />
-            <StackPanel Grid.Column="1" x:Name="TreeActions" Orientation="Horizontal" Spacing="1" />
-            <Border Grid.Column="2" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
+            <Border Grid.Column="1" Background="{x:Static modules:CamColors.InputBrush}" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="6,0" ToolTip.Tip="Tempo estimado das operações no programa (rápido e avanço; sem pausas nem troca de ferramenta).">
               <TextBlock x:Name="TotalTime" Text="–" FontSize="11.5" VerticalAlignment="Center" Foreground="{x:Static modules:CamColors.MutedBrush}" />
             </Border>
           </Grid>
@@ -92,20 +91,30 @@
             <Button x:Name="UndoButton" Classes="treebar" IsEnabled="False" />
           </StackPanel>
         </DockPanel>
-        <Grid Margin="0,6,0,0" ClipToBounds="True">
-          <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-          <!-- lugar onde a operação arrastada vai cair -->
-          <Canvas IsHitTestVisible="False">
-            <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
-          </Canvas>
+        <!-- CAM-TELA-01: em cima a peça e a fixação, embaixo só as operações; cada parte rola sozinha (CamTreeSplit) -->
+        <Grid x:Name="TreeParts" Margin="-8,6,-8,0" RowDefinitions="Auto,*,7,*">
+          <Border x:Name="SetupHeaderSlot" />
+          <TreeView x:Name="SetupTree" Grid.Row="1" Margin="8,0" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+          <GridSplitter x:Name="PartsSplitter" Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" MinHeight="0" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para dividir o espaço entre a peça e as operações. Duplo clique volta ao padrão." />
+          <Border Grid.Row="2" Width="34" Height="3" CornerRadius="2" IsHitTestVisible="False" IsVisible="{Binding #PartsSplitter.IsVisible}" Background="{x:Static modules:CamColors.MutedBrush}" />
+          <DockPanel Grid.Row="3">
+            <Border x:Name="OpsHeaderSlot" DockPanel.Dock="Top" />
+            <Grid Margin="8,0" ClipToBounds="True">
+              <TreeView x:Name="Tree" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              <!-- lugar onde a operação arrastada vai cair -->
+              <Canvas IsHitTestVisible="False">
+                <Border x:Name="DropMark" IsVisible="False" CornerRadius="3" BorderBrush="{x:Static modules:CamColors.AccentBrush}" />
+              </Canvas>
+            </Grid>
+          </DockPanel>
         </Grid>
       </DockPanel>
     </Border>
     <GridSplitter x:Name="TreeSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para mudar a largura da árvore. Duplo clique volta ao padrão." />
     <DockPanel Grid.Column="2">
       <modules:AvisosConsole x:Name="AvisosBox" DockPanel.Dock="Bottom" Margin="10,0,10,4" />
-      <!-- UI-05: linha do tempo das operações (só na aba Operações) -->
-      <modules:CamTimeline x:Name="Timeline" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
+      <!-- UI-05 e CAM-TELA-01: tempo das operações em uma linha (só na aba Operações) -->
+      <modules:CamTimeline x:Name="Timeline" Compact="True" DockPanel.Dock="Bottom" Margin="10,0,10,4" IsVisible="False" />
       <Grid>
         <!-- Aba Operações: vista 2D/3D (a mesma de antes) -->
         <Border x:Name="OpsCenter" Margin="10,10,10,6" CornerRadius="8" ClipToBounds="True" Background="{x:Static modules:CamColors.ViewportBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="1">
