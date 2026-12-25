@@ -44,11 +44,12 @@ internal static class SurfaceFollowPass
         int lines = (int)Math.Ceiling(((area.MaxY - area.MinY) / stepOver) - 1e-9) + 1;
         int samples = (int)Math.Ceiling(((area.MaxX - area.MinX) / p.SampleStep) - 1e-9) + 1;
         double X(int i) => samples == 1 ? area.MinX : area.MinX + ((area.MaxX - area.MinX) * i / (samples - 1));
-        bool any = false;
-        bool leftToRight = true;
-        for (int line = 0; line < lines; line++)
+        var paths = new List<List<(double X, double Z)>>[lines];
+        double Y(int line) => lines == 1 ? area.MinY : area.MinY + ((area.MaxY - area.MinY) * line / (lines - 1));
+        Cores.Each(lines, line =>
         {
-            double y = lines == 1 ? area.MinY : area.MinY + ((area.MaxY - area.MinY) * line / (lines - 1));
+            double y = Y(line);
+            bool leftToRight = line % 2 == 0;
             var height = new double?[samples]; // null = fora do limite
             var rest = new bool[samples];
             for (int i = 0; i < samples; i++)
@@ -67,6 +68,7 @@ internal static class SurfaceFollowPass
                 spans.Reverse();
             }
 
+            paths[line] = [];
             foreach ((int from, int to) in spans)
             {
                 List<(double X, double Z)> path = Thin(Path(from, to, X, height, x => Height(x, y)));
@@ -75,11 +77,18 @@ internal static class SurfaceFollowPass
                     path.Reverse();
                 }
 
-                Cut(moves, path, y, tool, levels);
+                paths[line].Add(path);
+            }
+        });
+
+        bool any = false;
+        for (int line = 0; line < lines; line++)
+        {
+            foreach (List<(double X, double Z)> path in paths[line])
+            {
+                Cut(moves, path, Y(line), tool, levels);
                 any = true;
             }
-
-            leftToRight = !leftToRight;
         }
 
         return any;

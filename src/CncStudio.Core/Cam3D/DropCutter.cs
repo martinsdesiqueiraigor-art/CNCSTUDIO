@@ -11,10 +11,7 @@ public sealed class DropCutter : ITipCutter
 {
     private readonly TriangleMesh _mesh;
     private readonly double _r;
-    private readonly double _cell;
-    private readonly double _minX, _minY;
-    private readonly int _cols, _rows;
-    private readonly List<int>?[] _grid;
+    private readonly CutterGrid _grid;
 
     public DropCutter(TriangleMesh mesh, double ballRadius)
     {
@@ -25,73 +22,35 @@ public sealed class DropCutter : ITipCutter
 
         _mesh = mesh;
         _r = ballRadius;
-        _minX = mesh.Bounds.Min.X;
-        _minY = mesh.Bounds.Min.Y;
-        Point3 size = mesh.Size;
-        _cell = Math.Max(Math.Max(ballRadius, 0.5), Math.Max(size.X, size.Y) / 128);
-        _cols = (int)(size.X / _cell) + 1;
-        _rows = (int)(size.Y / _cell) + 1;
-        _grid = new List<int>?[_cols * _rows];
-        for (int i = 0; i < mesh.TriangleCount; i++)
-        {
-            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(i);
-            int c0 = Col(Math.Min(a.X, Math.Min(b.X, c.X))), c1 = Col(Math.Max(a.X, Math.Max(b.X, c.X)));
-            int r0 = Row(Math.Min(a.Y, Math.Min(b.Y, c.Y))), r1 = Row(Math.Max(a.Y, Math.Max(b.Y, c.Y)));
-            for (int row = r0; row <= r1; row++)
-            {
-                for (int col = c0; col <= c1; col++)
-                {
-                    (_grid[(row * _cols) + col] ??= []).Add(i);
-                }
-            }
-        }
+        _grid = new CutterGrid(mesh, ballRadius);
     }
-
-    private int Col(double x) => Math.Clamp((int)Math.Floor((x - _minX) / _cell), 0, _cols - 1);
-
-    private int Row(double y) => Math.Clamp((int)Math.Floor((y - _minY) / _cell), 0, _rows - 1);
 
     /// <summary>Altura mínima da ponta (Z) em (x, y), ou null se nenhum triângulo fica ao alcance da esfera.</summary>
     public double? TipHeight(double x, double y)
     {
-        int c0 = Col(x - _r), c1 = Col(x + _r), r0 = Row(y - _r), r1 = Row(y + _r);
-        if (x + _r < _minX || x - _r > _minX + (_cols * _cell) || y + _r < _minY || y - _r > _minY + (_rows * _cell))
+        if (_grid.Misses(x, y))
         {
             return null;
         }
 
         double best = double.NegativeInfinity;
-        var seen = new HashSet<int>();
-        for (int row = r0; row <= r1; row++)
+        CutterGrid.Search search = _grid.At(x, y, round: true);
+        for (int t = search.Next(best); t >= 0; t = search.Next(best))
         {
-            for (int col = c0; col <= c1; col++)
-            {
-                if (_grid[(row * _cols) + col] is not { } list)
-                {
-                    continue;
-                }
-
-                foreach (int t in list)
-                {
-                    if (seen.Add(t))
-                    {
-                        best = Math.Max(best, CenterHeight(t, x, y));
-                    }
-                }
-            }
+            best = Math.Max(best, CenterHeight(t, x, y));
         }
 
         return double.IsNegativeInfinity(best) ? null : best - _r;
     }
 
     /// <summary>
-    /// CAM-FACE3D-01: como a esfera encosta na peça em (x, y): a altura da ponta, se o contato é numa das faces escolhidas (um marcador por
-    /// triângulo) e o Z do ponto de contato. Na aresta entre a face escolhida e a vizinha, só conta enquanto a esfera ainda está de lado
+    /// CAM-FACE3D-01: como a esfera encosta na peça em (x, y): a altura da ponta, se o contato é numa das faces escolhidas (as de
+    /// <see cref="Choose"/>) e o Z do ponto de contato. Na aresta entre a face escolhida e a vizinha, só conta enquanto a esfera ainda está de lado
     /// inteiro na face: rolar por cima da borda já é fora dela. Null se nenhum triângulo escolhido fica por perto.
     /// </summary>
-    public (double Tip, bool OnFaces, double ContactZ)? Contact(double x, double y, IReadOnlyList<bool> faces)
+    public (double Tip, bool OnFaces, double ContactZ)? Contact(double x, double y, ChosenFaces chosen)
     {
-        if (!Near(faces, x, y) || TipHeight(x, y) is not { } tip)
+        if (!_grid.Near(chosen.Cells, x, y) || TipHeight(x, y) is not { } tip)
         {
             return null;
         }
@@ -100,71 +59,53 @@ public sealed class DropCutter : ITipCutter
         bool onFace = false, outside = false;
         int touching = 0;
         double contact = double.PositiveInfinity;
-        var seen = new HashSet<int>();
-        for (int row = Row(y - _r); row <= Row(y + _r); row++)
+        // com a altura final, só passa quem ainda poderia chegar nela
+        CutterGrid.Search search = _grid.At(x, y, round: true);
+        for (int t = search.Next(center.Z); t >= 0; t = search.Next(center.Z))
         {
-            for (int col = Col(x - _r); col <= Col(x + _r); col++)
+            (Point3 a, Point3 b, Point3 c) = _mesh.Triangle(t);
+            Point3 n = Cross(b - a, c - a);
+            double size = Math.Sqrt(n.Dot(n));
+            if (size < 1e-12)
             {
-                foreach (int t in _grid[(row * _cols) + col] ?? [])
-                {
-                    if (!seen.Add(t))
-                    {
-                        continue;
-                    }
-
-                    (Point3 a, Point3 b, Point3 c) = _mesh.Triangle(t);
-                    Point3 n = Cross(b - a, c - a);
-                    double size = Math.Sqrt(n.Dot(n));
-                    if (size < 1e-12)
-                    {
-                        continue;
-                    }
-
-                    Point3 arm = center - Closest(a, b, c, center);
-                    if (Math.Sqrt(arm.Dot(arm)) > _r + ContactTolerance)
-                    {
-                        continue;
-                    }
-
-                    if (!faces[t])
-                    {
-                        outside = true;
-                        continue;
-                    }
-
-                    touching++;
-                    contact = Math.Min(contact, center.Z - arm.Z);
-                    onFace |= Math.Abs(arm.Dot(n)) / size >= _r - FaceTolerance;
-                }
+                continue;
             }
+
+            Point3 arm = center - Closest(a, b, c, center);
+            if (Math.Sqrt(arm.Dot(arm)) > _r + ContactTolerance)
+            {
+                continue;
+            }
+
+            if (!chosen.Triangles[t])
+            {
+                outside = true;
+                continue;
+            }
+
+            touching++;
+            contact = Math.Min(contact, center.Z - arm.Z);
+            onFace |= Math.Abs(arm.Dot(n)) / size >= _r - FaceTolerance;
         }
 
         // entre dois triângulos escolhidos (a superfície curva é facetada) a esfera pode apoiar na aresta deles
         return (tip, onFace || (touching > 1 && !outside), contact);
     }
 
-    /// <summary>Células da grade com alguma face escolhida: longe delas nem vale fazer a conta.</summary>
-    private (IReadOnlyList<bool>? Faces, bool[] Cells) _chosen = (null, []);
+    /// <summary>
+    /// Faces escolhidas para <see cref="Contact"/> (um marcador por triângulo). Uma vez por operação; depois só é lido, e vale em qualquer
+    /// thread.
+    /// </summary>
+    public ChosenFaces Choose(IReadOnlyList<bool> faces) => new(faces, _grid.CellsWith(faces));
 
-    private bool Near(IReadOnlyList<bool> faces, double x, double y)
+    /// <summary>As faces escolhidas e as células da grade com alguma delas: longe delas nem vale fazer a conta.</summary>
+    public sealed class ChosenFaces
     {
-        if (!ReferenceEquals(_chosen.Faces, faces))
-        {
-            _chosen = (faces, [.. _grid.Select(list => list is not null && list.Exists(t => faces[t]))]);
-        }
+        internal ChosenFaces(IReadOnlyList<bool> triangles, bool[] cells) => (Triangles, Cells) = (triangles, cells);
 
-        for (int row = Row(y - _r); row <= Row(y + _r); row++)
-        {
-            for (int col = Col(x - _r); col <= Col(x + _r); col++)
-            {
-                if (_chosen.Cells[(row * _cols) + col])
-                {
-                    return true;
-                }
-            }
-        }
+        internal IReadOnlyList<bool> Triangles { get; }
 
-        return false;
+        internal bool[] Cells { get; }
     }
 
     /// <summary>Folga para dizer que a esfera toca o triângulo (mm).</summary>
@@ -228,14 +169,9 @@ public sealed class DropCutter : ITipCutter
         double best = double.NegativeInfinity;
 
         // Vértices
-        foreach (Point3 v in new[] { a, b, c })
-        {
-            double dx = x - v.X, dy = y - v.Y, d2 = (dx * dx) + (dy * dy);
-            if (d2 <= _r * _r)
-            {
-                best = Math.Max(best, v.Z + Math.Sqrt((_r * _r) - d2));
-            }
-        }
+        best = Math.Max(best, VertexHeight(a, x, y));
+        best = Math.Max(best, VertexHeight(b, x, y));
+        best = Math.Max(best, VertexHeight(c, x, y));
 
         // Arestas
         best = Math.Max(best, EdgeHeight(a, b, x, y));
@@ -267,6 +203,12 @@ public sealed class DropCutter : ITipCutter
         }
 
         return best;
+    }
+
+    private double VertexHeight(Point3 v, double x, double y)
+    {
+        double dx = x - v.X, dy = y - v.Y, d2 = (dx * dx) + (dy * dy);
+        return d2 <= _r * _r ? v.Z + Math.Sqrt((_r * _r) - d2) : double.NegativeInfinity;
     }
 
     private double EdgeHeight(Point3 p0, Point3 p1, double x, double y)

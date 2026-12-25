@@ -114,7 +114,8 @@ public static class CamSurface3D
         {
             return s.Face is not null ? new OperationResult(null, SurfaceRest.Prefix + CamRest3D.NeedsHeights)
                 : rest.Area is null ? new OperationResult(null, RestUnavailable)
-                : SurfaceRest.Run(mesh, rest.Area, s.Tool, s.Levels, new RestCutter(shape, s.Tool.Diameter, p.CornerRadius), p.StepOver, rest.MinRest, rest.Cancel);
+                : Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, null) { Rest = rest.Area, MinRest = rest.MinRest },
+                    () => SurfaceRest.Run(mesh, rest.Area, s.Tool, s.Levels, new RestCutter(shape, s.Tool.Diameter, p.CornerRadius), p.StepOver, rest.MinRest, rest.Cancel));
         }
 
         IReadOnlyList<Point2>? region = null;
@@ -136,7 +137,8 @@ public static class CamSurface3D
                 return new OperationResult(null, why);
             }
 
-            result = CamSurfaceFinishAdapter.Run(mesh, s, p, region, faces);
+            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, null) { Region = region, Faces = faces },
+                () => CamSurfaceFinishAdapter.Run(mesh, s, p, region, faces));
             if (faces is not null && result.Operation is { } cut)
             {
                 int n = s.Geometry!.Refs.Count;
@@ -153,8 +155,9 @@ public static class CamSurface3D
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null), shape,
-                p.CornerRadius, area, region);
+            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region },
+                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null), shape,
+                    p.CornerRadius, area, region));
         }
 
         if (region is not null && result.Operation is { } op)

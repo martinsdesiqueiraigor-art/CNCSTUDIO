@@ -75,7 +75,8 @@ public static class SurfaceFinish
         }
 
         double floor = levels.BottomZ;
-        double? OnFaces(double x, double y) => cutter.Contact(x, y, faces!) is { OnFaces: true } c && c.ContactZ >= floor - FloorTolerance ? c.Tip : null;
+        DropCutter.ChosenFaces? chosen = faces is null ? null : cutter.Choose(faces);
+        double? OnFaces(double x, double y) => cutter.Contact(x, y, chosen!) is { OnFaces: true } c && c.ContactZ >= floor - FloorTolerance ? c.Tip : null;
         if (faces is not null)
         {
             List<Point3> corners = [.. Enumerable.Range(0, model.TriangleCount).Where(t => faces[t]).SelectMany(t => { (Point3 q0, Point3 q1, Point3 q2) = model.Triangle(t); return new[] { q0, q1, q2 }; })];
@@ -100,10 +101,12 @@ public static class SurfaceFinish
         bool leftToRight = true;
         bool first = true;
 
-        foreach (double y in rows)
+        // Amostras de cada linha (null = fora do modelo)
+        var sampled = new List<(double X, double? Z)>[rows.Count];
+        Cores.Each(rows.Count, line =>
         {
-            // Amostras da linha (null = fora do modelo)
-            var pts = new List<(double X, double? Z)>(samples);
+            double y = rows[line];
+            List<(double X, double? Z)> pts = sampled[line] = new(samples);
             for (int i = 0; i < samples; i++)
             {
                 double x = SampleX(i);
@@ -127,7 +130,12 @@ public static class SurfaceFinish
                 double? z = region is null || CamOperations.PointInside(region, new Point2(x, y)) ? cutter.TipHeight(x, y) : null;
                 pts.Add((x, z is { } v ? Math.Max(v, floor) : null));
             }
+        });
 
+        for (int line = 0; line < rows.Count; line++)
+        {
+            double y = rows[line];
+            List<(double X, double? Z)> pts = sampled[line];
             if (!leftToRight)
             {
                 pts.Reverse();
@@ -198,16 +206,27 @@ public static class SurfaceFinish
     /// </summary>
     private static List<double> WithNarrowParts(List<double> rows, double step, double pitch, Func<double, bool[]> touched)
     {
-        var all = new List<double> { rows[0] };
-        bool[]? before = null;
-        for (int k = 1; k < rows.Count; k++)
+        var extra = new List<double>[rows.Count]; // as linhas a mais antes de cada uma
+        var known = new Lazy<bool[]>[rows.Count];
+        for (int k = 0; k < rows.Count; k++)
         {
+            double y = rows[k];
+            known[k] = new Lazy<bool[]>(() => touched(y));
+        }
+
+        Cores.Each(rows.Count, k =>
+        {
+            extra[k] = [];
+            if (k == 0)
+            {
+                return;
+            }
+
             double from = rows[k - 1], to = rows[k];
             int parts = (int)Math.Ceiling(((to - from) / pitch) - 1e-9);
             if (parts > 1)
             {
-                bool[] after = touched(to);
-                List<(double Y, bool[] On)> cut = [(from, before ?? touched(from)), (to, after)];
+                List<(double Y, bool[] On)> cut = [(from, known[k - 1].Value), (to, known[k].Value)];
                 List<(double Y, bool[] On)> between = [.. Enumerable.Range(1, parts - 1).Select(i => from + ((to - from) * i / parts)).Select(y => (y, touched(y)))];
                 int Missed((double Y, bool[] On) q) =>
                     Enumerable.Range(0, q.On.Length).Count(x => q.On[x] && !cut.Any(c => c.On[x] && Math.Abs(c.Y - q.Y) <= (step / 2) + 1e-9));
@@ -217,14 +236,11 @@ public static class SurfaceFinish
                     between.Remove(most);
                 }
 
-                all.AddRange(cut.Skip(2).Select(c => c.Y).Order());
-                before = after;
+                extra[k].AddRange(cut.Skip(2).Select(c => c.Y).Order());
             }
+        });
 
-            all.Add(to);
-        }
-
-        return all;
+        return [.. rows.SelectMany((y, k) => extra[k].Append(y))];
     }
 
     /// <summary>Último ponto que ainda serve entre um que serve e um que não.</summary>
