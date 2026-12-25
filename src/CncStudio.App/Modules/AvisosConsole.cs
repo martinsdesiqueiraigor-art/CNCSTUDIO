@@ -26,7 +26,7 @@ public sealed partial class AvisosConsole : Border
     private IReadOnlyList<string> _warnings = [];
     private IReadOnlyList<string> _derived = [];
     private IReadOnlyList<string> _checks = [];
-    private bool _open = true;
+    private bool _open; // CAM-GEOM-01: começa recolhido, em uma linha, na fresa e no torno
 
     /// <summary>Mensagens de andamento e de erro das telas (o que antes era o texto vermelho da árvore).</summary>
     public MessageChannel Messages { get; }
@@ -97,34 +97,45 @@ public sealed partial class AvisosConsole : Border
         var entries = Entries().ToList();
         _rows.Children.Clear();
         foreach ((AvisoNivel level, string text) in entries)
+        {
             _rows.Children.Add(Row(level, text));
+        }
+
         _arrow.Text = _open ? "▾" : "▸";
-        _title.Text = Summary(entries);
+        _title.Text = "Avisos";
+        (_state.Text, bool error) = Summary(entries);
+        _state.IsVisible = true;
+        _state.FontWeight = entries.All(e => e.Level == AvisoNivel.Info) ? FontWeight.Normal : FontWeight.SemiBold;
+        _state.Foreground = entries.All(e => e.Level == AvisoNivel.Info) ? CamColors.MutedBrush : UiKit.Status(error ? "bad" : "pending").Fg;
+        // recolhido, o erro (ou, sem erro, a última mensagem de um comando) aparece na própria linha
+        string? line = _open ? null : error ? entries[0].Text : Messages.Entries.Select(e => e.Item2).FirstOrDefault();
+        _graveText.IsVisible = line is not null;
+        _graveText.Text = line;
+        _graveText.Margin = new Thickness(10, 0, 8, 0);
+        ToolTip.SetTip(_graveText, line);
+        Background = error && !_open ? GraveLineBrush : CamColors.PanelBrush;
+        BorderBrush = error && !_open ? GraveBorderBrush : CamColors.BorderBrush;
         _scroll.IsVisible = _open && entries.Count > 0;
         IsVisible = true;
     }
 
-    private static string Summary(List<(AvisoNivel Level, string Text)> entries)
+    private static (string Text, bool Error) Summary(List<(AvisoNivel Level, string Text)> entries)
     {
-        if (entries.Count == 0)
-            return "Avisos · nenhum";
-        var parts = new List<string>();
-        foreach (AvisoNivel level in Enum.GetValues<AvisoNivel>())
+        int errors = entries.Count(e => e.Level == AvisoNivel.Erro), infos = entries.Count(e => e.Level == AvisoNivel.Info);
+        int check = entries.Count - errors - infos;
+        List<string> parts = [];
+        if (errors > 0)
         {
-            int n = entries.Count(e => e.Level == level);
-            if (n > 0)
-                parts.Add($"{n} {LevelName(level, n)}");
+            parts.Add(errors == 1 ? "1 erro" : $"{errors} erros");
         }
-        return $"Avisos ({entries.Count}) · " + string.Join(" · ", parts);
-    }
 
-    private static string LevelName(AvisoNivel level, int n) => level switch
-    {
-        AvisoNivel.Erro => n == 1 ? "erro" : "erros",
-        AvisoNivel.Aviso => n == 1 ? "aviso" : "avisos",
-        AvisoNivel.Conferir => "conferir",
-        _ => "info",
-    };
+        if (check > 0)
+        {
+            parts.Add($"{check} para conferir");
+        }
+
+        return (parts.Count == 0 ? "nada para conferir" : string.Join(" · ", parts), errors > 0);
+    }
 
     private static Grid Row(AvisoNivel level, string text, bool oneLine = false)
     {

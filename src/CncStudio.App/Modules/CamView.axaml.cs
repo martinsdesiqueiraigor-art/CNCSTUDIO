@@ -168,16 +168,32 @@ public partial class CamView : UserControl
         }
     }
 
-    /// <summary>CAM-TELA-01: divisão guardada da árvore da fresa (fração da parte de cima, 0 = padrão; aberta).</summary>
+    /// <summary>CAM-TELA-01: divisão guardada da árvore, a mesma na fresa e no torno (fração da parte de cima, 0 = padrão; aberta).</summary>
     public (double Share, bool Open) JobTreeParts
     {
-        set => JobPanel.SetTreeParts(value.Share, value.Open);
+        set
+        {
+            JobPanel.SetTreeParts(value.Share, value.Open);
+            LatheJobPanel.SetTreeParts(value.Share, value.Open);
+        }
     }
 
-    /// <summary>Guarda a divisão da árvore da fresa.</summary>
+    /// <summary>Guarda a divisão da árvore depois de arrastar ou recolher; a outra tela acompanha.</summary>
     public Action<double, bool>? SaveJobTreeParts
     {
-        set => JobPanel.SaveTreeParts = value;
+        set
+        {
+            JobPanel.SaveTreeParts = (share, open) =>
+            {
+                LatheJobPanel.SetTreeParts(share, open);
+                value?.Invoke(share, open);
+            };
+            LatheJobPanel.SaveTreeParts = (share, open) =>
+            {
+                JobPanel.SetTreeParts(share, open);
+                value?.Invoke(share, open);
+            };
+        }
     }
 
     /// <summary>Escolhas guardadas dos chips do 3D do Trabalho fresa (texto do config).</summary>
@@ -463,21 +479,78 @@ public partial class CamView : UserControl
         await OpenJobText(text, item.Path);
     }
 
+    /// <summary>CAM-GEOM-01: um seletor só para a peça da fresa e do torno (STEP, STL ou DXF); null = cancelou.</summary>
+    private async Task<CamPartFile?> PickPartFile()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Abrir peça (STEP, STL ou DXF)", AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Peça (STEP, STL, DXF)") { Patterns = ["*.step", "*.stp", "*.stl", "*.dxf"] },
+                new FilePickerFileType("Modelo STEP") { Patterns = ["*.step", "*.stp"] },
+                new FilePickerFileType("Modelo STL") { Patterns = ["*.stl"] },
+                new FilePickerFileType("Desenho DXF") { Patterns = ["*.dxf"] },
+            ],
+        });
+        await Dialogs.WindowGuard.SettleAsync(TopLevel.GetTopLevel(this));
+        if (files.Count == 0)
+        {
+            return null;
+        }
+
+        await using Stream stream = await files[0].OpenReadAsync();
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return new CamPartFile(files[0].Name, files[0].TryGetLocalPath(), memory.ToArray());
+    }
+
+    /// <summary>Trabalhos da sessão com alguma coisa dentro, para o "Abertos agora" da tela inicial.</summary>
+    private List<CamOpenItem> OpenNow()
+    {
+        var list = new List<CamOpenItem>();
+        if (LatheJobPanel.HasContent)
+        {
+            list.Add(new CamOpenItem(LatheJobPanel.JobName, true, LatheJobPanel.HasUnsavedChanges));
+        }
+
+        if (JobPanel.HasContent)
+        {
+            list.Add(new CamOpenItem(JobPanel.JobName, false, JobPanel.HasUnsavedChanges));
+        }
+
+        return list;
+    }
+
+    private void ShowIf(bool started, bool lathe)
+    {
+        if (started)
+        {
+            ShowMachine(job: !lathe, latheJob: lathe);
+        }
+    }
+
     public CamView()
     {
         InitializeComponent();
         CamColors.ApplyControls(Resources);
         HeaderSlot.Content = JobPanel.TabStrip;
         HomeTab.Click += (_, _) => ShowMachine(home: true);
-        HomePanel.MillJob = () => ShowMachine(job: true);
-        HomePanel.LatheJob = () => ShowMachine(latheJob: true);
+        CamShell.BuildFileBar(FileBar, action => _ = LatheJobPanel.IsVisible ? LatheJobPanel.RunFileAction(action) : JobPanel.RunFileAction(action));
+        JobPanel.PickPart = LatheJobPanel.PickPart = PickPartFile;
+        // CAM-GEOM-01: os cartões começam um trabalho vazio; o que está aberto continua pelo "Abertos agora" ou pelos botões Fresa e Torno
+        HomePanel.NewMillJob = async () => ShowIf(await JobPanel.StartNewAsync(), lathe: false);
+        HomePanel.NewLatheJob = async () => ShowIf(await LatheJobPanel.StartNewAsync(), lathe: true);
+        HomePanel.Continue = lathe => ShowMachine(job: !lathe, latheJob: lathe);
+        HomePanel.OpenNow = OpenNow;
         HomePanel.OpenJob = () => _ = HomeOpenJob();
         HomePanel.OpenRecent = item => _ = HomeOpenRecent(item);
-        HomePanel.OpenDrawing = () =>
-        {
-            ShowMachine(job: true);
-            _ = JobPanel.RunFileAction("abrir-dxf");
-        };
+        HomePanel.OpenDrawing = async () => ShowIf(await JobPanel.StartFromDrawingAsync(), lathe: false);
         HomePanel.OpenProfiles = () => ShowMachine(profile: true);
         HomePanel.OpenBank = () => ShowMachine(bank: true);
         HomePanel.ActiveMachine = () => MachinePanel.ActiveSource?.Invoke() ?? "";
@@ -549,7 +622,7 @@ public partial class CamView : UserControl
         ToolBankPanel.IsVisible = bank;
         // as abas Preparação/Operações/Código NC são do Trabalho fresa e do Trabalho torno; nas telas do Mais, o nome dela aparece no topo
         HeaderSlot.Content = latheJob ? LatheJobPanel.TabStrip : JobPanel.TabStrip;
-        HeaderSlot.IsVisible = job || latheJob;
+        HeaderSlot.IsVisible = FileBar.IsVisible = job || latheJob;
         OtherTitle.Text = home ? "" : lathe ? "Torno rápido" : profile ? "Perfil 4/5 eixos" : model ? "Modelo 3D (STL/STEP)" : bank ? "Banco de ferramentas" : "";
         if (profile)
         {

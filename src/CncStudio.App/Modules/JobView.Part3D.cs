@@ -61,7 +61,7 @@ public partial class JobView
     {
         bool step = _job.PartStep is not null;
         card.Children.Add(Choices(
-            Choice("Desenho DXF", !step, step ? () => UseDxfPart() : null, "A peça são os contornos do DXF (faixa Arquivo)."),
+            Choice("Desenho DXF", !step, step ? () => UseDxfPart() : null, "A peça são os contornos do DXF (Abrir peça, no topo)."),
             Choice("STEP da peça", step, step ? null : () => _ = ImportPartStep(), "Abre a peça em STEP; as operações nascem das faces clicadas no 3D.")));
     }
 
@@ -187,7 +187,7 @@ public partial class JobView
     }
 
     /// <summary>Abre, troca ou localiza de novo o STEP da peça.</summary>
-    private async Task ImportPartStep()
+    private async Task ImportPartStep(string? chosen = null)
     {
         if (CamJobPart.CannotSwitch(_job, toStep: true) is { } why)
         {
@@ -195,7 +195,7 @@ public partial class JobView
             return;
         }
 
-        if (_partReading || PickPartStep is null || await PickPartStep() is not { } path)
+        if (_partReading || (chosen ?? (PickPartStep is null ? null : await PickPartStep())) is not { } path)
         {
             return;
         }

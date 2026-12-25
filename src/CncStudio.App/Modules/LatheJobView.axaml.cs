@@ -29,12 +29,13 @@ public partial class LatheJobView : UserControl
         InitializeComponent();
         Cube.Pick = view => Scene3D.Fit(view); // cubo de vistas: usa as vistas que a cena já tem
         TabStrip = CamShell.BuildTabs(_tabs, SetTab);
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick, minButtonWidth: 58, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.LatheVisibleGroups.Append(ConferirGroup), PaletteClick));
+        Rows = new CamTreePair(SetupTree, Tree);
+        _split = new CamTreeSplit(TreeParts, PartsSplitter);
         BuildBankSelector();
         BuildCenterTabs();
         InitView();
         _panes = new CamPanes(Panes, TreeSplitter, PropsSplitter, () => _tab == 1, treeDefault: 340);
-        PointsBox.Text = "0 16\n-2 20\n-25 20\n-25 28\n-35 28\n-45 28";
         OpenDxfButton.Click += async (_, _) => await OpenDxf();
         WireModel();
         UsePointsButton.Click += (_, _) => UsePoints();
@@ -63,7 +64,7 @@ public partial class LatheJobView : UserControl
                 Refresh(keep: true, props: false);
             }
         };
-        Tree.SelectionChanged += (_, _) =>
+        Rows.Changed += () =>
         {
             ShowTimes();
             OpenSelectedOp();
@@ -73,7 +74,7 @@ public partial class LatheJobView : UserControl
             }
 
             // Peça, Bruto, Fixação e Zero: o lugar deles é a Preparação (como o Zero na fresa)
-            if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "machine" or "part" or "stock" or "fixation" or "zero" } t)
+            if (Rows.SelectedItem?.Tag is TreeTag { Kind: "machine" or "part" or "stock" or "fixation" or "zero" } t)
             {
                 SetTab(0);
                 Control card = t.Kind switch { "machine" => PrepMachineCard, "part" => PrepProfileCard, "fixation" => PrepFixationCard, "zero" => PrepOriginCard, _ => PrepStockCard };
@@ -159,7 +160,7 @@ public partial class LatheJobView : UserControl
                 }
             }
         };
-        UsePoints();
+        Refresh(); // CAM-GEOM-01: começa vazio (antes vinha um perfil de exemplo)
         SetTab(1);
         // CAM-NOVO-01: o trabalho da abertura do app é o ponto de partida (nada a perder ainda)
         _saved.Mark(LatheJobJson.ToJson(_job));
@@ -206,6 +207,20 @@ public partial class LatheJobView : UserControl
         set => _panes.Save = value;
     }
 
+    /// <summary>Guarda a divisão da árvore (a mesma da fresa).</summary>
+    public Action<double, bool>? SaveTreeParts
+    {
+        get => _split.Save;
+        set => _split.Save = value;
+    }
+
+    /// <summary>Divisão guardada da árvore.</summary>
+    public void SetTreeParts(double share, bool open)
+    {
+        _split.Set(share, open);
+        ShowHeaders();
+    }
+
     /// <summary>Larguras guardadas (0 = padrão).</summary>
     public void SetPanes(double tree, double props) => _panes.Set(tree, props);
 
@@ -243,18 +258,21 @@ public partial class LatheJobView : UserControl
 
     // ---------------------------------------------------------------- faixa
 
-    /// <summary>Ação de arquivo da faixa ("novo-trabalho", "abrir-dxf", "abrir-trabalho", "salvar-trabalho"), para a tela inicial do CAM (UI-06).</summary>
+    /// <summary>Ação de arquivo do topo do CAM (<see cref="CamShell.BuildFileBar"/>).</summary>
     public Task RunFileAction(string action) => PaletteClick(CamPaletteItem.File(action, action, "", action, ""));
 
     private async Task PaletteClick(CamPaletteItem item)
     {
         switch (item.Action)
         {
+            case CamShell.OpenPartAction:
+                await OpenPart();
+                return;
             case "abrir-dxf":
                 await OpenDxf();
                 return;
             case "novo-trabalho":
-                await NewJob();
+                await StartNewAsync();
                 return;
             case "abrir-trabalho":
                 await OpenJob();
@@ -301,20 +319,44 @@ public partial class LatheJobView : UserControl
 
     private async Task OpenDxf()
     {
-        if (PickDxf is null || await PickDxf() is not { } file)
+        if (PickDxf is not null && await PickDxf() is { } file)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+    }
+
+    /// <summary>"Abrir peça" (STEP, STL ou DXF); null = cancelou.</summary>
+    public Func<Task<CamPartFile?>>? PickPart { get; set; }
+
+    /// <summary>CAM-GEOM-01: "Abrir peça": o perfil vem do STEP, do STL ou do DXF.</summary>
+    private async Task OpenPart()
+    {
+        if (PickPart is null || await PickPart() is not { } file)
         {
             return;
         }
 
+        if (file.IsDxf)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+        else
+        {
+            await OpenModelFile(file.Name, file.Data);
+        }
+    }
+
+    private void OpenDxfText(string fileName, string text)
+    {
         // TORNO-PERFIL-01: contorno de fora, furo e face (por camada ou pela meia seção)
-        LatheContourSet? set = LatheContours.FromDxf(file.Text, DiameterCheck.IsChecked == true, out string? error);
+        LatheContourSet? set = LatheContours.FromDxf(text, DiameterCheck.IsChecked == true, out string? error);
         if (set is null)
         {
             Errors.Text = "• " + error;
             return;
         }
 
-        _job.Name = Path.GetFileNameWithoutExtension(file.Name).ToUpperInvariant();
+        _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
         ForgetModel();
         _job.Profile = set.Outside;
         _job.Bore = set.Bore;
@@ -434,16 +476,23 @@ public partial class LatheJobView : UserControl
     }
 
     /// <summary>DESK-01: trabalho de torno novo. CAM-NOVO-01: com alteração não salva, pergunta antes.</summary>
-    private async Task NewJob()
+    public async Task<bool> StartNewAsync()
     {
         if (!await ConfirmDiscardAsync(opening: false))
         {
-            return;
+            return false;
         }
 
+        _validarOpen = false;
+        View3DButton.IsChecked = false;
         LoadJob(LatheJob.Blank("TORNO"));
-        Errors.Text = "• Trabalho de torno novo. Abra o DXF do perfil ou digite os pontos na Preparação.";
+        SetTab(1);
+        Errors.Text = "• Trabalho de torno novo. Abra a peça (STEP, STL ou DXF) ou digite os pontos na Preparação.";
+        return true;
     }
+
+    /// <summary>CAM-GEOM-01: o trabalho tem perfil ou operação, ou mudou: aparece no "Abertos agora" do Início.</summary>
+    public bool HasContent => _job.Profile is not null || _job.Operations.Count > 0 || HasUnsavedChanges;
 
     /// <summary>Troca o trabalho da tela pelo dado (abrir ou novo).</summary>
     private void LoadJob(LatheJob j)
@@ -499,7 +548,7 @@ public partial class LatheJobView : UserControl
 
     private sealed record TreeTag(string Kind, int Index);
 
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
+    private int? SelectedOp() => Rows.SelectedItem?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
     private void SetEnabled(int index, bool enabled)
     {
@@ -572,7 +621,7 @@ public partial class LatheJobView : UserControl
     {
         int? keepGroup = keep ? SelectedGroup() : group;
         int? keepOp = keep ? SelectedOp() : op;
-        string? keepTag = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: not ("op" or "geo" or "group") } t ? t.Kind : null;
+        string? keepTag = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: not ("op" or "geo" or "group") } t ? t.Kind : null;
         _busy = true;
         CamOperationGroups.AssignColors(_job); // CAM-TORNO-PADRAO-01: a cor fica na operação
         try
@@ -728,14 +777,14 @@ public partial class LatheJobView : UserControl
     private void GoToOp(int index)
     {
         SetTab(1);
-        if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == index) is { } item)
+        if (Rows.Items.FirstOrDefault(x => x.Tag is TreeTag { Kind: "op" } t && t.Index == index) is { } item)
         {
             for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem node; up = node.Parent)
             {
                 node.IsExpanded = true; // dentro de um grupo fechado
             }
 
-            Tree.SelectedItem = item;
+            Rows.SelectedItem = item;
             item.BringIntoView();
             item.Focus(NavigationMethod.Tab);
         }
@@ -751,6 +800,7 @@ public partial class LatheJobView : UserControl
         IEnumerable<string> conflicts = _job.Operations.Where(o => o.Enabled).Select(o => ToolBankPick.LatheConflict(o, bank)).OfType<string>()
             .Concat(_job.Operations.Where(o => o.Enabled).Select(ToolBankPick.FaceGrooveToolNote).OfType<string>()); // TORNO-BEDAME-FACE-01
         AvisosBox.SetWarnings(_build.Warnings, conflicts);
+        AvisosBox.SetDerivedErrors(LatheJobInfo.StockTooSmall(_job) is { } small ? [small] : []);
     }
 
     /// <summary>Alterna o Perfil (2D) e o 3D; os dois mostram a operação escolhida (CAM-TORNO-PADRAO-01).</summary>

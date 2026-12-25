@@ -5,19 +5,46 @@ using Avalonia.Media;
 
 namespace CncStudio.App.Modules;
 
+/// <summary>Trabalho aberto nesta sessão, para o "Abertos agora".</summary>
+public sealed record CamOpenItem(string Name, bool Lathe, bool Changed);
+
+/// <summary>Peça escolhida em "Abrir peça": nome, caminho no computador (null = sem caminho local) e conteúdo.</summary>
+public sealed record CamPartFile(string Name, string? Path, byte[] Data)
+{
+    public bool IsDxf => Name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Conteúdo do DXF como texto.</summary>
+    public string Text
+    {
+        get
+        {
+            using var reader = new StreamReader(new MemoryStream(Data));
+            return reader.ReadToEnd();
+        }
+    }
+}
+
 /// <summary>
-/// Tela inicial do CAM (UI-06): trabalho de fresa, trabalho de torno, abrir trabalho, abrir desenho e os recentes (do arquivo
+/// Tela inicial do CAM (UI-06 e CAM-GEOM-01): novo trabalho de fresa ou de torno, abrir trabalho, abrir desenho, os abertos agora e os recentes (do arquivo
 /// <see cref="CamRecent"/>), mais atalhos para os perfis de máquina e o banco de ferramentas. Só tela: cada botão chama o que já
 /// existe no Trabalho fresa ou torno.
 /// </summary>
 public sealed class CamHomeView : UserControl
 {
-    private readonly StackPanel _recentRows = new();
+    private readonly StackPanel _recentRows = new(), _openRows = new();
+    private readonly Border _openBox;
     private readonly TextBlock _machine = new() { FontSize = 12, Foreground = CamColors.MutedBrush, TextWrapping = TextWrapping.Wrap };
 
-    public Action? MillJob { get; set; }
+    /// <summary>Começa um trabalho vazio (pergunta antes se o aberto tem alteração não salva).</summary>
+    public Action? NewMillJob { get; set; }
 
-    public Action? LatheJob { get; set; }
+    public Action? NewLatheJob { get; set; }
+
+    /// <summary>Volta para o trabalho aberto (true = torno).</summary>
+    public Action<bool>? Continue { get; set; }
+
+    /// <summary>Trabalhos abertos nesta sessão.</summary>
+    public Func<IReadOnlyList<CamOpenItem>>? OpenNow { get; set; }
 
     public Action? OpenJob { get; set; }
 
@@ -39,15 +66,15 @@ public sealed class CamHomeView : UserControl
 
         var head = new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 20) };
         head.Children.Add(new TextBlock { Text = "Começar", FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush });
-        head.Children.Add(new TextBlock { Text = "Escolha o trabalho ou continue de onde parou.", FontSize = 13, Foreground = CamColors.MutedBrush });
+        head.Children.Add(new TextBlock { Text = "Comece um trabalho novo ou continue de onde parou.", FontSize = 13, Foreground = CamColors.MutedBrush });
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
 
         var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 14, Margin = new Thickness(0, 0, 0, 22) };
-        AddCard(cards, 0, "Trabalho de fresa", "Peça STEP ou DXF, operações 2D e furos", ("M4 20h16M7 20v-5h10v5", "M12 3v8M10 11h4l-1 3h-2z"), CamColors.Accent, () => MillJob?.Invoke());
-        AddCard(cards, 1, "Trabalho de torno", "Perfil, bruto, fixação e Z0", ("M3 4h5v16H3z", "M8 9h13v6H8z"), CamColors.Accent, () => LatheJob?.Invoke());
+        AddCard(cards, 0, "Novo trabalho de fresa", "Começa vazio", ("M4 20h16M7 20v-5h10v5", "M12 3v8M10 11h4l-1 3h-2z"), CamColors.Accent, () => NewMillJob?.Invoke());
+        AddCard(cards, 1, "Novo trabalho de torno", "Começa vazio", ("M3 4h5v16H3z", "M8 9h13v6H8z"), CamColors.Accent, () => NewLatheJob?.Invoke());
         AddCard(cards, 2, "Abrir trabalho", "Arquivo .casillas-job (fresa ou torno)", ("M3 7h6l2 2h10v10H3z", "M3 12h18"), CamColors.Select, () => OpenJob?.Invoke());
-        AddCard(cards, 3, "Abrir desenho", "DXF da peça num trabalho de fresa", ("M6 3h8l4 4v14H6zM14 3v4h4", "M9 12l3 3 3-3M12 15V9"), CamColors.Select, () => OpenDrawing?.Invoke());
+        AddCard(cards, 3, "Abrir desenho", "DXF num trabalho novo de fresa", ("M6 3h8l4 4v14H6zM14 3v4h4", "M9 12l3 3 3-3M12 15V9"), CamColors.Select, () => OpenDrawing?.Invoke());
         DockPanel.SetDock(cards, Dock.Top);
         root.Children.Add(cards);
 
@@ -56,6 +83,14 @@ public sealed class CamHomeView : UserControl
         side.Children.Add(Box("Banco de ferramentas", new TextBlock { Text = "Fresa e torno, compartilhado com o Code.", FontSize = 12, Foreground = CamColors.MutedBrush, TextWrapping = TextWrapping.Wrap }, ("Abrir o banco", () => OpenBank?.Invoke())));
         DockPanel.SetDock(side, Dock.Right);
         root.Children.Add(side);
+
+        // CAM-GEOM-01: os trabalhos desta sessão, para continuar sem abrir o arquivo de novo
+        var open = new StackPanel();
+        open.Children.Add(new TextBlock { Text = "Abertos agora", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush, Margin = new Thickness(14, 10) });
+        open.Children.Add(_openRows);
+        _openBox = new Border { Background = CamColors.PanelBrush, BorderBrush = CamColors.BorderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = open, Margin = new Thickness(0, 0, 0, 14) };
+        DockPanel.SetDock(_openBox, Dock.Top);
+        root.Children.Add(_openBox);
 
         var recent = new DockPanel();
         var recentHead = new TextBlock { Text = "Recentes", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush, Margin = new Thickness(14, 10) };
@@ -72,6 +107,10 @@ public sealed class CamHomeView : UserControl
     {
         string machine = ActiveMachine?.Invoke() ?? "";
         _machine.Text = machine.Length > 0 ? "Ativa: " + machine : "Nenhum perfil ativo. Sem perfil, o CAM gera em 3 eixos.";
+        IReadOnlyList<CamOpenItem> open = OpenNow?.Invoke() ?? [];
+        _openRows.Children.Clear();
+        _openRows.Children.AddRange(open.Select(OpenRow));
+        _openBox.IsVisible = open.Count > 0;
         _recentRows.Children.Clear();
         IReadOnlyList<CamRecentItem> items = CamRecent.Load();
         if (items.Count == 0)
@@ -88,6 +127,26 @@ public sealed class CamHomeView : UserControl
         {
             _recentRows.Children.Add(RecentRow(item));
         }
+    }
+
+    private Border OpenRow(CamOpenItem item)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,190,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(UiKit.Icon2(item.Lathe ? "torno-externo" : "bolsao", CamColors.Text, CamColors.Accent, 20));
+        var name = new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(name, 1);
+        grid.Children.Add(name);
+        AddCell(grid, 2, (item.Lathe ? "Torno · " : "Fresa · ") + (item.Changed ? "alteração não salva" : "salvo"), item.Changed ? UiKit.Status("pending").Fg : CamColors.MutedBrush);
+        var go = new Button
+        {
+            Content = "Continuar", FontSize = 12, Padding = new Thickness(10, 4), Foreground = CamColors.AccentTextBrush,
+            Background = CamColors.AccentBgBrush, BorderBrush = CamColors.AccentBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+        };
+        Avalonia.Automation.AutomationProperties.SetName(go, "Continuar " + item.Name);
+        go.Click += (_, _) => Continue?.Invoke(item.Lathe);
+        Grid.SetColumn(go, 3);
+        grid.Children.Add(go);
+        return new Border { Child = grid, BorderBrush = CamColors.BorderBrush, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 7) };
     }
 
     private Button RecentRow(CamRecentItem item)
@@ -151,7 +210,7 @@ public sealed class CamHomeView : UserControl
         {
             Content = stack, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalContentAlignment = VerticalAlignment.Top, Height = 130, Padding = new Thickness(16),
-            Background = CamColors.PanelBrush, BorderBrush = CamColors.BorderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Background = CamColors.PanelBrush, BorderBrush = accent == CamColors.Accent ? CamColors.AccentBrush : CamColors.BorderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
         };
         Avalonia.Automation.AutomationProperties.SetName(card, title);
         card.Click += (_, _) => click();

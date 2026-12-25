@@ -25,17 +25,20 @@ public partial class LatheJobView
 
     private async Task OpenModel()
     {
-        if (PickModel is null || await PickModel() is not { } file)
+        if (PickModel is not null && await PickModel() is { } file)
         {
-            return;
+            await OpenModelFile(file.Name, file.Data);
         }
+    }
 
-        bool isStep = file.Name.EndsWith(".step", StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(".stp", StringComparison.OrdinalIgnoreCase);
+    private async Task OpenModelFile(string fileName, byte[] data)
+    {
+        bool isStep = fileName.EndsWith(".step", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".stp", StringComparison.OrdinalIgnoreCase);
         Errors.Text = isStep ? "Lendo o STEP…" : "Lendo o STL…";
         TriangleMesh? mesh;
         if (isStep)
         {
-            StepResult step = await Task.Run(() => StepMeshReader.Read(file.Data));
+            StepResult step = await Task.Run(() => StepMeshReader.Read(data));
             mesh = step.Mesh;
             if (mesh is null)
             {
@@ -45,7 +48,7 @@ public partial class LatheJobView
         }
         else
         {
-            StlResult stl = await Task.Run(() => StlReader.Read(file.Data));
+            StlResult stl = await Task.Run(() => StlReader.Read(data));
             mesh = stl.Mesh;
             if (mesh is null)
             {
@@ -60,7 +63,7 @@ public partial class LatheJobView
         ModelFlip.IsChecked = false;
         _modelLoading = false;
         _modelMesh = mesh;
-        ApplyModel(file.Name, rename: true);
+        ApplyModel(fileName, rename: true);
     }
 
     /// <summary>Eixo ou "virar" mudou: relê o mesmo arquivo; trabalho aberto do disco sem o arquivo na memória pede para abrir de novo.</summary>
@@ -73,7 +76,7 @@ public partial class LatheJobView
 
         if (_modelMesh is null)
         {
-            Errors.Text = $"• Para trocar o eixo ou virar, abra de novo o {m.FileName} (Abrir 3D).";
+            Errors.Text = $"• Para trocar o eixo ou virar, abra de novo o {m.FileName} (Abrir peça).";
             return;
         }
 

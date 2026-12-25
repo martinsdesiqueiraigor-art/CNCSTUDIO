@@ -421,7 +421,7 @@ public partial class JobView
             (double X, double Y, double Width, double Length)? box = CamJobInfo.PartBox(_job);
             card.Children.Add(Note(box is { } b
                 ? $"Largura X e profundidade Y vêm do desenho: {Fmt(b.Width)} × {Fmt(b.Length)} mm."
-                : "Sem desenho: abra um DXF (faixa Arquivo) ou desenhe uma forma (item Peça pronta + bruto, aba Operações)."));
+                : "Sem desenho: abra um DXF (Abrir peça, no topo) ou desenhe uma forma (item Peça pronta + bruto, aba Operações)."));
         }
 
         card.Children.Add(PrepNum(CamJobStock.PartHeightField, () => _job.PartHeight, () => _job.StockShape is not null,
