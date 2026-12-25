@@ -136,9 +136,9 @@ public partial class JobView
         GlobalPills.Children.Clear();
         (string kind, string text) = CamJobInfo.MillMachineState(machine, _job.Dialect);
         GlobalPills.Children.Add(CamTree.Pill("maquina", "Máquina:", machine?.Name ?? "3 eixos (sem perfil)", kind == "ok" ? null : text, "Vale para todas as fixações."));
-        // material ainda não existe no CAM: aparece sem valor suposto
-        Border material = CamTree.Pill("material", "Material:", "não definido", null, "Em breve: o material entra numa próxima etapa.");
-        material.Opacity = 0.7;
+        // sem material escolhido, aparece sem valor suposto
+        Border material = CamTree.Pill("material", "Material:", _job.Material ?? "não definido", null, "Entra quando você aplica um plano do Assist.");
+        material.Opacity = _job.Material is null ? 0.7 : 1;
         Grid.SetColumn(material, 1);
         GlobalPills.Children.Add(material);
     }

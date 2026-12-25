@@ -37,6 +37,21 @@ public class LathePlannerTests(ITestOutputHelper output)
     private static LathePlanOp Op(LathePlanResult plan, LathePlanKind kind) => plan.Operations.Single(o => o.Step.Kind == kind);
 
     [Fact]
+    public void Broca_sem_cadastro_usa_o_dado_de_broca_do_material_ate_a_rotacao_maxima()
+    {
+        LathePlanInput input = Input();
+        input = input with { Bank = Swap(6, t => t with { Rpm = null, FeedZ = null }), Material = input.Material! with { DrillSpeed = 20, DrillFeed = 0.13 } };
+        double diameter = input.Bank!.Tools.Single(t => t.Number == 6).Diameter!.Value;
+        LathePlanResult plan = LathePlanner.Plan(input);
+        Assert.Empty(plan.Missing);
+        LatheOperationSpec drill = Op(plan, LathePlanKind.Drill).Spec!;
+        Assert.Equal((Math.Round(20000 / (Math.PI * diameter)), 0.13), (drill.Tool.Rpm, drill.Drill!.Feed));
+
+        plan = LathePlanner.Plan(input with { Material = input.Material! with { DrillSpeed = 900 } });
+        Assert.Equal(3000, Op(plan, LathePlanKind.Drill).Spec!.Tool.Rpm);
+    }
+
+    [Fact]
     public void T1_escolhe_as_ferramentas_da_peca_e_nada_falta()
     {
         LathePlanResult plan = LathePlanner.Plan(Input());
