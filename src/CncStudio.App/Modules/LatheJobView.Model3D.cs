@@ -101,6 +101,7 @@ public partial class LatheJobView
         _job.Profile = r.Contours!.Outside;
         _job.Bore = r.Contours.Bore;
         _job.FaceProfile = r.Contours.Face;
+        _placedMesh = r.Placed;
         _job.Model = new LatheModelSource(Path.GetFileName(fileName), r.Axis, ModelFlip.IsChecked == true);
         ModelRow.IsVisible = true;
         Refresh(keep: true);
@@ -114,7 +115,7 @@ public partial class LatheJobView
     private void ForgetModel()
     {
         _job.Model = null;
-        _modelMesh = null;
+        _modelMesh = _placedMesh = null;
         ModelRow.IsVisible = false;
     }
 
@@ -122,7 +123,7 @@ public partial class LatheJobView
     private void LoadModel(LatheModelSource? model)
     {
         _job.Model = model;
-        _modelMesh = null;
+        _modelMesh = _placedMesh = null;
         _modelLoading = true;
         ModelAxis.SelectedIndex = model is null ? 0 : (int)model.Axis + 1;
         ModelFlip.IsChecked = model?.Flipped == true;

@@ -117,6 +117,12 @@ public partial class LatheJobView
             return;
         }
 
+        if (_chosen.Count > 0 && SelectedOp() is null && SelectedGroup() is null)
+        {
+            GeometryProps();
+            return;
+        }
+
         PropsPanel.Children.Add(new TextBlock { Text = "Propriedades", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
         if (SelectedGroup() is { } groupId)
         {

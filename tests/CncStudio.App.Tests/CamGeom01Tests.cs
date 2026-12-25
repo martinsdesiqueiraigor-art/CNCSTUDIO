@@ -39,4 +39,57 @@ public class CamGeom01Tests
         Assert.Empty(home.OpenNow!());
         window.Close();
     });
+
+    /// <summary>Clica no meio de um trecho do Perfil, como o mouse.</summary>
+    private static void ClickLine(RealWindow window, string key)
+    {
+        LatheProfileView view = window.Get<LatheProfileView>("Preview");
+        window.Click(window.At(view, view.PointOn(key)!.Value));
+    }
+
+    private static List<string> Texts(Control c) => [.. c.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+
+    [Fact]
+    public Task Lista_perfil_e_campos_andam_juntos() => RealWindow.Run(async () =>
+    {
+        var view = new LatheJobView();
+        var window = new RealWindow(view);
+        Assert.Null(view.OpenText(Part("T1.casillas-job")));
+        LatheJob job = view.Job;
+        job.Operations.Clear();
+        job.Operations.Add(LatheJobInfo.NewBlank(LatheOpKind.Facing, false));
+        job.Operations.Add(LatheJobInfo.NewBlank(LatheOpKind.Turning, false));
+        Assert.Null(view.OpenText(LatheJobJson.ToJson(job)));
+        await Task.Delay(300);
+
+        // sem operação: o clique na linha escolhe a geometria e o painel mostra as medidas
+        ((CamTreePair)window.Call("get_Rows")!).SelectedItem = null;
+        await Task.Delay(100);
+        ClickLine(window, "Outside/1");
+        var chosen = window.Get<List<string>>("_chosen");
+        await RealWindow.Until(() => chosen.Count == 1, "escolha no perfil");
+        Assert.Equal("Outside/1", chosen[0]);
+        await Task.Delay(100);
+        Assert.Contains("Geometria", Texts(view));
+        window.Escape();
+        await RealWindow.Until(() => chosen.Count == 0, "Esc");
+
+        // operação escolhida: o clique preenche o campo dela, sem mudar a escolha
+        window.Call("GoToOp", 0);
+        await Task.Delay(100);
+        string front = window.Get<LatheGeometryList>("_geo").Items.First(i => i.IsFront).Key;
+        Assert.Contains("Z da face pronta", view.Job.Operations[0].MissingFields);
+        ClickLine(window, front);
+        await RealWindow.Until(() => !view.Job.Operations[0].MissingFields.Contains("Z da face pronta"), "Z da face");
+        Assert.Empty(chosen);
+
+        window.Call("GoToOp", 1);
+        await Task.Delay(100);
+        ClickLine(window, "Outside/2");
+        await RealWindow.Until(() => view.Job.Operations[1].Turning!.Region?.From is not null, "trecho");
+        ClickLine(window, "Outside/3");
+        await RealWindow.Until(() => view.Job.Operations[1].Turning!.Region!.To == 3, "trecho seguido");
+        Assert.Equal(2, view.Job.Operations[1].Turning!.Region!.From);
+        window.Close();
+    });
 }

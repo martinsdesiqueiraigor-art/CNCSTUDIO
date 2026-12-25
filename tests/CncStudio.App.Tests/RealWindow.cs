@@ -61,6 +61,19 @@ internal sealed class RealWindow
         return ((int)(p.X * _window.RenderScaling), (int)(p.Y * _window.RenderScaling));
     }
 
+    /// <summary>Ponto de um controle na janela, em pixels da tela.</summary>
+    public (int X, int Y) At(Control c, Point at)
+    {
+        Point p = c.TranslatePoint(at, _window)!.Value;
+        return ((int)(p.X * _window.RenderScaling), (int)(p.Y * _window.RenderScaling));
+    }
+
+    public void Escape()
+    {
+        Send(0x100, 0x1B, 1);
+        Send(0x101, 0x1B, unchecked((int)0xC0000001));
+    }
+
     public void Click((int X, int Y) at)
     {
         IntPtr place = (at.Y << 16) | at.X;

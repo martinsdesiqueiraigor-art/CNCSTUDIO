@@ -40,6 +40,7 @@ public partial class LatheJobView : UserControl
         WireModel();
         UsePointsButton.Click += (_, _) => UsePoints();
         WireChainBox();
+        InitGeometry();
         UndoButton.Click += (_, _) => Undo();
         UpButton.Click += (_, _) => MoveSelected(-1);
         DownButton.Click += (_, _) => MoveSelected(1);
@@ -82,6 +83,17 @@ public partial class LatheJobView : UserControl
             }
 
             _validarOpen = false; // escolher algo na árvore fecha o Validar
+            if (Rows.SelectedItem is { Tag: TreeTag { Kind: "pick" } } picked)
+            {
+                // a seta do teclado levou a uma geometria: ela vira a escolha
+                _chosen.Clear();
+                _chosen.AddRange(_geoRows.Where(r => ReferenceEquals(r.Value.Item, picked)).Select(r => r.Key));
+            }
+            else
+            {
+                _chosen.Clear();
+            }
+
             BuildProps();
             UpdatePreview();
         };
@@ -839,6 +851,8 @@ public partial class LatheJobView : UserControl
         // TORNO-PERFIL-01: os três contornos, o bruto e a operação escolhida em destaque
         UpdateProfileView();
         PreviewHint.IsVisible = _job.Profile is null && View3DButton.IsChecked != true;
+        ShowPickHint();
+        StyleGeometryRows();
     }
 
     // ---------------------------------------------------------------- linha do tempo (UI-05)

@@ -26,7 +26,7 @@ public sealed record LatheProfileOperations(IReadOnlyList<LathePaint> Paint, IRe
 /// <summary>
 /// TORNO-PERFIL-01: meia seção do torno como as telas Torno-Trabalho e Torno-Operacao do quadro: contorno de fora (azul), furo
 /// (verde), face (lilás), bruto tracejado; trechos escolhidos com início e fim, limites de Z tracejados e a área de corte. Clique num
-/// trecho = SegmentClicked. CAM-TORNO-PADRAO-01: o que a operação escolhida cortou na cor dela e só a trajetória dela (corte azul,
+/// trecho = GeometryClicked. CAM-TORNO-PADRAO-01: o que a operação escolhida cortou na cor dela e só a trajetória dela (corte azul,
 /// entrada verde, rápido amarelo tracejado), como na fresa.
 /// </summary>
 public sealed class LatheProfileView : Control
@@ -37,6 +37,9 @@ public sealed class LatheProfileView : Control
     private static readonly Color Stock = Color.Parse("#8A939E");
     private static readonly Color Chosen = Color.Parse("#F08A24");
     private static readonly Color Limit = Color.Parse("#F5B26B");
+    private static readonly IPen EndPen = new Pen(new SolidColorBrush(Color.Parse("#C3C8CE")), 1.5);
+    private static readonly IPen ChosenPen = new Pen(new SolidColorBrush(Of(CamColors.Chosen)), 5, lineCap: PenLineCap.Round);
+    private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Of(CamColors.Hover)), 4, lineCap: PenLineCap.Round);
     private static readonly IPen AxisPen = new Pen(new SolidColorBrush(Color.Parse("#8A939E")), 1, new DashStyle([10, 4, 2, 4], 0));
     private static readonly IPen StockPen = new Pen(new SolidColorBrush(Stock), 1, new DashStyle([6, 4], 0));
     private static readonly IPen LimitPen = new Pen(new SolidColorBrush(Limit), 1, new DashStyle([4, 4], 0));
@@ -69,8 +72,28 @@ public sealed class LatheProfileView : Control
     private double _minX, _minY, _scale, _ox, _oy;
     private bool _mapped;
 
-    /// <summary>Clique perto de um trecho do contorno de fora ou do furo: o contorno e o número do trecho (de 1 em diante).</summary>
-    public event EventHandler<(LatheContourKind Kind, int Number)>? SegmentClicked;
+    /// <summary>CAM-GEOM-01: clique perto de um trecho (contorno de fora, furo ou faces), com as teclas apertadas.</summary>
+    public event EventHandler<(LatheGeoItem Item, KeyModifiers Keys)>? GeometryClicked;
+
+    /// <summary>Trecho sob o mouse; null = nenhum.</summary>
+    public event EventHandler<LatheGeoItem?>? GeometryHovered;
+
+    private LatheGeometryList _geo = LatheGeometryList.Empty;
+    private IReadOnlyList<LatheGeoItem> _marked = [];
+    private LatheGeoItem? _hovered;
+
+    public void SetGeometry(LatheGeometryList geometry)
+    {
+        _geo = geometry;
+        InvalidateVisual();
+    }
+
+    /// <summary>Trechos escolhidos (laranja) e o que está sob o mouse (branco).</summary>
+    public void SetMarks(IReadOnlyList<LatheGeoItem> chosen, LatheGeoItem? hovered)
+    {
+        (_marked, _hovered) = (chosen, hovered);
+        InvalidateVisual();
+    }
 
     public LatheProfileView()
     {
@@ -123,37 +146,67 @@ public sealed class LatheProfileView : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!_mapped || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && HitAt(e.GetPosition(this)) is { } hit)
         {
-            return;
+            GeometryClicked?.Invoke(this, (hit, e.KeyModifiers));
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        LatheGeoItem? hit = HitAt(e.GetPosition(this));
+        if (hit?.Key != _hovered?.Key)
+        {
+            GeometryHovered?.Invoke(this, hit);
+        }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        GeometryHovered?.Invoke(this, null);
+    }
+
+    /// <summary>Trecho mais perto do ponto da tela, a até 8 pixels.</summary>
+    private LatheGeoItem? HitAt(Point at)
+    {
+        if (!_mapped)
+        {
+            return null;
         }
 
-        Point at = e.GetPosition(this);
         var world = new Point2(_minX + ((at.X - _ox) / _scale), _minY + ((Bounds.Height - _oy - at.Y) / _scale));
-        double best = 8 / _scale;
-        (LatheContourKind Kind, int Number)? hit = null;
-        foreach ((LatheContourKind kind, LatheProfile? p) in new[] { (LatheContourKind.Outside, _outside), (LatheContourKind.Bore, _bore) })
-        {
-            if (p is null)
-            {
-                continue;
-            }
+        return _geo.Items.Where(i => i.Line is not null).Select(i => (Item: i, Distance: Distance(i.Line!.Value, world)))
+            .Where(x => x.Distance < 8 / _scale).OrderBy(x => x.Distance).Select(x => x.Item).FirstOrDefault();
+    }
 
-            for (int i = 0; i < p.Segments.Count; i++)
-            {
-                double d = p.Segments[i].Sample(0.02).Min(q => q.DistanceTo(world));
-                if (d < best)
-                {
-                    best = d;
-                    hit = (kind, i + 1);
-                }
-            }
+    /// <summary>Meio do trecho na tela, para os testes clicarem nele.</summary>
+    public Point? PointOn(string key)
+    {
+        if (!_mapped || _geo.Find(key)?.Line is not { } line)
+        {
+            return null;
         }
 
-        if (hit is { } h)
+        List<Point2> points = [.. line.Sample(0.02)];
+        Point2 m = points.Count > 2 ? points[points.Count / 2] : line.Start + ((line.End - line.Start) * 0.5);
+        return new Point(_ox + ((m.X - _minX) * _scale), Bounds.Height - _oy - ((m.Y - _minY) * _scale));
+    }
+
+    private static double Distance(Segment2 s, Point2 p)
+    {
+        double best = double.MaxValue;
+        Point2 a = s.Start;
+        foreach (Point2 b in s.Sample(0.02).Skip(1))
         {
-            SegmentClicked?.Invoke(this, h);
+            Point2 d = b - a;
+            double t = Math.Clamp((p - a).Dot(d) / Math.Max(d.Dot(d), 1e-12), 0, 1);
+            best = Math.Min(best, p.DistanceTo(a + (d * t)));
+            a = b;
         }
+
+        return best;
     }
 
     public override void Render(DrawingContext context)
@@ -268,6 +321,11 @@ public sealed class LatheProfileView : Control
         DrawContour(context, _outside, Outside, Map);
         DrawContour(context, _bore, Bore, Map);
         DrawContour(context, _face, Face, Map);
+        foreach (LatheGeoItem end in _geo.Items.Where(i => i.Contour is null && i.Line is not null))
+        {
+            // face da frente ou de trás que o desenho não traz: fina, para dar para clicar
+            context.DrawGeometry(null, EndPen, Poly([.. end.Line!.Value.Sample(0.05).Select(Map)], false));
+        }
 
         if (_sel is { } sel && (sel.Kind == LatheContourKind.Bore ? _bore : _outside) is { } c && sel.From >= 1 && sel.To <= c.Segments.Count && sel.From <= sel.To)
         {
@@ -295,6 +353,24 @@ public sealed class LatheProfileView : Control
         context.DrawGeometry(null, CutPen, Many(_ops.Cut, Map, closed: false));
         context.DrawGeometry(null, RapidPen, Many(_ops.Rapid, Map, closed: false));
         context.DrawGeometry(null, EntryPen, Many(_ops.Entry, Map, closed: false));
+
+        foreach (LatheGeoItem item in _marked)
+        {
+            Mark(item, ChosenPen);
+        }
+
+        if (_hovered is not null)
+        {
+            Mark(_hovered, HoverPen);
+        }
+
+        void Mark(LatheGeoItem item, IPen pen)
+        {
+            if (item.Line is { } line)
+            {
+                context.DrawGeometry(null, pen, Poly([.. line.Sample(0.05).Select(Map)], false));
+            }
+        }
 
         foreach (LatheRestArea restArea in _rest)
         {

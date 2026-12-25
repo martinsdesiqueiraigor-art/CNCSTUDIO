@@ -8,7 +8,7 @@ namespace CncStudio.App.Modules;
 public partial class LatheJobView
 {
     // só da tela: o que está aberto na árvore
-    private bool _partOpen, _toolsOpen, _setupOpen = true;
+    private bool _toolsOpen, _setupOpen = true;
 
     /// <summary>CAM-GEOM-01: as duas partes da árvore, com uma escolha só, como na fresa.</summary>
     private CamTreePair Rows { get; }
@@ -396,29 +396,14 @@ public partial class LatheJobView
             return item;
         }
 
-        // TORNO-PERFIL-01: os contornos da peça, com a cor do desenho
-        (LatheContourKind Kind, LatheProfile? Profile, string Color)[] contours =
-            [(LatheContourKind.Outside, _job.Profile, "#4C9BE8"), (LatheContourKind.Bore, _job.Bore, "#6CC28A"), (LatheContourKind.Face, _job.FaceProfile, "#C792EA")];
-        TreeViewItem part = Info("part", CamTree.InfoRow("peca", "Peça:", PartText(),
-            _job.Profile is null ? "falta o perfil (DXF, 3D ou pontos)" : null, "Clique para abrir na Preparação."));
-        foreach ((LatheContourKind kind, LatheProfile? p, string color) in contours)
+        // CAM-GEOM-01: com perfil, as geometrias da peça; sem ele, a linha que leva à Preparação
+        UpdateGeometry();
+        if (_job.Profile is null)
         {
-            if (p is not null)
-            {
-                DockPanel row = CamTree.InfoRow("contorno", LatheContours.TitleOf(kind, p), "");
-                row.Children[0] = new Border
-                {
-                    Width = 8, Height = 8, CornerRadius = new Avalonia.CornerRadius(2), Background = Avalonia.Media.Brush.Parse(color),
-                    Margin = new Avalonia.Thickness(3, 0, 9, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                };
-                part.Items.Add(UiKit.StateItem(row, new TreeTag("part", 0)));
-            }
+            SetupTree.Items.Add(Info("part", CamTree.InfoRow("peca", "Peça:", PartText(), "falta o perfil (DXF, 3D ou pontos)", "Clique para abrir na Preparação.")));
         }
 
-        part.IsExpanded = _partOpen;
-        part.Expanded += (_, _) => _partOpen = true;
-        part.Collapsed += (_, _) => _partOpen = false;
-        SetupTree.Items.Add(part);
+        select = AddGeometryRows(selectTag == "pick") ?? select;
 
         IReadOnlyList<string> lines = LatheJobInfo.ToolLines(_job);
         TreeViewItem tools = UiKit.StateItem(CamTree.InfoRow("ferramentas", "Ferramentas:", lines.Count == 0 ? "nenhuma" : lines.Count.ToString(CultureInfo.InvariantCulture)));
@@ -489,6 +474,7 @@ public partial class LatheJobView
         }
 
         OpenSelectedOp();
+        DropChoiceForOperation();
     }
 
     /// <summary>O que cada operação tem na árvore, para acertar tempo, selo e avisos sem refazer tudo.</summary>

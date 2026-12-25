@@ -159,6 +159,10 @@
                 <TextBlock x:Name="ChainCount" FontSize="11" Foreground="#F5B26B" VerticalAlignment="Center" />
               </StackPanel>
             </Border>
+            <!-- CAM-GEOM-01: o que clicar agora (no torneamento, a caixa Encadear já diz) -->
+            <Border x:Name="PickHint" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,4" CornerRadius="6" Background="#E61B1D22" BorderBrush="#2C3037" BorderThickness="1" IsHitTestVisible="False" IsVisible="False">
+              <TextBlock x:Name="PickHintText" FontSize="11" />
+            </Border>
             <!-- TORNO-TNR-01: linha Info sob o desenho (tela Torno-Operacao do quadro), só a parte da compensação -->
             <Border x:Name="OpInfo" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,3" CornerRadius="4" Background="#CC16181C" IsVisible="False">
               <TextBlock x:Name="OpInfoText" FontSize="11" TextWrapping="Wrap" MaxWidth="560" />

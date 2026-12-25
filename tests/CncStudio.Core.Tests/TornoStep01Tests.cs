@@ -12,7 +12,7 @@ public class TornoStep01Tests
     /// Flange em Z: disco Ø100 de Z0 a Z10, cubo Ø44 até Z26, furo Ø24 passante e <paramref name="holes"/> furos Ø9 em Ø70. As faces do
     /// disco são recortadas de verdade em volta dos furos (como a malha do STEP).
     /// </summary>
-    private static TriangleMesh Flange(int holes)
+    internal static TriangleMesh Flange(int holes)
     {
         const int n = 72, hn = 24;
         const double pitch = 35, hr = 4.5;

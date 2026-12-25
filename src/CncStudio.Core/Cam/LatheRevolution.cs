@@ -11,6 +11,9 @@ public enum RevolutionAxis { X, Y, Z }
 public sealed record LatheRevolutionResult(LatheContourSet? Contours, string? Error, RevolutionAxis Axis, IReadOnlyList<Segment2> Chain)
 {
     public bool Ok => Contours is not null;
+
+    /// <summary>CAM-GEOM-01: a malha na posição do 3D do torno (X da cena = Z do desenho, frente em 0), para escolher as faces nela.</summary>
+    public TriangleMesh? Placed { get; init; }
 }
 
 /// <summary>
@@ -115,7 +118,23 @@ public static class LatheRevolution
             warnings.Add($"Não é de revolução entre Z{F(z0)} e Z{F(z1)} (rasgo, furo fora do eixo ou faces planas): o perfil usa o corte que foge desse detalhe.");
         }
 
-        return new LatheRevolutionResult(set with { Warnings = warnings }, null, chosen, chain);
+        return new LatheRevolutionResult(set with { Warnings = warnings }, null, chosen, chain) { Placed = Place(mesh, frame, zMax) };
+    }
+
+    /// <summary>Gira a malha para o eixo do torno (sem espelhar, mesmo virada) e leva a frente ao Z0.</summary>
+    private static TriangleMesh Place(TriangleMesh mesh, Frame frame, double zMax)
+    {
+        Point3 To(Point3 p)
+        {
+            (double u, double v) = frame.Radial(p);
+            return Scene.SceneMeshes.LatheToWorld(new Point3(u, frame.Flip ? -v : v, frame.Axial(p) - zMax));
+        }
+
+        return new TriangleMesh(Enumerable.Range(0, mesh.TriangleCount).Select(i =>
+        {
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(i);
+            return (To(a), To(b), To(c));
+        }));
     }
 
     /// <summary>Eixo com as facetas mais "de revolução" (normal no plano do eixo).</summary>

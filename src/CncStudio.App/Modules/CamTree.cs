@@ -126,4 +126,17 @@ public sealed class CamGeoRow : DockPanel
         _used.IsVisible = usedBy is not null;
         _op.Text = "op. " + usedBy?.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    /// <summary>No torno a etiqueta diz todas as operações que usam a geometria; <paramref name="notTurned"/> = fora do giro (violeta).</summary>
+    public void Show(bool chosen, bool hovered, bool used, IReadOnlyList<int> operations, bool notTurned)
+    {
+        Show(chosen, hovered, used ? operations[0] : null);
+        if (notTurned && !chosen && !hovered)
+        {
+            _swatch.Background = CamColors.NotTurnedBrush;
+        }
+
+        _used.IsVisible = operations.Count > 0;
+        _op.Text = "op. " + string.Join(", ", operations);
+    }
 }
