@@ -81,6 +81,13 @@ public partial class GraphicsPanel : UserControl
             Gl.RequestNextFrameRendering();
         };
         Gl.ShowPath = PathCheck.IsChecked == true;
+        PathFollowRadio.IsCheckedChanged += (_, _) => // SIM-FLUIDA-01
+        {
+            View.PathFollowsTool = Gl.PathFollowsTool = PathFollowRadio.IsChecked == true;
+            View.Redraw();
+            Gl.RequestNextFrameRendering();
+            OptionsChanged?.Invoke(this, EventArgs.Empty);
+        };
         LightBgCheck.IsCheckedChanged += (_, _) => ApplyGlBackground();
         ToolCheck.IsCheckedChanged += (_, _) => { View.ShowTool = Gl.ShowTool = ToolCheck.IsChecked == true; View.Redraw(); Gl.RequestNextFrameRendering(); };
         SectionCheck.IsCheckedChanged += (_, _) =>
@@ -181,7 +188,14 @@ public partial class GraphicsPanel : UserControl
 
     public event EventHandler? ToolSettingsRequested;
 
-    /// <summary>DESK-3D-01: "Cores fortes" ou "HD" mudou (a janela guarda no config.json).</summary>
+    /// <summary>SIM-FLUIDA-01: trajetória "Acompanhando a usinagem" (false = "Completa").</summary>
+    public bool PathFollowsTool
+    {
+        get => PathFollowRadio.IsChecked == true;
+        set => (value ? PathFollowRadio : PathFullRadio).IsChecked = true;
+    }
+
+    /// <summary>DESK-3D-01: "Cores fortes", "HD" ou o tipo de trajetória mudou (a janela guarda no config.json).</summary>
     public event EventHandler? OptionsChanged;
 
     /// <summary>DESK-3D-01: cores fortes no modo técnico.</summary>

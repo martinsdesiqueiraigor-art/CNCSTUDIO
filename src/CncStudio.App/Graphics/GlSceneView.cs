@@ -153,6 +153,9 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
 
     public bool ShowRapids { get; set; } = true;
 
+    /// <summary>SIM-FLUIDA-01: trajetória só até onde a simulação chegou (false = inteira).</summary>
+    public bool PathFollowsTool { get; set; }
+
     /// <summary>Mostrar o material (opção "Sólido").</summary>
     public bool ShowSolid { get; set; } = true;
 
@@ -627,7 +630,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             // a entrada fica por cima do rápido que volta pela mesma linha (furação)
             gl.Uniform1f(_uLineLift, lines.Role == SceneRole.EntryPath ? 0.0012f : 0.0006f);
             gl.BindVertexArray(gpu.Vao);
-            gl.DrawArrays(Lines, 0, gpu.Count);
+            bool follows = PathFollowsTool && snapshot.ExecutedMoves >= 0 && lines.Role is SceneRole.FeedPath or SceneRole.RapidPath;
+            gl.DrawArrays(Lines, 0, follows ? lines.SegmentsBefore(snapshot.ExecutedMoves) * 2 : gpu.Count);
             if (onTop)
             {
                 gl.Enable(DepthTest);

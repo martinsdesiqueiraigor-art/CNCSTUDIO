@@ -11,13 +11,45 @@ namespace CncStudio.Core.Scene;
 public sealed record SceneObjectState(string Id, SceneRole Role, SolidMesh Mesh, int Version, Point3 Offset, bool Visible);
 
 /// <summary>Linhas de um papel num instante: pares de pontos (6 floats por segmento) e cor RGB.</summary>
-public sealed record SceneLinesState(SceneRole Role, float[] Positions, uint Color);
+public sealed record SceneLinesState(SceneRole Role, float[] Positions, uint Color)
+{
+    /// <summary>SIM-FLUIDA-01: movimento de cada segmento, em ordem crescente (null = linhas sem movimento de origem).</summary>
+    public int[]? Moves { get; init; }
+
+    /// <summary>Segmentos dos movimentos já feitos (os anteriores a "executedMoves"); sem movimento de origem, todos.</summary>
+    public int SegmentsBefore(int executedMoves)
+    {
+        if (Moves is not { } moves)
+        {
+            return Positions.Length / 6;
+        }
+
+        int low = 0, high = moves.Length;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (moves[middle] < executedMoves)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+}
 
 /// <summary>Foto da cena para desenhar em outra thread.</summary>
 public sealed record SceneSnapshot(IReadOnlyList<SceneObjectState> Objects, IReadOnlyList<SceneLinesState> Lines, Bounds3 Bounds, ScenePalette Palette)
 {
     /// <summary>Cena do torno (muda o ângulo da vista isométrica).</summary>
     public bool IsLathe { get; init; }
+
+    /// <summary>SIM-FLUIDA-01: movimentos já feitos na simulação (a trajetória "acompanhando a usinagem" para aqui); -1 = sem simulação.</summary>
+    public int ExecutedMoves { get; init; } = -1;
 
     /// <summary>Gira a peça (material, fixações e percurso) para a posição atual da mesa; a ferramenta não gira. Identidade sem eixo rotativo.</summary>
     public float[] PartMatrix { get; init; } = SimulationScene.IdentityMatrix;
@@ -392,11 +424,12 @@ public sealed class SimulationScene
     /// </summary>
     public SceneSnapshot Snapshot() => new(
         [.. _objects.Select(o => new SceneObjectState(o.Id, o.Role, o.Mesh, o.Version, o.Offset, o.Visible))],
-        [.. _lines.Select(l => new SceneLinesState(l.Role, l.PositionArray, _palette.Of(l.Role)))],
+        [.. _lines.Select(l => new SceneLinesState(l.Role, l.PositionArray, _palette.Of(l.Role)) { Moves = l.MoveArray })],
         Bounds,
         _palette)
     {
         IsLathe = IsLathe,
+        ExecutedMoves = _currentMove,
         PartMatrix = PartMatrix,
         MaterialOpacity = TransparentMaterial ? TransparentOpacity : 1f,
     };

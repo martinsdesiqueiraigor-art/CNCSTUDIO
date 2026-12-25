@@ -94,6 +94,9 @@ public sealed class GraphicsView : ZoomPanControl
     public bool HalfSection { get; set; }
     public bool ShowTool { get; set; } = true;
 
+    /// <summary>SIM-FLUIDA-01: trajetória só até onde a simulação chegou (false = o que falta aparece apagado).</summary>
+    public bool PathFollowsTool { get; set; }
+
     public GraphicsViewKind View
     {
         get => _view;
@@ -259,7 +262,7 @@ public sealed class GraphicsView : ZoomPanControl
             bool stepping = _limit.HasValue;
             for (int i = ShowRapids ? 0 : 1; i < 4; i++)
             {
-                if (_fullGeometry[i] is { } full)
+                if (_fullGeometry[i] is { } full && !(stepping && PathFollowsTool))
                 {
                     full.Transform = transform;
                     context.DrawGeometry(null, stepping ? GhostPen : MotionPens[i], full);

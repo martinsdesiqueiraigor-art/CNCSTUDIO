@@ -115,7 +115,13 @@
           <Flyout Placement="BottomEdgeAlignedLeft">
             <StackPanel Spacing="2" MinWidth="210">
               <CheckBox x:Name="PathCheck" Content="Trajetória" IsChecked="True"
-                        ToolTip.Tip="Trajetória inteira no 2D e no 3D" />
+                        ToolTip.Tip="Trajetória no 2D e no 3D" />
+              <RadioButton x:Name="PathFullRadio" Content="Completa" GroupName="PathExtent" IsChecked="True" Margin="20,0,0,0"
+                           IsEnabled="{Binding #PathCheck.IsChecked}"
+                           ToolTip.Tip="O programa inteiro, do começo ao fim" />
+              <RadioButton x:Name="PathFollowRadio" Content="Acompanhando a usinagem" GroupName="PathExtent" Margin="20,0,0,0"
+                           IsEnabled="{Binding #PathCheck.IsChecked}"
+                           ToolTip.Tip="Só o que a ferramenta já percorreu" />
               <CheckBox x:Name="RapidsCheck" Content="Rápidos (G00)" IsChecked="True"
                         ToolTip.Tip="Mostrar os avanços rápidos junto da trajetória" />
               <CheckBox x:Name="ToolCheck" Content="Ferramenta" IsChecked="True" />

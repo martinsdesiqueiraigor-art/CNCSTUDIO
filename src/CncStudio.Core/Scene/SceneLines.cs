@@ -34,6 +34,11 @@ public sealed class SceneLines
     /// <summary>As posições num vetor (feito uma vez; as linhas não mudam depois de montadas).</summary>
     public float[] PositionArray => _array ??= [.. _positions];
 
+    private int[]? _moveArray;
+
+    /// <summary><see cref="MoveOfSegment"/> num vetor (feito uma vez, como <see cref="PositionArray"/>).</summary>
+    public int[] MoveArray => _moveArray ??= [.. _moves];
+
     internal void Add(Point3 a, Point3 b, int move)
     {
         _positions.Add((float)a.X);
