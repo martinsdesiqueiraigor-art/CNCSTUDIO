@@ -405,7 +405,7 @@ public static class SurfaceRest
             _columns = (int)Math.Ceiling(width / _step) + 4;
             _rows = (int)Math.Ceiling(length / _step) + 4;
             _height = new double[_columns * _rows];
-            Each(_rows, cancel, row =>
+            Cores.Each(_rows, row =>
             {
                 for (int column = 0; column < _columns; column++)
                 {
@@ -413,7 +413,7 @@ public static class SurfaceRest
                     Point2 p = At(k);
                     _height[k] = Reaches(p) ? Height(p) : double.NaN;
                 }
-            });
+            }, cancel);
             Any = _height.Any(h => !double.IsNaN(h));
         }
 
@@ -521,14 +521,14 @@ public static class SurfaceRest
         public bool[] Mask(double level)
         {
             var mask = new bool[_height.Length];
-            Each(_rows, _cancel, row =>
+            Cores.Each(_rows, row =>
             {
                 for (int column = 0; column < _columns; column++)
                 {
                     int k = (row * _columns) + column;
                     mask[k] = !double.IsNaN(_height[k]) && Gains(At(k), Math.Max(_height[k], level));
                 }
-            });
+            }, _cancel);
             return mask;
         }
 
@@ -728,11 +728,11 @@ public static class SurfaceRest
 
             int[] edges = [.. next.Keys];
             var points = new Point2[edges.Length];
-            Each(edges.Length, _cancel, i =>
+            Cores.Each(edges.Length, i =>
             {
                 int a = edges[i] / 2, b = edges[i] % 2 == 0 ? a + 1 : a + _columns;
                 points[i] = inside(a) ? cross(a, b) : cross(b, a);
-            });
+            }, _cancel);
             var at = new Dictionary<int, Point2>(edges.Length);
             for (int i = 0; i < edges.Length; i++)
             {
@@ -771,22 +771,6 @@ public static class SurfaceRest
             }
 
             return loops;
-        }
-    }
-
-    /// <summary>Em paralelo; na web (um fio só), em ordem. O resultado é o mesmo.</summary>
-    private static void Each(int count, CancellationToken cancel, Action<int> body)
-    {
-        if (!OperatingSystem.IsBrowser())
-        {
-            Parallel.For(0, count, new ParallelOptions { CancellationToken = cancel }, body);
-            return;
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            cancel.ThrowIfCancellationRequested();
-            body(i);
         }
     }
 

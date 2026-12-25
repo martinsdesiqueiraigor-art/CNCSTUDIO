@@ -104,7 +104,7 @@ public static class SurfaceRoughing
 
         var ys = new double[lines];
         var height = new double[lines][];
-        for (int line = 0; line < lines; line++)
+        Cores.Each(lines, line =>
         {
             ys[line] = lines == 1 ? y0b : y0b + ((y1b - y0b) * line / (lines - 1));
             height[line] = new double[samples];
@@ -119,7 +119,7 @@ public static class SurfaceRoughing
                 double? z = cutter.TipHeight(xs[i], ys[line]);
                 height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
             }
-        }
+        });
 
         var moves = new List<ToolMove>();
         bool first = true;
