@@ -231,6 +231,9 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// </summary>
     public double? LeftoverMin { get; set; }
 
+    /// <summary>ASSIST-FRESA-02: nome do material da peça, escolhido no Assist. Null = não definido. Só registro: não entra no G-code.</summary>
+    public string? Material { get; set; }
+
     /// <summary>Troca o bruto: bloco absoluto ou formato novo (o outro fica vazio, para haver uma fonte só).</summary>
     public void SetStock(JobStock? absolute, JobStockShape? shape)
     {
@@ -267,7 +270,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
-            NewOpValues = NewOpValues,
+            Material = Material, NewOpValues = NewOpValues,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);

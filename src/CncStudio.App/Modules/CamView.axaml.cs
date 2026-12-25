@@ -93,6 +93,9 @@ public partial class CamView : UserControl
     /// <summary>Escreve a fixação no Trabalho fresa se ela está vazia.</summary>
     public void SetJobFixtureIfEmpty(JobFixture fixture) => JobPanel.SetFixtureIfEmpty(fixture);
 
+    /// <summary>Passa ao Trabalho fresa o material e a espessura informados no Assist.</summary>
+    public void FillJobFromPlan(string? material, double thickness) => JobPanel.FillFromPlan(material, thickness);
+
     /// <summary>Põe as operações sugeridas no Trabalho de fresa e mostra essa aba.</summary>
     public void ApplyPlan(IEnumerable<CamOperationSpec> operations)
     {

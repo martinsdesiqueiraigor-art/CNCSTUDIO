@@ -246,6 +246,7 @@ public partial class MainWindow
         Assist.PlanFixture = () => Cam.JobFixtureInfo;
         Assist.PlanStock = () => Cam.JobStockSolid;
         Assist.SetPlanFixture = Cam.SetJobFixtureIfEmpty;
+        Assist.SetPlanStock = Cam.FillJobFromPlan;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
         // ASSIST-BANCO-01: o mesmo armário ativo da fresa que o CAM usa
         Assist.PlanCabinet = () => ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId);

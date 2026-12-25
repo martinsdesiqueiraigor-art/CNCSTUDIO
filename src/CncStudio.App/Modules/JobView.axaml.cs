@@ -585,6 +585,7 @@ public partial class JobView : UserControl
         SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
         _job.LeftoverMin = j.LeftoverMin;
+        _job.Material = j.Material;
         _job.NewOpValues = j.NewOpValues;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
         _job.PartStep = j.PartStep;
@@ -623,6 +624,13 @@ public partial class JobView : UserControl
             _job.Fixture = fixture;
             Refresh(keep: true);
         }
+    }
+
+    /// <summary>ASSIST-FRESA-02: material e espessura informados no Assist entram no Trabalho; o bruto já definido fica como está.</summary>
+    public void FillFromPlan(string? material, double thickness)
+    {
+        CamJobStock.FillFromPlan(_job, material, thickness);
+        Refresh(keep: true);
     }
 
     /// <summary>Bruto resolvido, para o Assist conferir a morsa; null = não definido ou incompleto.</summary>

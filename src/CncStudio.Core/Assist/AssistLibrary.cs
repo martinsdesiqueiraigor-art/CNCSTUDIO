@@ -47,6 +47,15 @@ public sealed record MaterialEntry(string Name, MaterialGroup Group, double Surf
     /// <summary>ASSIST-TORNO-01: dados de torno (vazios até o usuário preencher).</summary>
     public TurningData Turning { get; init; } = new();
 
+    /// <summary>
+    /// ASSIST-FRESA-02: maior avanço por dente que o plano usa, em parte do Ø da fresa. O valor do material é um só para todos os
+    /// diâmetros e quebraria fresa fina; as tabelas de metal duro em alumínio ficam perto de 0,8% do Ø (Ø3 a Ø12).
+    /// </summary>
+    public const double MaxToothFeedByDiameter = 0.008;
+
+    /// <summary>Avanço por dente (mm) para a fresa: o do material, sem passar de <see cref="MaxToothFeedByDiameter"/> do Ø.</summary>
+    public double ToothFeed(double diameter) => Math.Min(FeedPerTooth, diameter * MaxToothFeedByDiameter);
+
     /// <summary>Rotação (rpm) e avanço (mm/min) para uma fresa de diâmetro <paramref name="diameter"/> com <paramref name="teeth"/> dentes. Null se os dados não servem.</summary>
     public (double Rpm, double Feed)? SuggestMill(double diameter, int teeth)
     {

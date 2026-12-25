@@ -155,6 +155,12 @@ public sealed partial class AssistView
                     SetPlanFixture?.Invoke(fixture);
                 }
 
+                // ASSIST-FRESA-02: o material e a espessura já digitados aqui passam para o Trabalho
+                if (BuildPlanInput().Input is { } known)
+                {
+                    SetPlanStock?.Invoke(known.Material?.Name, known.Thickness);
+                }
+
                 if (_useStep && PlanStepDrawing?.Invoke() is { } stepDrawing)
                 {
                     ApplyStepPlan!(stepDrawing.Contours, review.Operations!);
@@ -304,13 +310,20 @@ public sealed partial class AssistView
             }
 
             List<string> rest = missing.Except(badT).ToList();
+            IReadOnlyList<string> leftOut = QuoteProgram.PartsLeftOut(plan, _useStep ? PlanStepDrawing?.Invoke() : null, contourOmitted: false);
             if (missing.Count == 0 || rest.Count > 0)
             {
                 _planMissing.Children.Add(new TextBlock
                 {
-                    Text = missing.Count == 0 ? "✓ Nada falta: pode aplicar ao Trabalho" : $"O que falta para aplicar ({rest.Count})",
-                    FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status(missing.Count == 0 ? "ok" : "pending").Fg,
+                    Text = missing.Count == 0 ? leftOut.Count == 0 ? "✓ Nada falta: pode aplicar ao Trabalho" : "Pode aplicar, mas há parte da peça sem usinagem no plano" : $"O que falta para aplicar ({rest.Count})",
+                    FontWeight = FontWeight.SemiBold, Foreground = UiKit.Status(missing.Count == 0 && leftOut.Count == 0 ? "ok" : "pending").Fg,
                 });
+            }
+
+            // ASSIST-FRESA-02: o que o plano não usina aparece aqui também, não só na sugestão
+            foreach (string part in leftOut)
+            {
+                _planMissing.Children.Add(UiKit.StatusNote("Fora do plano: " + part, "pending"));
             }
 
             const string depth = "Profundidade: ";
@@ -600,7 +613,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
+        return (new PlanInput(drawing.contours, thick, material, PlanCabinet?.Invoke()?.Tools ?? [], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
     }
 
     private void LoadPlan()

@@ -29,6 +29,12 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     public IReadOnlyDictionary<int, GeoSource>? Pockets { get; init; }
 
     /// <summary>
+    /// ASSIST-FRESA-02: caixa do bruto no Trabalho (ou a que o Assist vai criar). O degrau é cortado até o fim do bruto. Null = testa com
+    /// a caixa da peça; o CAM só gera o degrau com o bruto definido.
+    /// </summary>
+    public JobStock? Stock { get; init; }
+
+    /// <summary>
     /// Operações que o Trabalho fresa já tem: dizem quais T do magazine estão ocupados (<see cref="PlanMagazine"/>). Não entram no registro
     /// do plano: mudar o trabalho não descarta a sugestão, e o T é conferido de novo na hora de aplicar.
     /// </summary>
@@ -151,7 +157,11 @@ public static class AssistPlanner
         }
 
         // A-03: desenho ambíguo ou com defeito é recusado com o motivo, em vez de o plano adivinhar qual contorno é a peça
-        ContourFindings findings = ContourAudit.Check(input.Contours);
+        // ASSIST-FRESA-02: degraus do STEP (bolsão aberto). O contorno deles pode repetir o da peça: não entra na leitura do desenho
+        List<int> stepFloors = [.. (input.Pockets ?? new Dictionary<int, GeoSource>()).Where(p => p.Value.Border == PocketBorder.Open && p.Key < input.Contours.Count).Select(p => p.Key)];
+        HashSet<int> ofSteps = [.. stepFloors.SelectMany(i => input.Pockets![i].Owned).Concat(stepFloors)];
+        closed = [.. input.Contours.Where((c, i) => c.IsClosed && !ofSteps.Contains(i))];
+        ContourFindings findings = ContourAudit.Check([.. input.Contours.Where((_, i) => !ofSteps.Contains(i))]);
         if (findings.Errors.Count > 0)
         {
             return new PlanResult(ops, [.. findings.Errors, "Nenhuma operação foi sugerida."]);
@@ -216,6 +226,10 @@ public static class AssistPlanner
                 tool = create() with { Number = PlanMagazine.Suggest(input.JobOperations, [.. used.Values.Select(u => u.Number)], t.Number), F = t.Number };
                 used[t.Number] = tool;
                 notes.Add(note);
+                if (t.Type == BankToolType.EndMill && material.ToothFeed(t.Diameter!.Value) < material.FeedPerTooth - 1e-9)
+                {
+                    notes.Add($"Avanço de {NameOf(t)}: {material.ToothFeed(t.Diameter.Value).ToString("0.###", Br)} mm por dente, no lugar dos {material.FeedPerTooth.ToString("0.###", Br)} do material. O Assist limita a {N(MaterialEntry.MaxToothFeedByDiameter * 100)}% do Ø. Confira no catálogo da ferramenta.");
+                }
             }
 
             return tool;
@@ -223,7 +237,8 @@ public static class AssistPlanner
 
         CamTool MillTool(BankTool t)
         {
-            (double rpm, double feed) = material.SuggestMill(t.Diameter!.Value, t.Flutes!.Value)!.Value;
+            double rpm = material.SuggestMill(t.Diameter!.Value, t.Flutes!.Value)!.Value.Rpm;
+            double feed = Math.Round(rpm * material.ToothFeed(t.Diameter.Value) * t.Flutes.Value);
             return new CamTool(0, t.Diameter.Value, rpm, feed, Math.Round(feed * 0.4), t.Name ?? "");
         }
 
@@ -316,7 +331,113 @@ public static class AssistPlanner
             }
         }
 
+        // 0. Degraus, do mais raso ao mais fundo: a maior fresa que o CAM aceita, entrando por fora do bruto
+        JobStock box = input.Stock ?? BoxOf(outer, input.Thickness);
+        int stepNo = 0;
+        foreach (int i in stepFloors.OrderBy(i => DepthOf(input.Contours[i], 0)))
+        {
+            stepNo++;
+            string label = stepFloors.Count > 1 ? $"{StepLabel} {stepNo}" : StepLabel;
+            double depth = DepthOf(input.Contours[i], 0);
+            GeoSource source = input.Pockets![i];
+            // a parede do degrau é aberta em volta: fresa de corte curto serve se o balanço passa da altura, descendo em passes
+            bool ReachesStep(BankTool t) => Reaches(t, depth) || t.StickOut >= depth;
+            string? why = null;
+            CamOperationSpec? made = null;
+            foreach (BankTool t in mills.Where(ReachesStep).OrderBy(t => IsSlender(t, depth)).ThenByDescending(t => t.Diameter).ThenBy(t => t.Number))
+            {
+                CamTool tool = MillTool(t);
+                CamLevels levels = LevelsFor(depth, tool);
+                levels = levels with { StepDown = Math.Min(levels.StepDown, t.CuttingLength!.Value) };
+                var spec = new CamOperationSpec(JobOpKind.Pocket, tool with { Number = 1 }, levels)
+                {
+                    ContourIndex = i, Islands = true, Geometry = source, Label = label, PocketParams = new PocketParams(60, 0.1, Math.Min(2, tool.Radius)),
+                };
+                OperationResult r = BuildOpen(input, box, spec);
+                if (!r.Ok && AroundStep(input, box, source, tool, levels) is { } around)
+                {
+                    // degrau estreito: a fresa cobre a largura toda numa volta por fora da parede
+                    spec = around with { Label = label };
+                    r = BuildOpen(input, box, spec);
+                }
+
+                if (r.Ok)
+                {
+                    made = spec with { Tool = Use(t, () => tool, $"Fresa {NameOf(t)} Ø{N(t.Diameter!.Value)}: a maior do armário que faz o degrau. Critério só de geometria: não avalia material, potência nem rigidez.") };
+                    if (IsSlender(t, depth))
+                    {
+                        notes.Add(SlenderNote(t, depth));
+                    }
+
+                    if (!Reaches(t, depth))
+                    {
+                        notes.Add($"{NameOf(t)} corta {N(t.CuttingLength!.Value)} mm e o {label.ToLower(Br)} tem {N(depth)} mm: desce em passes. Confira se o corpo da ferramenta não encosta na parede; o CAM também avisa.");
+                    }
+
+                    break;
+                }
+
+                why = r.Error ?? why;
+            }
+
+            if (made is not null)
+            {
+                ops.Add(made);
+            }
+            else
+            {
+                leftOut.Add(mills.Count == 0 ? $"{label}, sem ferramenta. Cadastre uma fresa de topo no armário e sugira de novo."
+                    : why is null ? $"{label}: {ShortBy(mills, depth, "uma fresa de topo")}"
+                    : $"{label}: nenhuma fresa de topo do armário serve ({why.TrimEnd('.')}).");
+            }
+        }
+
+        if (stepFloors.Count > 0 && input.Stock is null)
+        {
+            notes.Add("O degrau vai até o fim do bruto: defina o bruto no Trabalho para o CAM gerar.");
+        }
+
         Drill(holes.Except(holesInPockets));
+
+        // ASSIST-FRESA-02 (Igor, 25/12): furo grande sai com a maior broca perto do Ø e depois a fresa interpola. A broca precisa ter pelo
+        // menos metade do furo, deixar material na parede e abrir espaço para a fresa descer sem cortar com o centro
+        List<CamOperationSpec>? DrillThenMill(Contour c, double depth, IReadOnlyList<BankTool> reaching, CamOperationSpec pocket)
+        {
+            double size = HoleSize(c);
+            bool through = IsThrough(depth, input);
+            double solid = depth - StartDepth(ops, ops.Count, input, c);
+            foreach (BankTool d in input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter >= size / 2 && t.Diameter <= size - (2 * HoleWallStock) + 1e-9
+                && MissingData(t).Count == 0 && Reaches(t, through ? solid + TipOf(t) : solid)).OrderByDescending(t => t.Diameter).ThenBy(t => t.Number))
+            {
+                foreach (BankTool m in Fitting(reaching, d.Diameter!.Value))
+                {
+                    CamTool tool = MillTool(m);
+                    CamLevels levels = LevelsFor(depth, tool);
+                    var p = new PocketParams(60, 0.1, Math.Min(2, tool.Radius)) { Entry = PocketEntry.PreDrill };
+                    (double x0, double y0, double x1, double y1) = c.BoundsXY();
+                    if (!CamOperations.Pocket(c, tool, levels, p with { PreDrillPoint = new Point2((x0 + x1) / 2, (y0 + y1) / 2) }).Ok)
+                    {
+                        continue;
+                    }
+
+                    CamTool drill = Use(d, () => DrillTool(d), $"Furo Ø{N(size)}: {NameOf(d)} Ø{N(d.Diameter.Value)} abre o furo (a maior do armário que deixa material na parede) e a fresa termina no diâmetro.");
+                    tool = Use(m, () => tool, $"Fresa {NameOf(m)} Ø{N(m.Diameter!.Value)}: a maior do armário que desce dentro do furo de Ø{N(d.Diameter.Value)}. Critério só de geometria: não avalia material, balanço nem rigidez.");
+                    double peck = depth > 3 * d.Diameter.Value ? Math.Round(d.Diameter.Value, 1) : 0;
+                    anyThrough |= through;
+                    return
+                    [
+                        new CamOperationSpec(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depth, 5))
+                        {
+                            Drill = new DrillSpec(peck > 0 ? DrillCycleKind.Peck : DrillCycleKind.Drill, peck, 0) { TipAngle = d.TipAngle!.Value }, ContourIndex = all.IndexOf(c), Label = $"Furo Ø{N(size)}: broca Ø{N(d.Diameter.Value)}",
+                        },
+                        pocket with { Tool = tool, Levels = levels, PocketParams = p, Label = $"Furo Ø{N(size)}: interpolar" },
+                    ];
+                }
+            }
+
+            notes.Add($"Furo Ø{N(size)}: sem broca no armário para abrir antes (Ø{N(size / 2)} a Ø{N(size - (2 * HoleWallStock))}, com fresa que desça dentro dela). A fresa entra no material cheio.");
+            return null;
+        }
 
         // 2. Bolsões (testa da maior ferramenta para a menor até o CAM aceitar)
         int pocketNo = 0;
@@ -334,8 +455,17 @@ public static class AssistPlanner
                 ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = $"Bolsão {pocketNo}",
             };
             string? failure = null;
-            List<BankTool> reaching = mills.Where(t => Reaches(t, depthPocket)).ToList();
-            foreach (BankTool t in Fitting(reaching, limit))
+            List<BankTool> reachingAll = mills.Where(t => Reaches(t, depthPocket)).ToList();
+            List<BankTool> reaching = reachingAll.Where(t => !IsSlender(t, depthPocket)).ToList();
+            if (IsCircle(c) && islands.Count == 0 && DrillThenMill(c, depthPocket, reaching, baseSpec) is { } hole)
+            {
+                ops.AddRange(hole);
+                continue;
+            }
+
+            void Rings(List<BankTool> some)
+            {
+            foreach (BankTool t in Fitting(some, limit))
             {
                 CamTool tool = MillTool(t);
                 CamLevels levels = LevelsFor(depthPocket, tool);
@@ -350,6 +480,9 @@ public static class AssistPlanner
 
                 failure = r.Error ?? failure;
             }
+            }
+
+            Rings(reaching);
 
             // ASSIST-STEP-01: os anéis não couberam (canto pequeno ou canal): desbaste adaptativo, com o resto numa fresa menor se precisar
             if (chosen.Count == 0)
@@ -367,6 +500,16 @@ public static class AssistPlanner
                         + string.Join("; depois ", steps.Select(s => $"F{s.Tool.Number} {(s.Params.Rest ? "limpa só o resto" : "desbasta")} com largura de corte {N(s.Params.OptimalLoad)} mm"))
                         + $". Largura sugerida: {N(PlanPocket.LoadFactor * 100)}% do Ø, entrada em hélice. Confira no Trabalho e simule."
                         + (steps.Any(s => s.Params.Rest) ? " O resto precisa do bruto definido no Trabalho." : ""));
+                }
+            }
+
+            // ASSIST-FRESA-02: fresa fina e comprida só quando nenhuma outra faz, e com aviso
+            if (chosen.Count == 0 && reachingAll.Count > reaching.Count)
+            {
+                Rings(reachingAll.Except(reaching).ToList());
+                if (chosen.Count > 0)
+                {
+                    notes.Add(SlenderNote(mills.First(t => t.Number == chosen[0].Tool.F), depthPocket));
                 }
             }
 
@@ -398,11 +541,14 @@ public static class AssistPlanner
         bool outerOk = false;
         const double contourLimit = 12;
         List<BankTool> longMills = mills.Where(t => Reaches(t, input.Thickness)).ToList();
-        List<BankTool> contourMills = Fitting(longMills, contourLimit).ToList();
-        if (contourMills.Count == 0 && longMills.OrderBy(t => t.Diameter).ThenBy(t => t.Number).FirstOrDefault() is { } smallest)
+        // até Ø12, a maior; sem ela, a menor acima disso; fresa fina e comprida por último (ASSIST-FRESA-02)
+        List<BankTool> contourMills = Fitting(longMills.Where(t => !IsSlender(t, input.Thickness)), contourLimit).ToList();
+        if (contourMills.Count == 0 && longMills.Where(t => !IsSlender(t, input.Thickness)).OrderBy(t => t.Diameter).ThenBy(t => t.Number).FirstOrDefault() is { } smallest)
         {
             contourMills.Add(smallest);
         }
+
+        contourMills.AddRange(Fitting(longMills.Where(t => IsSlender(t, input.Thickness)), contourLimit));
 
         foreach (BankTool t in contourMills)
         {
@@ -413,6 +559,11 @@ public static class AssistPlanner
             {
                 tool = Use(t, () => tool, MillNote(t, contourLimit));
                 ops.Add(new CamOperationSpec(JobOpKind.Contour, tool, levels) { ContourIndex = input.Contours.ToList().IndexOf(outer), ContourParams = p, Label = "Contorno da peça" });
+                if (IsSlender(t, input.Thickness))
+                {
+                    notes.Add(SlenderNote(t, input.Thickness));
+                }
+
                 outerOk = true;
                 break;
             }
@@ -443,6 +594,66 @@ public static class AssistPlanner
         }
 
         return new PlanResult(ops, notes) { LeftOut = leftOut };
+    }
+
+    /// <summary>Nome das operações de degrau (com número quando há mais de um).</summary>
+    public const string StepLabel = "Degrau";
+
+    /// <summary>A operação é de degrau: pode ser contorno por fora, mas não é o contorno que solta a peça.</summary>
+    internal static bool IsStep(CamOperationSpec o) => o.Label.StartsWith(StepLabel, StringComparison.Ordinal);
+
+    /// <summary>Acima disto (profundidade ÷ Ø) a fresa é fina e comprida demais: só entra se nenhuma outra faz, com aviso.</summary>
+    public const double SlenderRatio = 5;
+
+    /// <summary>Material (mm por lado) que a broca deixa na parede do furo para a fresa terminar.</summary>
+    public const double HoleWallStock = 0.5;
+
+    private static bool IsSlender(BankTool t, double depth) => depth > (t.Diameter!.Value * SlenderRatio) + 1e-9;
+
+    private static string SlenderNote(BankTool t, double depth) =>
+        $"Atenção: {NameOf(t)} Ø{N(t.Diameter!.Value)} vai trabalhar com {N(depth)} mm de profundidade ({N(depth / t.Diameter.Value)} vezes o Ø) e pode quebrar. Nenhuma fresa maior do armário faz. Cadastre uma e sugira de novo.";
+
+    private static JobStock BoxOf(Contour outer, double thickness)
+    {
+        (double x0, double y0, double x1, double y1) = outer.BoundsXY();
+        return new JobStock(x0, y0, x1 - x0, y1 - y0, thickness);
+    }
+
+    /// <summary>
+    /// Degrau mais estreito que a fresa: contorno por fora da parede, se numa volta ela alcança todo o bruto em volta. Null = não alcança
+    /// ou há mais de uma parede.
+    /// </summary>
+    private static CamOperationSpec? AroundStep(PlanInput input, JobStock stock, GeoSource source, CamTool tool, CamLevels levels)
+    {
+        if (source.Owned.Count != 2)
+        {
+            return null;
+        }
+
+        List<Point2> wall = input.Contours[source.Owned[1]].Sample();
+        double Distance(Point2 p) => Enumerable.Range(0, wall.Count).Min(i =>
+        {
+            Point2 a = wall[i], b = wall[(i + 1) % wall.Count];
+            double dx = b.X - a.X, dy = b.Y - a.Y, length = (dx * dx) + (dy * dy);
+            double k = length > 0 ? Math.Clamp((((p.X - a.X) * dx) + ((p.Y - a.Y) * dy)) / length, 0, 1) : 0;
+            return p.DistanceTo(new Point2(a.X + (k * dx), a.Y + (k * dy)));
+        });
+        Point2[] corners = [new(stock.X, stock.Y), new(stock.X + stock.Width, stock.Y), new(stock.X, stock.Y + stock.Length), new(stock.X + stock.Width, stock.Y + stock.Length)];
+        return corners.Any(c => Distance(c) > tool.Diameter) ? null
+            : new CamOperationSpec(JobOpKind.Contour, tool with { Number = 1 }, levels)
+            {
+                ContourIndex = source.Owned[1],
+                ContourParams = new ContourParams(ContourSide.Outside, Climb: true, ControllerComp: false, Allowance: 0, LeadRadius: Math.Min(3, Math.Max(tool.Radius + 0.5, 1))),
+            };
+    }
+
+    /// <summary>Gera o degrau como o CAM gera: o limite do bolsão aberto é o bruto.</summary>
+    private static OperationResult BuildOpen(PlanInput input, JobStock stock, CamOperationSpec spec)
+    {
+        var job = new CamJob { ProgramNumber = 1, WorkOffset = 54, Zero = JobZero.Legacy, Stock = stock };
+        job.Contours.AddRange(input.Contours);
+        job.Operations.Add(spec);
+        return CamJobBuilder.BuildOne(job, spec, null);
     }
 
     /// <summary>Fresas a tentar, da maior para a menor, só as que cabem no limite; no mesmo Ø, a de menor F.</summary>

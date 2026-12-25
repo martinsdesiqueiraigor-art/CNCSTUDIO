@@ -27,6 +27,13 @@ public sealed partial class AssistView
     /// <summary>Escreve a fixação no Trabalho fresa (só chamado quando ela está vazia).</summary>
     public Action<JobFixture>? SetPlanFixture { get; set; }
 
+    /// <summary>ASSIST-FRESA-02: passa ao Trabalho fresa o material e a espessura do bruto informados aqui.</summary>
+    public Action<string?, double>? SetPlanStock { get; set; }
+
+    /// <summary>Bloco do bruto do Trabalho, com o topo em Z0, para testar o degrau; null = não definido.</summary>
+    private JobStock? PlanStockBox => PlanStock?.Invoke() is { } s && s.MinZ < 0
+        ? new JobStock(s.MinX, s.MinY, s.MaxX - s.MinX, s.MaxY - s.MinY, -s.MinZ) : null;
+
     private ViseEntry? ChosenVise => _viseBox.SelectedItem is string name ? _lib.Vises.FirstOrDefault(v => v.Name == name) : null;
 
     private ViseAxis? ChosenAxis => _viseAxisBox.SelectedIndex switch { 0 => ViseAxis.X, 1 => ViseAxis.Y, _ => null };
