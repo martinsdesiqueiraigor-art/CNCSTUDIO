@@ -149,6 +149,18 @@ public class CamDesbasteVoltas01Tests
         Assert.All(Entradas(op), e => Assert.True(Math.Sqrt((e.X * e.X) + (e.Y * e.Y)) >= 30 + Topo.Radius - 0.6, $"entrou em X{e.X} Y{e.Y}"));
     }
 
+    [Theory]
+    [InlineData(CutterShape.Ball, 0)]
+    [InlineData(CutterShape.BullNose, 1)]
+    public void Esferica_e_toroidal_tambem_saem_sem_entrar_na_peca(CutterShape shape, double corner)
+    {
+        OperationResult r = SurfaceRoughing.Run(Peca, Topo, new CamLevels(20, 5, 0, -10, 2.5), new RoughParams(4) { Loops = new RoughLoops(3) }, shape, corner, null);
+        Assert.True(r.Ok, r.Error);
+        ITipCutter cutter = SurfaceCutters.Create(Peca, shape, Topo.Radius, corner);
+        Assert.All(Cortes(r.Operation!), m => Assert.True(cutter.TipHeight(m.To.X, m.To.Y) is not { } tip || m.To.Z >= tip - 1e-6));
+        Assert.InRange(Entradas(r.Operation!).Count, 1, 150);
+    }
+
     [Fact]
     public void Termina_um_nivel_antes_do_proximo()
     {
