@@ -549,6 +549,12 @@ public static class CamJobJson
                 node["passoSuperficie"] = sf.FollowStepOver;
             }
 
+            // CAM-NIVELZ-01: só com o nível Z escolhido
+            if (sf.ZLevels)
+            {
+                node["nivelZ"] = new JsonObject { ["passoZ"] = sf.ZLevelStep, ["passoLateralMaximo"] = sf.ZLevelStepOver };
+            }
+
             // CAM-RESTO3D-01: o número que liga o resto à operação de origem, nas duas; o resto leva também o mínimo
             if (sf.RestKey is { } key)
             {
@@ -1001,6 +1007,9 @@ public static class CamJobJson
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                     FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
                     FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
+                    ZLevels = sf["nivelZ"] is JsonObject,
+                    ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
+                    ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,
                     RestKey = OptionalInt(sf, "chaveResto", required: false),
                     Rest = sf["resto"] is JsonObject rest ? new Rest3DParams((int)Num(rest, "origem"), Num(rest, "minimo")) : null,
                 },
