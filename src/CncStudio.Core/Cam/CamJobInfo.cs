@@ -177,6 +177,10 @@ public static class CamJobInfo
     public const string Surface3DFloorField = "Sobra no fundo";
     /// <summary>CAM-SUPERF-01: passo lateral da passada que segue a superfície; nasce vazio ao ligar a passada (nada suposto).</summary>
     public const string Surface3DFollowField = "Passo lateral da superfície";
+
+    /// <summary>CAM-NIVELZ-01: os passos do acabamento em nível Z.</summary>
+    public const string ZLevelStepField = "Passo em Z";
+    public const string ZLevelStepOverField = "Passo lateral máximo";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -227,6 +231,9 @@ public static class CamJobInfo
         // CAM-3D-01: sobras só no desbaste; tolerância só no acabamento
         Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.Rest is null,
         Surface3DToleranceField => s.Kind == JobOpKind.Finish3D,
+        // CAM-NIVELZ-01: cada estratégia do acabamento conta só os passos dela
+        ZLevelStepField or ZLevelStepOverField => s.Kind == JobOpKind.Finish3D && s.Surface3D?.ZLevels == true,
+        Surface3DStepOverField when s.Kind == JobOpKind.Finish3D => s.Surface3D?.ZLevels != true,
         Surface3DFollowField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.FollowSurface == true,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)

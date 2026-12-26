@@ -198,6 +198,128 @@ public class CamNivelZ01Tests
         Assert.Contains("Tolerância", SurfaceFinish.ZLevels(Peca, Esferica, levels, new ZLevelParams(1, 1, 0)).Error!, StringComparison.Ordinal);
     }
 
+    // ------------------------------------------------------------- operação no trabalho (F2)
+
+    private const int Acabamento = 2;
+
+    /// <summary>A F2 com o acabamento na calota ainda na varredura em X.</summary>
+    private static CamJob F2(params MeshFace[] faces)
+    {
+        string path = Path.Combine(Path.GetDirectoryName(F1Part.Folder)!, "F2", "F2.casillas-job");
+        CamJob job = CamJobJson.FromJson(File.ReadAllText(path)).Job!;
+        job.PartMesh = Peca;
+        CamOperationSpec s = job.Operations[Acabamento];
+        job.Operations[Acabamento] = s with
+        {
+            ContourIndex = -1,
+            Levels = s.Levels with { BottomZ = faces.Min(f => f.Box.Min.Z) },
+            Geometry = new GeoSource([.. faces.Select(JobGeometry.Of)], LoopFilter.All, []),
+            Surface3D = s.Surface3D! with { StepOver = 1.5, Tolerance = 0.01 },
+        };
+        return job;
+    }
+
+    private static CamJob NivelZ(double step, double over, params MeshFace[] faces)
+    {
+        CamJob job = F2(faces);
+        job.Operations[Acabamento] = Digita(CamSurface3D.WithZLevels(job.Operations[Acabamento], true), step, over);
+        return job;
+    }
+
+    private static CamOperationSpec Digita(CamOperationSpec s, double step, double over) => CamJobInfo.SetMissing(CamJobInfo.SetMissing(
+        s with { Surface3D = s.Surface3D! with { ZLevelStep = step, ZLevelStepOver = over } }, CamJobInfo.ZLevelStepField, false), CamJobInfo.ZLevelStepOverField, false);
+
+    private static string Programa(CamJob job)
+    {
+        JobBuild b = CamJobBuilder.Build(job, null);
+        Assert.True(b.Ok, string.Join("; ", b.Errors));
+        return b.Program;
+    }
+
+    [Fact]
+    public void Nivel_Z_nasce_com_os_passos_vazios_e_apagar_um_deles_para_o_programa()
+    {
+        CamJob job = F2(Calota);
+        CamOperationSpec on = CamSurface3D.WithZLevels(job.Operations[Acabamento], true);
+        Assert.Equal([CamJobInfo.ZLevelStepField, CamJobInfo.ZLevelStepOverField], CamJobInfo.MissingFields(on));
+        job.Operations[Acabamento] = on;
+        Assert.False(CamJobBuilder.Build(job, null).Ok);
+
+        job.Operations[Acabamento] = Digita(on, 1, 1);
+        Programa(job);
+        Assert.Contains(CamJobBuilder.Build(job, null).Items[Acabamento].Result!.Operation!.Warnings, w => w.StartsWith("Nível Z: ", StringComparison.Ordinal));
+        foreach (string field in new[] { CamJobInfo.ZLevelStepField, CamJobInfo.ZLevelStepOverField, CamJobInfo.Surface3DToleranceField })
+        {
+            CamJob empty = NivelZ(1, 1, Calota);
+            empty.Operations[Acabamento] = CamJobInfo.SetMissing(empty.Operations[Acabamento], field, true);
+            Assert.Equal([field], CamJobInfo.MissingFields(empty.Operations[Acabamento]));
+            Assert.False(CamJobBuilder.Build(empty, null).Ok);
+        }
+
+        // o passo da varredura vazio não segura o nível Z, e os do nível Z não seguram a varredura
+        CamOperationSpec other = CamJobInfo.SetMissing(job.Operations[Acabamento], CamJobInfo.Surface3DStepOverField, true);
+        Assert.Empty(CamJobInfo.MissingFields(other));
+        Assert.Equal([CamJobInfo.Surface3DStepOverField], CamJobInfo.MissingFields(CamSurface3D.WithZLevels(other, false)));
+        Assert.Empty(CamJobInfo.MissingFields(CamSurface3D.WithZLevels(on, false)));
+    }
+
+    [Fact]
+    public void Voltar_para_a_varredura_da_o_programa_de_antes()
+    {
+        CamJob job = F2(Calota);
+        string before = Programa(job), file = CamJobJson.ToJson(job);
+        job.Operations[Acabamento] = Digita(CamSurface3D.WithZLevels(job.Operations[Acabamento], true), 1, 1);
+        Assert.NotEqual(before, Programa(job));
+        job.Operations[Acabamento] = CamSurface3D.WithZLevels(job.Operations[Acabamento], false);
+        Assert.Equal(before, Programa(job));
+        Assert.Equal(file, CamJobJson.ToJson(job)); // a estratégia só vai para o arquivo quando é a nova
+        Assert.DoesNotContain("nivelZ", file, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Salvar_e_abrir_da_o_mesmo_programa_em_Fanuc_e_em_Siemens()
+    {
+        CamJob job = NivelZ(1, 0.8, Calota);
+        foreach (CamDialect dialect in new[] { CamDialect.Fanuc, CamDialect.Siemens })
+        {
+            job.Dialect = dialect;
+            CamJob again = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
+            again.PartMesh = Peca;
+            Assert.Equal(job.Operations[Acabamento].Surface3D, again.Operations[Acabamento].Surface3D);
+            Assert.Equal(Programa(job), Programa(again));
+        }
+    }
+
+    [Fact]
+    public void Calota_fica_com_menos_de_10_mm3_de_sobra_e_sem_corte_na_peca()
+    {
+        CamJob job = NivelZ(0.5, 0.5, Calota);
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, F1Part.Bank());
+        CamStockCompare compare = CamStockCompare.Create(timeline, job, Peca, out string? problem)!;
+        Assert.Null(problem);
+        CamLeftoverResult after = CamLeftover.Create(timeline, job, compare).After(Acabamento)!;
+        Assert.InRange(after.GougeVolume, 0, 0.5);
+        // o canto com a parede do rebaixo a esférica não alcança: conta só em cima da calota
+        double radius = ((Calota.Box.Max.X - Calota.Box.Min.X) / 2) - 0.3, volume = 0, top = 0;
+        for (int k = 0; k < after.Heights.Count; k++)
+        {
+            double x = after.OriginX + (((k % after.Columns) + 0.5) * after.CellSize) - Calota.Center.X, y = after.OriginY + (((k / after.Columns) + 0.5) * after.CellSize) - Calota.Center.Y;
+            double r = Math.Sqrt((x * x) + (y * y)), left = after.Heights[k] - after.Floor[k];
+            volume += r <= radius && left > 0 ? left * after.CellSize * after.CellSize : 0;
+            top = r < 5 ? Math.Max(top, left) : top;
+        }
+
+        Assert.InRange(volume, 0.1, 10);
+        Assert.InRange(top, 0, 0.05);
+    }
+
+    [Fact]
+    public void Textos_do_nivel_Z_sao_lembretes_e_a_area_plana_e_para_conferir()
+    {
+        Assert.Equal(CamWarningLevel.Reminder, CamWarnings.Classify("Nível Z: 39 voltas (31 extras nas partes rasas) · 1 descida.", false));
+        Assert.Equal(CamWarningLevel.Check, CamWarnings.Classify("Área plana sem corte no nível Z: 12 mm². Use a Varredura em X nela.", false));
+    }
+
     private static Point2[] Quadro(double x0, double y0, double x1, double y1) => [new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1)];
 
     /// <summary>Chapa plana em Z0 com morros de 8 mm de altura (superfície lisa em malha de 0,5 mm).</summary>

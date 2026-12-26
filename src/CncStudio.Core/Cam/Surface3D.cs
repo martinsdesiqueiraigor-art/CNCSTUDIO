@@ -29,6 +29,15 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     /// <summary>CAM-SUPERF-01: passo lateral dessa passada (mm); só vale com <see cref="FollowSurface"/>. Nasce vazio (nada suposto).</summary>
     public double FollowStepOver { get; init; }
 
+    /// <summary>CAM-NIVELZ-01: no acabamento, voltas em altura fixa em vez da varredura em X. Campo opcional do arquivo; ausente = varredura.</summary>
+    public bool ZLevels { get; init; }
+
+    /// <summary>CAM-NIVELZ-01: a maior descida entre duas voltas (mm); só vale com <see cref="ZLevels"/>. Nasce vazio (nada suposto).</summary>
+    public double ZLevelStep { get; init; }
+
+    /// <summary>CAM-NIVELZ-01: a maior distância em planta entre duas voltas (mm); só vale com <see cref="ZLevels"/>. Nasce vazio.</summary>
+    public double ZLevelStepOver { get; init; }
+
     /// <summary>CAM-RESTO3D-01: a operação corta só a sobra de outra operação 3D; null = operação comum. Campo opcional do arquivo.</summary>
     public Rest3DParams? Rest { get; init; }
 
@@ -74,6 +83,15 @@ public static class CamSurface3D
     {
         CamOperationSpec next = s with { Surface3D = s.Surface3D! with { FollowSurface = on } };
         return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
+    }
+
+    /// <summary>CAM-NIVELZ-01: troca a estratégia do acabamento. No nível Z sem os passos digitados, a operação fica Incompleta; os da varredura ficam guardados.</summary>
+    public static CamOperationSpec WithZLevels(CamOperationSpec s, bool on)
+    {
+        Surface3DParams p = s.Surface3D! with { ZLevels = on };
+        CamOperationSpec next = s with { Surface3D = p };
+        next = on && !(p.ZLevelStep > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.ZLevelStepField, true) : next;
+        return on && !(p.ZLevelStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.ZLevelStepOverField, true) : next;
     }
 
     /// <summary>Forma da ferramenta pelo código do banco; null = não aceita nesta operação (ou não informada).</summary>
@@ -470,5 +488,6 @@ public sealed class CamRest3D
 internal static class CamSurfaceFinishAdapter
 {
     public static OperationResult Run(TriangleMesh mesh, CamOperationSpec s, Surface3DParams p, IReadOnlyList<Point2>? region, IReadOnlyList<bool>? faces) =>
-        SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep), region, faces);
+        p.ZLevels ? SurfaceFinish.ZLevels(mesh, s.Tool, s.Levels, new ZLevelParams(p.ZLevelStep, p.ZLevelStepOver, p.Tolerance), region, faces)
+        : SurfaceFinish.Raster(mesh, s.Tool, s.Levels, new SurfaceParams(p.StepOver, p.Tolerance, CamSurface3D.SampleStep), region, faces);
 }
