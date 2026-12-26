@@ -193,6 +193,9 @@ public static class CamSurface3D
     /// <summary>Começo do texto que diz em quantas faces a operação corta (só explica: é lembrete).</summary>
     public const string FacesWarning = "Faces escolhidas: ";
 
+    /// <summary>Começo do texto com o número de voltas e de descidas do nível Z.</summary>
+    public const string LapsWarning = SurfaceZLevels.Note;
+
     /// <summary>CAM-FACE3D-01: o acabamento 3D corta só nas faces escolhidas da peça (em vez da peça inteira ou de um limite).</summary>
     public static bool FacesOnly(CamOperationSpec s) =>
         s is { Kind: JobOpKind.Finish3D, ContourIndex: < 0, Geometry: { Refs.Count: > 0 } geo } && geo.Refs.All(r => r.Kind == GeoKind.Face);

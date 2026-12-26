@@ -269,6 +269,7 @@ public partial class JobView
         PaintStartChips();
         FillStartSection();
         FillRestResult();
+        FillLapSummary();
         RestStockReady();
         UpdateStockStatus();
         SyncCompareToggle();

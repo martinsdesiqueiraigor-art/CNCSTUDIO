@@ -594,6 +594,20 @@ internal sealed class SurfaceZLevels
             return [([.. spots.Select(s => s.At)], closed)];
         }
 
+        if (closed && spots.TrueForAll(s => s.Ok))
+        {
+            var ring = new List<Point2> { spots[0].At };
+            if (spots.Skip(1).All(s =>
+            {
+                bool fits = GoAround(ring, s.At, z, 0);
+                ring.Add(s.At);
+                return fits;
+            }))
+            {
+                return [(ring, true)];
+            }
+        }
+
         if (closed)
         {
             // começa fora da área, para nenhum trecho ficar partido no começo da lista
@@ -617,7 +631,7 @@ internal sealed class SurfaceZLevels
                         run.Add(Border(spots[i].At, spots[i - 1].At, z));
                     }
                 }
-                else if (Tip((run[^1].X + spots[i].At.X) / 2, (run[^1].Y + spots[i].At.Y) / 2) > z + _p.Tolerance)
+                else if (!GoAround(run, spots[i].At, z, 0))
                 {
                     // a reta entre os dois pontos passaria por um canto da peça
                     found.Add((run, false));
@@ -687,6 +701,50 @@ internal sealed class SurfaceZLevels
         {
             spots[^1] = spots[0];
         }
+    }
+
+    /// <summary>
+    /// Onde a reta até <paramref name="to"/> entraria na peça, põe na volta pontos afastados dela (para a esquerda, o lado de fora);
+    /// false se não acha lugar perto.
+    /// </summary>
+    private bool GoAround(List<Point2> run, Point2 to, double z, int depth)
+    {
+        Point2 from = run[^1];
+        double x = (from.X + to.X) / 2, y = (from.Y + to.Y) / 2, length = Apart(from, to);
+        if (Tip(x, y) <= z + _p.Tolerance)
+        {
+            return true;
+        }
+
+        if (depth > 4 || length < 1e-3)
+        {
+            return false;
+        }
+
+        double nx = (from.Y - to.Y) / length, ny = (to.X - from.X) / length, inside = 0, free = length / 64;
+        while (Tip(x + (nx * free), y + (ny * free)) > z)
+        {
+            (inside, free) = (free, free * 2);
+            if (free > length)
+            {
+                return false;
+            }
+        }
+
+        while (free - inside > 1e-4)
+        {
+            double middle = (inside + free) / 2;
+            (inside, free) = Tip(x + (nx * middle), y + (ny * middle)) > z ? (middle, free) : (inside, middle);
+        }
+
+        var at = new Point2(x + (nx * free), y + (ny * free));
+        if (_allowed(at.X, at.Y) is null || !GoAround(run, at, z, depth + 1))
+        {
+            return false;
+        }
+
+        run.Add(at);
+        return GoAround(run, to, z, depth + 1);
     }
 
     private Point2 Border(Point2 inside, Point2 outside, double z)

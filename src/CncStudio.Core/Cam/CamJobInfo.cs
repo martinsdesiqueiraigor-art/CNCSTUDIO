@@ -38,7 +38,7 @@ public static class CamJobInfo
         JobOpKind.Chamfer => "Chanfro",
         JobOpKind.WrapText => "Texto no cilindro",
         JobOpKind.Rough3D => s.Surface3D is { Rest: not null } ? "Resto 3D" : "Desbaste 3D por níveis",
-        JobOpKind.Finish3D => "Acabamento 3D por varredura",
+        JobOpKind.Finish3D => s.Surface3D is { ZLevels: true } ? "Acabamento 3D em nível Z" : "Acabamento 3D por varredura",
         _ => s.Kind.ToString(),
     };
 

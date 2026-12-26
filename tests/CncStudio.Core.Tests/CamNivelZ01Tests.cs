@@ -94,6 +94,15 @@ public class CamNivelZ01Tests
     }
 
     [Fact]
+    public void Tolerancia_fina_nao_parte_as_voltas()
+    {
+        CamOperation op = Percurso(new ZLevelParams(0.5, 0.5, 0.002), Calota); // a tolerância da F2
+        Assert.Equal(1, Descidas(op));
+        Assert.InRange(Segundos(op), 30, 70);
+        Assert.InRange(Entra(op, Bola), 0, 0.005);
+    }
+
+    [Fact]
     public void Volta_fechada_corta_concordante()
     {
         CamOperation op = Percurso(new ZLevelParams(1, 1, 0.01), Calota);

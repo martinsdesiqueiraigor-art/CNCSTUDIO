@@ -40,6 +40,7 @@ public partial class JobView
         _stockSection = null;
         _restFill = null;
         _restResult = null;
+        _lapSummary = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
@@ -352,10 +353,25 @@ public partial class JobView
                     PropsPanel.Children.Add(new TextBlock { Text = "Folga: + afasta para fora, − para dentro. Fora do limite não corta.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 }
 
-                Section(s.Kind == JobOpKind.Rough3D ? "Desbaste 3D por níveis" : "Acabamento 3D por varredura");
-                PropsPanel.Children.Add(new TextBlock { Text = "Superfície: a peça 3D. " + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-                Num(i, CamJobInfo.Surface3DStepOverField, "mm", sf.StepOver, (x, v) => x with { Surface3D = x.Surface3D! with { StepOver = v } },
-                    check: v => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null);
+                Section(s.Kind == JobOpKind.Rough3D ? "Desbaste 3D por níveis" : "Acabamento 3D");
+                bool zLevels = s.Kind == JobOpKind.Finish3D && sf.ZLevels; // CAM-NIVELZ-01
+                if (s.Kind == JobOpKind.Finish3D)
+                {
+                    Pick(i, "Estratégia", ["Varredura em X", "Nível Z"], zLevels ? 1 : 0, (x, n) => CamSurface3D.WithZLevels(x, n == 1), rebuild: true);
+                }
+
+                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : "Superfície: a peça 3D. " + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                string? StepError(double v) => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null;
+                if (zLevels)
+                {
+                    Num(i, CamJobInfo.ZLevelStepField, "mm", sf.ZLevelStep, (x, v) => x with { Surface3D = x.Surface3D! with { ZLevelStep = v } }, check: v => v <= 0 ? "O passo em Z precisa ser maior que zero." : null);
+                    Num(i, CamJobInfo.ZLevelStepOverField, "mm", sf.ZLevelStepOver, (x, v) => x with { Surface3D = x.Surface3D! with { ZLevelStepOver = v } }, check: StepError);
+                }
+                else
+                {
+                    Num(i, CamJobInfo.Surface3DStepOverField, "mm", sf.StepOver, (x, v) => x with { Surface3D = x.Surface3D! with { StepOver = v } }, check: StepError);
+                }
+
                 if (s.Kind == JobOpKind.Rough3D)
                 {
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
@@ -385,7 +401,12 @@ public partial class JobView
                     var other => other + " (não serve aqui)",
                 };
                 PropsPanel.Children.Add(new TextBlock { Text = "Forma da ferramenta (do banco): " + shape + (s.Kind == JobOpKind.Rough3D ? ". Aceita topo, toroidal ou esférica." : ". Só esférica."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-                if (sf.ToolType == "esferica" && sf.StepOver > 0 && s.Tool.Diameter > sf.StepOver)
+                if (zLevels)
+                {
+                    PropsPanel.Children.Add(_lapSummary = new TextBlock { Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = i });
+                    FillLapSummary();
+                }
+                else if (sf.ToolType == "esferica" && sf.StepOver > 0 && s.Tool.Diameter > sf.StepOver)
                 {
                     double r = s.Tool.Diameter / 2;
                     double cusp = r - Math.Sqrt((r * r) - (sf.StepOver * sf.StepOver / 4));
@@ -466,6 +487,21 @@ public partial class JobView
     }
 
     // ---------------------------------------------------------------- campos
+
+    private TextBlock? _lapSummary;
+
+    /// <summary>CAM-NIVELZ-01: voltas e descidas do último cálculo, na aba Estratégia.</summary>
+    private void FillLapSummary()
+    {
+        if (_lapSummary is not { Tag: int index } line)
+        {
+            return;
+        }
+
+        string? laps = index < _build.Items.Count ? _build.Items[index].Result?.Operation?.Warnings.FirstOrDefault(w => w.StartsWith(CamSurface3D.LapsWarning, StringComparison.Ordinal)) : null;
+        line.Text = _shownPending ? "O número de voltas sai depois do OK." : laps?[CamSurface3D.LapsWarning.Length..].TrimEnd('.') ?? "";
+        line.IsVisible = line.Text.Length > 0;
+    }
 
     private void Section(string title) => CamShell.AddSection(PropsPanel, title);
 
