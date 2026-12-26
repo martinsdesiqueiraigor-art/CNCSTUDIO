@@ -26,8 +26,11 @@ internal static class Surface3DMemory
 
         public double MinRest { get; init; }
 
+        /// <summary>O bruto do trabalho, no desbaste em voltas.</summary>
+        public StockSolid? Stock { get; init; }
+
         public bool Equals(Inputs? other) => other is not null && Kind == other.Kind && Tool == other.Tool && Levels == other.Levels && Params == other.Params
-            && Nullable.Equals(Area, other.Area) && MinRest.Equals(other.MinRest) && SameList(Region, other.Region) && SameList(Faces, other.Faces)
+            && Nullable.Equals(Area, other.Area) && MinRest.Equals(other.MinRest) && Stock == other.Stock && SameList(Region, other.Region) && SameList(Faces, other.Faces)
             && (Rest is null ? other.Rest is null : other.Rest is not null && Rest.SameAs(other.Rest));
 
         public override int GetHashCode() => HashCode.Combine(Kind, Tool, Levels, Params);
