@@ -359,8 +359,13 @@ public partial class JobView
                 {
                     Pick(i, "Estratégia", ["Varredura em X", "Nível Z"], zLevels ? 1 : 0, (x, n) => CamSurface3D.WithZLevels(x, n == 1), rebuild: true);
                 }
+                else
+                {
+                    // CAM-DESBASTE-VOLTAS-01
+                    Pick(i, "Percurso", ["Linhas em X", "Voltas no contorno"], sf.ContourLoops ? 1 : 0, (x, n) => CamSurface3D.WithLoops(x, n == 1), rebuild: true);
+                }
 
-                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : "Superfície: a peça 3D. " + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada nível, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 string? StepError(double v) => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null;
                 if (zLevels)
                 {
@@ -376,6 +381,10 @@ public partial class JobView
                 {
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
+                    if (sf.ContourLoops)
+                    {
+                        Num(i, CamJobInfo.RampAngleField, "°", sf.LoopRampAngle, (x, v) => x with { Surface3D = x.Surface3D! with { LoopRampAngle = v } }, check: v => v is <= 0 or >= 90 ? "O ângulo da rampa precisa ser maior que zero e menor que 90°." : null);
+                    }
 
                     // CAM-SUPERF-01: passada que segue a superfície depois dos níveis
                     Section("Passada na superfície");
