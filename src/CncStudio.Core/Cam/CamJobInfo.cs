@@ -220,7 +220,8 @@ public static class CamJobInfo
     /// </summary>
     public static bool Counts(CamOperationSpec s, string field) => field switch
     {
-        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp,
+        // CAM-DESBASTE-VOLTAS-01: também no desbaste 3D em voltas
+        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp || (s.Kind == JobOpKind.Rough3D && s.Surface3D is { ContourLoops: true, Rest: null }),
         ContourRampField => s.Kind == JobOpKind.Contour,
         // CAM-ADAPT-01c: no adaptativo com borda aberta a entrada é por fora; a hélice só conta com parede fechada
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix

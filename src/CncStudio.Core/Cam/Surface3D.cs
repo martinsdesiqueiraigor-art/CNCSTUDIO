@@ -29,6 +29,12 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     /// <summary>CAM-SUPERF-01: passo lateral dessa passada (mm); só vale com <see cref="FollowSurface"/>. Nasce vazio (nada suposto).</summary>
     public double FollowStepOver { get; init; }
 
+    /// <summary>CAM-DESBASTE-VOLTAS-01: no desbaste, voltas no contorno em vez de linhas em X. Campo opcional do arquivo; ausente = linhas.</summary>
+    public bool ContourLoops { get; init; }
+
+    /// <summary>CAM-DESBASTE-VOLTAS-01: maior ângulo da entrada em rampa (graus); só vale com <see cref="ContourLoops"/>. Nasce vazio.</summary>
+    public double LoopRampAngle { get; init; }
+
     /// <summary>CAM-NIVELZ-01: no acabamento, voltas em altura fixa em vez da varredura em X. Campo opcional do arquivo; ausente = varredura.</summary>
     public bool ZLevels { get; init; }
 
@@ -83,6 +89,13 @@ public static class CamSurface3D
     {
         CamOperationSpec next = s with { Surface3D = s.Surface3D! with { FollowSurface = on } };
         return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
+    }
+
+    /// <summary>CAM-DESBASTE-VOLTAS-01: troca o percurso do desbaste. Em voltas sem o ângulo da rampa digitado, a operação fica Incompleta.</summary>
+    public static CamOperationSpec WithLoops(CamOperationSpec s, bool on)
+    {
+        CamOperationSpec next = s with { Surface3D = s.Surface3D! with { ContourLoops = on } };
+        return on && !(next.Surface3D.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
     }
 
     /// <summary>CAM-NIVELZ-01: troca a estratégia do acabamento. No nível Z sem os passos digitados, a operação fica Incompleta; os da varredura ficam guardados.</summary>
@@ -167,14 +180,15 @@ public static class CamSurface3D
         {
             // área em XY: o limite, ou o bruto do trabalho alargado para a ferramenta começar cada passada fora do material
             (double, double, double, double)? area = null;
-            if (region is null && CamJobStock.Check(job).Solid is { } b && b.Kind != StockSolidKind.Step)
+            StockSolid? solid = CamJobStock.Check(job).Solid is { Kind: not StockSolidKind.Step } known ? known : null;
+            if (region is null && solid is { } b)
             {
                 double grow = s.Tool.Radius + 1;
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region },
-                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null), shape,
+            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region, Stock = p.ContourLoops ? solid : null },
+                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null) { Loops = p.ContourLoops ? Loops(p, solid) : null }, shape,
                     p.CornerRadius, area, region));
         }
 
@@ -188,6 +202,20 @@ public static class CamSurface3D
         }
 
         return result;
+    }
+
+    /// <summary>O bruto do trabalho visto de cima, para o desbaste em voltas saber por onde entrar sem material.</summary>
+    private static RoughLoops Loops(Surface3DParams p, StockSolid? stock)
+    {
+        if (stock is not { } b)
+        {
+            return new RoughLoops(p.LoopRampAngle);
+        }
+
+        double cx = (b.MinX + b.MaxX) / 2, cy = (b.MinY + b.MaxY) / 2, outer = b.Diameter / 2, inner = b.Kind == StockSolidKind.Tube ? b.InnerDiameter / 2 : 0;
+        bool round = b.Kind is StockSolidKind.Cylinder or StockSolidKind.Tube && b.Axis == StockAxis.Z;
+        return new RoughLoops(p.LoopRampAngle, (b.MinX, b.MinY, b.MaxX, b.MaxY),
+            round ? (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) is var d && d <= outer && d >= inner : null);
     }
 
     /// <summary>Começo do texto que diz em quantas faces a operação corta (só explica: é lembrete).</summary>

@@ -549,6 +549,12 @@ public static class CamJobJson
                 node["passoSuperficie"] = sf.FollowStepOver;
             }
 
+            // CAM-DESBASTE-VOLTAS-01: só com as voltas escolhidas
+            if (sf.ContourLoops)
+            {
+                node["voltasNoContorno"] = new JsonObject { ["anguloRampa"] = sf.LoopRampAngle };
+            }
+
             // CAM-NIVELZ-01: só com o nível Z escolhido
             if (sf.ZLevels)
             {
@@ -1007,6 +1013,8 @@ public static class CamJobJson
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                     FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
                     FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
+                    ContourLoops = sf["voltasNoContorno"] is JsonObject,
+                    LoopRampAngle = sf["voltasNoContorno"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
                     ZLevels = sf["nivelZ"] is JsonObject,
                     ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
                     ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,
