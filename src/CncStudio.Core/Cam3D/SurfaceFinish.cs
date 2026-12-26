@@ -26,41 +26,13 @@ public static class SurfaceFinish
     /// </param>
     public static OperationResult Raster(TriangleMesh model, CamTool tool, CamLevels levels, SurfaceParams p, IReadOnlyList<Point2>? region, IReadOnlyList<bool>? faces = null)
     {
-        string? error = tool.Validate();
-        if (error is not null)
+        if (Refused(model, tool, levels, p) is { } refused)
         {
-            return new OperationResult(null, error);
+            return new OperationResult(null, refused);
         }
 
-        if (model.TriangleCount == 0)
-        {
-            return new OperationResult(null, "O modelo não tem triângulos.");
-        }
-
-        if (p.StepOver <= 0 || p.StepOver > tool.Diameter)
-        {
-            return new OperationResult(null, "O passo lateral precisa ser maior que zero e no máximo o diâmetro da ferramenta.");
-        }
-
-        if (p.Tolerance <= 0 || p.SampleStep <= 0)
-        {
-            return new OperationResult(null, "Tolerância e distância entre amostras precisam ser maiores que zero.");
-        }
-
-        if (levels.ClearanceZ < model.Bounds.Max.Z - ModelZ.TopTolerance || levels.SafeZ < levels.ClearanceZ)
-        {
-            return new OperationResult(null, "As alturas de aproximação e segura precisam ficar acima do ponto mais alto do modelo.");
-        }
-
-        var warnings = new List<string>();
         double r = tool.Radius;
-        double cusp = r - Math.Sqrt((r * r) - (p.StepOver * p.StepOver / 4));
-        warnings.Add($"Fresa esférica D{tool.Diameter:0.##}: cúspide teórica de {cusp:0.###} mm em superfície plana com passo de {p.StepOver:0.##} mm.");
-        if (!model.IsClosed)
-        {
-            warnings.Add("O modelo tem malha aberta: confira o percurso na simulação.");
-        }
-
+        List<string> warnings = Notes(model, tool, p.StepOver);
         var cutter = new DropCutter(model, r);
         Bounds3 mb = model.Bounds;
         (double MinX, double MinY, double MaxX, double MaxY) b = (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
@@ -187,12 +159,148 @@ public static class SurfaceFinish
         if (faces is not null && moves.Where(m => m.Kind == MoveKind.Feed).Min(m => m.Z) is var tip && tip < floor - 0.01)
         {
             // quem encosta é o lado da esfera: a ponta passa do ponto mais baixo da face
-            warnings.Add(string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"), $"A ponta da esférica desce até Z {tip:0.##}, abaixo do fundo digitado (Z {floor:0.##}): confira o que há embaixo."));
+            warnings.Add(TipBelow(tip, floor));
         }
 
         moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));
         return new OperationResult(new CamOperation($"VARREDURA 3D BOLA D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
     }
+
+    /// <summary>
+    /// CAM-NIVELZ-01: acabamento em nível Z (<see cref="SurfaceZLevels"/>). A área é a mesma da varredura: peça inteira, dentro de
+    /// <paramref name="region"/> ou só nas <paramref name="faces"/>.
+    /// </summary>
+    public static OperationResult ZLevels(TriangleMesh model, CamTool tool, CamLevels levels, ZLevelParams p, IReadOnlyList<Point2>? region = null, IReadOnlyList<bool>? faces = null)
+    {
+        if (p.StepZ <= 0)
+        {
+            return new OperationResult(null, "O passo em Z precisa ser maior que zero.");
+        }
+
+        if (Refused(model, tool, levels, new SurfaceParams(p.StepOver, p.Tolerance)) is { } refused)
+        {
+            return new OperationResult(null, refused);
+        }
+
+        double r = tool.Radius, floor = levels.BottomZ;
+        List<string> warnings = Notes(model, tool, p.StepOver);
+        var cutter = new DropCutter(model, r);
+        Bounds3 mb = model.Bounds;
+        (double MinX, double MinY, double MaxX, double MaxY) area = (mb.Min.X - r, mb.Min.Y - r, mb.Max.X + r, mb.Max.Y + r);
+        Func<double, double, double?> allowed;
+        double[]? edges = null;
+        if (faces is not null)
+        {
+            List<int> chosen = [.. Enumerable.Range(0, model.TriangleCount).Where(t => faces[t])];
+            if (chosen.Count == 0)
+            {
+                return new OperationResult(null, "Nenhuma face escolhida.");
+            }
+
+            List<Point3> corners = [.. chosen.SelectMany(t => { (Point3 a, Point3 b, Point3 c) = model.Triangle(t); return new[] { a, b, c }; })];
+            area = (corners.Min(q => q.X) - r, corners.Min(q => q.Y) - r, corners.Max(q => q.X) + r, corners.Max(q => q.Y) + r);
+            edges = EdgeHeights(model, chosen, r);
+            DropCutter.ChosenFaces on = cutter.Choose(faces);
+            allowed = (x, y) => cutter.Contact(x, y, on) is { OnFaces: true } c && c.ContactZ >= floor - FloorTolerance ? c.Tip : null;
+        }
+        else if (region is not null)
+        {
+            area = (Math.Max(area.MinX, region.Min(q => q.X)), Math.Max(area.MinY, region.Min(q => q.Y)),
+                Math.Min(area.MaxX, region.Max(q => q.X)), Math.Min(area.MaxY, region.Max(q => q.Y)));
+            if (area.MinX > area.MaxX || area.MinY > area.MaxY)
+            {
+                return new OperationResult(null, "O limite não envolve nenhuma parte do modelo.");
+            }
+
+            allowed = (x, y) => CamOperations.PointInside(region, new Point2(x, y)) && cutter.TipHeight(x, y) is { } z ? Math.Max(z, floor) : null;
+        }
+        else
+        {
+            allowed = (x, y) => cutter.TipHeight(x, y) is { } z ? Math.Max(z, floor) : null;
+        }
+
+        (List<ToolMove> moves, List<string> notes, string? error) = SurfaceZLevels.Run(cutter, allowed, area, edges, tool, levels, p);
+        if (moves.Count == 0)
+        {
+            return new OperationResult(null, error ?? (faces is not null ? "A ferramenta não encosta nas faces escolhidas acima do Z do fundo." : "Nível Z: nenhuma parte inclinada do modelo ficou ao alcance da ferramenta."));
+        }
+
+        warnings.AddRange(notes);
+        if (faces is not null && moves.Where(m => m.Kind == MoveKind.Feed).Min(m => m.Z) is var tip && tip < floor - 0.01)
+        {
+            warnings.Add(TipBelow(tip, floor));
+        }
+
+        moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));
+        return new OperationResult(new CamOperation($"NIVEL Z 3D BOLA D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
+    }
+
+    /// <summary>
+    /// Altura da ponta na borda de baixo e na de cima de cada grupo de triângulos escolhidos ligados entre si, um pouco para dentro: sem
+    /// isso uma face mais baixa que o passo em Z (chanfro) poderia ficar entre dois níveis.
+    /// </summary>
+    private static double[] EdgeHeights(TriangleMesh model, List<int> chosen, double r)
+    {
+        const double inside = 0.05;
+        var parent = Enumerable.Range(0, chosen.Count).ToArray();
+        int Root(int i)
+        {
+            while (parent[i] != i)
+            {
+                i = parent[i] = parent[parent[i]];
+            }
+
+            return i;
+        }
+
+        var owner = new Dictionary<(long, long, long), int>();
+        var range = new (double Low, double High)[chosen.Count];
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            (Point3 a, Point3 b, Point3 c) = model.Triangle(chosen[i]);
+            Point3 u = b - a, v = c - a;
+            var n = new Point3((u.Y * v.Z) - (u.Z * v.Y), (u.Z * v.X) - (u.X * v.Z), (u.X * v.Y) - (u.Y * v.X));
+            double size = Math.Sqrt(n.Dot(n)), up = size < 1e-12 ? 0 : Math.Abs(n.Z) / size;
+            range[i] = (double.PositiveInfinity, double.NegativeInfinity);
+            foreach (Point3 q in new[] { a, b, c })
+            {
+                double tip = q.Z - (r * (1 - up));
+                range[i] = (Math.Min(range[i].Low, tip), Math.Max(range[i].High, tip));
+                var key = ((long)Math.Round(q.X * 1e4), (long)Math.Round(q.Y * 1e4), (long)Math.Round(q.Z * 1e4));
+                if (!owner.TryAdd(key, i))
+                {
+                    parent[Root(i)] = Root(owner[key]);
+                }
+            }
+        }
+
+        return [.. Enumerable.Range(0, chosen.Count).GroupBy(Root).Select(g => (Low: g.Min(i => range[i].Low), High: g.Max(i => range[i].High)))
+            .Where(g => g.High - g.Low > 2 * inside).SelectMany(g => new[] { g.Low + inside, g.High - inside })];
+    }
+
+    /// <summary>Por que os dados não servem, na varredura e no nível Z; null = servem.</summary>
+    private static string? Refused(TriangleMesh model, CamTool tool, CamLevels levels, SurfaceParams p) =>
+        tool.Validate() is { } error ? error
+        : model.TriangleCount == 0 ? "O modelo não tem triângulos."
+        : p.StepOver <= 0 || p.StepOver > tool.Diameter ? "O passo lateral precisa ser maior que zero e no máximo o diâmetro da ferramenta."
+        : p.Tolerance <= 0 || p.SampleStep <= 0 ? "Tolerância e distância entre amostras precisam ser maiores que zero."
+        : levels.ClearanceZ < model.Bounds.Max.Z - ModelZ.TopTolerance || levels.SafeZ < levels.ClearanceZ ? "As alturas de aproximação e segura precisam ficar acima do ponto mais alto do modelo."
+        : null;
+
+    private static List<string> Notes(TriangleMesh model, CamTool tool, double step)
+    {
+        double r = tool.Radius, cusp = r - Math.Sqrt((r * r) - (step * step / 4));
+        var notes = new List<string> { $"Fresa esférica D{tool.Diameter:0.##}: cúspide teórica de {cusp:0.###} mm em superfície plana com passo de {step:0.##} mm." };
+        if (!model.IsClosed)
+        {
+            notes.Add("O modelo tem malha aberta: confira o percurso na simulação.");
+        }
+
+        return notes;
+    }
+
+    private static string TipBelow(double tip, double floor) => string.Create(System.Globalization.CultureInfo.GetCultureInfo("pt-BR"),
+        $"A ponta da esférica desce até Z {tip:0.##}, abaixo do fundo digitado (Z {floor:0.##}): confira o que há embaixo.");
 
     /// <summary>Folga do fundo (mm): o Z do fundo é arredondado na 3ª casa.</summary>
     private const double FloorTolerance = 2e-3;
