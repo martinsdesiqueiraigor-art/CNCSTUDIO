@@ -556,6 +556,7 @@ public partial class CamView : UserControl
         HomePanel.OpenDrawing = async () => ShowIf(await JobPanel.StartFromDrawingAsync(), lathe: false);
         HomePanel.OpenProfiles = () => ShowMachine(profile: true);
         HomePanel.OpenBank = () => ShowMachine(bank: true);
+        JobPanel.OpenBank = HomePanel.OpenBank;
         HomePanel.ActiveMachine = () => MachinePanel.ActiveSource?.Invoke() ?? "";
         JobPanel.PickJob = LatheJobPanel.PickJob = PickJobWithPath;
         JobPanel.SaveJobFile = LatheJobPanel.SaveJobFile = SaveJobWithPath;

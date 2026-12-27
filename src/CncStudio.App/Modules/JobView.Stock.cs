@@ -77,6 +77,25 @@ public partial class JobView
             : "Ligue para calcular o bruto depois de cada operação e ver no 3D.");
     }
 
+    /// <summary>Cópia do trabalho para calcular fora da tela.</summary>
+    private CamJob CopyJob()
+    {
+        JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(_job));
+        if (!again.Ok)
+        {
+            throw new InvalidOperationException(again.Error);
+        }
+
+        CamJob copy = again.Job!;
+        copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
+        copy.Contours.Clear();
+        copy.Contours.AddRange(_job.Contours);
+        return copy;
+    }
+
+    /// <summary>A peça 3D na posição do trabalho (null = sem ela).</summary>
+    private TriangleMesh? PlacedPart => _partMesh is { } pm && _job.PartStep?.Path == pm.Path ? pm.Placed : null;
+
     /// <summary>Recalcula o bruto por operação depois de cada mudança (cancela o cálculo anterior; só da operação mudada em diante).</summary>
     private async void StartStock()
     {
@@ -97,16 +116,7 @@ public partial class JobView
         CamJob copy;
         try
         {
-            JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(_job));
-            if (!again.Ok)
-            {
-                throw new InvalidOperationException(again.Error);
-            }
-
-            copy = again.Job!;
-            copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
-            copy.Contours.Clear();
-            copy.Contours.AddRange(_job.Contours);
+            copy = CopyJob();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -124,7 +134,7 @@ public partial class JobView
         ToolBank? bank = ActiveBank;
         CamStockTimeline? previous = _stockTimeline;
         // peça STEP na posição (a mesma do 3D); sem ela não há comparação
-        TriangleMesh? partMesh = _partMesh is { } pm && _job.PartStep?.Path == pm.Path ? pm.Placed : null;
+        TriangleMesh? partMesh = PlacedPart;
         _stockProblem = null;
         var cancel = new CancellationTokenSource();
         _stockCancel = cancel;

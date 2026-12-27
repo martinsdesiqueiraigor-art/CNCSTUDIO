@@ -5,12 +5,13 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Geometry;
 
 namespace CncStudio.App.Modules;
 
 /// <summary>
 /// Painel Validar trabalho da fresa (FRESA-VALIDAR-01). CAM-AVISOS-01: a mesma lista do console, da árvore e do rodapé, em quatro
-/// classes; lembretes e conferidos fechados. Só informa: nada aqui trava Gerar.
+/// classes; lembretes e conferidos fechados. CONFERIDOR-01: o grupo "Conferência do percurso" diz o que foi e o que não foi conferido.
 /// </summary>
 public partial class JobView
 {
@@ -20,7 +21,7 @@ public partial class JobView
     private bool _validarOpen;
 
     private static readonly CamPaletteGroup ConferirGroup = new("conferir", "Conferir", true,
-        [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e G00 no material. Não trava nada."),
+        [CamPaletteItem.File(ValidarActionId, "Validar", ValidarActionId, ValidarActionId, "Confere o trabalho: bruto, zero, operações, ferramentas, passe em Z e o percurso inteiro."),
          CamPaletteItem.File(CamSheetFile.ActionId, "Folha de setup", "folha", CamSheetFile.ActionId, CamSheetFile.Hint)]);
 
     private void OpenValidar()
@@ -47,12 +48,13 @@ public partial class JobView
         TextBox min = LeftoverMinBox(out Control minRow);
         AddCheckRows("FALTA PARA GERAR", CamWarningLevel.Missing, min);
         AddCheckRows("GRAVE", CamWarningLevel.Grave, min);
+        AddPathRows();
         AddCheckTitle("CONFERIR", "pending");
         PropsPanel.Children.Add(minRow);
         AddCheckRows(null, CamWarningLevel.Check, min);
 
         var folded = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
-        int reminders = CamWarnings.Count(_warnings, CamWarningLevel.Reminder), done = CamWarnings.Count(_warnings, CamWarningLevel.Ok);
+        int reminders = CamWarnings.Count(_warnings, CamWarningLevel.Reminder), done = _warnings.Count(w => w.Level == CamWarningLevel.Ok && w.Question is null);
         if (reminders > 0)
         {
             folded.Children.Add(FoldButton(CamWarnings.ReminderCount(reminders), _validarReminders, CamColors.MutedBrush, () => _validarReminders = !_validarReminders));
@@ -60,7 +62,7 @@ public partial class JobView
 
         if (done > 0)
         {
-            Button ok = FoldButton(done == 1 ? "1 conferido ✓" : $"{done} conferidos ✓", _validarDone, UiKit.Status("ok").Fg, () => _validarDone = !_validarDone);
+            Button ok = FoldButton(done == 1 ? "1 outro conferido ✓" : $"{done} outros conferidos ✓", _validarDone, UiKit.Status("ok").Fg, () => _validarDone = !_validarDone);
             Grid.SetColumn(ok, 1);
             folded.Children.Add(ok);
         }
@@ -73,7 +75,7 @@ public partial class JobView
 
         if (_validarDone)
         {
-            AddCheckRows("CONFERIDOS", CamWarningLevel.Ok, min);
+            AddCheckRows("OUTROS CONFERIDOS", CamWarningLevel.Ok, min);
         }
 
         var close = new Button { Content = "Fechar", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
@@ -108,7 +110,7 @@ public partial class JobView
     /// <summary>As linhas de uma classe; sem nenhuma, nem o título aparece.</summary>
     private void AddCheckRows(string? title, CamWarningLevel level, TextBox min)
     {
-        CamWarning[] rows = [.. _warnings.Where(w => w.Level == level)];
+        CamWarning[] rows = [.. _warnings.Where(w => w.Level == level && !(level == CamWarningLevel.Ok && w.Question is not null))];
         (string mark, string kind) = level switch
         {
             CamWarningLevel.Missing or CamWarningLevel.Grave => ("✕", "bad"),
@@ -145,7 +147,15 @@ public partial class JobView
             {
                 var button = new Button { Content = l.Text, FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
                 button.Click += (_, _) => l.Go();
-                body.Children.Add(button);
+                Control links = button;
+                if (w.Point is { } point)
+                {
+                    var show = new Button { Content = "Ver no 3D", FontSize = 11, Padding = new Thickness(6, 1) };
+                    show.Click += (_, _) => ShowPoint(point);
+                    links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { button, show } };
+                }
+
+                body.Children.Add(links);
             }
 
             // CAM-RESTO3D-01: a sobra de uma operação 3D leva ao painel das fresas
@@ -166,6 +176,60 @@ public partial class JobView
             row.Children.Add(body);
             PropsPanel.Children.Add(row);
         }
+    }
+
+    /// <summary>CONFERIDOR-01: uma linha por pergunta, com ✓, o que tem problema ou o motivo de não ter conferido. O detalhe fica nas outras classes.</summary>
+    private void AddPathRows()
+    {
+        IReadOnlyList<PathRow> rows = PathRows.Of(_warnings);
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        PropsPanel.Children.Add(new TextBlock { Text = "CONFERÊNCIA DO PERCURSO", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = CamColors.SelectBrush, Margin = new Thickness(0, 6, 0, 0) });
+        foreach (PathRow r in rows)
+        {
+            (string mark, IBrush color) = r.Level switch
+            {
+                CamWarningLevel.Ok => ("✓", UiKit.Status("ok").Fg),
+                CamWarningLevel.Grave => ("✕", UiKit.Status("bad").Fg),
+                CamWarningLevel.Check => ("!", UiKit.Status("pending").Fg),
+                _ => ("–", CamColors.MutedBrush),
+            };
+            bool blind = r.Level == CamWarningLevel.NotChecked;
+            var body = new StackPanel { Spacing = 1, Children = { new TextBlock { Text = r.Text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = blind ? CamColors.MutedBrush : CamColors.TextBrush } } };
+            if (r.Note is { } note)
+            {
+                body.Children.Add(new TextBlock { Text = note, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = CamColors.MutedBrush });
+            }
+
+            if (r.Target == CamWarnings.CabinetTarget && OpenBank is { } open)
+            {
+                var button = new Button { Content = "Ir ao armário", FontSize = 11, Padding = new Thickness(6, 1), HorizontalAlignment = HorizontalAlignment.Left };
+                button.Click += (_, _) => open();
+                body.Children.Add(button);
+            }
+
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Margin = new Thickness(0, 2, 0, 0) };
+            row.Children.Add(new TextBlock { Text = mark, FontWeight = FontWeight.Bold, FontSize = 13, Foreground = color, VerticalAlignment = VerticalAlignment.Top });
+            Grid.SetColumn(body, 1);
+            row.Children.Add(body);
+            PropsPanel.Children.Add(row);
+        }
+    }
+
+    /// <summary>Abre o armário (aba Ferramentas do CAM).</summary>
+    public Action? OpenBank { get; set; }
+
+    /// <summary>Leva a câmera do 3D ao ponto achado pelo conferidor (coordenadas do programa).</summary>
+    private void ShowPoint(Point3 point)
+    {
+        View3DButton.IsChecked = true;
+        Point3 zero = CamJobZero.Position(_job) ?? default;
+        const double half = 12; // dá para ver onde fica na peça
+        double x = point.X + zero.X, y = point.Y + zero.Y, z = point.Z + zero.Z;
+        Scene3D.LookAt(new Bounds3(new Point3(x - half, y - half, z - (half / 2)), new Point3(x + half, y + half, z + (half / 2))));
     }
 
     /// <summary>CAM-FOLHA-01: só com o programa gerável; os tempos saem do mesmo programa da tela.</summary>

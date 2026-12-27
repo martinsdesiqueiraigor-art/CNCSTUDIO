@@ -990,7 +990,7 @@ public partial class JobView : UserControl
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
-        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending);
+        ShowBar();
         CopyButton.IsEnabled = gcode;
         ProgramChanged?.Invoke();
     }
@@ -1101,7 +1101,7 @@ public partial class JobView : UserControl
     /// <summary>
     /// O que a barra mostra, tirado da lista única (CAM-AVISOS-01), uma linha por falta de verdade, com o mesmo destino do Validar. Trava
     /// só o que já travava: o que falta para gerar e o passe em Z do desbaste adaptativo maior que o corte (CAM-ADAPT-01c). A fixação não
-    /// definida só avisa. O resto dos graves não entra aqui: o programa sai.
+    /// definida só avisa. CONFERIDOR-01: os outros graves aparecem, mas não impedem de enviar ao Code: simular ajuda a entender o aviso.
     /// </summary>
     private List<JobBarItem> BarItems()
     {
@@ -1112,6 +1112,11 @@ public partial class JobView : UserControl
         {
             string text = w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text;
             items.Add(new JobBarItem(w.Operations.Count > 0 ? "bad" : "pending", text, Go(w) ?? (() => { })) { Plain = true });
+        }
+
+        foreach (CamWarning w in _warnings.Where(w => w.Level == CamWarningLevel.Grave && !Deep(w)))
+        {
+            items.Add(new JobBarItem("bad", w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text, Go(w) ?? OpenValidar, Blocking: false) { Plain = true });
         }
 
         if (_warnings.FirstOrDefault(w => w.Target == "fixation") is { } fixture)

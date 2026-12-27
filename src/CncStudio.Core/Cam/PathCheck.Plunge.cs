@@ -16,7 +16,7 @@ public static partial class PathCheck
     private static PathAnswer SameAsProgram(CamJob job, PathProgram program) => new(PathQuestion.Program)
     {
         Findings = program.Difference is { } difference ? [difference] : [],
-        Unchecked = program.Difference is null && job.Operations.Any(o => o.Enabled && Turned(o)) ? "Programa igual à trajetória: não conferido o ângulo da peça girada" : null,
+        Unchecked = program.Difference is null && job.Operations.Any(o => o.Enabled && Turned(o)) ? "Programa igual à trajetória: não conferido (o ângulo da peça girada)" : null,
     };
 
     /// <summary>
