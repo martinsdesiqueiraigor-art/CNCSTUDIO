@@ -111,7 +111,7 @@ public class CamJobOriginTests
     public void Aplicar_do_Assist_marca_rascunho_e_profundidade_e_alturas_digitadas()
     {
         var input = new PlanInput([Contour.Rectangle(0, 0, 100, 60), Contour.Circle(new Point2(15, 15), 4)], 10,
-            AssistLibrary.Defaults().Materials[3], PlanBank.Basic);
+            AssistLibrary.Defaults().Materials[3] with { DrillSpeed = 30, DrillFeed = 0.13 }, [PlanBank.Mill(1, 10), PlanBank.BareDrill(2, 8)]);
         PlanResult plan = AssistPlanner.Plan(input);
         Dictionary<int, double> depths = PlanReview.DepthsOf(plan).ToDictionary(d => d.Key, d => d.Presumed);
         PlanReviewResult r = PlanReview.Review(plan, input, null, depths, ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0), exit: 1);

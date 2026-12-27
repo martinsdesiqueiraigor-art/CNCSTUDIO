@@ -320,6 +320,21 @@ public static class PlanReview
             }
         }
 
+        // CAM-DESCIDAS-01: as profundidades digitadas decidem de novo se a broca abre espaço para a fresa descer reto até o fundo
+        var helixNotes = new List<string>();
+        for (int i = 0; i < ops.Count; i++)
+        {
+            CamOperationSpec mill = ops[i];
+            if (mill.PocketParams is { Entry: PocketEntry.PreDrill } entry
+                && Enumerable.Range(0, i).Where(k => ops[k].ContourIndex == mill.ContourIndex && PreDrillHole.Opens(ops[k]) && !AssistPlanner.IsCenter(ops[k])).ToList() is { Count: > 0 } drills
+                && drills.All(k => PreDrillHole.Problem(ops[k], k + 1, mill.Tool, mill.Levels.BottomZ) is not null))
+            {
+                (double x0, _, double x1, _) = current.Contours[mill.ContourIndex].BoundsXY();
+                ops[i] = mill with { PocketParams = AssistPlanner.HelixInHole(entry, x1 - x0, mill.Tool.Diameter) };
+                helixNotes.Add($"\"{mill.Label}\": com as profundidades digitadas a broca não abre espaço até o fundo, então a fresa entra em hélice.");
+            }
+        }
+
         // Rotação ajustada pelo usuário: o avanço acompanha na mesma proporção (mesmo avanço por dente)
         foreach ((int f, double newRpm) in rpmFor)
         {
@@ -369,7 +384,7 @@ public static class PlanReview
             ops[i] = ops[i] with { Origin = new OpOrigin(OpOrigin.Assist, rpmTyped || AssistPlanner.CutFromCabinet(plan.Operations[i], current.Tools) ? null : cut, []).WithTyped([.. typed]) };
         }
 
-        var notes = new List<string>();
+        List<string> notes = [.. helixNotes];
         if (ops.Count > 0)
         {
             notes.Add(current.MaxSpindleRpm is { } limit
