@@ -818,6 +818,11 @@ public static class CamJobBuilder
         }
     }
 
+    /// <summary>Recusa do bolsão com entrada em pré-furo e nenhum furo dentro (Igor, 27/12).</summary>
+    public const string NoPreDrill = "Pré-furo: nenhuma Furação ligada antes desta operação cai dentro do bolsão, e a fresa desceria no material cheio. Crie o furo antes do bolsão ou escolha a entrada em hélice ou rampa.";
+
+    private const string PreDrillPath = "Pré-furo: o caminho reto do furo até o primeiro passe sai do bolsão, e a fresa desceria no material cheio. Mude o furo de lugar ou escolha a entrada em hélice ou rampa.";
+
     /// <summary>
     /// Gera o bolsão com a entrada escolhida. CAM-DESCIDAS-01: no pré-furo, furo que não abre espaço para a fresa até o fundo é recusado com
     /// o motivo. O adaptativo só é recusado se precisar mesmo do furo (ele pode entrar por fora, pelo que já está limpo ou em hélice).
@@ -831,14 +836,21 @@ public static class CamJobBuilder
         }
 
         (Point2? point, string? problem) = FirstPreDrill(job, s, index, boundary);
+        if (p.Strategy != PocketStrategy.Adaptive)
+        {
+            if (point is null)
+            {
+                return new OperationResult(null, problem ?? NoPreDrill);
+            }
+
+            // o gerador avisa quando não consegue usar o furo e desceria reto no começo do anel, no material cheio
+            OperationResult rings = build(p with { PreDrillPoint = point });
+            return rings.Operation?.Warnings.Any(w => w.StartsWith("Pré-furo", StringComparison.Ordinal)) == true ? new OperationResult(null, PreDrillPath) : rings;
+        }
+
         if (point is not null || problem is null)
         {
             return build(p with { PreDrillPoint = point });
-        }
-
-        if (p.Strategy != PocketStrategy.Adaptive)
-        {
-            return new OperationResult(null, problem);
         }
 
         OperationResult r = build(p with { PreDrillPoint = null });

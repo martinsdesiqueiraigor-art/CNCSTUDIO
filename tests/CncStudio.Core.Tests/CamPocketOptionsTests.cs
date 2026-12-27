@@ -91,7 +91,7 @@ public class CamPocketOptionsTests
     }
 
     [Fact]
-    public void Pre_furo_mergulha_no_furo_e_sem_furo_avisa()
+    public void Pre_furo_mergulha_no_furo_e_sem_furo_e_recusado()
     {
         var job = new CamJob { ProgramNumber = 1, WorkOffset = 54, Zero = JobZero.Legacy, Name = "PF", Stock = new JobStock(-5, -5, 90, 70, 20) };
         job.Contours.Add(Box);
@@ -105,8 +105,7 @@ public class CamPocketOptionsTests
         Assert.DoesNotContain(op.Warnings, w => w.StartsWith("Pré-furo", StringComparison.Ordinal));
 
         job.Operations.RemoveAt(0);
-        CamOperation without = Ok(CamJobBuilder.BuildOperations(job, null)[0].Result!);
-        Assert.Contains(without.Warnings, w => w.StartsWith("Pré-furo", StringComparison.Ordinal));
+        Assert.Equal(CamJobBuilder.NoPreDrill, CamJobBuilder.BuildOperations(job, null)[0].Error);
     }
 
     [Fact]

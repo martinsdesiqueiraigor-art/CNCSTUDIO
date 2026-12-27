@@ -67,8 +67,18 @@ public class CamDescidas01Tests
     public void Furo_de_centro_antes_da_broca_nao_atrapalha_e_furo_depois_nao_conta()
     {
         Assert.True(PocketAfter([Hole(3, -1), Hole(10, -14)]).Ok);
-        OperationResult after = PocketAfter([], null, Hole(10, -14));
-        Assert.Contains(after.Operation!.Warnings, w => w.StartsWith("Pré-furo: nenhuma", StringComparison.Ordinal));
+        Assert.Equal(CamJobBuilder.NoPreDrill, PocketAfter([], null, Hole(10, -14)).Error);
+    }
+
+    [Fact]
+    public void Furo_desligado_ou_de_onde_nao_se_chega_ao_primeiro_passe_e_recusado()
+    {
+        Assert.Equal(CamJobBuilder.NoPreDrill, PocketAfter([Hole(10, -14) with { Enabled = false }]).Error);
+        CamJob job = Job();
+        job.Contours[1] = Contour.Circle(new Point2(2, 38), 5); // encostado no canto: a fresa não cabe ali
+        job.Operations.Add(Hole(10, -14));
+        job.Operations.Add(new CamOperationSpec(JobOpKind.Pocket, Mill, new CamLevels(20, 2, 0, -10, 10)) { ContourIndex = 0, PocketParams = new PocketParams { Entry = PocketEntry.PreDrill } });
+        Assert.Contains("sai do bolsão", CamJobBuilder.BuildOperations(job, null)[1].Error);
     }
 
     [Fact]

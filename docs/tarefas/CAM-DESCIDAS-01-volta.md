@@ -6,6 +6,7 @@ Fecha o grupo "descidas e brocas": a rotação da broca no Assist e os achados A
 
 **Feito:**
 - **Pré-furo no CAM (A6).** O bolsão com entrada "Pré-furo" só gera se o furo tiver o Ø da fresa ou mais, aberto até o fundo. A ponta cônica da broca não conta. Se não serve, é recusado, com o motivo e a altura que a ponta precisa alcançar.
+  - Sem nenhum furo dentro do bolsão, também é recusado (Igor, 27/12). Antes avisava e descia reto. O mesmo vale quando a fresa não consegue ir do furo ao primeiro passe.
   - O adaptativo entra em hélice, com aviso, se a operação tiver Ø e passo de hélice; sem eles, é recusado.
   - Bolsão com ilha: o furo vale para o primeiro anel. Os outros desciam reto no material cheio; agora descem em rampa.
   - Furação que vem depois do bolsão não conta mais como pré-furo. Contava com borda aberta, "começar no material" ou resto.
@@ -14,13 +15,13 @@ Fecha o grupo "descidas e brocas": a rotação da broca no Assist e os achados A
 - **Furo cego grande no Assist (C4).** A fresa entra em hélice, porque a ponta da broca deixa um cone no fundo. Na revisão, se as profundidades digitadas deixarem material, a entrada também passa para hélice, com nota.
 
 **Testes:**
-- Suíte do Core, em 4 partes ao mesmo tempo: 3669 aprovados, 3 reprovados e 2 ignorados que já eram. Os 3 eram os trabalhos da F1, pelo campo novo no arquivo; regravados, rodei de novo só as classes da F1, todas verdes.
+- Suíte do Core, em 4 partes ao mesmo tempo, com a versão final: 3673 aprovados, nenhum reprovado e 2 ignorados que já eram.
 - Teste mestre verde, com um programa trocado (abaixo). App e Web compilam.
-- Novos: `CamDescidas01Tests` (16 casos).
+- Novos: `CamDescidas01Tests` (17 casos).
 - **Testes antigos alterados, com autorização do Igor (27/12, no cartão):**
   - `PlanBank`: a broca de exemplo ganhou rotação e avanço; há uma versão sem eles.
   - `PlanCabinetTests`: 2 casos esperavam a conta da fresa; agora esperam o furo fora do plano e o pedido do dado.
-  - `CamPocketOptionsTests`: o pré-furo era Ø6 para fresa Ø10; agora é Ø10 passante.
+  - `CamPocketOptionsTests`: o pré-furo era Ø6 para fresa Ø10; agora é Ø10 passante. Sem furo, esperava o aviso; agora espera a recusa.
   - `CamCriticos02EntradaTests`, `CamJobOriginTests` e `AssistEstrategia01Tests`: só dados de corte nas brocas de exemplo.
 - **Referências trocadas:**
   - `fresa-texto-cilindro.nc`: era o defeito. Saía `X27 Y23 Z50` partindo de Z-2, em diagonal; agora sai `G0 Z50` e depois `X27 Y23`.
@@ -28,7 +29,6 @@ Fecha o grupo "descidas e brocas": a rotação da broca no Assist e os achados A
 
 **Limitações e pendências:**
 - Não testado: `.exe` do Windows, tela e máquina real.
-- Bolsão com "Pré-furo" e **nenhum** furo dentro continua como era: avisa e desce reto no início.
 - Bolsão cego quase sempre recusa o pré-furo, porque a ponta teria de passar do fundo. O caminho é a hélice.
 - Trabalho salvo antes sem o ângulo da ponta pede esse dado ao gerar.
 - Os materiais que vêm de fábrica não têm dado de broca. Quem não preencher verá os furos fora do plano, com o pedido.
@@ -36,8 +36,9 @@ Fecha o grupo "descidas e brocas": a rotação da broca no Assist e os achados A
 **Como validar no `.exe`:**
 1. Assist, alumínio sem dado de broca e broca Ø22 sem rotação: o Assist pede o dado. Com 30 m/min e 0,13 mm/volta no material, a Ø22 sai com 434 rpm.
 2. Furação Ø3 até Z-1 e bolsão com fresa Ø10 até Z-10, entrada Pré-furo: recusa e explica. Com Ø10 "Ponta passa" até Z-10, gera.
-3. Assist, furo cego Ø24 com broca Ø22 e fresa Ø16: a fresa desce em hélice.
-4. Dois contornos com a mesma ferramenta, Z seguro 5 e depois 40: o segundo começa com `G0 Z40.` sozinho.
+3. O mesmo bolsão, sem a Furação ou com ela desligada: recusa e manda criar o furo antes ou escolher hélice ou rampa.
+4. Assist, furo cego Ø24 com broca Ø22 e fresa Ø16: a fresa desce em hélice.
+5. Dois contornos com a mesma ferramenta, Z seguro 5 e depois 40: o segundo começa com `G0 Z40.` sozinho.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
