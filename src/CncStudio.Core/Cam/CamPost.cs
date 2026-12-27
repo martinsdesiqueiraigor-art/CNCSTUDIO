@@ -179,6 +179,7 @@ public static class CamPost
         private MoveKind? _modal;
         private double _feed = double.NaN;
         private double _x = double.NaN, _y = double.NaN, _z = double.NaN;
+        private double _height = double.NaN; // Z em que a ferramenta está de verdade, mesmo quando o próximo bloco repete X, Y e Z
         private Point2? _exact; // posição antes de arredondar (para conferir o arco)
         private readonly Dictionary<string, double> _rot = [];
 
@@ -309,7 +310,7 @@ public static class CamPost
             _rpm = tool.SpindleRpm;
             _modal = null;
             _feed = double.NaN;
-            _x = _y = _z = double.NaN;
+            _x = _y = _z = _height = double.NaN;
             _exact = null;
             _ = safeZ;
         }
@@ -327,12 +328,13 @@ public static class CamPost
             _x = Math.Round(p.X, 3);
             _y = Math.Round(p.Y, 3);
             _exact = p;
-            _z = Math.Round(safeZ, 3);
+            _z = _height = Math.Round(safeZ, 3);
         }
 
         public void Operation(CamOperation op)
         {
             Line(_fanuc ? $"({Clean(op.Name)})" : $"; {Clean(op.Name)}");
+            RaiseForSameTool(op);
             UnwindForFlatOp(op);
             if (op.Drill is { } drill)
             {
@@ -368,12 +370,32 @@ public static class CamPost
                     continue;
                 }
 
+                if (i == 0 && m.Kind == MoveKind.Rapid && Math.Round(m.Z, 3) < _height - 1e-9)
+                {
+                    Move(m with { Z = _height }, op.Tool); // anda na altura em que está, depois desce reto
+                }
+
                 Move(m, op.Tool);
             }
 
             if (continuous is not null)
             {
                 Line("FGROUP(X,Y,Z)");
+            }
+        }
+
+        /// <summary>
+        /// CAM-DESCIDAS-01: sem troca de ferramenta, a operação começa de onde a anterior parou. Se ela trabalha mais alto, sobe reto antes de
+        /// andar ou girar.
+        /// </summary>
+        private void RaiseForSameTool(CamOperation op)
+        {
+            double start = Math.Round(op.Drill?.SafeZ ?? (op.Moves is [{ Kind: MoveKind.Rapid } first, ..] ? first.Z : double.NaN), 3);
+            if (op.Tool.Number == _tool && start > _height + 1e-9)
+            {
+                Line($"G0 Z{N(start)}");
+                _modal = MoveKind.Rapid;
+                _z = _height = start;
             }
         }
 
@@ -474,7 +496,7 @@ public static class CamPost
             _modal = m.Kind;
             _x = x;
             _y = y;
-            _z = z;
+            _z = _height = z;
         }
 
         // Gira um eixo rotativo em rápido, numa linha própria, só quando o ângulo muda
@@ -577,6 +599,7 @@ public static class CamPost
 
             _modal = null;
             _x = _y = _z = double.NaN;
+            _height = Math.Round(d.SafeZ, 3); // o ciclo volta à altura segura depois de cada furo
             _exact = null;
             _feed = double.NaN;
         }
