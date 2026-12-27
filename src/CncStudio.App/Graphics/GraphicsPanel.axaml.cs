@@ -963,9 +963,8 @@ public partial class GraphicsPanel : UserControl
 
         RapidsButton.Content = "⚠ " + string.Join(" · ", parts);
         var menu = new MenuFlyout();
-        foreach (int move in frame.CollisionMoves.Take(40))
+        foreach ((int move, int line) in frame.CollisionMoves.Zip(frame.CollisionMoveLines).Take(40))
         {
-            int line = path.Moves[move].LineNumber;
             var item = new MenuItem { Header = $"G00 no material: linha {line} (movimento {move + 1})" };
             item.Click += (_, _) =>
             {
@@ -1091,9 +1090,10 @@ public partial class GraphicsPanel : UserControl
             IsFinished = simulation.IsFinished,
             Travelled = simulation.Travelled,
             Message = path.MessageAt(simulation.CurrentMoveIndex),
-            CollisionLines = collisions.Select(i => path.Moves[i].LineNumber).Distinct().Take(6).ToArray(),
+            CollisionLines = collisions.Select(simulation.RapidCollisionLine).Distinct().Take(6).ToArray(),
             CollisionCount = collisions.Count,
             CollisionMoves = [.. collisions],
+            CollisionMoveLines = [.. collisions.Select(simulation.RapidCollisionLine)],
         };
     }
 

@@ -16,7 +16,7 @@ public static partial class CamJobValidation
     public static IReadOnlyList<int>? RapidsInStock(string program, CamDialect dialect = CamDialect.Fanuc)
     {
         ArgumentNullException.ThrowIfNull(program);
-        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Mill };
+        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Mill, StartUnknown = true };
         ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings);
         ToolPath path = analysis.ToolPath;
         if (path.Moves.Count == 0 || ProgramStock.Read(program, MachineKind.Mill, path.CuttingBounds) is null)
@@ -32,6 +32,6 @@ public static partial class CamJobValidation
 
         MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
         parts.Simulation.RunToEnd();
-        return [.. parts.Simulation.RapidCollisions.Select(i => path.Moves[i].LineNumber).Distinct()];
+        return [.. parts.Simulation.RapidCollisions.Select(parts.Simulation.RapidCollisionLine).Distinct()];
     }
 }

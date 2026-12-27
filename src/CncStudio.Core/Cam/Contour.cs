@@ -14,6 +14,15 @@ public sealed class Contour
 {
     private const double Eps = 1e-7;
 
+    /// <summary>
+    /// CAM-CRITICOS-01: vão (mm) entre dois trechos deslocados que ainda conta como "tangentes": menor que a casa do programa (0,001).
+    /// Um arco aí sairia com início igual ao fim depois do arredondamento, e o comando leria volta inteira.
+    /// </summary>
+    internal const double WeldGap = 1e-3;
+
+    /// <summary>Seno do ângulo até onde um canto côncavo conta como tangente (cerca de 0,6°).</summary>
+    internal const double NearlyTangent = 0.01;
+
     public Contour(IReadOnlyList<Segment2> segments)
     {
         Segments = segments;
@@ -147,6 +156,7 @@ public sealed class Contour
 
         // Junção de cada par de trechos vizinhos: encontro (canto interno) ou arco de concordância (canto externo)
         var joins = new Segment2?[n];
+        var welded = new bool[n];
         for (int i = 0; i < n; i++)
         {
             int j = (i + 1) % n;
@@ -163,11 +173,24 @@ public sealed class Contour
             bool gap = (Math.Abs(cross) < 1e-9) || (cross * d < 0);
             if (gap)
             {
+                if (dot > 0 && Weld(off, i, j))
+                {
+                    welded[i] = welded[j] = true;
+                    continue;
+                }
+
                 if (off[i].End.DistanceTo(off[j].Start) > Eps)
                 {
                     joins[i] = Segment2.Arc(off[i].End, off[j].Start, pivot, ccw: d < 0);
                 }
 
+                continue;
+            }
+
+            // quase tangentes: o encontro das duas curvas cai longe do canto (ou não existe) por erro de casa decimal do desenho
+            if (dot > 0 && Math.Abs(cross) < NearlyTangent && Weld(off, i, j))
+            {
+                welded[i] = welded[j] = true;
                 continue;
             }
 
@@ -194,7 +217,7 @@ public sealed class Contour
                     return new OffsetResult(null, "O deslocamento é grande demais para este contorno.");
                 }
             }
-            else if (o.Length < Eps || Math.Abs(o.Sweep) > Math.Abs(orig.Sweep) + 1e-6)
+            else if (o.Length < Eps || Math.Abs(o.Sweep) > Math.Abs(orig.Sweep) + SweepSlack(o, welded[i]))
             {
                 return new OffsetResult(null, "O deslocamento é grande demais para este contorno.");
             }
@@ -228,6 +251,28 @@ public sealed class Contour
 
         return new OffsetResult(contour, null);
     }
+
+    /// <summary>
+    /// Emenda dois trechos deslocados quase tangentes (vão até <see cref="WeldGap"/>), sem arco no meio. A reta se ajusta à ponta do arco;
+    /// entre dois trechos do mesmo tipo, as pontas se encontram no meio do vão. False = o vão é maior, não mexe.
+    /// </summary>
+    internal static bool Weld(List<Segment2> off, int i, int j)
+    {
+        Point2 a = off[i].End, b = off[j].Start;
+        if (a.DistanceTo(b) > WeldGap)
+        {
+            return false;
+        }
+
+        Point2 at = off[i].IsArc == off[j].IsArc ? (a + b) * 0.5 : off[i].IsArc ? a : b;
+        off[i] = off[i] with { End = at };
+        off[j] = off[j] with { Start = at };
+        return true;
+    }
+
+    /// <summary>Quanto a varredura do arco deslocado pode passar da original: a emenda anda até um vão em cada ponta.</summary>
+    internal static double SweepSlack(Segment2 arc, bool welded) =>
+        1e-6 + (welded ? Math.Min(0.1, 2 * WeldGap / arc.Radius) : 0);
 
     internal static Segment2? OffsetSegment(Segment2 s, double d)
     {

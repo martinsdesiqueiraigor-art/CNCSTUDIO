@@ -45,6 +45,9 @@ public sealed record GraphicsFrame
     /// <summary>Índices dos movimentos G00 que removeram material (todos, em ordem).</summary>
     public int[] CollisionMoves { get; init; } = [];
 
+    /// <summary>Linha do G00 de cada item de <see cref="CollisionMoves"/> (na descida depois do G28, a linha da descida).</summary>
+    public int[] CollisionMoveLines { get; init; } = [];
+
     /// <summary>Vista 3D pela placa de vídeo: foto da cena (null nas outras vistas).</summary>
     public CncStudio.Core.Scene.SceneSnapshot? Scene { get; init; }
 }
