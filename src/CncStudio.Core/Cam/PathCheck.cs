@@ -102,8 +102,8 @@ public static partial class PathCheck
 
         CamHandoff handoff = CamHandoff.Create(job, build.Program, machine, bank);
         PathProgram program = PathProgram.Read(job, build, handoff);
-        IReadOnlyList<int>? lines = CamJobValidation.RapidsInStock(build.Program, job.Dialect);
-        return new PathReport([Rapid(timeline?.States, lines, program.OperationOf), Cut(job, program, handoff, part, cancel), Holder(holder, build.Ok), .. NotYet(job)]);
+        (IReadOnlyList<int>? lines, PathAnswer plunge) = Simulated(job, build.Program, program, handoff, cancel);
+        return new PathReport([Rapid(timeline?.States, lines, program.OperationOf), Cut(job, program, handoff, part, cancel), SameAsProgram(job, program), plunge, Holder(holder, build.Ok), .. NotYet(job)]);
     }
 
     /// <summary>Fixação e giro da peça: a primeira versão diz que não confere, com o motivo.</summary>

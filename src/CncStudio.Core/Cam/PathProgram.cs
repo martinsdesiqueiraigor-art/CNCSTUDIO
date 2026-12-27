@@ -43,7 +43,7 @@ internal sealed partial class PathProgram
         // com G41/G42 a trajetória calculada é o contorno programado: lê de novo sem compensar, com as mesmas linhas
         ToolPath path = comp ? ProgramAnalyzer.Analyze(CompWord().Replace(build.Program, "G40"), dialect, settings).ToolPath : program.Analysis.ToolPath;
         int[] indexes = [.. build.Items.Where(x => !x.Skipped && x.Ok).Select(x => x.Index)];
-        program.Match(path.Moves, CamJobZero.Translate(build.Operations, CamJobZero.Position(job) ?? default), indexes);
+        program.Match([.. path.Moves.Where(m => m.IsRapid || Walks(m))], CamJobZero.Translate(build.Operations, CamJobZero.Position(job) ?? default), indexes);
         if (comp && program.Difference is null)
         {
             program.MatchComp(build);
@@ -58,6 +58,9 @@ internal sealed partial class PathProgram
     private static Point3 Rounded(ToolMove m) => new(Math.Round(m.X, 3), Math.Round(m.Y, 3), Math.Round(m.Z, 3));
 
     private static bool Near(Point3 a, Point3 b, double tolerance = EndTolerance) => a.DistanceTo(b) <= tolerance;
+
+    /// <summary>O movimento sai do lugar (girar a peça com a ferramenta parada não sai).</summary>
+    private static bool Walks(Move m) => m.IsArc || m.Start != m.End;
 
     private static bool SameXY(Point3 a, Point3 b) => Math.Abs(a.X - b.X) <= EndTolerance && Math.Abs(a.Y - b.Y) <= EndTolerance;
 
@@ -93,10 +96,11 @@ internal sealed partial class PathProgram
 
     private void Differs(string why, int? operation, IReadOnlyList<Move> read, int at)
     {
-        int? line = at < read.Count ? read[at].LineNumber : null;
+        at = Math.Min(at, read.Count - 1); // faltou o fim: aponta o último movimento que saiu
+        int? line = at >= 0 ? read[at].LineNumber : null;
         Difference = new PathFinding($"O programa não é a trajetória calculada: {why}", operation)
         {
-            Line = line, Point = at < read.Count ? read[at].End : null, Detail = line is { } l ? $"linha {l}, {PathCheck.At(read[at].End)}" : null,
+            Line = line, Point = at >= 0 ? read[at].End : null, Detail = line is { } l ? $"linha {l}, {PathCheck.At(read[at].End)}" : null,
         };
         _end = line ?? int.MaxValue;
     }
@@ -132,6 +136,11 @@ internal sealed partial class PathProgram
             if (next >= read.Count)
             {
                 return "falta o fim do percurso";
+            }
+
+            while (read[next].IsRapid && !Walks(read[next]) && next + 1 < read.Count)
+            {
+                next++; // só girou a peça, no mesmo ponto
             }
 
             Move r = read[next];
