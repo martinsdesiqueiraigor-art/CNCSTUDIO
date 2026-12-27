@@ -294,7 +294,8 @@ public static partial class CamOperations
         {
             double lead = Math.Min(p.LeadRadius, r);
             var inside = new ContourParams(ContourSide.Inside, Climb: true, ControllerComp: false, Allowance: 0, LeadRadius: lead);
-            error = AppendContour(moves, warnings, boundary.IsCounterClockwise ? boundary : boundary.Reversed(), tool, levels, inside, [levels.BottomZ], moveToSafe: false);
+            error = AppendContour(moves, warnings, boundary.IsCounterClockwise ? boundary : boundary.Reversed(), tool, levels, inside, [levels.BottomZ], moveToSafe: false,
+                [.. islands.Select(x => new LeadWall(x, false))]);
             if (error is not null)
             {
                 return Fail("Acabamento do bolsão: " + error);
@@ -303,7 +304,8 @@ public static partial class CamOperations
             var outside = new ContourParams(ContourSide.Outside, Climb: true, ControllerComp: false, Allowance: 0, LeadRadius: lead);
             for (int i = 0; i < islands.Count; i++)
             {
-                error = AppendContour(moves, warnings, islands[i], tool, levels, outside, [levels.BottomZ], moveToSafe: false);
+                error = AppendContour(moves, warnings, islands[i], tool, levels, outside, [levels.BottomZ], moveToSafe: false,
+                    [new LeadWall(boundary, true), .. islands.Where((_, k) => k != i).Select(x => new LeadWall(x, false))]);
                 if (error is not null)
                 {
                     return Fail($"Acabamento da ilha {i + 1}: {error}");
