@@ -1,0 +1,25 @@
+modelo:  CamLevels { SafeZ = 42, ClearanceZ = -6, TopZ = -8, BottomZ = -20, StepDown = 2.5 } ponta passa True
+ ok=True 
+(BRUTO 64 X 64 X 20 EM X-2 Y-2 Z-20)
+G43 H2 Z42.
+G98 G81 X30. Y30. Z-24.004 R-6. F300.
+ RapidHits=0 RapidsInStock=
+ compare: 
+  CamStockCompareSummary { Index = 0, Verdict = Gouge, GougeVolume = 1572.8639999998836, ExcessVolume = 24653.82399998898 }
+topo corrigido a mao:  CamLevels { SafeZ = 42, ClearanceZ = -6, TopZ = -8, BottomZ = -20, StepDown = 2.5 } ponta passa True
+ ok=True 
+(BRUTO 64 X 64 X 20 EM X-2 Y-2 Z-20)
+G43 H2 Z50.
+G98 G81 X30. Y30. Z-24.004 R2. F300.
+ RapidHits=0 RapidsInStock=
+ compare: 
+  CamStockCompareSummary { Index = 0, Verdict = Gouge, GougeVolume = 1572.8639999998836, ExcessVolume = 24653.82399998898 }
+== H lista de avisos do CAM, 1 furo e 2 furos, aproximacao dentro do bruto
+ Fanuc 1 furo(s) ok=True: RapidHits=0 RapidsInStock=[]
+    Ok: G00 no material: nenhum (programa simulado)
+ Siemens 1 furo(s) ok=True: RapidHits=0 RapidsInStock=[]
+    Ok: G00 no material: nenhum (programa simulado)
+ Fanuc 2 furo(s) ok=True: RapidHits=1 RapidsInStock=[17]
+    Grave: Op. 1: G00 entra no material: confira a ordem das operações ou as alturas (ex.: X40 Y30 Z-6)
+ Siemens 2 furo(s) ok=True: RapidHits=1 RapidsInStock=[20]
+    Grave: Op. 1: G00 entra no material: confira a ordem das operações ou as alturas (ex.: X40 Y30 Z-6)

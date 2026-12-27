@@ -239,6 +239,8 @@ public sealed partial class AssistView : UserControl
         N("Velocidade de corte", "m/min", i => _lib.Materials[i].SurfaceSpeed, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { SurfaceSpeed = v }),
         N("Avanço por dente", "mm", i => _lib.Materials[i].FeedPerTooth, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { FeedPerTooth = v }),
         N("Passe (fração do Ø)", "×Ø", i => _lib.Materials[i].DepthFactor, (i, v) => _lib.Materials[i] = _lib.Materials[i] with { DepthFactor = v }),
+        Opt("Broca: velocidade de corte (fresa e torno)", "m/min", m => m.DrillSpeed, (m, v) => m with { DrillSpeed = v }),
+        Opt("Broca: avanço (fresa e torno)", "mm/v", m => m.DrillFeed, (m, v) => m with { DrillFeed = v }),
         Opt("Torno: velocidade de desbaste", "m/min", t => t.RoughSpeed, (t, v) => t with { RoughSpeed = v }),
         Opt("Torno: velocidade de acabamento", "m/min", t => t.FinishSpeed, (t, v) => t with { FinishSpeed = v }),
         Opt("Torno: velocidade de canal e sangramento", "m/min", t => t.GrooveSpeed, (t, v) => t with { GrooveSpeed = v }),
@@ -252,7 +254,11 @@ public sealed partial class AssistView : UserControl
 
     /// <summary>ASSIST-TORNO-01: dado de torno do material; vazio = não informado.</summary>
     private Field Opt(string label, string unit, Func<TurningData, double?> get, Func<TurningData, double?, TurningData> set) =>
-        new(label, unit, i => get(_lib.Materials[i].Turning) is { } v ? v.ToString("0.###", Br) : "", (i, text) =>
+        Opt(label, unit, m => get(m.Turning), (MaterialEntry m, double? v) => m with { Turning = set(m.Turning, v) });
+
+    /// <summary>Dado opcional do material; vazio = não informado.</summary>
+    private Field Opt(string label, string unit, Func<MaterialEntry, double?> get, Func<MaterialEntry, double?, MaterialEntry> set) =>
+        new(label, unit, i => get(_lib.Materials[i]) is { } v ? v.ToString("0.###", Br) : "", (i, text) =>
         {
             double? value = ReadNumber(text);
             if (value is null && !string.IsNullOrWhiteSpace(text))
@@ -261,7 +267,7 @@ public sealed partial class AssistView : UserControl
                 return false;
             }
 
-            _lib.Materials[i] = _lib.Materials[i] with { Turning = set(_lib.Materials[i].Turning, value) };
+            _lib.Materials[i] = set(_lib.Materials[i], value);
             return true;
         });
 

@@ -22,12 +22,12 @@ public sealed partial class JobView
     public MillJobProgram ProgramForQuote()
     {
         bool blocked = CheckFresh();
-        List<string> reasons =
-        [
-            .. AdaptiveDepths().Select(d => d.Error).OfType<string>(),
-            .. CabinetErrors().Select(e => e.Error),
-            .. CamJobInfo.Pending(_job, _build, MachineSource?.Invoke()?.MaxSpindleRpm).Where(CamJobInfo.Blocks),
-        ];
+        List<string> reasons = [.. BarItems().Where(x => x.Blocking).Select(x => x.Text)];
+        if (Pending)
+        {
+            reasons.Add($"{PendingPlace()} tem mudança sem aplicar no CAM"); // CAM-OK-01
+        }
+
         if (DataStamp.StaleMessage(_builtWith, DataStamp.OfMachine(MachineSource?.Invoke())) is { } stale)
         {
             reasons.Add(stale + " Refaça o programa no CAM");

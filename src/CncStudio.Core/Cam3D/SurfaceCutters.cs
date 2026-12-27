@@ -58,10 +58,7 @@ public sealed class FlatCutter : ITipCutter
 {
     private readonly TriangleMesh _mesh;
     private readonly double _r;
-    private readonly double _cell;
-    private readonly double _minX, _minY;
-    private readonly int _cols, _rows;
-    private readonly List<int>?[] _grid;
+    private readonly CutterGrid _grid;
 
     public FlatCutter(TriangleMesh mesh, double radius)
     {
@@ -72,59 +69,21 @@ public sealed class FlatCutter : ITipCutter
 
         _mesh = mesh;
         _r = radius;
-        _minX = mesh.Bounds.Min.X;
-        _minY = mesh.Bounds.Min.Y;
-        Point3 size = mesh.Size;
-        _cell = Math.Max(Math.Max(radius, 0.5), Math.Max(size.X, size.Y) / 128);
-        _cols = (int)(size.X / _cell) + 1;
-        _rows = (int)(size.Y / _cell) + 1;
-        _grid = new List<int>?[_cols * _rows];
-        for (int i = 0; i < mesh.TriangleCount; i++)
-        {
-            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(i);
-            int c0 = Col(Math.Min(a.X, Math.Min(b.X, c.X))), c1 = Col(Math.Max(a.X, Math.Max(b.X, c.X)));
-            int r0 = Row(Math.Min(a.Y, Math.Min(b.Y, c.Y))), r1 = Row(Math.Max(a.Y, Math.Max(b.Y, c.Y)));
-            for (int row = r0; row <= r1; row++)
-            {
-                for (int col = c0; col <= c1; col++)
-                {
-                    (_grid[(row * _cols) + col] ??= []).Add(i);
-                }
-            }
-        }
+        _grid = new CutterGrid(mesh, radius);
     }
-
-    private int Col(double x) => Math.Clamp((int)Math.Floor((x - _minX) / _cell), 0, _cols - 1);
-
-    private int Row(double y) => Math.Clamp((int)Math.Floor((y - _minY) / _cell), 0, _rows - 1);
 
     public double? TipHeight(double x, double y)
     {
-        if (x + _r < _minX || x - _r > _minX + (_cols * _cell) || y + _r < _minY || y - _r > _minY + (_rows * _cell))
+        if (_grid.Misses(x, y))
         {
             return null;
         }
 
-        int c0 = Col(x - _r), c1 = Col(x + _r), r0 = Row(y - _r), r1 = Row(y + _r);
         double best = double.NegativeInfinity;
-        var seen = new HashSet<int>();
-        for (int row = r0; row <= r1; row++)
+        CutterGrid.Search search = _grid.At(x, y, round: false);
+        for (int t = search.Next(best); t >= 0; t = search.Next(best))
         {
-            for (int col = c0; col <= c1; col++)
-            {
-                if (_grid[(row * _cols) + col] is not { } list)
-                {
-                    continue;
-                }
-
-                foreach (int t in list)
-                {
-                    if (seen.Add(t))
-                    {
-                        best = Math.Max(best, Height(t, x, y));
-                    }
-                }
-            }
+            best = Math.Max(best, Height(t, x, y));
         }
 
         return double.IsNegativeInfinity(best) ? null : best;
@@ -135,16 +94,9 @@ public sealed class FlatCutter : ITipCutter
     {
         (Point3 a, Point3 b, Point3 c) = _mesh.Triangle(index);
         double best = double.NegativeInfinity;
-        double r2 = _r * _r;
-        foreach (Point3 v in new[] { a, b, c })
-        {
-            double dx = v.X - x, dy = v.Y - y;
-            if ((dx * dx) + (dy * dy) <= r2)
-            {
-                best = Math.Max(best, v.Z);
-            }
-        }
-
+        best = Math.Max(best, Vertex(a, x, y));
+        best = Math.Max(best, Vertex(b, x, y));
+        best = Math.Max(best, Vertex(c, x, y));
         best = Math.Max(best, Edge(a, b, x, y));
         best = Math.Max(best, Edge(b, c, x, y));
         best = Math.Max(best, Edge(c, a, x, y));
@@ -169,6 +121,12 @@ public sealed class FlatCutter : ITipCutter
         }
 
         return best;
+    }
+
+    private double Vertex(Point3 v, double x, double y)
+    {
+        double dx = v.X - x, dy = v.Y - y;
+        return (dx * dx) + (dy * dy) <= _r * _r ? v.Z : double.NegativeInfinity;
     }
 
     // aresta: o trecho dentro do disco (no plano XY); Z é linear ao longo dela, então o máximo fica numa ponta do trecho

@@ -1,0 +1,34 @@
+using System.Globalization;
+using CncStudio.Core.Assist; using CncStudio.Core.Cam; using CncStudio.Core.Cam3D; using CncStudio.Core.Geometry;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var al = new MaterialEntry("Aluminio", MaterialGroup.Aluminum, 300, 0.2, 1.0);
+BankTool Mill(int f, double d, double cut, double? so=null) => new(f){Name=$"Topo {d}",Type=BankToolType.EndMill,Diameter=d,Flutes=3,CuttingLength=cut,StickOut=so};
+BankTool Drill(int f, double d) => new(f){Name=$"Broca {d}",Type=BankToolType.Drill,Diameter=d,CuttingLength=80,TipAngle=118};
+TriangleMesh Revolve(params (double R,double Z)[] p){ const int n=96; var t=new List<(Point3,Point3,Point3)>();
+ for(int i=0;i<n;i++){double a0=2*Math.PI*i/n,a1=2*Math.PI*(i+1)/n; Point3 At((double R,double Z) q,double a)=>new(q.R*Math.Cos(a),q.R*Math.Sin(a),q.Z);
+  for(int k=0;k<p.Length;k++){var a=p[k];var b=p[(k+1)%p.Length]; if(a.R==0&&b.R==0)continue; if(a.R>0)t.Add((At(a,a0),At(a,a1),At(b,a1))); if(b.R>0)t.Add((At(a,a0),At(b,a1),At(b,a0)));}}
+ return new TriangleMesh(t);}
+(PlanInput I, StepPlanDrawing D) In(TriangleMesh m, params BankTool[] tools){ var d=StepPlanSource.FromMesh(MeshFeatures.Analyze(m),m.Bounds); Console.WriteLine($"  leitura ok={d.Ok} esp={d.Thickness} contornos={d.Contours.Count} notas: {string.Join(" | ",d.Notes)}");
+ return (new PlanInput(d.Contours,d.Thickness,al,tools){Depths=d.Depths,Pockets=d.Pockets,PartThickness=d.Thickness},d);}
+void Show(PlanResult p){ foreach(var o in p.Operations) Console.WriteLine($"  op {o.Label} | F{o.Tool.F} D{o.Tool.Diameter} topo {o.Levels.TopZ} fundo {o.Levels.BottomZ} passe {o.Levels.StepDown}"); Console.WriteLine("  fora: "+string.Join(" | ",p.LeftOut)); Console.WriteLine("  notas: "+string.Join(" | ",p.Notes));}
+Dictionary<int,double> Deps(PlanResult p)=>PlanReview.DepthsOf(p).ToDictionary(d=>d.Key,d=>d.Presumed);
+CamJob Job(PlanInput i, IEnumerable<CamOperationSpec> ops, JobStock s, JobZero z){var j=new CamJob{Name="P",ProgramNumber=1,WorkOffset=54,Zero=z,Stock=s,PartHeight=i.Thickness}; j.Contours.AddRange(i.Contours); j.Operations.AddRange(ops); return j;}
+void Build(CamJob j, ToolBank b, string tag, int lines=0){ var tl=CamStockTimeline.Compute(j,null,b); var r=CamJobBuilder.BuildFrom(j,null,tl,b); Console.WriteLine($"  [{tag}] Ok={r.Ok} erros={string.Join(";",r.Errors)}"); Console.WriteLine("   avisos: "+string.Join(" | ",r.Warnings)); Console.WriteLine("   rapidos: "+string.Join(" | ",tl.RapidNotes));
+ var zs=System.Text.RegularExpressions.Regex.Matches(r.Program,@"Z(-?[\d.]+)").Select(m=>double.Parse(m.Groups[1].Value)).ToList(); if(zs.Count>0)Console.WriteLine($"   Z min {zs.Min()} Z max {zs.Max()}"); if(lines>0)Console.WriteLine(string.Join("\n",r.Program.Split('\n').Take(lines).Select(l=>"     "+l)));}
+var flange=Revolve((12,0),(50,0),(50,10),(22,10),(22,26),(12,26));
+BankTool[] ft=[Mill(1,16,45),Mill(9,50,12,60),Drill(10,22)]; ToolBank Bank(BankTool[] t)=>new("b","b",ToolBankMachine.Mill){Tools=[..t]};
+
+
+var disc=Revolve((5,0),(30,0),(30,20),(5,20)); BankTool[] t2=[Mill(1,16,45),Drill(2,10)];
+Console.WriteLine("== A2 zero na base: arruela 60x20 furo 10");
+var (ia,_)=In(disc,t2); var pa=AssistPlanner.Plan(ia);
+foreach(var top in new[]{20.0,0.0}){ var rv=PlanReview.Review(pa,ia,null,Deps(pa),ReleaseStrategy.AcceptRelease,new PlanHeights(top+50,top+2,top),exit:1); Console.WriteLine($" topo digitado {top}: revisao ok={rv.Ok} {rv.Error}"); var j=Job(ia,rv.Operations!,new JobStock(-32,-32,64,64,20),new JobZero(ZeroPoint.Drawing,ZeroLevel.Bottom)); Build(j,Bank(t2),"A2 topo "+top,24); var tl=CamStockTimeline.Compute(j,null,Bank(t2)); tl.ShowAfter(j.Operations.Count-1); Console.WriteLine("   altura do bruto no centro apos tudo: "+tl.Map?.GetHeightAt(0,0)); }
+Console.WriteLine("== C2 rota do CAM: reconhecer e Add(Drilling)");
+{var blind=Revolve((5,0),(30,0),(30,20),(0,20),(0,12),(5,12)); var pl=CamJobPart.Place(blind,[],true); var f=MeshFeatures.Analyze(pl); var g=HoleRecognizer.Recognize(f,pl).Groups[0];
+ var j=new CamJob{Name="P",ProgramNumber=1,WorkOffset=54,Zero=JobZero.Legacy,Stock=new JobStock(-32,-32,64,64,20),PartHeight=20,PartMesh=pl};
+ var a=CamJobPart.AddDrilling(j,g.Faces); var o=j.Operations[a.Index]; Console.WriteLine($"  niveis {o.Levels}");
+ var tool=new CamTool(2,10,3000,300,300,"Broca 10"){F=2}; var o2=new CamOperationSpec(JobOpKind.Drilling,tool,o.Levels with{StepDown=5}){ContourIndex=o.ContourIndex,ContourIndices=o.ContourIndices,Drill=new DrillSpec(DrillCycleKind.Drill,0,0){TipAngle=118},Label="Furacao"};
+ j.Operations[a.Index]=o2; Build(j,Bank(t2),"C2",26);}
+Console.WriteLine("== D2 broca padrao, avisos do CAM completos");
+{var cup=Revolve((0,0),(40,0),(40,20),(12,20),(12,10),(0,10)); BankTool[] dt=[Mill(1,16,45),Drill(10,22)]; var (id,_)=In(cup,dt); var pd=AssistPlanner.Plan(id); foreach(var d in PlanReview.DepthsOf(pd))Console.WriteLine($"  campo {d.Key} {d.Label} {d.Presumed}"); Console.WriteLine(string.Join("\n   ",pd.Notes));
+ foreach(double dd in new[]{10.0,3}){var dep=Deps(pd); foreach(var d in PlanReview.DepthsOf(pd).Where(d=>d.Kind==JobOpKind.Drilling))dep[d.Key]=dd; var rv=PlanReview.Review(pd,id,null,dep,ReleaseStrategy.OmitContour,new PlanHeights(50,2,0),exit:1); var j=Job(id,rv.Operations!,new JobStock(-42,-42,84,84,20),JobZero.Legacy); var tl=CamStockTimeline.Compute(j,null,Bank(dt)); tl.ShowAfter(0); Console.WriteLine($"  broca {dd}: apos broca, altura em r=0:{tl.Map!.GetHeightAt(0,0):0.##} r=4:{tl.Map.GetHeightAt(4,0):0.##} r=8:{tl.Map.GetHeightAt(8,0):0.##}"); var b=CamJobBuilder.BuildFrom(j,null,tl,Bank(dt)); foreach(var w in CamWarnings.List(new CamWarningInput(j,b){Bank=Bank(dt),States=tl.States}))Console.WriteLine($"    {w.Level}: {w.Full}");}}

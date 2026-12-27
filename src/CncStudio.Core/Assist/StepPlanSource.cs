@@ -20,8 +20,8 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
 /// <summary>
 /// STEP-OPS S4: o Assist faz com a peça STEP o que faz com o DXF. Lê da malha (<see cref="MeshFeatures"/>) o contorno externo, os furos
 /// verticais e os rebaixos (fundos planos abaixo do topo, com as ilhas deles) e entrega no mesmo formato do desenho, mais a profundidade
-/// real de cada um. Fica de fora, com aviso: furo inclinado, superfícies curvas, faces voltadas para baixo, degraus na borda e bolsão
-/// aberto. O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
+/// real de cada um. Fica de fora, com aviso: furo inclinado, furo fechado por cima (só abre por baixo), superfícies curvas, faces voltadas para baixo, degrau
+/// com outra parte mais alta em volta e bolsão aberto. O degrau em volta de toda a peça vira bolsão aberto (ASSIST-FRESA-02). O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
 /// Só lê o que a malha mostra; não verifica a peça.
 /// </summary>
 public static class StepPlanSource
@@ -91,10 +91,14 @@ public static class StepPlanSource
         // furos verticais (Ø e profundidade reais)
         var holes = new List<(MeshFace Face, int Index)>();
         int inclined = 0, down = 0, curved = 0;
+        var closed = new List<MeshFace>(); // CAM-CRITICOS-02 (C3): só abre por baixo; por cima a broca atravessaria o que tem de ficar
         foreach (MeshFace f in features.Faces)
         {
             switch (f.Kind)
             {
+                case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99 && !HoleRecognizer.OpensAbove(features.Mesh, f):
+                    closed.Add(f);
+                    break;
                 case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99:
                     contours.Add(CamJobPart.Circle(new Point2(f.Center.X, f.Center.Y), f.Diameter / 2));
                     depths[contours.Count - 1] = Math.Round(top - f.Box.Min.Z, 3);
@@ -132,6 +136,22 @@ public static class StepPlanSource
             int hole = holes.FindIndex(h => IsFloorOf(f, (x0, y0, x1, y1), h.Face));
             if (hole < 0)
             {
+                // ASSIST-FRESA-02: degrau (a borda de fora desce e a peça continua mais alta por dentro) vira bolsão aberto até o bruto
+                if (loops[0].Side == LoopSide.Down && loops.Skip(1).Any(l => l.Side == LoopSide.Up) && NothingHigherOutside(features, loops, f.Center.Z))
+                {
+                    contours.Add(pocket);
+                    depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
+                    var step = new List<int> { contours.Count - 1 };
+                    foreach (SidedLoop wall in loops.Skip(1).Where(l => l.Side == LoopSide.Up))
+                    {
+                        contours.Add(CamJobPart.Polygon(wall.Points));
+                        step.Add(contours.Count - 1);
+                    }
+
+                    pockets[step[0]] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, step) { Border = PocketBorder.Open };
+                    continue;
+                }
+
                 if (x0 <= tx0 + Tolerance || y0 <= ty0 + Tolerance || x1 >= tx1 - Tolerance || y1 >= ty1 - Tolerance)
                 {
                     steps++; // toca a borda da peça: é degrau, não bolsão fechado
@@ -167,6 +187,11 @@ public static class StepPlanSource
             }
 
             pockets[index] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, owned);
+        }
+
+        if (closed.Count > 0)
+        {
+            notes.Add($"{closed.Count} furo(s) fechado(s) por cima ({string.Join(", ", closed.Select(h => "Ø" + N(h.Diameter)).Distinct())}) ficaram de fora: há material da peça acima e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.");
         }
 
         if (steps > 0)
@@ -217,6 +242,51 @@ public static class StepPlanSource
         ContourIndex = op.ContourIndex >= 0 ? op.ContourIndex + offset : op.ContourIndex,
         Geometry = op.Geometry is { } g ? g with { Owned = [.. g.Owned.Select(i => i + offset)] } : null,
     };
+
+    /// <summary>
+    /// Tudo o que passa da altura do degrau está dentro das paredes dele. O bolsão aberto limpa até o fim do bruto: outra parte da peça
+    /// mais alta em volta seria cortada, então o degrau fica fora do plano.
+    /// </summary>
+    private static bool NothingHigherOutside(MeshFeatures features, IReadOnlyList<SidedLoop> loops, double floorZ)
+    {
+        List<IReadOnlyList<Point3>> walls = [.. loops.Skip(1).Where(l => l.Side == LoopSide.Up).Select(l => l.Points)];
+        TriangleMesh mesh = features.Mesh;
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(t);
+            foreach (Point3 p in (Point3[])[a, b, c])
+            {
+                if (p.Z > floorZ + Tolerance && !walls.Any(w => InsideOrOn(w, p)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool InsideOrOn(IReadOnlyList<Point3> ring, Point3 p)
+    {
+        bool inside = false;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            Point3 a = ring[j], b = ring[i];
+            double dx = b.X - a.X, dy = b.Y - a.Y, length = (dx * dx) + (dy * dy);
+            double k = length > 0 ? Math.Clamp((((p.X - a.X) * dx) + ((p.Y - a.Y) * dy)) / length, 0, 1) : 0;
+            if (Math.Sqrt(Math.Pow(p.X - a.X - (k * dx), 2) + Math.Pow(p.Y - a.Y - (k * dy), 2)) <= Tolerance)
+            {
+                return true;
+            }
+
+            if (a.Y > p.Y != b.Y > p.Y && p.X < (dx * (p.Y - a.Y) / dy) + a.X)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
 
     /// <summary>A face plana é o fundo deste furo: mesma altura e o laço de fora do tamanho e no lugar do círculo dele.</summary>
     private static bool IsFloorOf(MeshFace floor, (double X0, double Y0, double X1, double Y1) box, MeshFace hole)

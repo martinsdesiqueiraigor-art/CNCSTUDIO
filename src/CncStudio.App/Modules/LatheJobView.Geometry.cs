@@ -313,28 +313,25 @@ public partial class LatheJobView
                 ApplyChecks(i, []);
             }
         };
-        Preview.SegmentClicked += (_, hit) =>
+    }
+
+    /// <summary>Clique num trecho do contorno com o torneamento escolhido: marca ou tira.</summary>
+    private void ToggleTrecho(int i, LatheContourKind kind, int number)
+    {
+        LatheOperationSpec s = _job.Operations[i];
+        if (kind != KindOf(s) || _job.ContourFor(s) is not { } contour)
         {
-            if (TurningSelected() is not { } i)
-            {
-                return;
-            }
+            Errors.Text = kind == LatheContourKind.Bore ? "• Esse trecho é do furo: mude o modo para Interno." : "• Esse trecho é do contorno de fora: mude o modo para Externo.";
+            return;
+        }
 
-            LatheOperationSpec s = _job.Operations[i];
-            if (hit.Kind != KindOf(s) || _job.ContourFor(s) is not { } contour)
-            {
-                Errors.Text = hit.Kind == LatheContourKind.Bore ? "• Esse trecho é do furo: mude o modo para Interno." : "• Esse trecho é do contorno de fora: mude o modo para Externo.";
-                return;
-            }
+        HashSet<int> marked = SelectingTrechos(s) ? CheckedOf(i, s, contour) : [];
+        if (!marked.Add(number))
+        {
+            marked.Remove(number);
+        }
 
-            HashSet<int> marked = SelectingTrechos(s) ? CheckedOf(i, s, contour) : [];
-            if (!marked.Add(hit.Number))
-            {
-                marked.Remove(hit.Number);
-            }
-
-            ApplyChecks(i, marked);
-        };
+        ApplyChecks(i, marked);
     }
 
     /// <summary>Encadear Externo/Interno: o contorno inteiro marcado, no modo dele.</summary>
@@ -382,6 +379,8 @@ public partial class LatheJobView
         }
 
         Preview.Set(_job.Profile, _job.Bore, _job.FaceProfile, _job.Stock, sel);
+        Preview.SetGeometry(_geo);
+        Preview.SetMarks(Chosen(), _hovered);
         // TORNO-RESTO-01: resto que a operação escolhida deixa (na "Só o resto", a faixa que ela corta) e a reta do alcance
         IReadOnlyList<LatheRestArea> restAreas = TurningSelected() is { } ri && LatheRest.ForOperation(_job, ri) is { } reachInfo
             ? (reachInfo.Plan is { Error: null } p2 ? p2.Rest : reachInfo.Left) : [];

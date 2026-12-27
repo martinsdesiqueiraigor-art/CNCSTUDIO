@@ -100,7 +100,7 @@ public static class PlanReview
         for (int i = 0; i < plan.Operations.Count; i++)
         {
             CamOperationSpec o = plan.Operations[i];
-            if (o.Kind == JobOpKind.Contour && o.ContourParams is { Side: ContourSide.Outside })
+            if (o.Kind == JobOpKind.Contour && o.ContourParams is { Side: ContourSide.Outside } && !AssistPlanner.IsStep(o))
             {
                 return i;
             }
@@ -283,6 +283,11 @@ public static class PlanReview
             foreach (int i in d.OperationIndexes)
             {
                 CamOperationSpec op = ops[i];
+                if (AssistPlanner.IsCenter(op) && AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) is > 0 and double start && value <= start + 1e-9)
+                {
+                    return new PlanReviewResult(null, $"\"{d.Label}\": a profundidade ({value:0.##} mm) não chega no material, que ali começa a {start:0.##} mm do topo. Digite mais que isso.");
+                }
+
                 if (op.Drill is { } hole)
                 {
                     // a profundidade digitada decide de novo se o furo é passante
@@ -292,7 +297,9 @@ public static class PlanReview
 
                 double below = op.Drill?.BelowBottom(op.Tool.Diameter) ?? 0;
                 // ASSIST-STEP-01: a profundidade digitada também precisa caber no comprimento de corte da ferramenta escolhida
-                if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F)?.CuttingLength is { } cutting
+                // (no degrau, aberto em volta, vale também o balanço: desce em passes)
+                if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F) is { CuttingLength: { } own } used
+                    && (AssistPlanner.IsStep(op) ? Math.Max(own, used.StickOut ?? 0) : own) is var cutting
                     && value + below - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
                 {
                     return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {(below > 0 ? $"{value:0.##} mm mais {below:0.##} mm de ponta e saída" : $"{value:0.##} mm")} passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");

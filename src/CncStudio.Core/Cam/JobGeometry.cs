@@ -159,6 +159,21 @@ public static class JobGeometry
             : "Aresta · " + where;
     }
 
+    /// <summary>CAM-GEOM-01: o limite tirado de uma aresta da peça: "Círculo Ø40 · Z 0"; null se o limite não veio da peça.</summary>
+    public static string? LimitName(CamJob job, CamOperationSpec s)
+    {
+        if (s.Geometry is not { Refs: [{ Kind: GeoKind.Edge } edge] } || s.ContourIndex < 0 || s.ContourIndex >= job.Contours.Count)
+        {
+            return null;
+        }
+
+        Contour c = job.Contours[s.ContourIndex];
+        (double x0, double y0, double x1, double y1) = c.BoundsXY();
+        string what = c.Segments is [{ IsArc: true } circle] ? "Círculo Ø" + PartGeometryList.Number(circle.Radius * 2)
+            : $"Contorno {PartGeometryList.Number(Math.Round(x1 - x0, 1))} × {PartGeometryList.Number(Math.Round(y1 - y0, 1))}";
+        return $"{what} · Z {PartGeometryList.Number(edge.Center.Z)}";
+    }
+
     /// <summary>Arquivo precisa da versão 6: alguma operação guarda a geometria do 3D.</summary>
     public static bool NeedsVersion6(CamJob job) => job.Operations.Any(o => o.Geometry is not null);
 

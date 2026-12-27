@@ -1,0 +1,38 @@
+programa como o CAM gera: colisoes=[] RapidsInStock=[] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, MinY = -2, MaxY = 62, MinZ = -20, MaxZ = 0, Section = , BoreDiameter = 0, Diameter = 124, Len
+   0 L15 rapido=True Point3 { X = 30, Y = 30, Z = 42 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   1 L15 rapido=False Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -24.004 }
+   2 L15 rapido=True Point3 { X = 30, Y = 30, Z = -24.004 } -> Point3 { X = 30, Y = 30, Z = 42 }
+sem G28 inicial: colisoes=[2] RapidsInStock=[11] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, MinY = -2, MaxY = 62, MinZ = -20, MaxZ = 0, Section = , BoreDiameter = 0, Diameter = 124, Length = 
+   0 L9 rapido=True Point3 { X = 0, Y = 0, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 0 }
+   1 L10 rapido=True Point3 { X = 30, Y = 30, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 42 }
+   2 L11 rapido=True Point3 { X = 30, Y = 30, Z = 42 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   3 L11 rapido=False Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -24.004 }
+   4 L11 rapido=True Point3 { X = 30, Y = 30, Z = -24.004 } -> Point3 { X = 30, Y = 30, Z = 42 }
+ciclo G81 R-6: colisoes=[2] RapidsInStock=[11] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, MinY = -2, MaxY = 62, MinZ = -20, MaxZ = 0, Section = , BoreDiameter = 0, Diameter = 124, Length = 20
+   0 L9 rapido=True Point3 { X = 0, Y = 0, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 0 }
+   1 L10 rapido=True Point3 { X = 30, Y = 30, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 42 }
+   2 L11 rapido=True Point3 { X = 30, Y = 30, Z = 42 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   3 L11 rapido=False Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -24 }
+   4 L11 rapido=True Point3 { X = 30, Y = 30, Z = -24 } -> Point3 { X = 30, Y = 30, Z = 42 }
+G83 R-6: colisoes=[2] RapidsInStock=[11] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, MinY = -2, MaxY = 62, MinZ = -20, MaxZ = 0, Section = , BoreDiameter = 0, Diameter = 124, Length = 20, IsVa
+   0 L9 rapido=True Point3 { X = 0, Y = 0, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 0 }
+   1 L10 rapido=True Point3 { X = 30, Y = 30, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 42 }
+   2 L11 rapido=True Point3 { X = 30, Y = 30, Z = 42 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   3 L11 rapido=False Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -11 }
+   4 L11 rapido=True Point3 { X = 30, Y = 30, Z = -11 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   5 L11 rapido=True Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -10.5 }
+   6 L11 rapido=False Point3 { X = 30, Y = 30, Z = -10.5 } -> Point3 { X = 30, Y = 30, Z = -16 }
+   7 L11 rapido=True Point3 { X = 30, Y = 30, Z = -16 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   8 L11 rapido=True Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -15.5 }
+   9 L11 rapido=False Point3 { X = 30, Y = 30, Z = -15.5 } -> Point3 { X = 30, Y = 30, Z = -21 }
+   10 L11 rapido=True Point3 { X = 30, Y = 30, Z = -21 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   11 L11 rapido=True Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -20.5 }
+   12 L11 rapido=False Point3 { X = 30, Y = 30, Z = -20.5 } -> Point3 { X = 30, Y = 30, Z = -24 }
+   13 L11 rapido=True Point3 { X = 30, Y = 30, Z = -24 } -> Point3 { X = 30, Y = 30, Z = 42 }
+G0 Z-6 explicito: colisoes=[2] RapidsInStock=[11] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, MinY = -2, MaxY = 62, MinZ = -20, MaxZ = 0, Section = , BoreDiameter = 0, Diameter = 124, Length =
+   0 L9 rapido=True Point3 { X = 0, Y = 0, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 0 }
+   1 L10 rapido=True Point3 { X = 30, Y = 30, Z = 0 } -> Point3 { X = 30, Y = 30, Z = 42 }
+   2 L11 rapido=True Point3 { X = 30, Y = 30, Z = 42 } -> Point3 { X = 30, Y = 30, Z = -6 }
+   3 L12 rapido=False Point3 { X = 30, Y = 30, Z = -6 } -> Point3 { X = 30, Y = 30, Z = -24 }
+   4 L13 rapido=True Point3 { X = 30, Y = 30, Z = -24 } -> Point3 { X = 30, Y = 30, Z = 42 }
+dois furos G81 R-6: colisoes=[2,6] RapidsInStock=[11,12] bruto Stock { Machine = Mill, MinX = -2, MaxX = 62, 

@@ -120,7 +120,11 @@ public sealed record DrillCycle(DrillCycleKind Kind, IReadOnlyList<Point2> Point
 public readonly record struct DrillHole(Point2 Center, double Diameter);
 
 /// <summary>Saída de uma operação do CAM: movimentos (ou ciclo de furação) e avisos.</summary>
-public sealed record CamOperation(string Name, CamTool Tool, IReadOnlyList<ToolMove> Moves, DrillCycle? Drill, IReadOnlyList<string> Warnings);
+public sealed record CamOperation(string Name, CamTool Tool, IReadOnlyList<ToolMove> Moves, DrillCycle? Drill, IReadOnlyList<string> Warnings)
+{
+    /// <summary>CAM-ANEL-01: o que o bolsão em anéis não limpa no fundo; o texto já está em <see cref="Warnings"/>.</summary>
+    internal PocketLeftover? Leftover { get; init; }
+}
 
 public sealed record OperationResult(CamOperation? Operation, string? Error)
 {

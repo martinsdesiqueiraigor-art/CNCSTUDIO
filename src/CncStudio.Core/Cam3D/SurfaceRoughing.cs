@@ -1,13 +1,19 @@
 using CncStudio.Core.Cam;
 using CncStudio.Core.Geometry;
+using CncStudio.Core.Simulation;
 
 namespace CncStudio.Core.Cam3D;
 
 /// <summary>
 /// Parâmetros do desbaste: passo lateral, sobra axial (em Z) e radial (nas paredes) deixadas para o acabamento,
 /// e distância entre amostras (mm). O passo em Z vem de <see cref="CamLevels.StepDown"/>.
+/// <paramref name="SurfaceStepOver"/> (CAM-SUPERF-01): passo lateral da passada que segue a superfície depois dos níveis; null = sem ela.
 /// </summary>
-public sealed record RoughParams(double StepOver, double AxialStock = 0.3, double RadialStock = 0.3, double SampleStep = 0.5);
+public sealed record RoughParams(double StepOver, double AxialStock = 0.3, double RadialStock = 0.3, double SampleStep = 0.5, double? SurfaceStepOver = null)
+{
+    /// <summary>CAM-DESBASTE-VOLTAS-01: voltas no contorno em vez de linhas em X; null = linhas.</summary>
+    public RoughLoops? Loops { get; init; }
+}
 
 /// <summary>
 /// Desbaste 3D por níveis (planos de Z constante) com fresa de ponta esférica sobre o modelo (STL).
@@ -57,6 +63,16 @@ public static class SurfaceRoughing
             return new OperationResult(null, "As sobras axial e radial não podem ser negativas.");
         }
 
+        if (p.SurfaceStepOver is { } follow && !(follow > 0 && follow <= tool.Diameter))
+        {
+            return new OperationResult(null, "O passo lateral da passada na superfície precisa ser maior que zero e no máximo o diâmetro da ferramenta.");
+        }
+
+        if (p.Loops is { RampAngle: var ramp } && !(ramp > 0 && ramp < 90))
+        {
+            return new OperationResult(null, "O ângulo da rampa precisa ser maior que zero e menor que 90°.");
+        }
+
         if (p.SampleStep <= 0)
         {
             return new OperationResult(null, "A distância entre amostras precisa ser maior que zero.");
@@ -87,6 +103,45 @@ public static class SurfaceRoughing
         (double x0b, double y0b, double x1b, double y1b) = region is not null
             ? (region.Min(q => q.X), region.Min(q => q.Y), region.Max(q => q.X), region.Max(q => q.Y))
             : area is { } ar ? (ar.MinX, ar.MinY, ar.MaxX, ar.MaxY) : (mb.Min.X, mb.Min.Y, mb.Max.X, mb.Max.Y);
+        List<ToolMove> moves;
+        int levelCount;
+        List<string> entries;
+        if (p.Loops is null)
+        {
+            (moves, levelCount) = Lines(cutter, region, tool, levels, p, (x0b, y0b, x1b, y1b));
+            entries = ["A descida de cada trecho é vertical sobre material já retirado nos níveis acima; mantenha o avanço de descida baixo."];
+        }
+        else
+        {
+            var profile = new ToolProfile(shape switch { CutterShape.Flat => ToolTipShape.Flat, CutterShape.Ball => ToolTipShape.Ball, _ => ToolTipShape.BullNose }, tool.Radius, corner);
+            (moves, levelCount, entries) = SurfaceRoughLoops.Run(cutter, profile, tool, levels, p, (x0b, y0b, x1b, y1b), region);
+        }
+
+        if (p.SurfaceStepOver is { } surfaceStep)
+        {
+            bool cut = SurfaceFollowPass.Append(moves, cutter, region, tool, levels, p, surfaceStep, (x0b, y0b, x1b, y1b));
+            warnings.Add(cut
+                ? $"Passada na superfície depois dos níveis, passo lateral de {surfaceStep:0.##} mm. Ela pode descer a prumo no material, cerca de um passe em Z: confira se a fresa corta no centro."
+                : "Passada na superfície: não ficou material entre os níveis para ela tirar.");
+        }
+
+        if (moves.Count == 0)
+        {
+            return new OperationResult(null, "Nenhuma parte do bruto precisa ser removida (o modelo ocupa o bruto inteiro ou está fora do alcance).");
+        }
+
+        moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));
+        warnings.Add($"{levelCount} níveis de corte, passo em Z até {levels.StepDown:0.##} mm.");
+        warnings.AddRange(entries);
+        string name = shape switch { CutterShape.Flat => "TOPO", CutterShape.BullNose => "TOROIDAL", _ => "BOLA" };
+        return new OperationResult(new CamOperation($"DESBASTE 3D {name} D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
+    }
+
+    /// <summary>Linhas ao longo de X em cada nível, em zigue-zague.</summary>
+    private static (List<ToolMove> Moves, int Levels) Lines(ITipCutter cutter, IReadOnlyList<Point2>? region, CamTool tool, CamLevels levels, RoughParams p,
+        (double MinX, double MinY, double MaxX, double MaxY) area)
+    {
+        (double x0b, double y0b, double x1b, double y1b) = area;
         double floor = levels.BottomZ;
         int lines = (int)Math.Ceiling(((y1b - y0b) / p.StepOver) - 1e-9) + 1;
         int samples = (int)Math.Ceiling(((x1b - x0b) / p.SampleStep) - 1e-9) + 1;
@@ -98,7 +153,7 @@ public static class SurfaceRoughing
 
         var ys = new double[lines];
         var height = new double[lines][];
-        for (int line = 0; line < lines; line++)
+        Cores.Each(lines, line =>
         {
             ys[line] = lines == 1 ? y0b : y0b + ((y1b - y0b) * line / (lines - 1));
             height[line] = new double[samples];
@@ -113,7 +168,7 @@ public static class SurfaceRoughing
                 double? z = cutter.TipHeight(xs[i], ys[line]);
                 height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
             }
-        }
+        });
 
         var moves = new List<ToolMove>();
         bool first = true;
@@ -169,15 +224,6 @@ public static class SurfaceRoughing
             }
         }
 
-        if (moves.Count == 0)
-        {
-            return new OperationResult(null, "Nenhuma parte do bruto precisa ser removida (o modelo ocupa o bruto inteiro ou está fora do alcance).");
-        }
-
-        moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.SafeZ));
-        warnings.Add($"{levelCount} níveis de corte, passo em Z até {levels.StepDown:0.##} mm.");
-        warnings.Add("A descida de cada trecho é vertical sobre material já retirado nos níveis acima; mantenha o avanço de descida baixo.");
-        string name = shape switch { CutterShape.Flat => "TOPO", CutterShape.BullNose => "TOROIDAL", _ => "BOLA" };
-        return new OperationResult(new CamOperation($"DESBASTE 3D {name} D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
+        return (moves, levelCount);
     }
 }

@@ -189,5 +189,17 @@ public sealed class CamTreeFooter : Border
         ToolTip.SetTip(this, tip.Length > 0 ? tip : null);
     }
 
+    /// <summary>CAM-AVISOS-01 (fresa): o texto já pronto, na cor do estado ("bad", "pending", "ok" ou "neutral").</summary>
+    public void ShowState(string kind, string text, string time, string tip)
+    {
+        _text.Text = text;
+        _time.Text = time;
+        Background = kind switch { "bad" => FooterErrorBrush, "pending" => CamColors.PendingBrush, "ok" => CamColors.OkBrush, _ => CamColors.BandBrush };
+        _text.Foreground = _time.Foreground = kind == "neutral" ? CamColors.MutedBrush : CamColors.ChromeBrush;
+        ToolTip.SetTip(this, tip.Length > 0 ? tip : null);
+    }
+
+    private static readonly Avalonia.Media.IBrush FooterErrorBrush = Avalonia.Media.Brush.Parse("#E05A5A");
+
     private static TextBlock Label() => new() { FontSize = 12, FontWeight = Avalonia.Media.FontWeight.Bold, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
 }

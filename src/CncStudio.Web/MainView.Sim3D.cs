@@ -339,7 +339,7 @@ public partial class MainView
 
         foreach (int move in hits.Take(30))
         {
-            int line = analysis.ToolPath.Moves[move].LineNumber;
+            int line = _material!.Simulation.RapidCollisionLine(move);
             string code = line >= 1 && line <= Editor.Document.LineCount
                 ? Editor.Document.GetText(Editor.Document.GetLineByNumber(line)).Trim()
                 : "";

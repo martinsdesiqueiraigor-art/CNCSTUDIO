@@ -216,6 +216,12 @@ public sealed class MaterialSimulator : IMaterialSimulation
     /// <summary>Movimentos G00 que removeram material até agora (colisões), em ordem.</summary>
     public IReadOnlyList<int> RapidCollisions => _rapidCollisions;
 
+    // Descidas que chegaram dentro do material. Não é limpa ao voltar: o mesmo programa no mesmo bruto bate sempre no mesmo lugar
+    private readonly HashSet<int> _arrivalHits = [];
+
+    /// <inheritdoc/>
+    public int RapidCollisionLine(int move) => _arrivalHits.Contains(move) ? _moves[move].ArrivalLine : _moves[move].LineNumber;
+
     /// <summary>Distância percorrida pela ferramenta desde o início (mm), rápidos inclusive.</summary>
     public double Travelled { get; private set; }
 
@@ -290,11 +296,20 @@ public sealed class MaterialSimulator : IMaterialSimulation
         bool pieceDone = _distanceInPiece >= length - 1e-9;
         Point3 to = pieceDone ? b : Point3.Lerp(a, b, _distanceInPiece / length);
 
-        bool removed = !(_skipCut?.Invoke(_moves[_moveIndex]) ?? false) && CutPiece(a, b, length, from, pieceDone ? length : _distanceInPiece);
+        Move move = _moves[_moveIndex];
+        bool cuts = !(_skipCut?.Invoke(move) ?? false);
+        // CAM-CRITICOS-01: chegada em rápido de uma altura desconhecida: confere o ponto antes de andar o movimento
+        bool arrivalHit = cuts && move.ArrivalLine > 0 && _pieceIndex == 0 && from <= 0 && CutPiece(a, a, 0, 0, 0);
+        if (arrivalHit)
+        {
+            _arrivalHits.Add(_moveIndex);
+        }
+
+        bool removed = cuts && CutPiece(a, b, length, from, pieceDone ? length : _distanceInPiece);
         ToolPosition = to;
 
-        // G00 que remove material = colisão (o bruto informado torna isso confiável)
-        if (removed && _moveIndex > 0 && _moves[_moveIndex].IsRapid && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
+        // G00 que remove material = colisão (o bruto informado torna isso confiável). O primeiro movimento só conta quando o começo é conhecido
+        if ((arrivalHit || (removed && (_moveIndex > 0 || move.ArrivalLine > 0) && move.IsRapid)) && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
         {
             _rapidCollisions.Add(_moveIndex);
         }

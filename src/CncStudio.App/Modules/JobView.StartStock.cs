@@ -59,9 +59,8 @@ public partial class JobView
 
     private void SyncStartToggle()
     {
-        NewOpsStockToggle.IsChecked = _newOpsFromStock;
-        NewOpsStockToggle.Content = "Novas no material: " + (_newOpsFromStock ? "Ligado" : "Desligado");
-        ToolTip.SetTip(NewOpsStockToggle, "Operações novas (Faceamento, Contorno, Bolsão) nascem com \"Topo a partir de: Material\": começam no bruto que sobrou das operações anteriores. "
+        CamShell.ShowToggle(NewOpsStockToggle, "Novas no material", _newOpsFromStock, "Ligado", "Desligado",
+            "Operações novas (Faceamento, Contorno, Bolsão) nascem com \"Topo a partir de: Material\": começam no bruto que sobrou das operações anteriores. "
             + "Muda o G-code; confira na simulação. As operações que já existem não mudam.");
     }
 
@@ -95,8 +94,7 @@ public partial class JobView
     /// ainda vai sair.
     /// </summary>
     private bool WaitsStock(int index) => _startPending && index < _build.Items.Count && index < _job.Operations.Count
-        && _job.Operations[index] is { Enabled: true, PocketParams.Rest: true }
-        && _build.Items[index].Error?.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) == true;
+        && _job.Operations[index].Enabled && CamJobBuilder.WaitsRest(_build.Items[index]);
 
     /// <summary>O bruto por operação voltou (ou falhou): refaz o programa a partir dele, sem simular na tela.</summary>
     private void ApplyStartBuild()
@@ -119,13 +117,6 @@ public partial class JobView
         FillStartSection();
     }
 
-    /// <summary>Aviso de "começar no material" vindo do Core: vai como Conferir no console.</summary>
-    private static bool IsStartNote(string line) =>
-        line.Contains("começar no material não aplicado", StringComparison.Ordinal)
-        || (line.Contains(" parte em Z", StringComparison.Ordinal) && line.Contains("confira na simulação", StringComparison.Ordinal))
-        || line.StartsWith("Furação passante:", StringComparison.Ordinal) // CAM-FURO-02: Conferir da mesa e do calço
-        || line.Contains("o resto vem da simulação do bruto", StringComparison.Ordinal); // CAM-RESTO-01
-
     /// <summary>"Começar no material" desta operação no último cálculo (null sem cálculo ou sem estado).</summary>
     private CamStockState? StartState(int index) =>
         !_startPending && !_stockBusy && _stockTimeline is { } t && index < t.States.Count && t.Items.Count == _job.Operations.Count ? t.States[index] : null;
@@ -145,7 +136,7 @@ public partial class JobView
         if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Kind: JobOpKind.Rough3D or JobOpKind.Finish3D, ContourIndex: >= 0, Surface3D: { } lim } limited)
         {
             string how = lim.Containment == BoundaryContainment.Inside ? "ferramenta inteira dentro" : "centro da ferramenta até o limite";
-            return ("limite", "info", $"Corta só dentro do contorno {limited.ContourIndex + 1} ({how}, folga {StartFmt(lim.BoundaryOffset)} mm).");
+            return ("limite", "info", $"Corta só dentro {(JobGeometry.LimitName(_job, limited) is { } edge ? "da aresta da peça " + edge : $"do contorno {limited.ContourIndex + 1}")} ({how}, folga {StartFmt(lim.BoundaryOffset)} mm).");
         }
 
         // CAM-RESTO-01: selo do desbaste de resto
@@ -165,6 +156,16 @@ public partial class JobView
             return item is { Ok: true }
                 ? ("resto", "ok", "Corta só o que as operações acima deixaram.\n" + string.Join("\n", item.Result!.Operation!.Warnings.Where(w => w.StartsWith("Desbaste de resto:", StringComparison.Ordinal))))
                 : ("sem resto", "bad", item?.Error ?? CamOperations.RestUnavailable);
+        }
+
+        // CAM-RESTO3D-01: idem para o resto 3D
+        if (index < _job.Operations.Count && _job.Operations[index] is { Enabled: true, Surface3D.Rest: not null } rest3D)
+        {
+            JobOpResult? item = index < _build.Items.Count ? _build.Items[index] : null;
+            int source = CamRest3D.SourceOf(_job, index);
+            return CamJobInfo.MissingFields(rest3D).Count > 0 ? ("● resto", "pending", "Resto 3D: falta preencher " + string.Join(", ", CamJobInfo.MissingFields(rest3D)) + ".")
+                : _startPending || _stockBusy ? ("resto…", "info", "Resto 3D: calculando o bruto das operações anteriores.")
+                : item is { Ok: true } ? ("resto", "ok", $"Corta só a sobra da op. {source + 1}.") : ("sem resto", "bad", item?.Error ?? CamSurface3D.RestUnavailable);
         }
 
         if (index >= _job.Operations.Count || _job.Operations[index] is not { Enabled: true, TopFromStock: true })
@@ -266,6 +267,12 @@ public partial class JobView
         }
 
         panel.Children.Clear();
+        if (_shownPending)
+        {
+            panel.Children.Add(StartNoteText("Os números daqui saem depois do OK."));
+            return;
+        }
+
         if (_startPending || _stockBusy)
         {
             panel.Children.Add(StartNoteText("Calculando o bruto das operações anteriores…"));

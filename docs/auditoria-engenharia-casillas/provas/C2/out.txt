@@ -1,0 +1,128 @@
+== A2 zero na base: arruela 60x20 furo 10
+  leitura ok=True esp=20 contornos=2 notas: Lido do STEP: peça 60 × 60 mm, espessura 20 mm, topo em Z0. Profundidades das faces do modelo.
+ topo digitado 20: revisao ok=True 
+  [A2 topo 20] Ok=True erros=
+   avisos: Furação passante: a ponta passa 4,004 mm abaixo do fundo (ponta 3 + saída 1). Conferir a mesa e o calço por baixo.
+   rapidos: 
+   Z min 0 Z max 90
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (ZERO G54: ORIGEM DO DESENHO, Z0 NA BASE)
+     (BRUTO 64 X 64 X 20 EM X-32 Y-32 Z0)
+     (FERRAMENTA T1 BROCA D10 ANG118 CORTE80 F2)
+     (FERRAMENTA T2 TOPO D16 CORTE45 F1)
+     G54
+     (Furo Ø10)
+     G91 G28 Z0
+     G90
+     T1 M6 (Broca 10)
+     S9549 M3
+     G0 X0. Y0.
+     G43 H1 Z90.
+     M8
+     G98 G81 X0. Y0. Z15.996 R42. F955.
+     G80
+     (Contorno da peça)
+     M9
+     M5
+     G91 G28 Z0
+     G90
+   altura do bruto no centro apos tudo: 16.06398
+ topo digitado 0: revisao ok=True 
+  [A2 topo 0] Ok=True erros=
+   avisos: Furação passante: a ponta passa 4,004 mm abaixo do fundo (ponta 3 + saída 1). Conferir a mesa e o calço por baixo.
+   rapidos: 
+   Z min -4.004 Z max 70
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (ZERO G54: ORIGEM DO DESENHO, Z0 NA BASE)
+     (BRUTO 64 X 64 X 20 EM X-32 Y-32 Z0)
+     (FERRAMENTA T1 BROCA D10 ANG118 CORTE80 F2)
+     (FERRAMENTA T2 TOPO D16 CORTE45 F1)
+     G54
+     (Furo Ø10)
+     G91 G28 Z0
+     G90
+     T1 M6 (Broca 10)
+     S9549 M3
+     G0 X0. Y0.
+     G43 H1 Z70.
+     M8
+     G98 G81 X0. Y0. Z-4.004 R22. F955.
+     G80
+     (Contorno da peça)
+     M9
+     M5
+     G91 G28 Z0
+     G90
+   altura do bruto no centro apos tudo: 0
+== C2 rota do CAM: reconhecer e Add(Drilling)
+  niveis CamLevels { SafeZ = 42, ClearanceZ = -6, TopZ = -8, BottomZ = -20, StepDown = 2.5 }
+  [C2] Ok=True erros=
+   avisos: 
+   rapidos: 
+   Z min -20 Z max 42
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (BRUTO 64 X 64 X 20 EM X-32 Y-32 Z-20)
+     (FERRAMENTA T2 BROCA D10 ANG118 CORTE80 F2)
+     G54
+     (Furacao)
+     G91 G28 Z0
+     G90
+     T2 M6 (Broca 10)
+     S3000 M3
+     G0 X30. Y30.
+     G43 H2 Z42.
+     M8
+     G98 G81 X30. Y30. Z-20. R-6. F300.
+     G80
+     M9
+     M5
+     G91 G28 Z0
+     G90
+     M30
+     %
+     
+== D2 broca padrao, avisos do CAM completos
+  leitura ok=True esp=20 contornos=2 notas: Lido do STEP: peça 80 × 80 mm, espessura 20 mm, topo em Z0. Profundidades das faces do modelo.
+  campo 0 Furo Ø24: broca Ø22 10
+  campo 1 Furo Ø24: interpolar 10
+  campo 2 Contorno da peça 20
+Furo Ø24: F10 Broca 22 Ø22 abre o furo (a maior do armário que deixa material na parede) e a fresa termina no diâmetro.
+   Fresa F1 Topo 16 Ø16: a maior do armário que desce dentro do furo de Ø22. Critério só de geometria: não avalia material, balanço nem rigidez.
+   Avanço de F1 Topo 16: 0,128 mm por dente, no lugar dos 0,2 do material. O Assist limita a 0,8% do Ø. Confira no catálogo da ferramenta.
+   Peça de 80 × 80 mm, espessura 20 mm, topo em Z0.
+   Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício.
+   Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar.
+   Dados de corte de "Aluminio" ainda são rascunho: confira no catálogo da ferramenta.
+  broca 10: apos broca, altura em r=0:-9.91 r=4:-7.54 r=8:-5.14
+    Check: Fixação não definida
+    Check: Rotação não conferida: a máquina não tem limite do fuso
+    Check: G00 no material: não conferido
+    Check: Peça × bruto: não conferido
+    Check: Porta-ferramenta não conferido
+    Reminder: Op. 2: bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+    Ok: Peça e bruto informados
+    Ok: Programa (Fanuc, nº 1, G54)
+    Ok: 2 operações completas
+    Ok: Ferramentas conferem com o armário (F, nome e Ø)
+    Ok: Passe em Z dentro do comprimento de corte
+  broca 3: apos broca, altura em r=0:-2.91 r=4:-0.54 r=8:0
+    Check: Fixação não definida
+    Check: Rotação não conferida: a máquina não tem limite do fuso
+    Check: G00 no material: não conferido
+    Check: Peça × bruto: não conferido
+    Check: Porta-ferramenta não conferido
+    Reminder: Op. 2: bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+    Ok: Peça e bruto informados
+    Ok: Programa (Fanuc, nº 1, G54)
+    Ok: 2 operações completas
+    Ok: Ferramentas conferem com o armário (F, nome e Ø)
+    Ok: Passe em Z dentro do comprimento de corte

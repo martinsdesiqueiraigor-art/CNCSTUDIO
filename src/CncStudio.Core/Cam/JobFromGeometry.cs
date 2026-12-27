@@ -97,9 +97,57 @@ public static class CamJobFromGeometry
                     return ([job.Operations.Count - 1], null);
                 }
 
+            case JobOpKind.Finish3D:
+                {
+                    // CAM-FACE3D-01: uma operação só, com todas as faces escolhidas
+                    if (FinishError(features, faces, edges) is { } finishWhy)
+                    {
+                        return ([], finishWhy);
+                    }
+
+                    CamOperationSpec spec = ToolBankPick.EmptyTool(CamJobInfo.NewOperation(JobOpKind.Finish3D, side, -1));
+                    job.Operations.Add(spec with
+                    {
+                        Label = "ACABAMENTO 3D",
+                        Geometry = FinishFaces(faces),
+                        Levels = CamJobPart.AboveTop(spec.Levels, modelTopZ) with { BottomZ = ModelBottomZ(JobOpKind.Finish3D, faces)!.Value },
+                    });
+                    return ([job.Operations.Count - 1], null);
+                }
+
             default:
                 return ([], CamPalette.SoonMessage);
         }
+    }
+
+    private static GeoSource FinishFaces(IReadOnlyList<MeshFace> faces) => new([.. faces.Select(JobGeometry.Of)], LoopFilter.All, []);
+
+    /// <summary>CAM-FACE3D-01: por que a escolha não serve ao acabamento 3D (null = serve).</summary>
+    public static string? FinishError(MeshFeatures features, IReadOnlyList<MeshFace> faces, IReadOnlyList<MeshEdge> edges) =>
+        edges.Count > 0 ? "O acabamento 3D usa faces, não arestas."
+        : faces.Count == 0 ? "Escolha no 3D as faces a acabar (Ctrl soma)."
+        : faces.Select(f => FinishError(features, f)).FirstOrDefault(w => w is not null);
+
+    /// <summary>CAM-FACE3D-01: por que a varredura não acaba esta face (null = acaba). Triângulo torto da malha, sozinho, não muda a resposta.</summary>
+    public static string? FinishError(MeshFeatures features, MeshFace face)
+    {
+        double all = 0, up = 0, down = 0;
+        foreach (int t in face.Triangles)
+        {
+            (Point3 a, Point3 b, Point3 c) = features.Mesh.Triangle(t);
+            Point3 n = Rendering.ViewCamera.Cross(b - a, c - a);
+            double area = Math.Sqrt(n.Dot(n));
+            all += area;
+            up += n.Z > WallSection.VerticalNz * area ? area : 0;
+            down += n.Z < -WallSection.VerticalNz * area ? area : 0;
+        }
+
+        // CAM-LOTE-01: canto ou pino medido como cilindro em pé; os triângulos tortos da malha passam de 1% da área nos cantos da F1
+        bool upright = face.Axis is { } axis && Math.Abs(axis.Z) >= 0.99 && Math.Abs(up - down) < 0.02 * all;
+        return face.Kind == FaceKind.Hole ? "Parede de furo não se acaba com varredura 3D: use Furação ou Contorno."
+            : up > 0.01 * all && !upright ? null
+            : down > 0.01 * all && !upright ? "Esta face olha para baixo: a esférica não chega nela por cima."
+            : "Esta parede está em pé, e a varredura não acaba parede vertical: use Contorno.";
     }
 
     /// <summary>CAM-FACE-02: a parede inclinada única da seleção que vira chanfro (ou o motivo de não virar).</summary>
@@ -148,13 +196,15 @@ public static class CamJobFromGeometry
                 return faces.Count == 0 ? "Selecione no 3D a face a aplainar." : faces.Select(f => FacingError(features, f)).FirstOrDefault(w => w is not null);
             case JobOpKind.Chamfer:
                 return ChamferWall(features, faces).Why;
+            case JobOpKind.Finish3D:
+                return FinishError(features, faces, edges);
             case JobOpKind.Drilling:
                 if (faces.Count == 0)
                 {
                     return "Selecione no 3D os furos (Ctrl soma).";
                 }
 
-                return faces.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99) ? "Só furos verticais saem em furação a partir do 3D." : null;
+                return faces.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99) ? "Só furos verticais saem em furação a partir do 3D." : ClosedHoles(features, faces);
             default:
                 return CamPalette.SoonMessage;
         }
@@ -498,7 +548,16 @@ public static class CamJobFromGeometry
         return (contours, islands, PocketBorder.Closed);
     }
 
-    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures? features = null)
+    /// <summary>CAM-CRITICOS-02 (C2): furo escolhido que não abre por cima; null = todos abrem.</summary>
+    private static string? ClosedHoles(MeshFeatures features, IReadOnlyList<MeshFace> holes)
+    {
+        List<MeshFace> closed = [.. holes.Where(h => !HoleRecognizer.OpensAbove(features.Mesh, h))];
+        return closed.Count == 0 ? null
+            : closed.Count == holes.Count ? HoleRecognizer.ClosedAbove
+            : $"{closed.Count} dos {holes.Count} furos escolhidos ({string.Join(", ", closed.Select(h => $"Ø{h.Diameter:0.##}").Distinct())}): " + HoleRecognizer.ClosedAbove;
+    }
+
+    private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures features)
     {
         if (holes.Count == 0)
         {
@@ -508,6 +567,11 @@ public static class CamJobFromGeometry
         if (holes.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99))
         {
             return (-1, "Só furos verticais saem em furação a partir do 3D.");
+        }
+
+        if (ClosedHoles(features, holes) is { } closed)
+        {
+            return (-1, closed);
         }
 
         List<int> owned = AppendOwned(job, [], holes.Select(CircleOf).ToList());
@@ -525,7 +589,7 @@ public static class CamJobFromGeometry
             ? spec with { Levels = spec.Levels with { BottomZ = Math.Round(low, 3) } }
             : CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
         // CAM-FURO-02: furo passante (fundo do furo no fundo da peça, a regra do HoleRecognizer) nasce com "ponta passa", saída vazia
-        if (features?.Mesh is { } mesh && holes.All(h => h.Box.Min.Z <= mesh.Bounds.Min.Z + 0.01))
+        if (holes.All(h => h.Box.Min.Z <= features.Mesh.Bounds.Min.Z + 0.01))
         {
             spec = CamJobInfo.WithTipThrough(spec, true);
         }
@@ -566,7 +630,8 @@ public static class CamJobFromGeometry
         return owned;
     }
 
-    private static bool UsesContour(CamOperationSpec o, int index) =>
+    /// <summary>A operação usa o contorno de trabalho <paramref name="index"/> (corta por ele, é limite dela ou veio da peça para ela).</summary>
+    public static bool UsesContour(CamOperationSpec o, int index) =>
         o.ContourIndex == index || (o.ContourIndices?.Contains(index) ?? false) || (o.Geometry?.Owned.Contains(index) ?? false);
 
     /// <summary>
@@ -665,6 +730,11 @@ public static class CamJobFromGeometry
                     return faces.Count == 0 ? "Escolha furos verticais (Ctrl soma)." : "Só furos verticais saem em furação a partir do 3D.";
                 }
 
+                if (ClosedHoles(features, faces) is { } closed)
+                {
+                    return closed;
+                }
+
                 List<int> ownedHoles = AppendOwned(job, old.Owned, faces.Select(CircleOf).ToList(), index);
                 job.Operations[index] = spec with
                 {
@@ -690,6 +760,14 @@ public static class CamJobFromGeometry
                     return null;
                 }
 
+            case JobOpKind.Finish3D:
+                if (FinishError(features, faces, edges) is { } finishWhy)
+                {
+                    return finishWhy;
+                }
+
+                job.Operations[index] = spec with { ContourIndex = -1, Geometry = FinishFaces(faces) };
+                return null;
             default:
                 return CamPalette.SoonMessage;
         }
@@ -718,11 +796,51 @@ public static class CamJobFromGeometry
         return pending;
     }
 
+    /// <summary>CAM-GEOM-01: por que a aresta não serve de limite da operação 3D (null = serve).</summary>
+    public static string? LimitError(MeshEdge edge) =>
+        !edge.Closed ? "Esta aresta é aberta: o limite precisa de uma que feche, como um círculo ou o contorno de um bolsão."
+        : edge.Points.Max(p => p.Z) - edge.Points.Min(p => p.Z) > 0.01 ? "Esta aresta não está deitada: o limite precisa de uma num Z só."
+        : null;
+
+    /// <summary>
+    /// CAM-GEOM-01: a aresta da peça vira o limite em X e Y do desbaste ou acabamento 3D; o Z só serve para achar a aresta de novo. O
+    /// contorno novo entra no fim da lista (ou reaproveita um igual que ninguém usa), sem mudar os que existem: o Desfazer volta só as
+    /// operações. Devolve o motivo se não der; nada muda nesse caso.
+    /// </summary>
+    public static string? SetLimit(CamJob job, int index, MeshEdge edge)
+    {
+        if (LimitError(edge) is { } why)
+        {
+            return why;
+        }
+
+        CamOperationSpec spec = job.Operations[index];
+        // a malha traz o círculo com ruído na 7ª casa; sem ele, o limite dá o mesmo programa que o círculo digitado
+        Contour limit = edge.Kind == EdgeKind.Circle
+            ? Contour.Circle(new Point2(Math.Round(edge.Center.X, 4), Math.Round(edge.Center.Y, 4)), Math.Round(edge.Diameter / 2, 4))
+            : ChainContour([edge]).Contour;
+        int at = Enumerable.Range(0, job.Contours.Count).FirstOrDefault(c => job.Contours[c].Segments.SequenceEqual(limit.Segments)
+            && !job.Operations.Where((_, k) => k != index).Any(o => UsesContour(o, c)), -1);
+        if (at < 0)
+        {
+            job.Contours.Add(limit);
+            at = job.Contours.Count - 1;
+        }
+
+        job.Operations[index] = CamJobInfo.SetMissing(spec with { ContourIndex = at, Geometry = new GeoSource([JobGeometry.Of(edge)], LoopFilter.All, [at]) }, ReselectField, false);
+        return null;
+    }
+
+    /// <summary>CAM-GEOM-01: limite pela lista (contorno do trabalho, ou −1 = peça inteira): a operação deixa de depender da aresta da peça.</summary>
+    public static CamOperationSpec WithListLimit(CamOperationSpec spec, int contour) =>
+        CamJobInfo.SetMissing(spec with { ContourIndex = contour, Geometry = null }, ReselectField, false);
+
     /// <summary>Z do fundo que a seleção mostra (referência para "Pegar do modelo"). Null se não há uma resposta única.</summary>
     public static double? ModelBottomZ(JobOpKind kind, IReadOnlyList<MeshFace> faces) => kind switch
     {
         JobOpKind.Pocket or JobOpKind.Facing when faces.Count == 1 => Math.Round(faces[0].Center.Z, 3),
         JobOpKind.Drilling when faces.Count > 0 && faces.Max(f => f.Box.Min.Z) - faces.Min(f => f.Box.Min.Z) <= 0.01 => Math.Round(faces.Min(f => f.Box.Min.Z), 3),
+        JobOpKind.Finish3D when faces.Count > 0 => Math.Round(faces.Min(f => f.Box.Min.Z), 3),
         _ => null,
     };
 }

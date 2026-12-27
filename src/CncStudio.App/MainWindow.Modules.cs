@@ -103,6 +103,14 @@ public partial class MainWindow
             _settings.CamPropsWidth = props;
             _settings.Save();
         };
+        // CAM-TELA-01: divisão da árvore da fresa (preferência local)
+        Cam.JobTreeParts = (_settings.CamTreeTopShare, _settings.CamTreeTopOpen);
+        Cam.SaveJobTreeParts = (share, open) =>
+        {
+            _settings.CamTreeTopShare = share;
+            _settings.CamTreeTopOpen = open;
+            _settings.Save();
+        };
         // chips do 3D do Trabalho fresa (UX-04d): preferência local do app, fora do .casillas-job
         Cam.JobViewOptions = _settings.CamView3D;
         Cam.SaveJobViewOptions = text =>
@@ -136,6 +144,13 @@ public partial class MainWindow
         Cam.SaveJobNewOpsFromStock = on =>
         {
             _settings.CamNewOpsFromStock = on;
+            _settings.Save();
+        };
+        // CAM-OK-01: valores iniciais das operações novas, para trabalhos novos (preferência local)
+        Cam.JobNewOpValues = _settings.CamNewOpValues;
+        Cam.SaveJobNewOpValues = text =>
+        {
+            _settings.CamNewOpValues = text;
             _settings.Save();
         };
         Cam.MachineProfilesSource = () => _settings.MachineProfiles;
@@ -231,9 +246,26 @@ public partial class MainWindow
         Assist.PlanFixture = () => Cam.JobFixtureInfo;
         Assist.PlanStock = () => Cam.JobStockSolid;
         Assist.SetPlanFixture = Cam.SetJobFixtureIfEmpty;
+        Assist.SetPlanStock = Cam.FillJobFromPlan;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
-        // ASSIST-BANCO-01: o mesmo armário ativo da fresa que o CAM usa
-        Assist.PlanCabinet = () => ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId);
+        // ASSIST-ESTRATEGIA-01: o Assist procura em todos os bancos da fresa e cria um banco só com as ferramentas da peça
+        Assist.PlanCabinet = () => PartBank.Cabinet(_settings.Banks, ToolBankPick.ActiveMillBank(_settings.Banks, _settings.ActiveMillBankId),
+            [.. Cam.JobPlanOperations.Select(o => o.Tool.F).OfType<int>()]);
+        Assist.PlanBanks = () => _settings.Banks;
+        Assist.PlanPartName = () => Cam.MillJob.JobName;
+        Assist.SavePartBank = bank =>
+        {
+            if (Cam.ToolBanks.SaveFromJob(bank) is { } error)
+            {
+                return error;
+            }
+
+            _settings.ActiveMillBankId = bank.Id;
+            _settings.Save();
+            Cam.RefreshBank();
+            StartAnalysis();
+            return null;
+        };
         Assist.ApplyPlan = operations =>
         {
             Cam.ApplyPlan(operations);

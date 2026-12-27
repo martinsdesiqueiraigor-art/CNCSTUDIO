@@ -113,6 +113,24 @@ public static class CamJobJson
             root["partHeight"] = partHeight;
         }
 
+        // ASSIST-FRESA-02: campo opcional, só registro; sem ele o arquivo sai igual e a versão não muda
+        if (job.Material is { Length: > 0 } material)
+        {
+            root["material"] = material;
+        }
+
+        // CAM-SOBRA-01: campo opcional, só da conferência; sem ele o arquivo sai igual e a versão não muda
+        if (job.LeftoverMin is { } leftoverMin)
+        {
+            root["leftoverMin"] = leftoverMin;
+        }
+
+        // CAM-OK-01: valores iniciais das operações novas, só os digitados (campo opcional: a versão não muda)
+        if (job.NewOpValues.Filled > 0)
+        {
+            root["newOpValues"] = job.NewOpValues.ToNode();
+        }
+
         if (job.StockShape is { } shape)
         {
             root["stockShape"] = StockShapeToJson(shape);
@@ -524,6 +542,36 @@ public static class CamJobJson
                 node["folgaLimite"] = sf.BoundaryOffset;
             }
 
+            // CAM-SUPERF-01: só com a passada ligada
+            if (sf.FollowSurface)
+            {
+                node["acompanharSuperficie"] = true;
+                node["passoSuperficie"] = sf.FollowStepOver;
+            }
+
+            // CAM-DESBASTE-VOLTAS-01: só com as voltas escolhidas
+            if (sf.ContourLoops)
+            {
+                node["voltasNoContorno"] = new JsonObject { ["anguloRampa"] = sf.LoopRampAngle };
+            }
+
+            // CAM-NIVELZ-01: só com o nível Z escolhido
+            if (sf.ZLevels)
+            {
+                node["nivelZ"] = new JsonObject { ["passoZ"] = sf.ZLevelStep, ["passoLateralMaximo"] = sf.ZLevelStepOver };
+            }
+
+            // CAM-RESTO3D-01: o número que liga o resto à operação de origem, nas duas; o resto leva também o mínimo
+            if (sf.RestKey is { } key)
+            {
+                node["chaveResto"] = key;
+            }
+
+            if (sf.Rest is { } rest)
+            {
+                node["resto"] = new JsonObject { ["origem"] = rest.Source, ["minimo"] = rest.MinRest };
+            }
+
             o["surface3d"] = node;
         }
 
@@ -664,6 +712,26 @@ public static class CamJobJson
             else if (root["partHeight"] is not null)
             {
                 warnings.Add("Altura da peça do arquivo ignorada (formato inválido): ficou vazia.");
+            }
+
+            if (root["material"] is JsonValue mt && mt.TryGetValue(out string? material) && !string.IsNullOrWhiteSpace(material))
+            {
+                job.Material = material.Trim();
+            }
+
+            if (root["leftoverMin"] is JsonValue lm && lm.TryGetValue(out double leftoverMin) && double.IsFinite(leftoverMin) && leftoverMin > 0)
+            {
+                job.LeftoverMin = leftoverMin;
+            }
+            else if (root["leftoverMin"] is not null)
+            {
+                warnings.Add("Mínimo de sobra do arquivo ignorado (valor inválido): ficou vazio.");
+            }
+
+            job.NewOpValues = CamNewOpValues.FromNode(root["newOpValues"], out IReadOnlyList<string> ignoredValues);
+            if (ignoredValues.Count > 0)
+            {
+                warnings.Add($"Valores iniciais do arquivo ignorados (número inválido): {string.Join(", ", ignoredValues)}. Ficaram vazios.");
             }
 
             if (root["stockShape"] is not null)
@@ -943,6 +1011,15 @@ public static class CamJobJson
                     CornerRadius = sf["cornerRadius"] is not null ? Num(sf, "cornerRadius") : 0,
                     Containment = sf["contencao"] is not null && Str(sf, "contencao") == "centro" ? BoundaryContainment.Center : BoundaryContainment.Inside,
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
+                    FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
+                    FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
+                    ContourLoops = sf["voltasNoContorno"] is JsonObject,
+                    LoopRampAngle = sf["voltasNoContorno"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
+                    ZLevels = sf["nivelZ"] is JsonObject,
+                    ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
+                    ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,
+                    RestKey = OptionalInt(sf, "chaveResto", required: false),
+                    Rest = sf["resto"] is JsonObject rest ? new Rest3DParams((int)Num(rest, "origem"), Num(rest, "minimo")) : null,
                 },
             };
         }

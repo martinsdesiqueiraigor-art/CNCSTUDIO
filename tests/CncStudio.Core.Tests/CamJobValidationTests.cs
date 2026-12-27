@@ -29,13 +29,13 @@ public class CamJobValidationTests
         CamJobValidation.Check(job, machine, bank ?? Bank, CamJobBuilder.Build(job, machine, bank ?? Bank), compare, rapids);
 
     private static string[] NotOk(IReadOnlyList<LatheCheckItem> items) =>
-        [.. items.Where(i => i.State != LatheCheckState.Ok).Select(i => i.Text)];
+        [.. items.Where(i => i.State is not (LatheCheckState.Ok or LatheCheckState.Info)).Select(i => i.Text)];
 
     [Fact]
     public void Trabalho_completo_so_avisa_o_que_nao_da_para_conferir()
     {
         IReadOnlyList<LatheCheckItem> items = Check(Job(), compare: [new(0, CamStockVerdict.Excess, 0, 1)], rapids: []);
-        Assert.Equal(["Rotação não conferida (máquina sem limite do fuso)", "Porta-ferramenta não conferido"], NotOk(items));
+        Assert.Equal(["Rotação não conferida: a máquina não tem limite do fuso", "Porta-ferramenta não conferido"], NotOk(items));
         Assert.Contains(items, i => i.Text == "Programa (Fanuc, nº 1, G54)");
     }
 
@@ -55,7 +55,7 @@ public class CamJobValidationTests
         Assert.Contains(items, i => i.Target == "part" && i.State == LatheCheckState.Error);
         Assert.Contains(items, i => i.Target == "zero" && i.State == LatheCheckState.Error);
         Assert.Contains(items, i => i.Target == "program" && i.State == LatheCheckState.Error);
-        Assert.Contains(items, i => i.Text == "Nenhuma operação ligada");
+        Assert.Contains(items, i => i.Text == "Nenhuma operação");
     }
 
     [Fact]
@@ -73,12 +73,12 @@ public class CamJobValidationTests
     public void Gouge_G00_e_campo_vazio_viram_aviso()
     {
         IReadOnlyList<LatheCheckItem> items = Check(Job(), compare: [new(0, CamStockVerdict.Gouge, 9, 0)], rapids: [12, 30]);
-        Assert.Contains(items, i => i.Text == "Op. 1: corte além da peça (indicativo)" && i.Target == "op");
+        Assert.Contains(items, i => i.State == LatheCheckState.Error && i.Text.StartsWith("Op. 1: cortou 9 mm³ além da peça", StringComparison.Ordinal) && i.Target == "op");
         Assert.Contains(items, i => i.Text == "G00 no material: 2 (linhas 12, 30)");
 
         CamJob job = Job();
         job.Operations[0] = job.Operations[0] with { MissingFields = [CamJobInfo.SpindleField] };
-        Assert.Contains(Check(job), i => i.Target == "op" && i.Text.StartsWith("Op. 1: Falta", StringComparison.Ordinal));
+        Assert.Contains(Check(job), i => i.Target == "op" && i.Text.StartsWith("Op. 1: falta", StringComparison.Ordinal));
     }
 }
 

@@ -20,6 +20,16 @@ public static class AssistLibraryJson
         foreach (MaterialEntry m in lib.Materials)
         {
             var o = new JsonObject { ["name"] = m.Name, ["group"] = m.Group.ToString(), ["surfaceSpeed"] = m.SurfaceSpeed, ["feedPerTooth"] = m.FeedPerTooth, ["depthFactor"] = m.DepthFactor, ["draft"] = m.Draft };
+            if (m.DrillSpeed is { } drillSpeed)
+            {
+                o["drillSpeed"] = drillSpeed;
+            }
+
+            if (m.DrillFeed is { } drillFeed)
+            {
+                o["drillFeed"] = drillFeed;
+            }
+
             if (!m.Turning.IsEmpty)
             {
                 o["turning"] = Turning(m.Turning);
@@ -73,7 +83,12 @@ public static class AssistLibraryJson
                     throw new FormatException($"Grupo de material desconhecido: \"{Str(o, "group")}\".");
                 }
 
-                lib.Materials.Add(new MaterialEntry(Str(o, "name"), group, Num(o, "surfaceSpeed"), Num(o, "feedPerTooth"), Num(o, "depthFactor"), Bool(o, "draft")) { Turning = Turning(o) });
+                lib.Materials.Add(new MaterialEntry(Str(o, "name"), group, Num(o, "surfaceSpeed"), Num(o, "feedPerTooth"), Num(o, "depthFactor"), Bool(o, "draft"))
+                {
+                    Turning = Turning(o),
+                    DrillSpeed = o.ContainsKey("drillSpeed") ? Num(o, "drillSpeed") : null,
+                    DrillFeed = o.ContainsKey("drillFeed") ? Num(o, "drillFeed") : null,
+                });
             }
 
             foreach (JsonNode? n in Arr(root, "vises"))

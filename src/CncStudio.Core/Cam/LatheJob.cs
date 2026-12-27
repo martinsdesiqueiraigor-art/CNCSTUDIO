@@ -421,6 +421,11 @@ public static class LatheJobBuilder
         IReadOnlyList<LatheOpResult> items = BuildOperations(job, maxSpindleRpm);
         // Programa nº, G5x e refrigeração vazios travam o programa (TORNO-T1); as operações seguem calculadas para a árvore
         List<string> errors = [.. LatheJobProgram.Problems(job), .. LatheZero.Problems(job)];
+        if (LatheJobInfo.StockTooSmall(job) is { } small)
+        {
+            errors.Add(small);
+        }
+
         errors.AddRange(items.Where(x => !x.Ok).Select(x => $"Operação {x.Index + 1}: {x.Error}"));
         errors.AddRange(SharedPosition(job));
         List<LatheOperation> ops = items.Where(x => !x.Skipped && x.Ok).Select(x => x.Result!.Operation!).ToList();
@@ -640,7 +645,7 @@ public static class LatheJobInfo
         }
 
         // DESK-01: bruto do torno incompleto trava Gerar e Enviar (antes o Code simulava um bruto automático sem avisar no CAM)
-        if (StockProblem(job.Stock) is { } stockProblem)
+        if (StockProblem(job) is { } stockProblem)
         {
             list.Add(stockProblem);
         }
@@ -662,6 +667,22 @@ public static class LatheJobInfo
         }
 
         return list;
+    }
+
+    /// <summary>TORNO-STEP-01: pendência do bruto do trabalho: incompleto, inválido ou menor que a peça; null = serve.</summary>
+    public static string? StockProblem(LatheJob job) => StockProblem(job.Stock) ?? StockTooSmall(job);
+
+    /// <summary>TORNO-STEP-01: bruto com Ø menor que o maior Ø da peça trava Gerar e Enviar (null = serve ou falta um dos dois).</summary>
+    public static string? StockTooSmall(LatheJob job)
+    {
+        if (job.Profile is not { Segments.Count: > 0 } profile || job.Stock?.Diameter is not { } stock)
+        {
+            return null;
+        }
+
+        double part = 2 * profile.Segments.Max(s => Math.Max(s.Start.Y, s.End.Y));
+        CultureInfo br = CultureInfo.GetCultureInfo("pt-BR");
+        return part > stock + 1e-3 ? $"Bruto Ø{stock.ToString("0.###", br)} menor que a peça (Ø{part.ToString("0.###", br)})" : null;
     }
 
     /// <summary>DESK-01: pendência do bruto da barra (Ø, comprimento e Z da face são obrigatórios para gerar); null = completo e válido.</summary>

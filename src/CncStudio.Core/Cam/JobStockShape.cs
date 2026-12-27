@@ -586,6 +586,29 @@ public static class CamJobStock
     }
 
     /// <summary>
+    /// ASSIST-FRESA-02: passa para o trabalho o que já foi informado no Assist. O material escolhido entra sempre. O bruto só entra se o
+    /// trabalho não tem nenhum: bloco com o topo na peça e a espessura informada; as sobras em X e Y ficam vazias (o Assist não as
+    /// conhece). A altura da peça já definida fica como está.
+    /// </summary>
+    public static void FillFromPlan(CamJob job, string? material, double thickness)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (!string.IsNullOrWhiteSpace(material))
+        {
+            job.Material = material.Trim();
+        }
+
+        if (job.Stock is not null || job.StockShape is not null || !(double.IsFinite(thickness) && thickness > 0))
+        {
+            return;
+        }
+
+        job.PartHeight ??= thickness;
+        double below = Math.Round(thickness - job.PartHeight.Value, 3);
+        job.SetStock(null, new JobStockShape(StockShapeKind.Margins) { ZTop = 0, ZBottom = below >= 0 ? below : null });
+    }
+
+    /// <summary>
     /// Aviso depois de trocar o desenho: o bloco por sobra é recalculado com as mesmas sobras (o desenho mudou a caixa da peça).
     /// Null se não há bloco por sobra ou se o bruto não mudou.
     /// </summary>

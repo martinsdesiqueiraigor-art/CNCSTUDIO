@@ -238,9 +238,10 @@ public sealed partial class MachineExecutor
         else if (!words.SuppressMotion)
         {
             int before = _moves.Count;
+            _zReleased = false;
             ExecuteMotion(block, words, keywords);
             // DESK-01: o primeiro bloco com Z depois do retorno à referência devolve o Z conhecido (ele mesmo não é desenhado)
-            if (_zAtMachineHome && block.Find('Z') is not null)
+            if (_zAtMachineHome && !_zReleased && block.Find('Z') is not null)
             {
                 // o movimento deste bloco começa na altura de máquina desconhecida: não é desenhado
                 _moves.RemoveRange(before, _moves.Count - before);
@@ -263,9 +264,12 @@ public sealed partial class MachineExecutor
             ExecuteSiemensCycle(block, cycle); // ciclo chamado sem MCALL: executa já, na posição atual
         }
 
-        if (words.MachineHome && block.Find('Z') is not null)
+        if (words.MachineHome)
         {
-            _zAtMachineHome = true;
+            FlushArrival();
+            _xUnknown |= block.Find('X') is not null || (_lathe && block.Find('U') is not null);
+            _yUnknown |= block.Find('Y') is not null;
+            _zAtMachineHome |= block.Find('Z') is not null;
         }
 
         if (words.Dwell)
@@ -757,6 +761,13 @@ public sealed partial class MachineExecutor
             _motion = motion;
         }
 
+        // CAM-CRITICOS-01: X e Y dados pelo programa (absolutos): só aí o ponto de uma descida é conhecido
+        if (!_incremental)
+        {
+            _xUnknown &= !w.X.HasValue;
+            _yUnknown &= !w.Y.HasValue;
+        }
+
         bool hasAxis = w.X.HasValue || w.Y.HasValue || w.Z.HasValue || w.U.HasValue || w.W.HasValue;
 
         // Torno Fanuc: G90/G92/G94 ativos repetem o ciclo a cada novo X/Z
@@ -817,7 +828,13 @@ public sealed partial class MachineExecutor
         }
         else
         {
+            int mark = _moves.Count;
+            _zUnknown &= !w.Z.HasValue || _incremental;
             AddLine(block.LineNumber, target, _motion);
+            if (w.Z.HasValue)
+            {
+                ReleaseHome(block.LineNumber, mark, _motion == MotionMode.Rapid);
+            }
         }
 
         // Siemens: com MCALL ativo, cada posicionamento executa o ciclo
@@ -1023,8 +1040,63 @@ public sealed partial class MachineExecutor
     /// <summary>SIM-INICIO-01: ainda não houve movimento e a posição inicial é desconhecida (<see cref="MachineSettings.StartUnknown"/>).</summary>
     private bool _startUnknown;
 
+    // CAM-CRITICOS-01: eixos em que a posição real ainda não foi dada pelo programa (começo, ou depois de G28/G30/G53 com o eixo)
+    private bool _xUnknown = true, _yUnknown = true, _zUnknown = true;
+
+    /// <summary>Este bloco já devolveu o Z depois do retorno à referência (<see cref="ReleaseHome"/>).</summary>
+    private bool _zReleased;
+
+    // Descida em rápido que ainda não tem um movimento para levá-la (ver Move.ArrivalLine)
+    private Move? _arrival;
+
+    /// <summary>
+    /// CAM-CRITICOS-01: o rápido acabou de dar o Z depois do retorno à referência. O caminho não é desenhado (começa numa altura
+    /// desconhecida), mas o ponto de chegada é conhecido: fica marcado no movimento seguinte, para a simulação conferir se a ferramenta
+    /// chega dentro do material. <paramref name="mark"/>: primeiro movimento a descartar. Só vale com X, Y e Z absolutos já dados.
+    /// </summary>
+    private void ReleaseHome(int line, int mark, bool rapid)
+    {
+        if (!_zAtMachineHome || _capturing)
+        {
+            return;
+        }
+
+        _moves.RemoveRange(mark, _moves.Count - mark);
+        _tags.RemoveRange(mark, _tags.Count - mark);
+        _zAtMachineHome = false;
+        _zReleased = true;
+        if (rapid && !_incremental && !_xUnknown && (_lathe || !_yUnknown))
+        {
+            _startUnknown = false;
+            _arrival = new Move(_position, _position, MotionMode.Rapid, line, _feed, _activeTool) { ArrivalLine = line };
+        }
+    }
+
+    /// <summary>Descida sem movimento depois dela (fim do programa, outro retorno, troca de ferramenta): vira um movimento de comprimento zero.</summary>
+    private void FlushArrival()
+    {
+        if (_arrival is { } arrival)
+        {
+            _arrival = null;
+            AddMove(arrival);
+        }
+    }
+
     private void AddMove(Move move)
     {
+        if (_arrival is { } arrival && !_capturing)
+        {
+            if (arrival.Tool != move.Tool)
+            {
+                FlushArrival();
+            }
+            else
+            {
+                move = move with { ArrivalLine = arrival.LineNumber };
+                _arrival = null;
+            }
+        }
+
         // só os que andam em X ou Y somem: girar o eixo rotativo no lugar continua desenhado
         if (_zAtMachineHome && !_capturing && (Math.Abs(move.End.X - move.Start.X) > 1e-9 || Math.Abs(move.End.Y - move.Start.Y) > 1e-9))
         {
@@ -1038,7 +1110,9 @@ public sealed partial class MachineExecutor
             _startUnknown = false;
             if (!move.IsArc)
             {
-                move = move with { Start = move.End };
+                // o destino é certo quando o programa já deu todos os eixos: a chegada também é conferida (CAM-CRITICOS-01)
+                bool known = move.IsRapid && !_incremental && !_xUnknown && !_zUnknown && (_lathe || !_yUnknown);
+                move = move with { Start = move.End, ArrivalLine = known ? move.LineNumber : 0 };
             }
         }
 

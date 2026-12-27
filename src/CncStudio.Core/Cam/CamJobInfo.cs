@@ -7,7 +7,7 @@ public static class CamJobInfo
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
-    private static string N(double v) => v.ToString("0.##", Br);
+    internal static string N(double v) => v.ToString("0.##", Br);
 
     /// <summary>Tipos que o usuário pode criar na árvore (nome mostrado, tipo e lado do contorno quando houver).</summary>
     public static readonly IReadOnlyList<(string Name, JobOpKind Kind, ContourSide Side)> NewKinds =
@@ -37,8 +37,8 @@ public static class CamJobInfo
         JobOpKind.Drilling => "Furação",
         JobOpKind.Chamfer => "Chanfro",
         JobOpKind.WrapText => "Texto no cilindro",
-        JobOpKind.Rough3D => "Desbaste 3D por níveis",
-        JobOpKind.Finish3D => "Acabamento 3D por varredura",
+        JobOpKind.Rough3D => s.Surface3D is { Rest: not null } ? "Resto 3D" : "Desbaste 3D por níveis",
+        JobOpKind.Finish3D => s.Surface3D is { ZLevels: true } ? "Acabamento 3D em nível Z" : "Acabamento 3D por varredura",
         _ => s.Kind.ToString(),
     };
 
@@ -175,6 +175,12 @@ public static class CamJobInfo
     public const string Surface3DToleranceField = "Tolerância 3D";
     public const string Surface3DWallField = "Sobra na parede";
     public const string Surface3DFloorField = "Sobra no fundo";
+    /// <summary>CAM-SUPERF-01: passo lateral da passada que segue a superfície; nasce vazio ao ligar a passada (nada suposto).</summary>
+    public const string Surface3DFollowField = "Passo lateral da superfície";
+
+    /// <summary>CAM-NIVELZ-01: os passos do acabamento em nível Z.</summary>
+    public const string ZLevelStepField = "Passo em Z";
+    public const string ZLevelStepOverField = "Passo lateral máximo";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -214,21 +220,30 @@ public static class CamJobInfo
     /// </summary>
     public static bool Counts(CamOperationSpec s, string field) => field switch
     {
-        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp,
+        // CAM-DESBASTE-VOLTAS-01: também no desbaste 3D em voltas
+        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp || (s.Kind == JobOpKind.Rough3D && s.Surface3D is { ContourLoops: true, Rest: null }),
         ContourRampField => s.Kind == JobOpKind.Contour,
         // CAM-ADAPT-01c: no adaptativo com borda aberta a entrada é por fora; a hélice só conta com parede fechada
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
             && !(s.PocketParams.Strategy == PocketStrategy.Adaptive && s.Geometry?.Border == PocketBorder.Open),
         AdaptiveLoadField => s.PocketParams?.Strategy == PocketStrategy.Adaptive,
         // CAM-RESTO-01: só no desbaste de resto
-        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true },
+        RestThinField => s.PocketParams is { Strategy: PocketStrategy.Adaptive, Rest: true } || s.Surface3D is { Rest: not null },
         // CAM-3D-01: sobras só no desbaste; tolerância só no acabamento
-        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D,
+        Surface3DWallField or Surface3DFloorField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.Rest is null,
         Surface3DToleranceField => s.Kind == JobOpKind.Finish3D,
+        // CAM-NIVELZ-01: cada estratégia do acabamento conta só os passos dela
+        ZLevelStepField or ZLevelStepOverField => s.Kind == JobOpKind.Finish3D && s.Surface3D?.ZLevels == true,
+        Surface3DStepOverField when s.Kind == JobOpKind.Finish3D => s.Surface3D?.ZLevels != true,
+        Surface3DFollowField => s.Kind == JobOpKind.Rough3D && s.Surface3D?.FollowSurface == true,
         PeckField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle is DrillCycleKind.Peck or DrillCycleKind.ChipBreak,
         DwellField when s.Kind == JobOpKind.Drilling => s.Drill?.Cycle == DrillCycleKind.Dwell, // no mandrilhar a pausa é opcional (0 = G85)
         // CAM-FURO-02: saída e ângulo da ponta só contam com "ponta passa"
         DrillExitField or TipAngleField when s.Kind == JobOpKind.Drilling => s.Drill?.TipThrough == true,
+        // CAM-OK-01: campos que nascem vazios e que a operação não usa. No adaptativo o passo é a carga ótima e a entrada é a hélice
+        CamNewOpValues.StepField => s.Kind != JobOpKind.Finish3D,
+        CamNewOpValues.StepOverField or CamNewOpValues.LeadField or CamNewOpValues.PocketAllowanceField when s.Kind == JobOpKind.Pocket =>
+            s.PocketParams?.Strategy != PocketStrategy.Adaptive,
         _ when IsFaceField(field) => FaceFields(s.Face).Contains(field),
         _ => true,
     };

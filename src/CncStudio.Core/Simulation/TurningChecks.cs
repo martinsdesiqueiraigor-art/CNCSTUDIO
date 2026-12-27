@@ -141,7 +141,7 @@ public static class TurningChecks
             }
         }
 
-        return new TurningCheckResult([.. sim.RapidCollisions.Select(i => moves[i].LineNumber).Distinct()], [.. backEdge], [.. holder], [.. noShape])
+        return new TurningCheckResult([.. sim.RapidCollisions.Select(sim.RapidCollisionLine).Distinct()], [.. backEdge], [.. holder], [.. noShape])
         {
             Threads = threads,
         };

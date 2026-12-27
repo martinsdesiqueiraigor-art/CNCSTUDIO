@@ -99,10 +99,18 @@ public partial class LatheJobView
             return;
         }
 
+        // sem operação para mostrar (ou com ela ainda sem programa), o 3D é a peça, para escolher as geometrias
+        bool simulated = _timeline is not null && _chosen.Count == 0 && (SelectedOp() is not null || _pinnedPaths.Count > 0 || ViewBar.Options.PaintAll);
+        if (!simulated && !(_timelineBusy && SelectedOp() is not null) && _geo.Items.Count > 0)
+        {
+            ShowPartIn3D();
+            return;
+        }
+
         if (_timeline is not { } t)
         {
             bool busy = _timelineBusy;
-            Scene3D.ShowStatus(busy ? "Calculando…" : "Sem programa para mostrar. Corrija os avisos da árvore.", keep: busy);
+            Scene3D.ShowStatus(busy ? "Calculando…" : "Abra a peça (STEP, STL ou DXF) no botão do topo para ver o 3D.", keep: busy);
             return;
         }
 

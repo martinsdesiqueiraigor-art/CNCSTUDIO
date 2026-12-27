@@ -107,10 +107,57 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     /// <summary>Clique simples (sem arrastar) com o botão esquerdo: raio do olho pelo ponto clicado.</summary>
     public event EventHandler<SceneClickEventArgs>? SceneClicked;
 
+    /// <summary>CAM-GEOM-01: botão direito solto sem arrastar (arrastando, ele move a vista).</summary>
+    public event EventHandler? MenuRequested;
+
+    /// <summary>CAM-GEOM-01: o mouse parado ou passando na vista, sem arrastar (null = saiu ou começou a arrastar). No máximo um a cada 40 ms.</summary>
+    public event EventHandler<SceneClickEventArgs?>? SceneHovered;
+
+    private Avalonia.Threading.DispatcherTimer? _hoverTimer;
+    private Point _hoverAt;
+
+    private void Hover(Point? at)
+    {
+        if (SceneHovered is null)
+        {
+            return;
+        }
+
+        if (at is not { } p)
+        {
+            _hoverTimer?.Stop();
+            SceneHovered.Invoke(this, null);
+            return;
+        }
+
+        _hoverAt = p;
+        if (_hoverTimer is null)
+        {
+            _hoverTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _hoverTimer.Tick += (_, _) =>
+            {
+                _hoverTimer.Stop();
+                (Point3 origin, Point3 direction, double tolerance) = RayAt(_hoverAt.X, _hoverAt.Y);
+                SceneHovered?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, false, _hoverAt));
+            };
+        }
+
+        _hoverTimer.Start();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        Hover(null);
+    }
+
     /// <summary>Trajetória inteira por cima da peça (padrão desligado: só o trecho atual aparece).</summary>
     public bool ShowPath { get; set; }
 
     public bool ShowRapids { get; set; } = true;
+
+    /// <summary>SIM-FLUIDA-01: trajetória só até onde a simulação chegou (false = inteira).</summary>
+    public bool PathFollowsTool { get; set; }
 
     /// <summary>Mostrar o material (opção "Sólido").</summary>
     public bool ShowSolid { get; set; } = true;
@@ -135,7 +182,21 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     }
 
     /// <summary>Enquadra a cena inteira na vista pronta.</summary>
-    public void Fit(SceneView view)
+    public void Fit(SceneView view) => FitTo(null, view);
+
+    /// <summary>Enquadra só esta caixa ("Ver no 3D" da sobra, CAM-SOBRA-01).</summary>
+    public void Fit(Bounds3 box, SceneView view) => FitTo(box, view);
+
+    /// <summary>Enquadra a caixa sem girar a vista.</summary>
+    public void Frame(Bounds3 box)
+    {
+        (double azimuth, double elevation, bool flat) = (Camera.Azimuth, Camera.Elevation, Orthographic);
+        FitTo(box, SceneView.Isometric);
+        Camera = Camera with { Azimuth = azimuth, Elevation = elevation };
+        Orthographic = flat;
+    }
+
+    private void FitTo(Bounds3? only, SceneView view)
     {
         if (_snapshot is null)
         {
@@ -145,7 +206,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
         // DESK-3D-01: o "ajustar" enquadra a peça, não a placa nem a morsa (sem peça, a cena toda)
         Bounds3 part = CodeViews ? SceneCamera.PartBounds(_snapshot.Objects) : Bounds3.Empty;
-        Camera = SceneCamera.Fit(part.IsEmpty ? _snapshot.Bounds : part, view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
+        Camera = SceneCamera.Fit(only ?? (part.IsEmpty ? _snapshot.Bounds : part), view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
         Orthographic = CodeViews && view != SceneView.Isometric;
         _fitReach = Camera.Distance;
         RequestNextFrameRendering();
@@ -581,7 +642,8 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
             // a entrada fica por cima do rápido que volta pela mesma linha (furação)
             gl.Uniform1f(_uLineLift, lines.Role == SceneRole.EntryPath ? 0.0012f : 0.0006f);
             gl.BindVertexArray(gpu.Vao);
-            gl.DrawArrays(Lines, 0, gpu.Count);
+            bool follows = PathFollowsTool && snapshot.ExecutedMoves >= 0 && lines.Role is SceneRole.FeedPath or SceneRole.RapidPath;
+            gl.DrawArrays(Lines, 0, follows ? lines.SegmentsBefore(snapshot.ExecutedMoves) * 2 : gpu.Count);
             if (onTop)
             {
                 gl.Enable(DepthTest);
@@ -859,6 +921,7 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         _drag = e.GetPosition(this);
         _pressedAt = _drag.Value;
         _moved = false;
+        Hover(null);
         e.Pointer.Capture(this);
     }
 
@@ -867,6 +930,12 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         base.OnPointerMoved(e);
         if (_drag is not { } from)
         {
+            if (_hoverTimer?.IsEnabled != true)
+            {
+                Hover(e.GetPosition(this));
+            }
+
+            _hoverAt = e.GetPosition(this);
             return;
         }
 
@@ -895,13 +964,18 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerReleased(e);
         bool click = _drag is not null && !_moved && !_panning;
+        bool menu = _drag is not null && !_moved && e.InitialPressMouseButton == MouseButton.Right;
         _drag = null;
         e.Pointer.Capture(null);
         if (click)
         {
             Point at = e.GetPosition(this);
             (Point3 origin, Point3 direction, double tolerance) = RayAt(at.X, at.Y);
-            SceneClicked?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, e.KeyModifiers.HasFlag(KeyModifiers.Control), at));
+            SceneClicked?.Invoke(this, new SceneClickEventArgs(origin, direction, tolerance, e.KeyModifiers.HasFlag(KeyModifiers.Control), at) { Shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift) });
+        }
+        else if (menu)
+        {
+            MenuRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -954,4 +1028,7 @@ public sealed class SceneClickEventArgs(Point3 origin, Point3 direction, double 
     public double Tolerance { get; } = tolerance;
 
     public bool Additive { get; } = additive;
+
+    /// <summary>Shift apertado: no Inspecionar, mede a distância até a geometria de antes.</summary>
+    public bool Shift { get; init; }
 }

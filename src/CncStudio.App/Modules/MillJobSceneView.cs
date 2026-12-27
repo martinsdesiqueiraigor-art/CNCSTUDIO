@@ -66,6 +66,8 @@ public sealed class MillJobSceneView : Grid
     };
 
     private readonly StackPanel _legendKeys = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
+    private readonly StackPanel _leftoverKeys = new() { Orientation = Orientation.Horizontal, Spacing = 12 };
+    private readonly Panel _pathKeys;
     private readonly TextBlock _legendHint = new() { FontSize = 11, Foreground = CamColors.MutedBrush, Text = "Escolha uma operação para ver a trajetória dela." };
 
     private CamViewOptions _options = CamViewOptions.Default;
@@ -87,8 +89,8 @@ public sealed class MillJobSceneView : Grid
     private Point3 _materialZero;
     private int _materialVersion = 1;
 
-    // CAM-STOCK-03b: gouge e excesso sobre o material (malhas de cor, no referencial do programa); null = sem cores
-    private IReadOnlyList<SceneObjectState>? _compare;
+    // CAM-STOCK-03b e CAM-SOBRA-01: gouge e sobra sobre o material (malhas de cor, no referencial do programa); null = sem cores
+    private CamLeftoverScene? _compare;
     private Point3 _compareZero;
     private int _compareVersion = 1;
 
@@ -105,7 +107,8 @@ public sealed class MillJobSceneView : Grid
     private readonly ToggleButton _whole = StepButton("Bruto inteiro", "Mostra o bruto antes de qualquer operação.");
     private readonly ToggleButton _before = StepButton("Antes da operação", "Mostra o bruto antes da operação escolhida.");
     private readonly ToggleButton _after = StepButton("Depois da operação", "Mostra o bruto depois da operação escolhida.");
-    private readonly ToggleButton _compareChip = StepButton("Peça × bruto", "Pinta onde o bruto passou da peça (gouge, vermelho) e onde ainda sobra material (excesso, âmbar). Verificação indicativa, nunca garantia.");
+    private readonly ToggleButton _leftoverChip = StepButton("Ver sobra", LeftoverTip);
+    private readonly Border _stepLine = new() { Width = 1, Margin = new Thickness(4, 3), Background = Brush.Parse("#3a3f47") };
     private bool _failed;
     private bool _syncing;
 
@@ -116,7 +119,11 @@ public sealed class MillJobSceneView : Grid
         _legendKeys.Children.Add(LegendKey("Corte", ScenePalette.Realistic.FeedPath, dashed: false));
         _legendKeys.Children.Add(LegendKey("Entrada", ScenePalette.Realistic.EntryPath, dashed: false));
         _legendKeys.Children.Add(LegendKey("Rápido", ScenePalette.Realistic.RapidPath, dashed: true));
-        _legend.Child = new Panel { Children = { _legendKeys, _legendHint } };
+        _pathKeys = new Panel { Children = { _legendKeys, _legendHint } };
+        _leftoverKeys.Children.Add(LegendKey("Sobra", CamColors.Leftover, dashed: false));
+        _leftoverKeys.Children.Add(LegendKey("Sobremetal programado", CamColors.ProgrammedStock, dashed: false));
+        _leftoverKeys.Children.Add(LegendKey("Corte além da peça", JobView.GougeColor, dashed: false));
+        _legend.Child = _pathKeys;
         Children.Add(new StackPanel
         {
             // à direita fica o botão 3D da vista
@@ -124,18 +131,18 @@ public sealed class MillJobSceneView : Grid
             Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
-            Children = { _bar, _legend },
+            Children = { _bar, _banner, _inspectPill, _legend },
         });
         _stepBar.Children.Add(_whole);
         _stepBar.Children.Add(_before);
         _stepBar.Children.Add(_after);
-        _stepBar.Children.Add(new Border { Width = 1, Margin = new Thickness(4, 3), Background = Brush.Parse("#3a3f47") });
-        _stepBar.Children.Add(_compareChip);
-        _compareChip.Click += (_, _) =>
+        _stepBar.Children.Add(_stepLine);
+        _stepBar.Children.Add(_leftoverChip);
+        _leftoverChip.Click += (_, _) =>
         {
             if (!_syncing)
             {
-                CompareToggled?.Invoke(this, _compareChip.IsChecked == true);
+                LeftoverToggled?.Invoke(this, _leftoverChip.IsChecked == true);
             }
         };
         Children.Add(new Border
@@ -151,6 +158,8 @@ public sealed class MillJobSceneView : Grid
             Child = _stepBar,
             [!IsVisibleProperty] = _stepBar[!IsVisibleProperty],
         });
+        Children.Add(_inspect = new InspectOverlay(_gl));
+        Children.Add(_hoverLabel);
         _whole.Click += (_, _) => PickStep(StockStep.Whole);
         _before.Click += (_, _) => PickStep(StockStep.Before);
         _after.Click += (_, _) => PickStep(StockStep.After);
@@ -230,6 +239,13 @@ public sealed class MillJobSceneView : Grid
         set => _stepBar.IsVisible = value && !_failed;
     }
 
+    /// <summary>Os três passos do bruto (só com uma operação escolhida); "Ver sobra" fica sempre na barra.</summary>
+    public bool StepsVisible
+    {
+        get => _whole.IsVisible;
+        set => _whole.IsVisible = _before.IsVisible = _after.IsVisible = _stepLine.IsVisible = value;
+    }
+
     /// <summary>
     /// Material do bruto depois de uma operação (CAM-STOCK-02), no referencial do programa; <paramref name="zero"/> o leva ao
     /// referencial do desenho, como a trajetória. Null volta ao bruto inteiro de antes. Só mostra: simulação é verificação.
@@ -248,26 +264,75 @@ public sealed class MillJobSceneView : Grid
         Rebuild();
     }
 
-    /// <summary>O chip "Peça × bruto" da barra foi ligado ou desligado.</summary>
-    public event EventHandler<bool>? CompareToggled;
+    /// <summary>O botão "Ver sobra" da barra foi ligado ou desligado (CAM-SOBRA-01).</summary>
+    public event EventHandler<bool>? LeftoverToggled;
 
-    /// <summary>Estado do chip "Peça × bruto" (sem avisar de volta) e se ele pode ser usado; <paramref name="why"/> é a dica quando não pode.</summary>
-    public void SyncCompareChip(bool on, bool enabled, string? why)
+    private const string LeftoverTip = "Deixa peça e operações em cinza e pinta a sobra (magenta), o sobremetal programado (bege) e o corte além da peça (vermelho). Verificação indicativa, nunca garantia.";
+
+    /// <summary>Estado do botão "Ver sobra" (sem avisar de volta) e se ele pode ser usado; <paramref name="why"/> é a dica quando não pode.</summary>
+    public void SyncLeftoverChip(bool on, bool enabled, string? why)
     {
         _syncing = true;
-        _compareChip.IsChecked = on && enabled;
-        _compareChip.IsEnabled = enabled;
-        ToolTip.SetTip(_compareChip, enabled
-            ? "Pinta onde o bruto passou da peça (gouge, vermelho) e onde ainda sobra material (excesso, âmbar). Verificação indicativa, nunca garantia."
-            : why);
+        _leftoverChip.IsChecked = on && enabled;
+        _leftoverChip.IsEnabled = enabled;
+        ToolTip.SetShowOnDisabled(_leftoverChip, true);
+        ToolTip.SetTip(_leftoverChip, enabled ? LeftoverTip : why);
         _syncing = false;
     }
 
+    /// <summary>A vista de antes de "Ver sobra": volta ao desligar. Null = modo desligado.</summary>
+    private CamViewOptions? _optionsBefore;
+    private SceneCamera? _cameraBefore;
+
     /// <summary>
-    /// CAM-STOCK-03b: cores do gouge e do excesso sobre o material (malhas planas, no referencial do programa); <paramref name="zero"/>
+    /// CAM-SOBRA-01: liga a vista da sobra. O bruto fica sólido e o resto some; os chips continuam valendo, mas o que mudar neles aqui não
+    /// é guardado.
+    /// </summary>
+    public bool LeftoverMode
+    {
+        get => _optionsBefore is not null;
+        set
+        {
+            if (value == LeftoverMode)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                _optionsBefore = _options;
+                _options = _options with { Stock = StockDisplay.Solid, Part = PartDisplay.Hidden, Path = false, Edges = false, Axes = false, Drawing = false, PaintAll = false };
+            }
+            else
+            {
+                _options = _optionsBefore!;
+                _optionsBefore = null;
+                if (_cameraBefore is { } camera)
+                {
+                    _gl.Camera = camera;
+                    _cameraBefore = null;
+                }
+            }
+
+            SyncChips();
+            Rebuild();
+        }
+    }
+
+    /// <summary>"Ver no 3D" da sobra: enquadra a caixa (referencial do desenho). Ao desligar "Ver sobra", a câmera volta.</summary>
+    public void LookAt(Bounds3 box)
+    {
+        _cameraBefore ??= _gl.Camera;
+        _gl.Fit(box, SceneView.Isometric);
+        // mais de cima que a isométrica: a sobra costuma estar no pé de uma parede
+        _gl.Camera = _gl.Camera with { Elevation = 52 };
+    }
+
+    /// <summary>
+    /// CAM-STOCK-03b: cores do gouge e da sobra sobre o material (malhas, no referencial do programa); <paramref name="zero"/>
     /// as leva ao referencial do desenho, como o material. Null apaga. Só mostra.
     /// </summary>
-    public void SetCompare(IReadOnlyList<SceneObjectState>? overlay, Point3 zero)
+    public void SetCompare(CamLeftoverScene? overlay, Point3 zero)
     {
         if (overlay is null && _compare is null)
         {
@@ -364,6 +429,167 @@ public sealed class MillJobSceneView : Grid
         remove => _gl.SceneClicked -= value;
     }
 
+    /// <summary>CAM-GEOM-01: o mouse sobre a vista (null = saiu), para acender a geometria embaixo dele.</summary>
+    public event EventHandler<SceneClickEventArgs?>? SceneHovered
+    {
+        add => _gl.SceneHovered += value;
+        remove => _gl.SceneHovered -= value;
+    }
+
+    // CAM-GEOM-01: o que está sob o mouse, em branco, por cima da cena pronta (não refaz a cena)
+    private SceneSnapshot? _scene;
+    private readonly InspectOverlay _inspect;
+    private readonly Border _inspectPill = InspectOverlay.Pill();
+    private SolidMesh? _measuredFaces;
+    private float[] _measuredLines = [];
+    private int _measuredVersion;
+
+    /// <summary>Etiqueta "Inspecionar ligado".</summary>
+    public bool Inspecting
+    {
+        set => _inspectPill.IsVisible = value;
+    }
+
+    /// <summary>Inspecionar: pinta de azul a geometria medida e mostra o quadro; <paramref name="facts"/> null apaga.</summary>
+    public void SetInspect(IReadOnlyCollection<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, InspectFacts? facts, Point3 at = default, InspectGap? gap = null, string? note = null)
+    {
+        _inspect.Show(facts, at, gap, note);
+        float[] segments = Segments(lines);
+        if (triangles.Count > 0 || segments.Length > 0 || _measuredFaces is not null || _measuredLines.Length > 0)
+        {
+            _measuredFaces = triangles.Count > 0 ? _part?.Subset(triangles).ToSolidMesh(Linear(CamColors.Measured)) : null;
+            _measuredLines = segments;
+            _measuredVersion++;
+            Present();
+        }
+    }
+
+    /// <summary>Botão direito parado na vista.</summary>
+    public event EventHandler? MenuRequested
+    {
+        add => _gl.MenuRequested += value;
+        remove => _gl.MenuRequested -= value;
+    }
+
+    /// <summary>Enquadra a peça sem girar a vista.</summary>
+    public void FramePart()
+    {
+        if (_part is { } part)
+        {
+            _gl.Frame(part.Bounds);
+        }
+        else
+        {
+            _gl.Fit(SceneView.Isometric);
+        }
+    }
+
+    private SolidMesh? _hoverFaces;
+    private float[] _hoverLines = [];
+    private int _hoverVersion;
+    private readonly Border _hoverLabel = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Top,
+        Background = Brush.Parse("#f014161b"),
+        BorderBrush = CamColors.HoverBrush,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(5),
+        Padding = new Thickness(8, 3),
+        IsHitTestVisible = false,
+        IsVisible = false,
+        Child = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush },
+    };
+
+    private readonly Border _banner = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Left,
+        Background = Brush.Parse("#f014161b"),
+        BorderBrush = CamColors.AccentBrush,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(5),
+        Padding = new Thickness(8, 4),
+        IsHitTestVisible = false,
+        IsVisible = false,
+        Child = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.AccentTextBrush },
+    };
+
+    /// <summary>
+    /// Acende em branco o que está sob o mouse (triângulos da peça e linhas), com a etiqueta ao lado do mouse ou, sem ele, do ponto
+    /// <paramref name="anchor"/> da peça. Vazio apaga. Não aparece em "Ver sobra" nem com a peça oculta.
+    /// </summary>
+    public void SetHover(IReadOnlyCollection<int> triangles, IEnumerable<IReadOnlyList<Point3>> lines, string label = "", Point? mouse = null, Point3 anchor = default)
+    {
+        bool on = !LeftoverMode && _part is not null && ShownPart != PartDisplay.Hidden;
+        float[] segments = on ? Segments(lines) : [];
+        bool any = on && (triangles.Count > 0 || segments.Length > 0);
+        if (any || _hoverFaces is not null || _hoverLines.Length > 0)
+        {
+            _hoverFaces = any && triangles.Count > 0 ? _part!.Subset(triangles).ToSolidMesh(Linear(CamColors.Hover)) : null;
+            _hoverLines = segments;
+            _hoverVersion++;
+            Present();
+        }
+
+        ((TextBlock)_hoverLabel.Child!).Text = label;
+        _hoverLabel.IsVisible = any && label.Length > 0;
+        if (_hoverLabel.IsVisible)
+        {
+            MoveHoverLabel(mouse ?? _gl.ToScreen(anchor) ?? default);
+        }
+    }
+
+    /// <summary>Leva a etiqueta para perto do mouse, sem sair da vista.</summary>
+    public void MoveHoverLabel(Point at)
+    {
+        _hoverLabel.Measure(Size.Infinity);
+        Size size = _hoverLabel.DesiredSize.Deflate(_hoverLabel.Margin);
+        _hoverLabel.Margin = new Thickness(
+            Math.Clamp(at.X + 14, 0, Math.Max(0, Bounds.Width - size.Width)), Math.Clamp(at.Y + 18, 0, Math.Max(0, Bounds.Height - size.Height)), 0, 0);
+    }
+
+    /// <summary>Faixa no alto da vista enquanto a tela espera um clique na peça (null = sem faixa).</summary>
+    public string? Banner
+    {
+        set
+        {
+            _banner.IsVisible = value is not null;
+            ((TextBlock)_banner.Child!).Text = value ?? "";
+            Rebuild(); // a legenda dá lugar à faixa
+        }
+    }
+
+    /// <summary>A cena pronta, com o que está sob o mouse por cima.</summary>
+    private void Present()
+    {
+        if (_scene is not { } scene)
+        {
+            return;
+        }
+
+        if (_measuredFaces is { } blue)
+        {
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState(PartId + "/medida", SceneRole.PaintedFace, blue, _measuredVersion, Point3.Origin, true)] };
+        }
+
+        if (_measuredLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _measuredLines, CamColors.Measured)] };
+        }
+
+        if (_hoverFaces is { } faces)
+        {
+            scene = scene with { Objects = [.. scene.Objects, new SceneObjectState(PartId + "/mouse", SceneRole.PaintedFace, faces, _hoverVersion, Point3.Origin, true)] };
+        }
+
+        if (_hoverLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _hoverLines, CamColors.Hover)] };
+        }
+
+        _gl.Show(scene);
+    }
+
     private TriangleMesh? _part;
     private int[] _selected = [];
     private float[] _edgeLines = [];
@@ -456,7 +682,7 @@ public sealed class MillJobSceneView : Grid
         get
         {
             PartDisplay mode = _options.EffectivePart(hasSolidPart: _part is not null);
-            return mode == PartDisplay.Solid && _material is not null && _part is not null ? PartDisplay.Transparent : mode;
+            return mode == PartDisplay.Solid && (_material is not null || _banner.IsVisible) && _part is not null ? PartDisplay.Transparent : mode;
         }
     }
 
@@ -493,16 +719,26 @@ public sealed class MillJobSceneView : Grid
 
             scene = scene with { Objects = objects, Bounds = b };
         }
-        if (_compare is { Count: > 0 } overlay && _material is not null)
+        if (_compare is { } overlay && _material is not null)
         {
             var objects = scene.Objects.ToList();
             Point3 shift = new(_compareZero.X, _compareZero.Y, _compareZero.Z);
-            foreach (SceneObjectState m in overlay)
+            foreach (SceneObjectState m in overlay.Objects)
             {
                 objects.Add(m with { Id = "compara/" + m.Id, Version = _compareVersion, Offset = shift });
             }
 
             scene = scene with { Objects = objects };
+            if (overlay.Outline.Length > 0)
+            {
+                var outline = new float[overlay.Outline.Length];
+                for (int k = 0; k < outline.Length; k++)
+                {
+                    outline[k] = overlay.Outline[k] + (float)(k % 3 == 0 ? shift.X : k % 3 == 1 ? shift.Y : shift.Z);
+                }
+
+                scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, outline, CamColors.LeftoverEdge)] };
+            }
         }
 
         PartDisplay partMode = ShownPart;
@@ -513,7 +749,7 @@ public sealed class MillJobSceneView : Grid
             SceneRole role = partMode == PartDisplay.Solid ? SceneRole.Fixture : SceneRole.Part;
             var objects = scene.Objects.ToList();
             // CAM-VISTA3D-01: as faces da operação escolhida na cor dela; as que estão sendo escolhidas agora (laranja) vencem
-            int[] operation = [.. _operationFaces.Except(_selected)];
+            int[] operation = LeftoverMode ? [] : [.. _operationFaces.Except(_selected)];
             int[] painted = [.. operation, .. _selected];
             objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(Linear(CamColors.PartBase)), _partVersion, Point3.Origin, true));
             if (operation.Length > 0)
@@ -539,12 +775,13 @@ public sealed class MillJobSceneView : Grid
             }
         }
 
-        if (_region is { } region)
+        // em "Ver sobra" a operação não pinta nada: a sobra é a única cor forte
+        if (!LeftoverMode && _region is { } region)
         {
             scene = scene with { Objects = [.. scene.Objects, new SceneObjectState("operacao/regiao", _regionIsVolume ? SceneRole.RemovedVolume : SceneRole.PaintedFace, region, 0, new(_regionZero.X, _regionZero.Y, _regionZero.Z), true)] };
         }
 
-        if (_operationLines.Length > 0)
+        if (!LeftoverMode && _operationLines.Length > 0)
         {
             scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _operationLines, _operationColor)] };
         }
@@ -555,9 +792,11 @@ public sealed class MillJobSceneView : Grid
         }
 
         _partVersion++;
-        _gl.Show(scene);
+        _scene = scene;
+        Present();
         bool anyPath = _paths.Any(p => _shown.Contains(p.Operation));
-        _legend.IsVisible = _options.Path && _paths.Count > 0;
+        _legend.IsVisible = !_banner.IsVisible && (LeftoverMode || (_options.Path && _paths.Count > 0));
+        _legend.Child = LeftoverMode ? _leftoverKeys : _pathKeys;
         _legendKeys.IsVisible = anyPath;
         _legendHint.IsVisible = !anyPath;
         _legendHint.Text = _shown.Count == 0 ? "Escolha uma operação para ver a trajetória dela." : "Sem trajetória: operação fora do programa ou que não gerou.";

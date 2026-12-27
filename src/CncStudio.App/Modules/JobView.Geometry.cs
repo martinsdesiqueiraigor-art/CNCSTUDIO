@@ -48,7 +48,7 @@ public partial class JobView
     /// <summary>Plano do Assist sobre o STEP: junta os contornos lidos ao trabalho e as operações, com os índices dos contornos ajustados.</summary>
     public void AddStepPlan(IReadOnlyList<Contour> contours, IReadOnlyList<CamOperationSpec> operations)
     {
-        if (operations.Count == 0)
+        if (operations.Count == 0 || AskFirst(() => AddStepPlan(contours, operations)))
         {
             return;
         }
@@ -71,7 +71,7 @@ public partial class JobView
     private readonly Dictionary<TreeViewItem, GeoSource> _geoRows = [];
 
     /// <summary>CAM-VISTA3D-01: geometria da linha escolhida na árvore (a inteira ou só uma face ou aresta); null com a operação escolhida.</summary>
-    private GeoSource? SelectedGeometry() => Tree.SelectedItem is TreeViewItem item && _geoRows.TryGetValue(item, out GeoSource? geo) ? geo : null;
+    private GeoSource? SelectedGeometry() => Rows.SelectedItem is { } item && _geoRows.TryGetValue(item, out GeoSource? geo) ? geo : null;
 
     /// <summary>Nó "Geometria" da operação feita no 3D, com uma linha por face ou aresta (só leitura; o mouse acende no 3D).</summary>
     private TreeViewItem? GeometryNode(int opIndex, CamOperationSpec spec)
@@ -131,8 +131,14 @@ public partial class JobView
 
     private void HoverGeometry(GeoSource? geo)
     {
+        if (geo is null && _hoverGeometry is null)
+        {
+            return;
+        }
+
         _hoverGeometry = geo;
-        ShowPartInScene();
+        (IEnumerable<int> triangles, IEnumerable<IReadOnlyList<Point3>> edges) = HoverParts();
+        Scene3D.SetHover([.. triangles], edges);
     }
 
     /// <summary>Faces e arestas da linha de geometria sob o mouse na árvore.</summary>
@@ -147,13 +153,8 @@ public partial class JobView
         return (faces.SelectMany(f => f.Triangles), edges.Select(e => e.Points));
     }
 
-    /// <summary>Pontos das arestas a acender em laranja: as escolhidas no 3D e a da linha sob o mouse.</summary>
-    private IReadOnlyList<IReadOnlyList<Point3>> HighlightedEdges()
-    {
-        var chains = new List<IReadOnlyList<Point3>>(SelectedEdges().Select(e => e.Points));
-        chains.AddRange(HoverParts().Edges);
-        return chains;
-    }
+    /// <summary>Pontos das arestas escolhidas, em laranja.</summary>
+    private IReadOnlyList<IReadOnlyList<Point3>> HighlightedEdges() => [.. SelectedEdges().Select(e => e.Points)];
 
     /// <summary>CAM-VISTA3D-01: linhas da operação escolhida, na cor dela: as arestas do 3D ou, se ela veio do desenho, os contornos que usa.</summary>
     private IEnumerable<IReadOnlyList<Point3>> SelectedOpLines()
@@ -235,7 +236,7 @@ public partial class JobView
             }
         }
 
-        MarkNewOps(before);
+        StartNewOps(before);
         _partSelection.Clear();
         _partEdges.Clear();
         Refresh(op: made[0]);
@@ -247,7 +248,7 @@ public partial class JobView
     /// <summary>Faces (triângulos) da operação escolhida na árvore, achadas na peça lida: acendem no 3D.</summary>
     private IEnumerable<int> SelectedOpTriangles()
     {
-        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || (SelectedGeometry() ?? _job.Operations[i].Geometry) is not { } geo)
+        if (_partFeatures is not { } features || SelectedOp() is not { } i || i >= _job.Operations.Count || (SelectedGeometry() ?? Shown(i).Geometry) is not { } geo)
         {
             return [];
         }
@@ -259,12 +260,18 @@ public partial class JobView
     /// <summary>Seção "Geometria" do painel da operação feita no 3D: lista, trocar, somar, tirar, laços e o aviso de geometria não achada.</summary>
     private void GeometrySection(int i, CamOperationSpec s)
     {
-        if (s.Geometry is not { } geo)
+        if (s.Geometry is not { } geo || s.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D) // no 3D a aresta é o limite (LimitSection); as faces do acabamento, em Onde cortar
         {
             return;
         }
 
-        PropsPanel.Children.Add(Caps("GEOMETRIA (DO 3D)"));
+        TextBlock caption = Caps("GEOMETRIA (DO 3D)");
+        PropsPanel.Children.Add(caption);
+        Track("Geometria", () => $"{geo.Loops}: " + string.Join("; ", geo.Refs), before =>
+        {
+            caption.Text = before is null ? "GEOMETRIA (DO 3D)" : "GEOMETRIA (DO 3D) · mudou";
+            caption.Foreground = before is null ? CamColors.MutedBrush : CamColors.PendingBrush;
+        });
         if (_partFeatures is not { } features)
         {
             PropsPanel.Children.Add(Note("Mostre a peça no 3D (lê o STEP) para ver e editar a geometria desta operação."));
@@ -325,23 +332,25 @@ public partial class JobView
             }
         }
 
+        ModelBottomButton(i, s, faces);
+    }
+
+    /// <summary>Botão que traz o Z do fundo das faces, quando o digitado é outro.</summary>
+    private void ModelBottomButton(int i, CamOperationSpec s, IReadOnlyList<MeshFace> faces)
+    {
         double? model = CamJobFromGeometry.ModelBottomZ(s.Kind, faces);
         if (model is { } z && Math.Abs(z - s.Levels.BottomZ) > 1e-6)
         {
             var take = Choice($"Pegar o Z do fundo do modelo ({Fmt(z)} mm)", false, () => SetBottomFromModel(i, z), "O Z do fundo digitado é diferente do que a face mostra. Só você troca.");
             PropsPanel.Children.Add(Choices(take));
         }
-
     }
 
     private IReadOnlyList<GeoRef> SelectedRefs() => [.. SelectedFaces().Select(JobGeometry.Of), .. SelectedEdges().Select(JobGeometry.Of)];
 
     private void SetBottomFromModel(int i, double z)
     {
-        Snap();
-        CamOperationSpec s = _job.Operations[i];
-        _job.Operations[i] = CamJobInfo.SetMissing(s with { Levels = s.Levels with { BottomZ = z } }, CamJobPart.BottomField, false);
-        Refresh(op: i);
+        Edit(i, s => CamJobInfo.SetMissing(s with { Levels = s.Levels with { BottomZ = z } }, CamJobPart.BottomField, false), rebuild: true);
     }
 
     /// <summary>Troca a geometria da operação (lê o contorno da malha de novo). T, avanços e alturas digitados ficam.</summary>
@@ -372,8 +381,7 @@ public partial class JobView
             return;
         }
 
-        Snap();
-        if (CamJobFromGeometry.Update(_job, i, features, faces, edges, loops, PartTopZ) is { } error)
+        if (EditGeometry(i, job => CamJobFromGeometry.Update(job, i, features, faces, edges, loops, PartTopZ)) is { } error)
         {
             Errors.Text = "• " + error;
             return;
@@ -381,9 +389,12 @@ public partial class JobView
 
         _partSelection.Clear();
         _partEdges.Clear();
-        Refresh(op: i);
+        BuildProps();
+        ShowSelectedPath();
         ShowPartInScene();
-        Errors.Text = "• Geometria da operação trocada. " + CamJobPart.MeshContourNote;
+        Errors.Text = _job.Operations[i].Kind == JobOpKind.Finish3D
+            ? "• Faces da operação trocadas: vale depois do OK. Confira o Z do fundo."
+            : "• Geometria da operação trocada: vale depois do OK. " + CamJobPart.MeshContourNote;
     }
 
     // CAM-ILHAS-02: o que o bolsão automático faz com cada laço (resumo, lista, linhas na árvore e cores no 3D)
@@ -394,7 +405,7 @@ public partial class JobView
     private IReadOnlyList<LoopItem> AutoLoops(int i)
     {
         if (_partFeatures is not { } features || i < 0 || i >= _job.Operations.Count
-            || _job.Operations[i] is not { Kind: JobOpKind.Pocket, Geometry: { Loops: LoopFilter.Auto } geo })
+            || Shown(i) is not { Kind: JobOpKind.Pocket, Geometry: { Loops: LoopFilter.Auto } geo })
         {
             return [];
         }

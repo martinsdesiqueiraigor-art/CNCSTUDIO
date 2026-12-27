@@ -216,6 +216,12 @@ public sealed class AppSettings
     /// <summary>Largura do painel de propriedades do Trabalho fresa (0 = padrão de 290 px).</summary>
     public double CamPropsWidth { get; set; }
 
+    /// <summary>CAM-TELA-01: fração da altura da árvore da fresa para a parte de cima, peça e fixação (0 = padrão). Preferência local, fora do trabalho.</summary>
+    public double CamTreeTopShare { get; set; }
+
+    /// <summary>CAM-TELA-01: parte de cima da árvore da fresa aberta.</summary>
+    public bool CamTreeTopOpen { get; set; } = true;
+
     /// <summary>Chips do 3D do Trabalho fresa (texto de CamViewOptions; vazio = padrões). Preferência local, fora do trabalho.</summary>
     public string CamView3D { get; set; } = "";
 
@@ -228,11 +234,14 @@ public sealed class AppSettings
     /// <summary>CODE-CAM-01b: última pasta onde o CAM salvou um programa (null = nenhuma ainda).</summary>
     public string? CamProgramFolder { get; set; }
 
-    /// <summary>CAM-STOCK-03b: comparar o bruto de cada operação com a peça STEP (gouge e excesso); só da tela, nunca do trabalho.</summary>
+    /// <summary>CAM-STOCK-03b: comparar o bruto de cada operação com a peça STEP (gouge e sobra); só da tela, nunca do trabalho.</summary>
     public bool CamStockCompare { get; set; } = true;
 
     /// <summary>CAM-AR-01b: operações novas nascem com "Topo a partir de: Material". Preferência local; nasce desligada.</summary>
     public bool CamNewOpsFromStock { get; set; }
+
+    /// <summary>CAM-OK-01: valores iniciais das operações novas da fresa, para trabalhos novos. Preferência local; nasce vazia.</summary>
+    public string CamNewOpValues { get; set; } = "";
 
     /// <summary>Tema da interface: "Dark" ou "Light".</summary>
     public string Theme { get; set; } = "Dark";
@@ -327,6 +336,9 @@ public sealed class AppSettings
 
     /// <summary>DESK-3D-01: 3D em alta definição (torno mais redondo; DESK-CODE-01: grade mais fina na fresa).</summary>
     public bool HighDetail3D { get; set; }
+
+    /// <summary>SIM-FLUIDA-01: trajetória da simulação só até a ferramenta (desligado: completa).</summary>
+    public bool PathFollowsTool { get; set; }
 
     /// <summary>Fundo colorido nas linhas de movimento do editor (G00 vermelho, G01 verde...). Desligado: só a faixa.</summary>
     public bool LineMotionTint { get; set; }

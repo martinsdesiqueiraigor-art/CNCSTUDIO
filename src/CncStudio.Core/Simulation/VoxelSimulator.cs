@@ -128,6 +128,9 @@ public sealed class VoxelSimulator : IMaterialSimulation
     public int CurrentLineNumber => CurrentMove?.LineNumber ?? 0;
     public double Travelled { get; private set; }
     public IReadOnlyList<int> RapidCollisions { get; } = [];
+
+    /// <inheritdoc/>
+    public int RapidCollisionLine(int move) => _moves[move].LineNumber;
     public int Version => _stock.Version;
 
     public void Reset()

@@ -42,7 +42,7 @@ public static class FaceMenuRules
     /// <summary>
     /// CAM-FACE-02: menu da face no Trabalho fresa (como os CAMs de mercado). Fundo plano: Faceamento, Bolsão e Desbaste adaptativo.
     /// Furo: Furação e Contorno por dentro. Pino e parede reta: Contorno por fora e por dentro (o lado errado fica apagado com o motivo).
-    /// Parede inclinada: Chanfro e Contorno pela base (em degraus). A aba Modelo 3D continua com <see cref="For(MeshFeatures, MeshFace, double)"/>.
+    /// Parede inclinada: Chanfro, Contorno pela base (em degraus) e Acabamento 3D; superfície curva não tem Chanfro (CAM-FACE3D-01). A aba Modelo 3D continua com <see cref="For(MeshFeatures, MeshFace, double)"/>.
     /// </summary>
     public static (string Header, IReadOnlyList<JobFaceItem> Items) ForJob(MeshFeatures features, MeshFace face, double modelTopZ)
     {
@@ -59,13 +59,22 @@ public static class FaceMenuRules
 
         (WallContour? wall, _) = WallSection.Of(features, face);
         string z = $"Z {F(face.Box.Max.Z)} → {F(face.Box.Min.Z)}";
+        JobFaceItem[] finish = CamJobFromGeometry.FinishError(features, face) is null ? [new(FinishId, "Acabamento 3D", JobOpKind.Finish3D, ContourSide.Outside)] : [];
+        bool curved = PartGeometryList.IsCurved(features, face);
         if (wall is { Inclined: true } w)
         {
             string side = w.Side == ContourSide.Outside ? "por fora" : "por dentro";
+            var byBase = new JobFaceItem(w.Side == ContourSide.Outside ? "contorno-fora" : "contorno-dentro", $"Contorno pela base ({side}, em degraus)", JobOpKind.Contour, w.Side);
+            if (curved)
+            {
+                return ($"Superfície curva · {z}", [.. finish, byBase]);
+            }
+
             return ($"Parede inclinada · {z} · ≈{F(w.ChamferTipAngle / 2)}° da vertical",
             [
                 new("chanfro", "Chanfro", JobOpKind.Chamfer, w.Side),
-                new(w.Side == ContourSide.Outside ? "contorno-fora" : "contorno-dentro", $"Contorno pela base ({side}, em degraus)", JobOpKind.Contour, w.Side),
+                byBase,
+                .. finish,
             ]);
         }
 
@@ -73,10 +82,11 @@ public static class FaceMenuRules
         {
             FaceKind.Boss => $"Parede de pino Ø {F(face.Diameter)} mm · {z}",
             FaceKind.Hole => $"Parede de furo Ø {F(face.Diameter)} mm · {z}",
+            _ when curved => $"Superfície curva · {z}",
             _ when wall is not null => $"Parede reta · {z}",
             _ => Header(face, modelTopZ),
         };
-        var items = new List<JobFaceItem>();
+        var items = new List<JobFaceItem>(finish);
         if (face.Kind == FaceKind.Hole)
         {
             items.Add(new("furacao", "Furação", JobOpKind.Drilling, ContourSide.Inside));
@@ -86,6 +96,9 @@ public static class FaceMenuRules
         items.Add(new("contorno-dentro", "Contorno por dentro", JobOpKind.Contour, ContourSide.Inside));
         return (header, items);
     }
+
+    /// <summary>Id do item "Acabamento 3D" (o mesmo da faixa).</summary>
+    public const string FinishId = "varredura";
 
     /// <summary>Folga (mm) para dizer que uma face plana está no topo do modelo.</summary>
     public const double TopTolerance = 0.01;

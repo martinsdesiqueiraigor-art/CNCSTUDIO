@@ -37,13 +37,23 @@ public partial class JobView : UserControl
         // chips do 3D: cada mudança vai para o config do app
         Scene3D.OptionsChanged += (_, o) =>
         {
-            SaveViewOptions?.Invoke(o.ToText());
+            if (!Scene3D.LeftoverMode)
+            {
+                SaveViewOptions?.Invoke(o.ToText());
+            }
+
             UpdateStockScene(); // Pintar: Superfície ou Volume, a escolhida ou todas
         };
+        Rows = new CamTreePair(SetupTree, Tree);
+        _split = new CamTreeSplit(TreeParts, PartsSplitter);
         InitStock();
         // M3D-2: clique numa face da peça STEP no 3D
         Scene3D.SceneClicked += OnPartClicked;
         InitTree();
+        InitPartTree();
+        InitDraft();
+        InitNewOps();
+        Timeline.Pick = index => GoToTree(t => t.Kind == "op" && t.Index == index);
         TabStrip = BuildTabs();
         BuildPalette();
         UndoButton.Click += (_, _) => Undo();
@@ -78,12 +88,21 @@ public partial class JobView : UserControl
             Refresh(keep: true);
         };
         ActualThemeVariantChanged += (_, _) => Refresh(keep: true, props: false);
-        Tree.SelectionChanged += (_, _) =>
+        Rows.Changed += () =>
         {
+            if (!_busy && HoldSelection())
+            {
+                return;
+            }
+
             _holePanelOpen = false;
             if (!_busy)
             {
+                CloseRest();
                 _validarOpen = false; // escolher algo na árvore fecha o Validar
+                ForgetLeftoverJump();
+                AvisosBox.Select(SelectedOp());
+                ChooseSelectedRow();
             }
 
             ShowTimes();
@@ -97,14 +116,14 @@ public partial class JobView : UserControl
             if (!_busy)
             {
                 // Zero da fixação: o lugar dele é o cartão Zero da Preparação
-                if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
                 {
                     SetTab(0);
                     PrepOrigin.BringIntoView();
                 }
 
                 // Bruto da fixação: o lugar dele é o cartão Bruto da Preparação
-                if ((Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" } && _tab != 0)
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" } && _tab != 0)
                 {
                     SetTab(0);
                     PrepStock.BringIntoView();
@@ -222,6 +241,20 @@ public partial class JobView : UserControl
         set => _panes.Save = value;
     }
 
+    /// <summary>Guarda a divisão da árvore (fração da parte de cima, 0 = padrão; aberta) nas preferências do app.</summary>
+    public Action<double, bool>? SaveTreeParts
+    {
+        get => _split.Save;
+        set => _split.Save = value;
+    }
+
+    /// <summary>Divisão guardada da árvore (CAM-TELA-01).</summary>
+    public void SetTreeParts(double share, bool open)
+    {
+        _split.Set(share, open);
+        ShowHeaders();
+    }
+
     /// <summary>Escolhas dos chips do 3D (texto do config do app; inválido = padrão). Não vão para o .casillas-job.</summary>
     public string ViewOptions
     {
@@ -242,7 +275,13 @@ public partial class JobView : UserControl
     /// <summary>Abas Preparação, Operações e Código NC; o CamView põe esta faixa no topo do módulo.</summary>
     public Control TabStrip { get; }
 
-    private StackPanel BuildTabs() => CamShell.BuildTabs(_tabs, SetTab);
+    private StackPanel BuildTabs() => CamShell.BuildTabs(_tabs, tab =>
+    {
+        if (tab == _tab || !AskFirst(() => SetTab(tab)))
+        {
+            SetTab(tab);
+        }
+    });
 
     /// <summary>Mostra a aba (0 Preparação, 1 Operações, 2 Código NC). A faixa de ícones e o painel direito são só de Operações.</summary>
     private void SetTab(int tab)
@@ -332,7 +371,7 @@ public partial class JobView : UserControl
     public void AddOperations(IEnumerable<CamOperationSpec> operations)
     {
         List<CamOperationSpec> list = operations.ToList();
-        if (list.Count == 0)
+        if (list.Count == 0 || AskFirst(() => AddOperations(list)))
         {
             return;
         }
@@ -395,12 +434,37 @@ public partial class JobView : UserControl
 
     private async Task OpenDxf()
     {
-        if (PickDxf is null || await PickDxf() is not { } file)
+        if (PickDxf is not null && await PickDxf() is { } file)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+    }
+
+    /// <summary>CAM-GEOM-01: "Abrir peça": STEP ou STL viram a peça 3D; DXF, o desenho.</summary>
+    private async Task OpenPart()
+    {
+        if (PickPart is null || await PickPart() is not { } file)
         {
             return;
         }
 
-        DxfImportResult r = DxfImporter.ParseInMillimeters(file.Text);
+        if (file.IsDxf)
+        {
+            OpenDxfText(file.Name, file.Text);
+        }
+        else if (file.Path is { } path)
+        {
+            await ImportPartStep(path);
+        }
+        else
+        {
+            Errors.Text = "• O trabalho guarda o caminho da peça: escolha um arquivo que esteja no computador.";
+        }
+    }
+
+    private void OpenDxfText(string fileName, string text)
+    {
+        DxfImportResult r = DxfImporter.ParseInMillimeters(text);
         if (CamJobPart.CannotSwitch(_job, toStep: false) is { } why)
         {
             Errors.Text = "• " + why;
@@ -420,7 +484,7 @@ public partial class JobView : UserControl
         _job.Contours.Clear();
         _job.Contours.AddRange(r.Contours);
         _openChains = r.OpenChains.Count;
-        _job.Name = Path.GetFileNameWithoutExtension(file.Name).ToUpperInvariant();
+        _job.Name = Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
         Refresh();
         // bloco por sobra: o bruto segue o desenho novo com as mesmas sobras, e a tela avisa
         List<string> notes = [.. r.Warnings];
@@ -473,14 +537,6 @@ public partial class JobView : UserControl
     private string? _partFoundBeside;
 
     /// <summary>
-    /// CAM-ACHADOS-03: avisos fixos da peça no console (o canal de mensagens é limpo a cada refazer, então o que tem de ficar vai
-    /// aqui): Info da peça achada ao lado do trabalho (até salvar) e Conferir da peça em STL.
-    /// </summary>
-    private (IReadOnlyList<string> Checks, IReadOnlyList<string> Infos) PartNotes() =>
-        (_job.PartStep is { } p && CamJobPart.IsStl(p.Path) ? [CamJobPart.StlUnitNote] : [],
-         _partFoundBeside is { } found && _job.PartStep?.Path == found ? [$"Peça achada ao lado do trabalho: {found}. Salve o trabalho para guardar o caminho novo."] : []);
-
-    /// <summary>
     /// CAM-ACHADOS-02: o perfil da máquina mudou (escolhido ou editado): refaz o trabalho aberto na hora (nó Máquina, programa e bruto
     /// por operação), como ao reabrir.
     /// </summary>
@@ -490,7 +546,7 @@ public partial class JobView : UserControl
     private readonly JobSavedText _saved = new();
 
     /// <summary>CAM-NOVO-01: o trabalho mudou desde o último abrir, salvar ou novo.</summary>
-    public bool HasUnsavedChanges => _saved.IsChanged(CamJobJson.ToJson(_job));
+    public bool HasUnsavedChanges => Pending || _saved.IsChanged(CamJobJson.ToJson(_job));
 
     /// <summary>Nome do trabalho (para a pergunta ao sair do app).</summary>
     public string JobName => _job.Name;
@@ -501,6 +557,11 @@ public partial class JobView : UserControl
     /// </summary>
     public async Task<bool> ConfirmDiscardAsync(bool opening)
     {
+        if (!await LeaveDraftAsync())
+        {
+            return false;
+        }
+
         if (!HasUnsavedChanges || TopLevel.GetTopLevel(this) is not Window owner)
         {
             return true;
@@ -517,16 +578,44 @@ public partial class JobView : UserControl
     }
 
     /// <summary>DESK-01: trabalho novo (vazio, como ao abrir o app). CAM-NOVO-01: com alteração não salva, pergunta antes.</summary>
-    private async Task NewJob()
+    public async Task<bool> StartNewAsync()
     {
         if (!await ConfirmDiscardAsync(opening: false))
         {
-            return;
+            return false;
         }
 
-        LoadJob(new CamJob());
+        LoadBlank();
+        return true;
+    }
+
+    /// <summary>CAM-GEOM-01: "Abrir desenho" do Início: o DXF num trabalho novo. False = cancelou; o trabalho aberto fica como estava.</summary>
+    public async Task<bool> StartFromDrawingAsync()
+    {
+        if (PickDxf is null || await PickDxf() is not { } file || !await ConfirmDiscardAsync(opening: false))
+        {
+            return false;
+        }
+
+        LoadBlank();
+        OpenDxfText(file.Name, file.Text);
+        return true;
+    }
+
+    /// <summary>CAM-GEOM-01: o trabalho tem peça, desenho ou operação, ou mudou: aparece no "Abertos agora" do Início.</summary>
+    public bool HasContent => _job.Contours.Count > 0 || _job.PartStep is not null || _job.Operations.Count > 0 || HasUnsavedChanges;
+
+    /// <summary>"Abrir peça" (STEP, STL ou DXF); null = cancelou.</summary>
+    public Func<Task<CamPartFile?>>? PickPart { get; set; }
+
+    private void LoadBlank()
+    {
+        _validarOpen = false;
+        LoadJob(new CamJob { NewOpValues = _newOpsOfPc });
+        JobPath = null;
         View3DButton.IsChecked = false;
-        Errors.Text = "• Trabalho novo. Abra um DXF, escolha o STEP da peça (Preparação) ou desenhe uma forma.";
+        SetTab(1);
+        Errors.Text = "• Trabalho novo. Abra a peça (STEP, STL ou DXF) ou desenhe uma forma.";
     }
 
     /// <summary>Troca o trabalho da tela pelo dado (abrir ou novo).</summary>
@@ -546,7 +635,11 @@ public partial class JobView : UserControl
         CamJobStock.VerifyStepFile(_job, File.Exists);
         _absoluteMode = false;
         ForgetStockMemory();
+        SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
+        _job.LeftoverMin = j.LeftoverMin;
+        _job.Material = j.Material;
+        _job.NewOpValues = j.NewOpValues;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
         _job.PartStep = j.PartStep;
         ForgetPartMesh();
@@ -560,8 +653,9 @@ public partial class JobView : UserControl
         _job.Operations.AddRange(j.Operations);
         _job.Groups.Clear();
         _job.Groups.AddRange(j.Groups);
+        ForgetDraft();
         _undo.Clear();
-        UndoButton.IsEnabled = false;
+        ShowUndo();
         _pinnedPaths = [];
         Refresh();
         _saved.Mark(CamJobJson.ToJson(_job));
@@ -583,6 +677,13 @@ public partial class JobView : UserControl
             _job.Fixture = fixture;
             Refresh(keep: true);
         }
+    }
+
+    /// <summary>ASSIST-FRESA-02: material e espessura informados no Assist entram no Trabalho; o bruto já definido fica como está.</summary>
+    public void FillFromPlan(string? material, double thickness)
+    {
+        CamJobStock.FillFromPlan(_job, material, thickness);
+        Refresh(keep: true);
     }
 
     /// <summary>Bruto resolvido, para o Assist conferir a morsa; null = não definido ou incompleto.</summary>
@@ -618,34 +719,42 @@ public partial class JobView : UserControl
     private sealed record TreeTag(string Kind, int Index);
 
     /// <summary>Operação escolhida na árvore; a linha de geometria (só leitura) vale pela operação dona.</summary>
-    private int? SelectedOp() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
+    private int? SelectedOp() => Rows.SelectedItem?.Tag is TreeTag { Kind: "op" or "geo" } t ? t.Index : null;
 
-    private int? SelectedContour() => (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
+    private int? SelectedContour() => Rows.SelectedItem?.Tag is TreeTag { Kind: "contour" } t ? t.Index : null;
 
     /// <summary>Botões da faixa, na ordem de <see cref="CamPalette.VisibleGroups"/> (para apagar/acender conforme a seleção).</summary>
     private readonly List<(CamPaletteItem Item, Button Button)> _paletteButtons = [];
 
     /// <summary>
-    /// Monta a faixa grande a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
+    /// Monta a faixa a partir dos grupos do Core (grupo oculto, como o 3D, não entra): ícone de 2 cores, nome e, nos
     /// botões que ainda não existem, o selo "em breve" (apagados). Arquivo abre e salva como os botões antigos da coluna.
     /// </summary>
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPalette(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick, opsMenu: true));
+        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick));
         BuildBankSelector();
         UpdatePalette();
     }
 
-    /// <summary>Ação de arquivo da faixa ("novo-trabalho", "abrir-dxf", "abrir-trabalho", "salvar-trabalho"), para a tela inicial do CAM (UI-06).</summary>
+    /// <summary>Ação de arquivo do topo do CAM (<see cref="CamShell.BuildFileBar"/>).</summary>
     public Task RunFileAction(string action) => PaletteClick(CamPaletteItem.File(action, action, "", action, ""));
 
     private async Task PaletteClick(CamPaletteItem item)
     {
+        if (!await LeaveDraftAsync())
+        {
+            return;
+        }
+
         switch (item.Action)
         {
             case "novo-trabalho":
-                await NewJob();
+                await StartNewAsync();
+                return;
+            case CamShell.OpenPartAction:
+                await OpenPart();
                 return;
             case "abrir-dxf":
                 await OpenDxf();
@@ -710,7 +819,7 @@ public partial class JobView : UserControl
 
         Snap();
         _job.Operations.Add(ToolBankPick.EmptyTool(spec));
-        MarkNewOps(_job.Operations.Count - 1);
+        StartNewOps(_job.Operations.Count - 1);
         Refresh(op: _job.Operations.Count - 1);
     }
 
@@ -718,6 +827,12 @@ public partial class JobView : UserControl
     {
         Snap();
         _job.Operations[index] = _job.Operations[index] with { Enabled = enabled };
+        if (Pending)
+        {
+            Refresh(keep: true); // a caixa vale na hora; o painel com mudança continua aberto
+            return;
+        }
+
         Refresh(op: index);
     }
 
@@ -731,11 +846,16 @@ public partial class JobView : UserControl
     private void Snap()
     {
         _undo.Push(_job, [.. _pinnedPaths]);
-        UndoButton.IsEnabled = true;
+        ShowUndo();
     }
 
     private void Undo()
     {
+        if (Pending)
+        {
+            return;
+        }
+
         int? keep = SelectedOp();
         List<CamOperationSpec> before = [.. _job.Operations];
         if (!_undo.Undo(_job, out HashSet<int>? pins))
@@ -743,7 +863,7 @@ public partial class JobView : UserControl
             return;
         }
 
-        UndoButton.IsEnabled = _undo.CanUndo;
+        ShowUndo();
         _pinnedPaths = [.. pins!.Where(p => p < _job.Operations.Count)];
         Errors.Text = "";
         int? at = keep is { } k ? Math.Min(k, _job.Operations.Count - 1) : null;
@@ -775,33 +895,6 @@ public partial class JobView : UserControl
     /// <summary>Mensagens de andamento e de erro: vão para o console de avisos (UI-PRO-P2), com a escrita de antes.</summary>
     private AvisosConsole.MessageChannel Errors => AvisosBox.Messages;
 
-    // Avisos do programa e de T em conflito com o banco ativo (UX-04h B2: só avisa; o trabalho usa a cópia dele)
-    private void ShowWarnings()
-    {
-        ToolBank? bank = ActiveBank;
-        IEnumerable<string> conflicts = _job.Operations.Where(o => o.Enabled).Select(o => ToolBankPick.Conflict(o, bank)).OfType<string>();
-        // CAM-AR-01b: avisos de "começar no material" vão como Conferir
-        IEnumerable<string> start = _build.Warnings.Where(IsStartNote);
-        string stockCheck = UsesStockStart
-            ? "Bruto por operação: simulação é verificação, nunca garantia (resolução da grade). Operações em \"começar no material\" e o desbaste de resto usam este bruto no G-code."
-            : StockStepsCheck;
-        IEnumerable<string> checks = _stockOn && _job.Operations.Count > 0 ? [.. conflicts, stockCheck, .. CompareChecks()] : conflicts;
-        // CAM-ADAPT-01c: passe em Z × comprimento de corte da fresa no banco (erro trava o programa; sem o dado, Conferir)
-        List<(string? Error, string? Check)> depth = AdaptiveDepths();
-        // CAM-RESTO-01: o resumo do resto só informa
-        (IReadOnlyList<string> partChecks, IReadOnlyList<string> partInfos) = PartNotes();
-        AvisosBox.SetWarnings(_build.Warnings.Where(w => !IsStartNote(w) && !IsRestInfo(w)),
-            [.. partChecks, .. checks, .. start, .. depth.Select(d => d.Check).OfType<string>()],
-            [.. partInfos, .. _build.Warnings.Where(IsRestInfo)]);
-        // CAM-RAPIDO-01: rápido (G0) no material que as operações anteriores deixaram (Erro, sem travar, como o gouge)
-        IReadOnlyList<string> rapids = _stockOn && !_stockBusy && _stockTimeline is { } tl ? tl.RapidNotes : [];
-        AvisosBox.SetDerivedErrors([.. CompareErrors(), .. rapids, .. depth.Select(d => d.Error).OfType<string>()]);
-        ShowOpNotes();
-    }
-
-    /// <summary>CAM-RESTO-01: resumo do desbaste de resto, só informação.</summary>
-    private static bool IsRestInfo(string w) => w.StartsWith("Desbaste de resto: resto em ", StringComparison.Ordinal);
-
     private void Refresh(int? op = null, bool keep = false, bool props = true, int? group = null)
     {
         int? keepGroup = keep ? SelectedGroup() : group;
@@ -817,11 +910,17 @@ public partial class JobView : UserControl
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
-            string? keepItem = keep && (Tree.SelectedItem as TreeViewItem)?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" } kt ? kt.Kind : null;
+            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
+            bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
+            if (keepChoice && FirstChosen() is { } chosen)
+            {
+                Rows.SelectedItem = Reveal(chosen);
+            }
+
             if (keepItem is not null)
             {
-                Tree.SelectedItem = AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
+                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
             }
         }
         finally
@@ -835,6 +934,7 @@ public partial class JobView : UserControl
             BuildProps();
         }
 
+        _stockBusy = (_stockOn || UsesStockStart) && _job.Operations.Count > 0; // o bruto de antes não vale para o trabalho mudado (StartStock refaz)
         Errors.Text = ""; // os erros de geração ficam na barra inferior (clicáveis); aqui só os avisos ao abrir arquivo
         ShowBuildOutput();
         StartTimes();
@@ -847,6 +947,10 @@ public partial class JobView : UserControl
 
         UpdatePreview();
         Update3D();
+        if (props)
+        {
+            CamFrame.Show(this); // o clique dado durante o cálculo acha o campo novo
+        }
     }
 
     /// <summary>
@@ -864,15 +968,18 @@ public partial class JobView : UserControl
 
     private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
 
-    private IEnumerable<JobBarItem> CabinetItems() => CabinetErrors().Select(e => new JobBarItem("pending", e.Error, () =>
-    {
-        SetTab(1);
-        GoToTree(t => t.Kind == "op" && t.Index == e.Index);
-    }));
-
     private void ShowBuildOutput()
     {
         ShowWarnings();
+        if (Pending)
+        {
+            // programa e 3D são os de antes: nada sai até o OK ou o Cancelar
+            Output.Text = "";
+            ShowPendingBar();
+            ProgramChanged?.Invoke();
+            return;
+        }
+
         bool deep = DepthBlocked;
         bool blocked = deep || CabinetErrors().Count > 0;
         bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
@@ -883,9 +990,7 @@ public partial class JobView : UserControl
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
-        // CAM-ADAPT-01c (achado no .exe): o erro de passe em Z também tira o "Pronto para gerar" da barra
-        List<JobBarItem> items = [.. AdaptiveDepths().Select(d => d.Error).OfType<string>().Select(e => new JobBarItem("bad", e, () => { })), .. CabinetItems(), .. PendingItems()];
-        Bar.Update(items, ready, gcode && ready > 0, gcode, busy: _startPending);
+        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending);
         CopyButton.IsEnabled = gcode;
         ProgramChanged?.Invoke();
     }
@@ -949,6 +1054,12 @@ public partial class JobView : UserControl
     /// </summary>
     public bool CheckFresh()
     {
+        if (Pending)
+        {
+            ShowPendingBar();
+            return true;
+        }
+
         if (DepthBlocked)
         {
             CopyButton.IsEnabled = false;
@@ -979,7 +1090,7 @@ public partial class JobView : UserControl
         bool gcode = _build.Ok && _build.Program.Length > 0;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         var items = new List<JobBarItem> { new("pending", stale + " Clique aqui para refazer o programa.", () => Refresh(keep: true)) };
-        items.AddRange(PendingItems());
+        items.AddRange(BarItems());
         Bar.Update(items, ready, gcode && ready > 0, gcode);
         CopyButton.IsEnabled = false;
         CodeTitle.Text = "Código CNC · " + stale.ToLowerInvariant() + " Não use este código: refaça pela barra.";
@@ -988,124 +1099,52 @@ public partial class JobView : UserControl
     }
 
     /// <summary>
-    /// Pendências do Core (<see cref="CamJobInfo.Pending"/>, mesmo texto e mesma ordem) com o lugar aonde cada uma leva. Erro de operação
-    /// é "inválido" (vermelho); o resto é "pendente" (âmbar).
+    /// O que a barra mostra, tirado da lista única (CAM-AVISOS-01), uma linha por falta de verdade, com o mesmo destino do Validar. Trava
+    /// só o que já travava: o que falta para gerar e o passe em Z do desbaste adaptativo maior que o corte (CAM-ADAPT-01c). A fixação não
+    /// definida só avisa. O resto dos graves não entra aqui: o programa sai.
     /// </summary>
-    private List<JobBarItem> PendingItems()
+    private List<JobBarItem> BarItems()
     {
-        double? maxRpm = MachineSource?.Invoke()?.MaxSpindleRpm;
-        IReadOnlyList<string> texts = CamJobInfo.Pending(_job, _build, maxRpm);
-        var targets = new List<(string Kind, Action Go)>();
-        if (_job.Contours.Count == 0)
+        var items = new List<JobBarItem>();
+        List<(string? Error, string? Check)> depths = AdaptiveDepths();
+        bool Deep(CamWarning w) => w is { Level: CamWarningLevel.Grave, Target: CamWarnings.StepTarget, Operation: { } op } && op < depths.Count && depths[op].Error is not null;
+        foreach (CamWarning w in _warnings.Where(w => w.Level == CamWarningLevel.Missing || Deep(w)))
         {
-            // leva ao item Peça: lá dá para desenhar uma forma; o "Abrir DXF…" fica logo acima da árvore
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                GoToTree(t => t.Kind == "part");
-            }));
+            string text = w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text;
+            items.Add(new JobBarItem(w.Operations.Count > 0 ? "bad" : "pending", text, Go(w) ?? (() => { })) { Plain = true });
         }
 
-        if (!CamJobStock.Check(_job).Complete)
+        if (_warnings.FirstOrDefault(w => w.Target == "fixation") is { } fixture)
         {
-            // bruto não definido ou incompleto (os dois travam): leva ao cartão Bruto da Preparação
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "part");
-                SetTab(0);
-                PrepStock.BringIntoView();
-            }));
+            items.Add(new JobBarItem("pending", fixture.Text, Go(fixture)!, Blocking: false) { Plain = true });
         }
 
-        if (_job.Fixture is null)
-        {
-            // leva ao item da árvore e ao campo do tipo, nas propriedades
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "fixture");
-                SetTab(0);
-                _prepFixtureKind?.Focus(NavigationMethod.Tab);
-            }));
-        }
-
-        foreach (string _ in CamJobProgram.Problems(_job))
-        {
-            // número ou G5x: leva ao cartão Fixação da Preparação, onde ficam os dois campos
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "fixture");
-                SetTab(0);
-                PrepFixture.BringIntoView();
-            }));
-        }
-
-        foreach (string _ in CamJobZero.Problems(_job))
-        {
-            // UX-04g PR B: zero da peça leva ao cartão Zero da Preparação
-            targets.Add(("pending", () =>
-            {
-                GoToTree(t => t.Kind == "zero");
-                SetTab(0);
-                PrepOrigin.BringIntoView();
-            }));
-        }
-
-        if (_job.Operations.Count == 0)
-        {
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                _paletteButtons.FirstOrDefault(b => b.Button.IsEnabled && b.Item.Kind is not null).Button?.Focus(NavigationMethod.Tab);
-            }));
-        }
-
-        for (int i = 0; i < _build.Items.Count; i++)
-        {
-            int index = i;
-            if (!_build.Items[i].Ok)
-            {
-                targets.Add((WaitsStock(i) ? "wait" : "bad", () =>
-                {
-                    SetTab(1);
-                    GoToTree(t => t.Kind == "op" && t.Index == index);
-                    FocusMissingField(index);
-                }));
-            }
-        }
-
-        foreach (int index in CamJobInfo.OverSpindle(_job, maxRpm))
-        {
-            targets.Add(("pending", () =>
-            {
-                SetTab(1);
-                GoToTree(t => t.Kind == "op" && t.Index == index);
-                if (_fieldBoxes.TryGetValue("Rotação", out (string Tab, TextBox Box) rpm))
-                {
-                    FocusField(rpm.Tab, rpm.Box);
-                }
-            }));
-        }
-
-        // Se um dia o Core mudar a lista sem a tela acompanhar, os itens continuam aparecendo (sem atalho).
-        // O Core diz o que trava: a fixação não definida só avisa (os botões continuam ligados).
-        return texts.Select((text, k) => k < targets.Count && texts.Count == targets.Count
-            ? new JobBarItem(targets[k].Kind, text, targets[k].Go, CamJobInfo.Blocks(text))
-            : new JobBarItem("pending", text, () => { }, CamJobInfo.Blocks(text))).Where(x => x.Kind != "wait").ToList(); // quem espera o bruto não é pendência
+        return items;
     }
-
-    private static IEnumerable<TreeViewItem> AllItems(ItemsControl parent) => parent.Items.OfType<TreeViewItem>().SelectMany(x => AllItems(x).Prepend(x));
 
     /// <summary>Seleciona e foca o item da árvore (as propriedades acompanham a seleção).</summary>
     private void GoToTree(Func<TreeTag, bool> match)
     {
-        if (AllItems(Tree).FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
+        if (Pending && !match(PendingTag) && AskFirst(() => GoToTree(match)))
+        {
+            return;
+        }
+
+        if (Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && match(t)) is { } item)
         {
             for (Avalonia.StyledElement? up = item.Parent; up is TreeViewItem parent; up = up.Parent)
             {
                 parent.IsExpanded = true; // dentro de grupo recolhido
             }
 
-            Tree.SelectedItem = item;
+            if (CamTreePair.All(SetupTree).Contains(item) && !_split.IsOpen)
+            {
+                _split.SetOpen(true);
+                ShowHeaders();
+                TreeParts.UpdateLayout();
+            }
+
+            Rows.SelectedItem = item;
             item.BringIntoView();
             item.Focus(NavigationMethod.Tab);
         }
@@ -1115,6 +1154,11 @@ public partial class JobView : UserControl
     private void Update3D()
     {
         bool on = View3DButton.IsChecked == true;
+        if (!on)
+        {
+            CancelLimitPick();
+        }
+
         Scene3D.IsVisible = on;
         Cube.IsVisible = on;
         Preview.IsVisible = !on;
@@ -1148,7 +1192,7 @@ public partial class JobView : UserControl
             CamShell.StylePathEye(eye, _pinnedPaths.Contains(index), selected == index);
         }
 
-        Scene3D.SetShown(selected is { } s ? _pinnedPaths.Append(s) : _pinnedPaths);
+        Scene3D.SetShown(_limitPick is not null ? [] : selected is { } s ? _pinnedPaths.Append(s) : _pinnedPaths);
         if (View3DButton.IsChecked == true)
         {
             ShowPartInScene();
@@ -1171,16 +1215,9 @@ public partial class JobView : UserControl
     /// <summary>Seleciona o contorno na árvore (o clique na vista 2D); a vista e as propriedades acompanham.</summary>
     private void SelectContourInTree(int index)
     {
-        foreach (TreeViewItem group in Tree.Items.OfType<TreeViewItem>())
+        if (ContourItem(index) is { } item)
         {
-            foreach (TreeViewItem item in group.Items.OfType<TreeViewItem>())
-            {
-                if (item.Tag is TreeTag { Kind: "contour" } t && t.Index == index)
-                {
-                    Tree.SelectedItem = item;
-                    return;
-                }
-            }
+            Rows.SelectedItem = item;
         }
     }
 

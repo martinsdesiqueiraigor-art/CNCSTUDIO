@@ -7,7 +7,15 @@ using CncStudio.Core.Simulation;
 namespace CncStudio.Core.Cam;
 
 /// <summary>Estado de uma linha do Validar: ✓ (ok), ! (aviso) ou ✗ (erro). Nenhum trava Gerar.</summary>
-public enum LatheCheckState { Ok, Warning, Error }
+public enum LatheCheckState
+{
+    Ok,
+    Warning,
+    Error,
+
+    /// <summary>CAM-SOBRA-01: só informação; não conta como aviso.</summary>
+    Info,
+}
 
 /// <summary>
 /// Uma linha do Validar trabalho (TORNO-PERFIL-02). <see cref="Target"/> diz para onde "Ir ao campo" leva: "stock", "fixation", "zero",
@@ -322,7 +330,8 @@ public static partial class LatheJobValidation
     /// </summary>
     public static TurningCheckResult? ShapeChecks(string program, CamDialect dialect = CamDialect.Fanuc)
     {
-        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe };
+        // CAM-CRITICOS-01: como o Code, a ferramenta aparece no primeiro ponto programado, e a chegada nele é conferida
+        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe, StartUnknown = true };
         ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings);
         if (ProgramStock.Read(program, MachineKind.Lathe, analysis.ToolPath.CuttingBounds) is null)
         {

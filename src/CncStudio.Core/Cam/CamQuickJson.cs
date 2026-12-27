@@ -138,10 +138,13 @@ public static class CamQuickJson
             }
 
             int op = Sel("op");
+            // CAM-CRITICOS-02: o CAM rápido não tem campo de raio de entrada; o de sempre (3) diminui quando não cabe, com aviso
+            const double usualLead = 3;
+            double lead = op is 0 or 1 ? CamOperations.LeadThatFits(part, op == 0 ? ContourSide.Outside : ContourSide.Inside, tool.Radius, usualLead) ?? usualLead : usualLead;
             OperationResult result = op switch
             {
-                0 => CamOperations.Contour(part, tool, levels, new ContourParams(ContourSide.Outside)),
-                1 => CamOperations.Contour(part, tool, levels, new ContourParams(ContourSide.Inside)),
+                0 => CamOperations.Contour(part, tool, levels, new ContourParams(ContourSide.Outside, LeadRadius: lead)),
+                1 => CamOperations.Contour(part, tool, levels, new ContourParams(ContourSide.Inside, LeadRadius: lead)),
                 2 => CamOperations.Contour(part, tool, levels, new ContourParams(ContourSide.OnLine)),
                 _ => CamOperations.Pocket(part, tool, levels, new PocketParams(double.IsNaN(Num("STEP")) ? 60 : Num("STEP"))),
             };
@@ -190,6 +193,11 @@ public static class CamQuickJson
             string program = WithAxisNote(CamPost.Generate([operation], new PostOptions(dialect, ProgramName: "CASILLAS CAM", Machine: machine)), machine, dialect);
             var warnings = operation.Warnings.ToList();
             warnings.AddRange(CamPost.Check([operation], machine));
+            if (lead < usualLead)
+            {
+                warnings.Add($"Raio de entrada diminuído de {usualLead:0.##} para {lead:0.##} mm, o maior que cabe neste contorno.");
+            }
+
             return Result(true, program, [], warnings);
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)

@@ -23,7 +23,13 @@ public class AssistStepF1Tests
         Enumerable.Range(0, d.Contours.Count).Single(i => Math.Abs(Size(d.Contours[i]).W - w) < 0.1 && Math.Abs(Size(d.Contours[i]).H - h) < 0.1);
 
     [Fact]
-    public void Contornos_da_F1_nao_se_cruzam() => Assert.Empty(ContourAudit.Check(F1.Contours).Errors);
+    public void Contornos_da_F1_nao_se_cruzam()
+    {
+        // os contornos do degrau repetem o da peça e o plano não os confere (ASSIST-FRESA-02)
+        HashSet<int> step = [.. F1.Pockets.Values.Where(p => p.Border == PocketBorder.Open).SelectMany(p => p.Owned)];
+        Assert.Equal(2, step.Count);
+        Assert.Empty(ContourAudit.Check([.. F1.Contours.Where((_, i) => !step.Contains(i))]).Errors);
+    }
 
     [Fact]
     public void Fundo_de_furo_cego_e_do_furo_e_nao_vira_outro_bolsao()
@@ -81,10 +87,10 @@ public class AssistStepF1PlanTests
     {
         PlanResult plan = F1.Value.Plan;
         Assert.Equal(
-            ["Furo Ø6,8 F4 -15", "Furo Ø6,8 F4 -15", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40",
+            ["Degrau F1 -10", "Furo Ø6,8 F4 -15", "Furo Ø6,8 F4 -15", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40",
              "Bolsão 1 F2 -6", "Bolsão 3 F1 -12", "Bolsão 3 F2 -12", "Contorno da peça F1 -40"],
             plan.Operations.Select(o => FormattableString.Invariant($"{o.Label} F{o.Tool.F} {Math.Round(o.Levels.BottomZ, 2):0.##}")));
-        Assert.True(plan.Operations[8].PocketParams!.Rest);
+        Assert.True(plan.Operations[9].PocketParams!.Rest);
         Assert.Contains(plan.LeftOut, n => n.StartsWith("Furo Ø20, sem ferramenta", StringComparison.Ordinal));
         Assert.Contains(plan.LeftOut, n => n.StartsWith("Bolsão 2 (40 × 40)", StringComparison.Ordinal)); // rebaixo com a calota
         Assert.Equal(2, plan.LeftOut.Count);
@@ -112,11 +118,11 @@ public class AssistStepF1PlanTests
         Assert.Empty(material.RapidNotes);
 
         // depois do resto: fundo limpo até a parede, ilha inteira
-        Assert.True(material.ShowAfter(8));
+        Assert.True(material.ShowAfter(9));
         float At(double x, double y) => material.Map!.GetHeightAt(x, y);
         Assert.Equal(-12, At(-49.7, 0), 2); // junto da parede esquerda (X−50)
         Assert.Equal(-12, At(-25, 19.7), 2); // junto da parede de cima (Y20)
-        CamOperationSpec pocket = job.Operations[8];
+        CamOperationSpec pocket = job.Operations[9];
         (double x0, double y0, double x1, double y1) = job.Contours[pocket.Geometry!.Owned[1]].BoundsXY();
         Assert.Equal(0, At((x0 + x1) / 2, (y0 + y1) / 2), 2);
     }

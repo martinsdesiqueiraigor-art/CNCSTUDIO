@@ -55,6 +55,7 @@ public partial class JobView
             return;
         }
 
+        CloseRest();
         _holePanelOpen = true;
         _holeChecked.Clear();
         for (int g = 0; g < _holeReport!.Groups.Count; g++)
@@ -167,6 +168,7 @@ public partial class JobView
         }
 
         Snap();
+        int before = _job.Operations.Count;
         var made = new List<int>();
         string? error = null;
         for (int g = 0; g < report.Groups.Count && error is null; g++)
@@ -180,6 +182,7 @@ public partial class JobView
             made.AddRange(one);
         }
 
+        StartNewOps(before);
         _holePanelOpen = false;
         _holeChecked.Clear();
         if (made.Count > 0)

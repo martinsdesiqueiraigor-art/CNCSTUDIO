@@ -74,8 +74,69 @@ public static class CamTree
         return row;
     }
 
+    /// <summary>Título de grupo da peça: nome e quantos há dentro.</summary>
+    public static StackPanel CountRow(string text, int count) => new()
+    {
+        Orientation = Orientation.Horizontal, Spacing = 7, MinHeight = 22, Background = Brushes.Transparent,
+        Children =
+        {
+            new TextBlock { Text = text, FontSize = 12, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center },
+            new TextBlock { Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture), FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center },
+        },
+    };
+
     /// <summary>Tempo curto da árvore: "48m 57s", "11 s"; sem estimativa, "–".</summary>
     public static string ShortTime(TimeSpan? t) => t is not { } v ? "–"
         : v.TotalSeconds < 60 ? $"{Math.Max(v > TimeSpan.Zero ? 1 : 0, (int)Math.Round(v.TotalSeconds))} s"
         : v.TotalHours < 1 ? $"{(int)v.TotalMinutes}m {v.Seconds:00}s" : $"{(int)v.TotalHours}h {v.Minutes:00}m";
+}
+
+/// <summary>CAM-GEOM-01: linha de uma face ou aresta da peça: quadradinho da cor (laranja = escolhida, branco = mouse), nome e Z à direita.</summary>
+public sealed class CamGeoRow : DockPanel
+{
+    private readonly TextBlock _op = new() { FontSize = 10.5, Foreground = CamColors.TextBrush };
+    private readonly Border _used;
+    private readonly Border _swatch = new() { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+
+    public CamGeoRow(string name, string z)
+    {
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        Background = Brushes.Transparent;
+        MinHeight = 22;
+        var height = new TextBlock { Text = z, FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 0) };
+        _used = new Border
+        {
+            Child = _op, IsVisible = false, BorderBrush = CamColors.SelectBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 0), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+        };
+        SetDock(height, Dock.Right);
+        SetDock(_used, Dock.Right);
+        SetDock(_swatch, Dock.Left);
+        Children.Add(height);
+        Children.Add(_used);
+        Children.Add(_swatch);
+        Children.Add(new TextBlock { Text = name, FontSize = 12, Foreground = CamColors.TextBrush, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+        Show(false, false, null);
+    }
+
+    /// <param name="usedBy">Número da operação escolhida que usa esta geometria (null = não usa).</param>
+    public void Show(bool chosen, bool hovered, int? usedBy)
+    {
+        _swatch.Background = hovered ? CamColors.HoverBrush : chosen ? CamColors.ChosenBrush : usedBy is not null ? CamColors.SelectBrush : CamColors.IdleBrush;
+        _used.IsVisible = usedBy is not null;
+        _op.Text = "op. " + usedBy?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>No torno a etiqueta diz todas as operações que usam a geometria; <paramref name="notTurned"/> = fora do giro (violeta).</summary>
+    public void Show(bool chosen, bool hovered, bool used, IReadOnlyList<int> operations, bool notTurned)
+    {
+        Show(chosen, hovered, used ? operations[0] : null);
+        if (notTurned && !chosen && !hovered)
+        {
+            _swatch.Background = CamColors.NotTurnedBrush;
+        }
+
+        _used.IsVisible = operations.Count > 0;
+        _op.Text = "op. " + string.Join(", ", operations);
+    }
 }

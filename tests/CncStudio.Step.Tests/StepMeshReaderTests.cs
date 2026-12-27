@@ -185,4 +185,26 @@ public class StepMeshReaderTests
             File.Delete(path);
         }
     }
+
+    /// <summary>CAM-GEOM-01: a F1 mostra as mesmas faces em STEP e em STL (as paredes do bolsão saíam juntas, como um raio só).</summary>
+    [Fact]
+    public void F1_em_step_tem_as_mesmas_linhas_na_arvore_que_em_stl()
+    {
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "tests", "pecas-teste")))
+        {
+            root = root.Parent;
+        }
+
+        string folder = Path.Combine(root!.FullName, "tests", "pecas-teste", "F1");
+        PartGeometryList step = Read(StepMeshReader.Read(File.ReadAllBytes(Path.Combine(folder, "F1.step"))).Mesh!);
+        PartGeometryList stl = Read(StlReader.Read(File.ReadAllBytes(Path.Combine(folder, "F1.stl"))).Mesh!);
+        foreach (PartGroup g in new[] { PartGroup.FloorsAndTops, PartGroup.HolesAndBosses, PartGroup.CurvesAndChamfers, PartGroup.Walls, PartGroup.ClosedEdges })
+        {
+            Assert.Equal(Lines(stl, g), Lines(step, g));
+        }
+
+        static PartGeometryList Read(TriangleMesh mesh) => PartGeometryList.Of(MeshFeatures.Analyze(mesh.PlacedTopAtZero()));
+        static string[] Lines(PartGeometryList list, PartGroup g) => [.. list.RowsOf(g).Select(r => $"{r.Name} | {r.ZText}").Order(StringComparer.Ordinal)];
+    }
 }

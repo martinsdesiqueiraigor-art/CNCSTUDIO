@@ -75,15 +75,16 @@ public sealed partial class AssistView
         return grid;
     }
 
-    /// <summary>Etapa Sugerir: armário ativo, uma linha por grupo de operações iguais, o que ficou fora e as notas.</summary>
+    /// <summary>Etapa Sugerir: as estratégias de cada parte, uma linha por grupo de operações iguais, o que ficou fora e as notas.</summary>
     private void ShowSuggestion(PlanResult plan, PlanInput input)
     {
         _planSuggested.Children.Clear();
-        var cabinet = new TextBlock { FontSize = 13 };
-        cabinet.Inlines!.Add(new Run("Armário ativo: "));
-        cabinet.Inlines.Add(new Run(PlanCabinet?.Invoke()?.Name ?? "nenhum") { FontWeight = FontWeight.SemiBold });
-        cabinet.Inlines.Add(new Run(" · o mesmo do CAM"));
+        var cabinet = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+        cabinet.Inlines!.Add(new Run("Ferramentas de: "));
+        cabinet.Inlines.Add(new Run("Armário geral") { FontWeight = FontWeight.SemiBold });
+        cabinet.Inlines.Add(new Run(" (todos os bancos da fresa)" + (plan.Strategies.Count > 0 ? " · Clique na estratégia que prefere. A recomendada já vem marcada." : "")));
         _planSuggested.Children.Add(cabinet);
+        ShowStrategies(plan);
 
         if (plan.Ok)
         {
@@ -109,6 +110,7 @@ public sealed partial class AssistView
                 i = last + 1;
             }
 
+            _planSuggested.Children.Add(new TextBlock { Text = "Operações do plano", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
             string material = input.Material!.Name + (input.Material.Draft ? ", rascunho" : "");
             _planSuggested.Children.Add(Table("1.25*,1.35*,1.6*,1*", ["Operação", "Ferramenta do armário", $"Corte calculado ({material})", "No cadastro"], rows));
         }
@@ -122,7 +124,14 @@ public sealed partial class AssistView
 
         if (plan.Ok)
         {
-            _planSuggested.Children.Add(Muted(string.Join("\n", plan.Notes.Select(n => "• " + n))));
+            // o que pede cuidado aparece em destaque, não no meio das notas
+            ILookup<bool, string> notes = plan.Notes.ToLookup(n => n.StartsWith("Atenção", StringComparison.Ordinal));
+            foreach (string n in notes[true])
+            {
+                _planSuggested.Children.Add(UiKit.StatusNote(n));
+            }
+
+            _planSuggested.Children.Add(Muted(string.Join("\n", notes[false].Select(n => "• " + n))));
         }
         else
         {
@@ -136,53 +145,6 @@ public sealed partial class AssistView
         CamOperationSpec op = plan.Operations[i];
         return op.PocketParams is { Rest: true } ? " · resto"
             : plan.Operations.Any(o => o.PocketParams is { Rest: true } && o.ContourIndex == op.ContourIndex) ? " · desbaste" : "";
-    }
-
-    /// <summary>Etapa Revisar: uma linha por ferramenta do armário, com o T sugerido para trocar pela posição real no magazine.</summary>
-    private void ShowPlanTools(PlanResult plan, PlanInput input)
-    {
-        IReadOnlyList<PlannedTool> tools = PlanValidity.ToolsOf(plan);
-        if (tools.Count == 0)
-        {
-            return;
-        }
-
-        _planToolsPanel.Children.Add(new TextBlock { Text = "Ferramentas do plano", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
-        _planToolsPanel.Children.Add(Muted("O F é a ferramenta do armário. O T é a posição no magazine nesta peça: o Assist sugere, você troca pela posição real."));
-        var rows = new List<Control[]>();
-        foreach (PlannedTool t in tools)
-        {
-            int f = t.F;
-            var box = new TextBox { Width = 64, Text = t.T.ToString(CultureInfo.InvariantCulture) };
-            var status = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-            _positionFields[f] = (box, status);
-            int suggested = t.T;
-            box.TextChanged += (_, _) =>
-            {
-                // texto que não é posição válida vira 0: bloqueia com o motivo, nunca volta calado ao sugerido
-                int typed = int.TryParse((box.Text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
-                if (typed == suggested)
-                {
-                    _positions.Remove(f);
-                }
-                else
-                {
-                    _positions[f] = typed;
-                }
-
-                RefreshPlanApply();
-            };
-            var position = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { box, status } };
-            rows.Add([
-                CabinetCell(f, null),
-                Cell(ToolName(input.Tools.FirstOrDefault(b => b.Number == f), t.Name)),
-                Cell(t.Diameter.ToString("0.###", Br) + " mm"),
-                Cell(string.Join(", ", t.UsedIn.GroupBy(n => n).Select(g => g.Key + (g.Count() > 1 ? $" ({g.Count()})" : "")))),
-                position,
-            ]);
-        }
-
-        _planToolsPanel.Children.Add(Table("70,1.4*,90,2*,250", ["Armário", "Ferramenta", "Ø", "Usada em", "T no magazine"], rows));
     }
 
     /// <summary>Situação de cada T: sugerido, digitado ou o motivo do erro.</summary>

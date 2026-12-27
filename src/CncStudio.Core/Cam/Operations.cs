@@ -271,11 +271,11 @@ public static partial class CamOperations
 
         // o gerador do contorno desloca pelo raio da ferramenta: aqui o "raio" é a distância do eixo à aresta
         CamTool shifted = tool with { Diameter = offset * 2 };
-        ContourSide side = offset <= 1e-9 ? ContourSide.OnLine : p.Side;
+        // CAM-CRITICOS-02: com o eixo na aresta (distância 0) o lado continua valendo; sem ele a entrada saía por cima da peça
         var warnings = new List<string>();
         var moves = new List<ToolMove>();
         double bottom = levels.TopZ - p.Depth;
-        error = AppendContour(moves, warnings, part, shifted, levels, new ContourParams(side, true, false, 0, p.LeadRadius), [bottom], moveToSafe: true);
+        error = AppendContour(moves, warnings, part, shifted, levels, new ContourParams(p.Side, true, false, 0, p.LeadRadius), [bottom], moveToSafe: true);
         if (error is not null)
         {
             return Fail(error);
@@ -287,8 +287,40 @@ public static partial class CamOperations
         return new OperationResult(new CamOperation("Chanfro", tool, moves, null, warnings), null);
     }
 
-    /// <summary>Gera os passes de contorno nas profundidades dadas. Devolve o erro, se houver.</summary>
-    private static string? AppendContour(List<ToolMove> moves, List<string> warnings, Contour part, CamTool tool, CamLevels levels, ContourParams p, IReadOnlyList<double> depths, bool moveToSafe)
+    /// <summary>
+    /// CAM-CRITICOS-02: maior raio de entrada que cabe no contorno, até <paramref name="wanted"/>, para quem propõe o valor (Assist e CAM
+    /// rápido da web); null = nenhum. <paramref name="others"/>: as outras paredes em volta.
+    /// </summary>
+    internal static double? LeadThatFits(Contour part, ContourSide side, double toolRadius, double wanted, IReadOnlyList<LeadWall>? others = null)
+    {
+        bool inside = side == ContourSide.Inside;
+        Contour oriented = part.IsCounterClockwise == inside ? part : part.Reversed(); // concordante
+        if (side == ContourSide.OnLine || oriented.OffsetLeft(toolRadius).Contour is not { } path)
+        {
+            return wanted; // sem lado, ou o percurso não existe: o gerador diz por quê
+        }
+
+        return new ContourLead(path.StartingAt(path.MidpointOfLongest()), true, toolRadius, false, false, [new LeadWall(part, inside), .. others ?? []]).Largest(wanted);
+    }
+
+    /// <summary>O mesmo para o acabamento do bolsão, contra a parede e as ilhas.</summary>
+    internal static double? PocketLeadThatFits(Contour boundary, IReadOnlyList<Contour> islands, double toolRadius, double wanted)
+    {
+        double? fits = LeadThatFits(boundary, ContourSide.Inside, toolRadius, wanted, [.. islands.Select(x => new LeadWall(x, false))]);
+        for (int i = 0; i < islands.Count && fits is not null; i++)
+        {
+            fits = LeadThatFits(islands[i], ContourSide.Outside, toolRadius, fits.Value, [new LeadWall(boundary, true), .. islands.Where((_, k) => k != i).Select(x => new LeadWall(x, false))]);
+        }
+
+        return fits;
+    }
+
+    /// <summary>
+    /// Gera os passes de contorno nas profundidades dadas. Devolve o erro, se houver. A entrada e a saída são conferidas contra o próprio
+    /// contorno e as <paramref name="others"/> (as ilhas e a parede do bolsão).
+    /// </summary>
+    private static string? AppendContour(List<ToolMove> moves, List<string> warnings, Contour part, CamTool tool, CamLevels levels, ContourParams p, IReadOnlyList<double> depths, bool moveToSafe,
+        IReadOnlyList<LeadWall>? others = null)
     {
         if (!part.IsClosed)
         {
@@ -359,6 +391,16 @@ public static partial class CamOperations
         Point2 b = a - (tangentIn * lineLen);
         Point2 bOut = aOut + (tangentOut * lineLen);
         CutterComp onComp = toolLeft ? CutterComp.Left : CutterComp.Right;
+
+        // sobre a linha não há lado da peça para conferir: a fresa corta dos dois
+        if (p.Side != ContourSide.OnLine)
+        {
+            var lead = new ContourLead(path, toolLeft, r, comp, p.RampAngle > 0, [new LeadWall(part, p.Side == ContourSide.Inside), .. others ?? []]);
+            if (lead.Refusal(p.LeadRadius) is { } refusal)
+            {
+                return refusal;
+            }
+        }
 
         if (moveToSafe)
         {
@@ -549,9 +591,12 @@ public static partial class CamOperations
             rings.Add(current);
         }
 
+        // CAM-ANEL-01: canto arredondado acaba antes do bolsão e os anéis paravam ali, com o miolo por cortar
+        List<RingStep> steps = PocketRings.Complete(rings, step, r, divided: p.Strategy == PocketStrategy.Rings);
+        rings = [.. steps.Select(x => x.Ring)];
         if (p.UsesOptions)
         {
-            return PocketWithOptions(ccw, rings, tool, levels, p);
+            return PocketWithOptions(ccw, steps, tool, levels, p);
         }
 
         var warnings = new List<string>();
@@ -582,20 +627,7 @@ public static partial class CamOperations
                 moves.Add(Along(s, z, tool.FeedXY));
             }
 
-            Point2 here = rings[0].Segments[0].Start;
-            for (int i = 1; i < rings.Count; i++)
-            {
-                Contour ring = rings[i].StartingAt(here);
-                Point2 s0 = ring.Segments[0].Start;
-                moves.Add(Feed(s0, z, tool.FeedXY));
-                foreach (Segment2 s in ring.Segments)
-                {
-                    moves.Add(Along(s, z, tool.FeedXY));
-                }
-
-                here = s0;
-            }
-
+            Point2 here = InnerRings(moves, steps, z, tool, levels);
             moves.Add(Rapid(here, levels.ClearanceZ));
             previousZ = z;
         }
@@ -613,7 +645,35 @@ public static partial class CamOperations
         ToolMove end = moves[^1];
         moves.Add(Rapid(end.XY, levels.SafeZ));
         warnings.Add("Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.");
-        return new OperationResult(new CamOperation("Bolsão", tool, moves, null, warnings), null);
+        return new OperationResult(PocketRings.Checked(new CamOperation("Bolsão", tool, moves, null, warnings), rings[0], levels.BottomZ, p.Strategy), null);
+    }
+
+    /// <summary>Anéis depois do primeiro, na altura <paramref name="z"/>; devolve onde a ferramenta parou.</summary>
+    private static Point2 InnerRings(List<ToolMove> moves, List<RingStep> steps, double z, CamTool tool, CamLevels levels)
+    {
+        Point2 here = steps[0].Ring.Segments[0].Start;
+        foreach (RingStep step in steps.Skip(1))
+        {
+            if (step.Reenter is { } p)
+            {
+                moves.Add(Rapid(here, levels.ClearanceZ));
+                moves.Add(Rapid(p, levels.ClearanceZ));
+                moves.Add(Feed(p, z, tool.FeedZ));
+                here = p;
+            }
+
+            Contour ring = step.Ring.StartingAt(here);
+            Point2 s0 = ring.Segments[0].Start;
+            moves.Add(Feed(s0, z, tool.FeedXY));
+            foreach (Segment2 s in ring.Segments)
+            {
+                moves.Add(Along(s, z, tool.FeedXY));
+            }
+
+            here = s0;
+        }
+
+        return here;
     }
 
     // ---------------------------------------------------------------- Furação

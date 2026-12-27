@@ -245,13 +245,17 @@ public class StepPlanSourceTests
     }
 
     [Fact]
-    public void Face_do_flange_com_chanfro_continua_degrau_e_nao_vira_bolsao()
+    public void Face_do_flange_com_chanfro_vira_degrau_aberto_e_nao_bolsao_fechado()
     {
+        // ASSIST-FRESA-02 (Igor, 25/12): "o degrau deve ser usinado". Antes ficava fora, só com a nota
         StepPlanDrawing d = Read(ChamferedFlangeWithHub());
         Assert.True(d.Ok);
-        Assert.Single(d.Contours); // só o contorno da peça
         (double x0, double _, double x1, double _) = d.Contours[0].BoundsXY();
         Assert.Equal(40, x1 - x0, 1);
-        Assert.Contains(d.Notes, x => x.Contains("degrau"));
+        (int index, GeoSource step) = Assert.Single(d.Pockets);
+        Assert.Equal(PocketBorder.Open, step.Border);
+        Assert.Equal(6, d.Depths[index], 3);
+        Assert.Equal(16, d.Contours[step.Owned[1]].BoundsXY().MaxX * 2, 1); // a parede é o cubo Ø16
+        Assert.DoesNotContain(d.Notes, x => x.Contains("degrau"));
     }
 }

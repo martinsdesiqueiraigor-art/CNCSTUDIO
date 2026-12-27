@@ -12,20 +12,21 @@ public enum AvisoNivel { Erro, Aviso, Conferir, Info }
 /// Console de avisos (UI-PRO-P2), embaixo da vista do Trabalho fresa e torno. Junta num lugar só o que antes eram linhas laranja
 /// sob o 3D (avisos do programa e T em conflito com o banco) e o texto vermelho da coluna da árvore (mensagens de andamento e
 /// de erro). Cada linha tem nível: Erro, Aviso, Conferir ou Info. Recolhe e abre; recolhido, mostra a contagem. Só tela: os
-/// textos vêm do Core e das telas, sem mudar.
+/// textos vêm do Core e das telas, sem mudar. CAM-AVISOS-01: na fresa as linhas são a lista única do Core
+/// (<see cref="ShowList"/>, em AvisosConsole.List.cs); o torno continua com os níveis de antes.
 /// </summary>
-public sealed class AvisosConsole : Border
+public sealed partial class AvisosConsole : Border
 {
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = CamColors.TextBrush, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _arrow = new() { FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-    private readonly Button _header = new() { Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly Button _header = new() { Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer _scroll = new() { MaxHeight = 92, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, AllowAutoHide = false, Margin = new Thickness(0, 4, 0, 0) };
     private readonly StackPanel _rows = new() { Spacing = 2 };
 
     private IReadOnlyList<string> _warnings = [];
     private IReadOnlyList<string> _derived = [];
     private IReadOnlyList<string> _checks = [];
-    private bool _open = true;
+    private bool _open; // CAM-GEOM-01: começa recolhido, em uma linha, na fresa e no torno
 
     /// <summary>Mensagens de andamento e de erro das telas (o que antes era o texto vermelho da árvore).</summary>
     public MessageChannel Messages { get; }
@@ -33,16 +34,16 @@ public sealed class AvisosConsole : Border
     public AvisosConsole()
     {
         Messages = new MessageChannel(this);
+        _graveBox = new Border { Child = _graveTag, Background = UiKit.Status("bad").Bg, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 0), Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
         Background = CamColors.PanelBrush;
         BorderBrush = CamColors.BorderBrush;
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(8);
         Padding = new Thickness(10, 5);
-        _header.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { _arrow, _title } };
-        _header.Click += (_, _) => { _open = !_open; Render(); };
+        _header.Click += (_, _) => { ToggleOpen(); Render(); };
         ToolTip.SetTip(_header, "Recolher ou abrir o console de avisos");
         _scroll.Content = _rows;
-        Child = new StackPanel { Children = { _header, _scroll } };
+        Child = new StackPanel { Children = { BuildHeader(), _scroll } };
         Render();
     }
 
@@ -87,39 +88,56 @@ public sealed class AvisosConsole : Border
 
     private void Render()
     {
+        if (_list is not null)
+        {
+            RenderList();
+            return;
+        }
+
         var entries = Entries().ToList();
         _rows.Children.Clear();
         foreach ((AvisoNivel level, string text) in entries)
+        {
             _rows.Children.Add(Row(level, text));
+        }
+
         _arrow.Text = _open ? "▾" : "▸";
-        _title.Text = Summary(entries);
+        _title.Text = "Avisos";
+        (_state.Text, bool error) = Summary(entries);
+        _state.IsVisible = true;
+        _state.FontWeight = entries.All(e => e.Level == AvisoNivel.Info) ? FontWeight.Normal : FontWeight.SemiBold;
+        _state.Foreground = entries.All(e => e.Level == AvisoNivel.Info) ? CamColors.MutedBrush : UiKit.Status(error ? "bad" : "pending").Fg;
+        // recolhido, o erro (ou, sem erro, a última mensagem de um comando) aparece na própria linha
+        string? line = _open ? null : error ? entries[0].Text : Messages.Entries.Select(e => e.Item2).FirstOrDefault();
+        _graveText.IsVisible = line is not null;
+        _graveText.Text = line;
+        _graveText.Margin = new Thickness(10, 0, 8, 0);
+        ToolTip.SetTip(_graveText, line);
+        Background = error && !_open ? GraveLineBrush : CamColors.PanelBrush;
+        BorderBrush = error && !_open ? GraveBorderBrush : CamColors.BorderBrush;
         _scroll.IsVisible = _open && entries.Count > 0;
         IsVisible = true;
     }
 
-    private static string Summary(List<(AvisoNivel Level, string Text)> entries)
+    private static (string Text, bool Error) Summary(List<(AvisoNivel Level, string Text)> entries)
     {
-        if (entries.Count == 0)
-            return "Avisos · nenhum";
-        var parts = new List<string>();
-        foreach (AvisoNivel level in Enum.GetValues<AvisoNivel>())
+        int errors = entries.Count(e => e.Level == AvisoNivel.Erro), infos = entries.Count(e => e.Level == AvisoNivel.Info);
+        int check = entries.Count - errors - infos;
+        List<string> parts = [];
+        if (errors > 0)
         {
-            int n = entries.Count(e => e.Level == level);
-            if (n > 0)
-                parts.Add($"{n} {LevelName(level, n)}");
+            parts.Add(errors == 1 ? "1 erro" : $"{errors} erros");
         }
-        return $"Avisos ({entries.Count}) · " + string.Join(" · ", parts);
+
+        if (check > 0)
+        {
+            parts.Add($"{check} para conferir");
+        }
+
+        return (parts.Count == 0 ? "nada para conferir" : string.Join(" · ", parts), errors > 0);
     }
 
-    private static string LevelName(AvisoNivel level, int n) => level switch
-    {
-        AvisoNivel.Erro => n == 1 ? "erro" : "erros",
-        AvisoNivel.Aviso => n == 1 ? "aviso" : "avisos",
-        AvisoNivel.Conferir => "conferir",
-        _ => "info",
-    };
-
-    private static Control Row(AvisoNivel level, string text)
+    private static Grid Row(AvisoNivel level, string text, bool oneLine = false)
     {
         (IBrush fg, IBrush bg) = level switch
         {
@@ -139,7 +157,16 @@ public sealed class AvisosConsole : Border
             VerticalAlignment = VerticalAlignment.Top,
             Child = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = fg, HorizontalAlignment = HorizontalAlignment.Center },
         };
-        var body = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = CamColors.TextBrush };
+        var body = new TextBlock
+        {
+            Text = text, FontSize = 12, Foreground = CamColors.TextBrush, TextWrapping = oneLine ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            TextTrimming = oneLine ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+        };
+        if (oneLine)
+        {
+            ToolTip.SetTip(body, text);
+        }
+
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         grid.Children.Add(tag);
         Grid.SetColumn(body, 1);
@@ -168,7 +195,8 @@ public sealed class AvisosConsole : Border
                 Entries = [.. _text.Split('\n')
                     .Select(l => l.Trim().TrimStart('•', '⚠').Trim())
                     .Where(l => l.Length > 0)
-                    .Select(l => (Classify(l), l))];
+                    
+                    .Select(l => (_owner._list is null ? Classify(l) : ClassifyMill(l), l))];
                 _owner.Render();
             }
         }
@@ -176,8 +204,8 @@ public sealed class AvisosConsole : Border
         /// <summary>Nível pelo texto da mensagem. Fora das listas abaixo, a mensagem é tratada como erro (o mais seguro).</summary>
         internal static AvisoNivel Classify(string line)
         {
-            string[] check = ["STL lida em mm", "descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes"];
-            string[] info = ["achada ao lado do trabalho", "Lendo ", "lido em", "Operação criada", "criada(s)", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil", "Programa salvo:"];
+            string[] check = ["STL lida em mm", "descarta", "ficaram Incompletas", "não foram achadas", "não desenha bruto", "O desenho já tem", "não é a mesma peça", "Preencha antes", "Não é de revolução", "o torno não faz"];
+            string[] info = ["achada ao lado do trabalho", "Lendo ", "lido em", "Operação criada", "criada(s)", "criadas na árvore", "criado nas faces escolhidas", "Trabalho novo", "Trabalho de torno novo", "Programa enviado", "trocada", "escolhida(s)", "Clique nas faces", "Abra o DXF do perfil", "Programa salvo:", ": clique n", "folha de setup…", "Folha de setup aberta"];
             if (check.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))
                 return AvisoNivel.Conferir;
             if (info.Any(k => line.Contains(k, StringComparison.OrdinalIgnoreCase)))

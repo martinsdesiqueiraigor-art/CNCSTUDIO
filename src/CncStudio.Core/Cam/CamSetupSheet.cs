@@ -168,7 +168,7 @@ public static partial class CamSetupSheet
         sb.Append("<h2>Conferência (Validar)</h2>");
         foreach (LatheCheckItem item in checks)
         {
-            string icon = item.State switch { LatheCheckState.Ok => "✓", LatheCheckState.Error => "✗", _ => "!" };
+            string icon = item.State switch { LatheCheckState.Ok => "✓", LatheCheckState.Error => "✗", LatheCheckState.Info => "i", _ => "!" };
             sb.Append("<div>").Append(icon).Append(' ').Append(Html(item.Text)).Append("</div>");
         }
 

@@ -209,6 +209,7 @@ public static class LatheNoseCompensation
 
         var original = source.Where(s => s.IsArc || s.Start.DistanceTo(s.End) >= Eps).ToList();
         var joins = new Segment2?[off.Count];
+        var welded = new bool[off.Count];
         for (int i = 0; i + 1 < off.Count; i++)
         {
             Point2 pivot = original[i].End;
@@ -222,6 +223,13 @@ public static class LatheNoseCompensation
 
             if (Math.Abs(cross) < 1e-9 || cross * d < 0)
             {
+                // CAM-CRITICOS-01: quase tangentes, sem arco (menor que a casa do programa, viraria volta inteira)
+                if (t0.Dot(t1) > 0 && Contour.Weld(off, i, i + 1))
+                {
+                    welded[i] = welded[i + 1] = true;
+                    continue;
+                }
+
                 // canto convexo (visto da ferramenta): contorna a quina com arco de raio R
                 if (off[i].End.DistanceTo(off[i + 1].Start) > Eps)
                 {
@@ -232,6 +240,12 @@ public static class LatheNoseCompensation
             }
 
             // canto côncavo: os dois trechos deslocados se encontram
+            if (t0.Dot(t1) > 0 && Math.Abs(cross) < Contour.NearlyTangent && Contour.Weld(off, i, i + 1))
+            {
+                welded[i] = welded[i + 1] = true;
+                continue;
+            }
+
             if (Contour.IntersectNear(off[i], off[i + 1], pivot) is not { } x)
             {
                 return (null, $"O raio da ponta R{F(noseRadius)} não cabe num canto do perfil (Z{F(pivot.X)}).");
@@ -246,7 +260,7 @@ public static class LatheNoseCompensation
         {
             Segment2 o = off[i], orig = original[i];
             bool eaten = o.IsArc
-                ? o.Length < Eps || Math.Abs(o.Sweep) > Math.Abs(orig.Sweep) + 1e-6
+                ? o.Length < Eps || Math.Abs(o.Sweep) > Math.Abs(orig.Sweep) + Contour.SweepSlack(o, welded[i])
                 : o.Start.DistanceTo(o.End) < Eps || (o.End - o.Start).Dot(orig.End - orig.Start) <= 0;
             if (eaten)
             {

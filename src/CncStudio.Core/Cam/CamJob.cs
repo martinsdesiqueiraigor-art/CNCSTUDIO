@@ -225,6 +225,15 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>Altura Z da peça pronta, digitada (um DXF não informa altura). Null = vazia: nada suposto. Não entra no G-code.</summary>
     public double? PartHeight { get; set; }
 
+    /// <summary>
+    /// CAM-SOBRA-01: altura de sobra (mm) a partir da qual o Validar avisa, digitada. Null = vazia: o Validar mostra a sobra e pede o
+    /// valor. Não entra no G-code.
+    /// </summary>
+    public double? LeftoverMin { get; set; }
+
+    /// <summary>ASSIST-FRESA-02: nome do material da peça, escolhido no Assist. Null = não definido. Só registro: não entra no G-code.</summary>
+    public string? Material { get; set; }
+
     /// <summary>Troca o bruto: bloco absoluto ou formato novo (o outro fica vazio, para haver uma fonte só).</summary>
     public void SetStock(JobStock? absolute, JobStockShape? shape)
     {
@@ -244,12 +253,30 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
 
+    /// <summary>CAM-OK-01: valores com que a operação nova começa; nascem vazios (nada suposto). Não entram no G-code.</summary>
+    public CamNewOpValues NewOpValues { get; set; } = CamNewOpValues.Empty;
+
     public List<Contour> Contours { get; } = [];
 
     public List<CamOperationSpec> Operations { get; } = [];
 
     /// <summary>CAM-ARVORE-01: grupos da árvore. Vazio = operações soltas, como sempre. O CAM nunca cria grupo sozinho.</summary>
     public List<CamOperationGroup> Groups { get; } = [];
+
+    /// <summary>CAM-OK-01: cópia do trabalho com listas próprias (as operações e os contornos não mudam por dentro).</summary>
+    public CamJob Copy()
+    {
+        var copy = new CamJob
+        {
+            Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
+            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
+            Material = Material, NewOpValues = NewOpValues,
+        };
+        copy.Contours.AddRange(Contours);
+        copy.Operations.AddRange(Operations);
+        copy.Groups.AddRange(Groups);
+        return copy;
+    }
 
     /// <summary>Move uma operação de lugar (posições da lista). Devolve false se algum índice não existe.</summary>
     public bool MoveOperation(int from, int to)
@@ -392,6 +419,9 @@ public sealed record JobOpResult(int Index, bool Skipped, OperationResult? Resul
     public bool Ok => Skipped || Result is { Ok: true };
 
     public string? Error => Result?.Error;
+
+    /// <summary>CAM-RESTO3D-01: a sobra que este resto 3D recebeu das operações anteriores.</summary>
+    internal Cam3D.RestArea3D? RestArea { get; init; }
 }
 
 /// <summary>Programa gerado do Job: o texto, as operações geradas, os avisos e os erros (por operação).</summary>
@@ -455,7 +485,7 @@ public static class CamJobBuilder
     public static bool InOrder(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true }));
+        return job.Operations.Any(o => o.Enabled && (o.TopFromStock || o.PocketParams is { Rest: true } || o.Surface3D is { Rest: not null }));
     }
 
     /// <summary>BANCO-T-01: duas ferramentas diferentes do armário na mesma posição T não cabem no magazine.</summary>
@@ -503,7 +533,8 @@ public static class CamJobBuilder
         }
 
         var warnings = new List<string>(CamPost.Check(ops, machine));
-        warnings.AddRange(ops.SelectMany(o => o.Warnings));
+        warnings.AddRange(items.Where(x => !x.Skipped && x.Ok).SelectMany(x => x.Result!.Operation!.Warnings.Select(w =>
+            w.StartsWith(PocketLeftover.Prefix, StringComparison.Ordinal) ? $"Op. {x.Index + 1}: {char.ToLowerInvariant(w[0])}{w[1..]}" : w)));
         warnings.AddRange(startNotes);
         // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa
         warnings.AddRange(CamJobProgram.Warnings(job));
@@ -545,9 +576,16 @@ public static class CamJobBuilder
         string why = (timeline?.Problem ?? "sem bruto por operação").TrimEnd('.');
         List<string> notes = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Enabled && x.o.TopFromStock && x.o.PocketParams is not { Rest: true }).Select(x => CamStockStart.KeptNote(x.i, why))];
         // CAM-RESTO-01: sem bruto por operação o resto não gera (o erro diz o motivo)
-        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || x.Error != CamOperations.RestUnavailable ? x
-            : new JobOpResult(x.Index, false, new OperationResult(null, $"{CamOperations.RestUnavailable} Motivo: {why}.")))];
+        List<JobOpResult> items = [.. BuildOperations(job, machine).Select(x => x.Ok || !WaitsRest(x) ? x
+            : new JobOpResult(x.Index, false, new OperationResult(null, $"{x.Error} Motivo: {why}.")))];
         return (items, notes);
+    }
+
+    /// <summary>Operação de resto (2D ou 3D) sem trajetória só porque o bruto das anteriores ainda não veio.</summary>
+    public static bool WaitsRest(JobOpResult item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Error is { } e && (e.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) || e.StartsWith(CamSurface3D.RestUnavailable, StringComparison.Ordinal));
     }
 
     internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)
@@ -587,6 +625,12 @@ public static class CamJobBuilder
         if (!result.Ok)
         {
             return result;
+        }
+
+        if (result.Operation is { Leftover: not null } pocket)
+        {
+            // a posição do aviso sai como no programa; em face girada ela não vale
+            result = new OperationResult(PocketLeftover.Placed(pocket, s.Face is null && CamJobZero.Position(job) is { } zero ? new Point2(zero.X, zero.Y) : null), null);
         }
 
         if (s.Kind != JobOpKind.WrapText && result.Operation is { } plain)
