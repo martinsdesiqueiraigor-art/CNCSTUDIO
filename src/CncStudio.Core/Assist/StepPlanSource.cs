@@ -20,7 +20,7 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
 /// <summary>
 /// STEP-OPS S4: o Assist faz com a peça STEP o que faz com o DXF. Lê da malha (<see cref="MeshFeatures"/>) o contorno externo, os furos
 /// verticais e os rebaixos (fundos planos abaixo do topo, com as ilhas deles) e entrega no mesmo formato do desenho, mais a profundidade
-/// real de cada um. Fica de fora, com aviso: furo inclinado, superfícies curvas, faces voltadas para baixo, degrau
+/// real de cada um. Fica de fora, com aviso: furo inclinado, furo fechado por cima (só abre por baixo), superfícies curvas, faces voltadas para baixo, degrau
 /// com outra parte mais alta em volta e bolsão aberto. O degrau em volta de toda a peça vira bolsão aberto (ASSIST-FRESA-02). O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
 /// Só lê o que a malha mostra; não verifica a peça.
 /// </summary>
@@ -91,10 +91,14 @@ public static class StepPlanSource
         // furos verticais (Ø e profundidade reais)
         var holes = new List<(MeshFace Face, int Index)>();
         int inclined = 0, down = 0, curved = 0;
+        var closed = new List<MeshFace>(); // CAM-CRITICOS-02 (C3): só abre por baixo; por cima a broca atravessaria o que tem de ficar
         foreach (MeshFace f in features.Faces)
         {
             switch (f.Kind)
             {
+                case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99 && !HoleRecognizer.OpensAbove(features.Mesh, f):
+                    closed.Add(f);
+                    break;
                 case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99:
                     contours.Add(CamJobPart.Circle(new Point2(f.Center.X, f.Center.Y), f.Diameter / 2));
                     depths[contours.Count - 1] = Math.Round(top - f.Box.Min.Z, 3);
@@ -183,6 +187,11 @@ public static class StepPlanSource
             }
 
             pockets[index] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, owned);
+        }
+
+        if (closed.Count > 0)
+        {
+            notes.Add($"Atenção: {closed.Count} furo(s) fechado(s) por cima ({string.Join(", ", closed.Select(h => "Ø" + N(h.Diameter)).Distinct())}) fora do plano: há material da peça acima e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.");
         }
 
         if (steps > 0)
