@@ -129,7 +129,8 @@ public static class LathePost
         {
             running = null; // a ida ao ponto seguro da troca é da operação anterior
             Line(Comment(op.Name));
-            string spindle = op.Tool.Rpm > 0 ? $"RPM{(int)Math.Round(op.Tool.Rpm)}" : "CSS";
+            string spindle = op.Tool.Rpm > 0 ? $"RPM{(int)Math.Round(op.Tool.Rpm)}"
+                : $"CSS{(int)Math.Round(op.Tool.SurfaceSpeed)}/{(int)Math.Round(op.Tool.MaxRpm)}"; // CAM-CRITICOS-01: Vc ou limite novo sai de novo
             if (op.Tool.Number != tool)
             {
                 if (tool >= 0)
