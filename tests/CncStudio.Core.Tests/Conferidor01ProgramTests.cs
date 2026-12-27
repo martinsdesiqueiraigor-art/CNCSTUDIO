@@ -84,6 +84,20 @@ public class Conferidor01ProgramTests
         Assert.DoesNotContain(report[PathQuestion.Cut]!.Findings, f => f.Grave);
     }
 
+    /// <summary>Furo na face girada e, depois, operação que volta o eixo a 0° e troca a ferramenta.</summary>
+    [Fact]
+    public void F1_lateral_e_igual_a_trajetoria_e_o_giro_fica_nao_conferido()
+    {
+        CamJob job = CamJobJson.FromJson(File.ReadAllText(PecasTeste.F1Part.PathOf("F1-lateral.casillas-job"))).Job!;
+        MachineProfile machine = PecasTeste.F1Part.SideMachine();
+        ToolBank bank = PecasTeste.F1Part.Bank();
+        PathReport report = PathCheck.Run(job, CamJobBuilder.Build(job, machine, bank), machine, bank, null, PecasTeste.F1Part.Mesh);
+        Assert.Empty(report[PathQuestion.Program]!.Findings);
+        Assert.Equal(PathState.NotChecked, report[PathQuestion.Program]!.State);
+        Assert.Equal(PathState.NotChecked, report[PathQuestion.Rotary]!.State);
+        Assert.Contains("peça girada", report[PathQuestion.Cut]!.Unchecked);
+    }
+
     [Fact]
     public void Furo_em_outra_altura_e_acusado()
     {

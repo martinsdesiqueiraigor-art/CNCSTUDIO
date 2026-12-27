@@ -200,8 +200,13 @@ internal sealed partial class PathProgram
             }
         }
 
+        if (next >= read.Count || Near(read[next].Start, to))
+        {
+            return true;
+        }
+
         next = keep;
-        return next >= read.Count || Near(read[next].Start, to);
+        return false;
     }
 
     /// <summary>Ciclo de furação: em cada ponto, na ordem, o corte é reto, começa na aproximação e chega ao fundo.</summary>
