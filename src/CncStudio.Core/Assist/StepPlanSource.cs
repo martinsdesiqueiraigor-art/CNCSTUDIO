@@ -191,7 +191,7 @@ public static class StepPlanSource
 
         if (closed.Count > 0)
         {
-            notes.Add($"Atenção: {closed.Count} furo(s) fechado(s) por cima ({string.Join(", ", closed.Select(h => "Ø" + N(h.Diameter)).Distinct())}) fora do plano: há material da peça acima e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.");
+            notes.Add($"{closed.Count} furo(s) fechado(s) por cima ({string.Join(", ", closed.Select(h => "Ø" + N(h.Diameter)).Distinct())}) ficaram de fora: há material da peça acima e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.");
         }
 
         if (steps > 0)

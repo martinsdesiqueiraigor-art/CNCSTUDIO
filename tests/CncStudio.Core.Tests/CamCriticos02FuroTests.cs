@@ -106,7 +106,7 @@ public class CamCriticos02FuroTests
         MeshFeatures f = FromBelow();
         StepPlanDrawing d = StepPlanSource.FromMesh(f, f.Mesh.Bounds);
         Assert.Single(d.Contours); // só o contorno da peça
-        Assert.Contains(d.Notes, n => n.StartsWith("Atenção", StringComparison.Ordinal) && n.Contains("fechado(s) por cima (Ø10)"));
+        Assert.Contains(d.Notes, n => n.Contains("fechado(s) por cima (Ø10) ficaram de fora"));
 
         MeshFeatures open = Through();
         StepPlanDrawing through = StepPlanSource.FromMesh(open, open.Mesh.Bounds);
