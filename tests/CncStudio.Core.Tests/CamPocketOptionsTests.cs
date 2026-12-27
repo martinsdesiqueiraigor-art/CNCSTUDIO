@@ -91,13 +91,13 @@ public class CamPocketOptionsTests
     }
 
     [Fact]
-    public void Pre_furo_mergulha_no_furo_e_sem_furo_avisa()
+    public void Pre_furo_mergulha_no_furo_e_sem_furo_e_recusado()
     {
         var job = new CamJob { ProgramNumber = 1, WorkOffset = 54, Zero = JobZero.Legacy, Name = "PF", Stock = new JobStock(-5, -5, 90, 70, 20) };
         job.Contours.Add(Box);
         job.Contours.Add(Contour.Circle(new Point2(40, 30), 3));
         var pocket = new CamOperationSpec(JobOpKind.Pocket, Tool, Levels) { ContourIndex = 0, PocketParams = new PocketParams(60, 0, 2) { Entry = PocketEntry.PreDrill } };
-        job.Operations.Add(new CamOperationSpec(JobOpKind.Drilling, new CamTool(2, 6, 4000, 400, 150), Levels) { ContourIndex = 1, Drill = new DrillSpec(DrillCycleKind.Drill) });
+        job.Operations.Add(new CamOperationSpec(JobOpKind.Drilling, new CamTool(2, 10, 4000, 400, 150), Levels) { ContourIndex = 1, Drill = new DrillSpec(DrillCycleKind.Drill) { TipThrough = true, TipAngle = 118 } });
         job.Operations.Add(pocket);
 
         CamOperation op = Ok(CamJobBuilder.BuildOperations(job, null)[1].Result!);
@@ -105,8 +105,7 @@ public class CamPocketOptionsTests
         Assert.DoesNotContain(op.Warnings, w => w.StartsWith("Pré-furo", StringComparison.Ordinal));
 
         job.Operations.RemoveAt(0);
-        CamOperation without = Ok(CamJobBuilder.BuildOperations(job, null)[0].Result!);
-        Assert.Contains(without.Warnings, w => w.StartsWith("Pré-furo", StringComparison.Ordinal));
+        Assert.Equal(CamJobBuilder.NoPreDrill, CamJobBuilder.BuildOperations(job, null)[0].Error);
     }
 
     [Fact]

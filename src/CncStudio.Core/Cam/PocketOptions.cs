@@ -271,6 +271,7 @@ public static partial class CamOperations
             case PocketEntry.PreDrill when outerRing:
                 AddOnce(warnings, "Pré-furo", "Pré-furo: nenhuma Furação anterior cai dentro do bolsão (ou o caminho até o anel sai da área): a descida é em mergulho reto no início.");
                 break;
+            case PocketEntry.PreDrill: // CAM-DESCIDAS-01: o furo só abre o primeiro anel; nos outros a descida reta seria no material cheio
             case PocketEntry.Default:
                 RingRamp(moves, startRing, fromZ, toZ, 1, tool, levels);
                 return;

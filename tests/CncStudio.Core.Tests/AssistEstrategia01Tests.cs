@@ -11,7 +11,7 @@ public class AssistEstrategia01Tests
 
     private static BankTool Mill(int f, double d, double cut) => new(f) { Name = $"Topo D{d}", Type = BankToolType.EndMill, Diameter = d, Flutes = 3, CuttingLength = cut };
 
-    private static BankTool Center(int f) => new(f) { Name = "Centro D6", Type = BankToolType.CenterDrill, Diameter = 6, CuttingLength = 10, TipAngle = 90 };
+    private static BankTool Center(int f) => new(f) { Name = "Centro D6", Type = BankToolType.CenterDrill, Diameter = 6, CuttingLength = 10, TipAngle = 90, Rpm = 2000, FeedXY = 100 };
 
     private static readonly BankTool D16 = Mill(1, 16, 45), D2 = Mill(8, 2, 60), D50 = Mill(9, 50, 60), B22 = PlanBank.Drill(10, 22), B9 = PlanBank.Drill(3, 9), C6 = Center(5);
 
@@ -128,7 +128,7 @@ public class AssistEstrategia01Tests
     public void Broca_de_banco_de_outro_material_nao_passa_na_frente_e_avisa()
     {
         BankTool fast = B9 with { Rpm = 3500, FeedXY = 350 };
-        PlanInput input = Flange(None, D16, D50, fast, PlanBank.Drill(910, 9)) with { Material = Aluminum with { DrillSpeed = 20, DrillFeed = 0.13 } };
+        PlanInput input = Flange(None, D16, D50, fast, PlanBank.BareDrill(910, 9)) with { Material = Aluminum with { DrillSpeed = 20, DrillFeed = 0.13 } };
         PlanResult plan = AssistPlanner.Plan(input);
         Assert.Contains("Furo Ø9 F910", Labels(plan));
         Assert.DoesNotContain(plan.Notes, n => n.StartsWith("Atenção", StringComparison.Ordinal));

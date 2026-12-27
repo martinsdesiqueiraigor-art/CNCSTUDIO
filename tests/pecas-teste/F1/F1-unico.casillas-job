@@ -2357,7 +2357,8 @@
       "drill": {
         "cycle": "Peck",
         "peck": 3,
-        "dwell": 0
+        "dwell": 0,
+        "tipAngle": 118
       }
     },
     {
@@ -2388,7 +2389,8 @@
       "drill": {
         "cycle": "Peck",
         "peck": 3,
-        "dwell": 0
+        "dwell": 0,
+        "tipAngle": 118
       },
       "face": {
         "axis": "B",

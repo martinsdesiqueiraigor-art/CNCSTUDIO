@@ -149,7 +149,7 @@ public class CamCriticos02EntradaTests
         var bank = new BankTool[]
         {
             new(1) { Name = "Topo 21", Type = BankToolType.EndMill, Diameter = 21, Flutes = 3, CuttingLength = 40 },
-            new(2) { Name = "Broca 22", Type = BankToolType.Drill, Diameter = 22, CuttingLength = 80, TipAngle = 118 },
+            new(2) { Name = "Broca 22", Type = BankToolType.Drill, Diameter = 22, CuttingLength = 80, TipAngle = 118, Rpm = 430, FeedXY = 55 },
         };
         var input = new PlanInput([Contour.Rectangle(0, 0, 100, 60), Contour.Circle(new Point2(40, 30), 12)], 20, new MaterialEntry("Alumínio", MaterialGroup.Aluminum, 300, 0.2, 1.0), bank);
         PlanResult plan = AssistPlanner.Plan(input);

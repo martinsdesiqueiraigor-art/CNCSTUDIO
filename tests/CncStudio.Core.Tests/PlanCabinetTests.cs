@@ -121,21 +121,18 @@ public class PlanCabinetTests
     }
 
     [Fact]
-    public void Broca_sem_corte_no_cadastro_e_calculada_com_aviso()
+    public void Broca_sem_corte_no_cadastro_nem_no_material_fica_fora_e_o_dado_e_pedido()
     {
-        PlanResult plan = Plan(8, PlanBank.Mill(1, 10), PlanBank.Drill(2, 8));
-        Assert.Equal(Aluminum.SuggestMill(8, 2)!.Value.Rpm, plan.Operations[0].Tool.SpindleRpm);
-        Assert.Contains(plan.Notes, n => n.Contains("F2") && n.Contains("não tem rotação nem avanço"));
+        PlanResult plan = Plan(8, PlanBank.Mill(1, 10), PlanBank.BareDrill(2, 8));
+        Assert.DoesNotContain(plan.Operations, o => o.Kind == JobOpKind.Drilling);
+        Assert.Contains(plan.LeftOut, n => n.Contains("F2") && n.Contains("não tem rotação nem avanço"));
     }
 
     [Fact]
-    public void Broca_so_com_rotacao_mantem_a_rotacao_e_calcula_o_avanco_nela()
+    public void Broca_so_com_rotacao_fica_fora_e_o_avanco_e_pedido()
     {
-        PlanResult plan = Plan(8, PlanBank.Mill(1, 10), PlanBank.Drill(2, 8) with { Rpm = 4000 });
-        (double rpm, double feed) = Aluminum.SuggestMill(8, 2)!.Value;
-        CamTool t = plan.Operations[0].Tool;
-        Assert.Equal(4000, t.SpindleRpm);
-        Assert.Equal(Math.Round(feed / 4 * 4000 / rpm), t.FeedXY);
-        Assert.Contains(plan.Notes, n => n.Contains("F2") && n.Contains("não tem avanço"));
+        PlanResult plan = Plan(8, PlanBank.Mill(1, 10), PlanBank.BareDrill(2, 8) with { Rpm = 4000 });
+        Assert.DoesNotContain(plan.Operations, o => o.Kind == JobOpKind.Drilling);
+        Assert.Contains(plan.LeftOut, n => n.Contains("F2") && n.Contains("não tem avanço"));
     }
 }

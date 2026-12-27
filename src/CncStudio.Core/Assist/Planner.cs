@@ -289,15 +289,37 @@ public static class AssistPlanner
             return new CamTool(0, t.Diameter.Value, rpm, feed, Math.Round(feed * 0.4), t.Name ?? "");
         }
 
-        // Broca: rotação e avanço do cadastro (Igor, 22/12). O que faltar vem da broca do material (Igor, 25/12); sem ela, da conta da fresa ÷ 4, com aviso
+        // Broca: rotação e avanço do cadastro (Igor, 22/12). O que faltar vem da broca do material (Igor, 25/12). Sem os dois a broca não entra
+        // no plano e o Assist pede o dado (Igor, 27/12): a velocidade da fresa de metal duro queima a broca
         CamTool DrillTool(BankTool t)
         {
-            (double calcRpm, double calcFeed) = material.SuggestMill(t.Diameter!.Value, 2)!.Value;
-            double rpm = t.Rpm is > 0 and double r ? r : material.DrillRpm(t.Diameter) ?? calcRpm;
-            double feed = (t.FeedXY ?? t.FeedZ) is > 0 and double f ? f : material.DrillFeed is > 0 and double perRev ? Math.Max(1, Math.Round(perRev * rpm)) : Math.Max(30, Math.Round(calcFeed / 4 * rpm / calcRpm));
+            double rpm = t.Rpm is > 0 and double r ? r : material.DrillRpm(t.Diameter)!.Value;
+            double feed = (t.FeedXY ?? t.FeedZ) is > 0 and double f ? f : Math.Max(1, Math.Round(material.DrillFeed!.Value * rpm));
             double feedZ = t.FeedZ is > 0 and double z ? z : feed;
-            return new CamTool(0, t.Diameter.Value, rpm, feed, feedZ, t.Name ?? "");
+            return new CamTool(0, t.Diameter!.Value, rpm, feed, feedZ, t.Name ?? "");
         }
+
+        // O que falta para calcular o corte da broca; vazio = nada
+        List<string> MissingCut(BankTool t)
+        {
+            List<string> missing = [];
+            if (t.Rpm is not > 0 && material.DrillSpeed is not > 0)
+            {
+                missing.Add("rotação");
+            }
+
+            if ((t.FeedXY ?? t.FeedZ) is not > 0 && material.DrillFeed is not > 0)
+            {
+                missing.Add("avanço");
+            }
+
+            return missing;
+        }
+
+        bool DrillReady(BankTool t) => MissingData(t).Count == 0 && MissingCut(t).Count == 0;
+
+        string AskCut(BankTool t) =>
+            $"{NameOf(t)} não tem {string.Join(" nem ", MissingCut(t))} no armário, e o material {material.Name} não tem os dados de broca. Digite no cadastro da broca ou no material (biblioteca do Assist) e sugira de novo.";
 
         // ASSIST-ESTRATEGIA-01: o armário geral junta bancos de materiais diferentes. No mesmo Ø, a broca sem corte próprio vem antes quando
         // o material tem os dados da broca; e o corte do cadastro bem acima do material sai com aviso (a regra continua: vale o cadastro)
@@ -321,15 +343,13 @@ public static class AssistPlanner
             bool noRpm = t.Rpm is not > 0, noFeed = (t.FeedXY ?? t.FeedZ) is not > 0;
             string text = $"Broca para furo Ø{N(hole)}: {NameOf(t)} Ø{N(t.Diameter.Value)} ({(Math.Abs(diff) < 0.005 ? "mesmo diâmetro" : $"diferença {(diff >= 0 ? "+" : "")}{N(diff)} mm")}). Critério: broca do armário com Ø a menos de 0,05 mm do furo.";
             string lacks = noRpm && noFeed ? "rotação nem avanço" : noRpm ? "rotação" : "avanço";
-            if ((noRpm || noFeed) && (!noRpm || material.DrillSpeed is > 0) && (!noFeed || material.DrillFeed is > 0))
+            if (noRpm || noFeed)
             {
                 string[] from = [.. new[] { noRpm ? $"{N(material.DrillSpeed!.Value)} m/min" : null, noFeed ? $"{N(material.DrillFeed!.Value)} mm por volta" : null }.OfType<string>()];
                 return text + $" F{t.Number} não tem {lacks} no armário: usa a broca do material {material.Name} ({string.Join(" e ", from)}).";
             }
 
-            return noRpm || noFeed
-                ? text + $" F{t.Number} não tem {lacks} no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca."
-                : text;
+            return text;
         }
 
         string MillNote(BankTool t, double limit) => t.Diameter!.Value <= limit + 1e-9
@@ -362,21 +382,25 @@ public static class AssistPlanner
                 string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "");
                 bool allThrough = g.All(c => IsThrough(DepthOf(c, input.Thickness), input));
                 string cardTitle = (g.Count() > 1 ? $"{g.Count()} furos" : "Furo") + $" Ø{N(g.Key)}" + (allThrough ? g.Count() > 1 ? " passantes" : " passante" : "") + (inPocket ? " no bolsão" : "");
-                if (near.FirstOrDefault(t => MissingData(t).Count == 0) is not { } bankDrill)
+                if (near.FirstOrDefault(DrillReady) is not { } bankDrill)
                 {
-                    leftOut.Add(near.Count > 0
+                    leftOut.Add(near.Count > 0 && MissingData(near[0]).Count == 0 ? $"{holeName}: {AskCut(near[0])}"
+                        : near.Count > 0
                         ? $"{holeName}: {NameOf(near[0])} não tem {string.Join(" nem ", MissingData(near[0]))}. Complete o cadastro no armário e sugira de novo."
                         : $"{holeName}, sem ferramenta. Cadastre uma broca Ø{N(g.Key)} no armário e sugira de novo.");
-                    string lack = near.Count > 0 ? $"Falta completar o cadastro de {NameOf(near[0])}" : $"Falta no armário: broca Ø{N(g.Key)}";
+                    string lack = near.Count > 0 && MissingData(near[0]).Count == 0 ? $"Falta {string.Join(" e ", MissingCut(near[0]))} de {NameOf(near[0])}"
+                        : near.Count > 0 ? $"Falta completar o cadastro de {NameOf(near[0])}" : $"Falta no armário: broca Ø{N(g.Key)}";
                     strategies.Add(new PlanChoice(key, cardTitle, HoleOptions(g.Key, lack, null), null));
                     continue;
                 }
 
                 // ASSIST-ESTRATEGIA-01: furo de centro antes da broca. A maior broca de centro que não passa do Ø; sem ela, a menor
                 double[] starts = [.. g.Select(c => StartDepth(ops, ops.Count, input, c)).Distinct()];
-                List<BankTool> centers = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.CenterDrill && MissingData(t).Count == 0 && Reaches(t, CenterMark(t, g.Key)))
+                List<BankTool> marking = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.CenterDrill && MissingData(t).Count == 0 && Reaches(t, CenterMark(t, g.Key)))
                     .OrderBy(t => t.Diameter > g.Key + 1e-9).ThenBy(t => t.Diameter > g.Key + 1e-9 ? t.Diameter : -t.Diameter).ThenBy(t => t.Number)];
-                IReadOnlyList<PlanOption> options = HoleOptions(g.Key, null, centers.FirstOrDefault());
+                List<BankTool> centers = [.. marking.Where(DrillReady)];
+                IReadOnlyList<PlanOption> options = HoleOptions(g.Key, null, centers.FirstOrDefault(),
+                    centers.Count == 0 && marking.Count > 0 ? $"Falta {string.Join(" e ", MissingCut(marking[0]))} de {NameOf(marking[0])}" : null);
                 string? chosen = Pick(key, options);
                 BankTool? center = chosen == PlanOptionIds.CenterDrill ? centers[0] : null;
                 Serve(centers, part);
@@ -390,7 +414,7 @@ public static class AssistPlanner
                     bool through = IsThrough(depthHole, input);
                     double solid = depthHole - StartDepth(ops, ops.Count, input, c);
                     double Need(BankTool t) => through ? solid + TipOf(t) : solid;
-                    if (near.Where(t => MissingData(t).Count == 0).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, Need(t))) is not { } reaching)
+                    if (near.Where(DrillReady).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, Need(t))) is not { } reaching)
                     {
                         BankTool longest = ready.OrderByDescending(t => t.CuttingLength).ThenBy(t => t.Number).First();
                         string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, Need(longest), "uma broca")}{(through ? " A conta soma a ponta da broca, porque o furo é passante." : "")}";
@@ -436,10 +460,10 @@ public static class AssistPlanner
             }
         }
 
-        IReadOnlyList<PlanOption> HoleOptions(double diameter, string? lack, BankTool? center) =>
+        IReadOnlyList<PlanOption> HoleOptions(double diameter, string? lack, BankTool? center, string? centerLack = null) =>
         [
             new(PlanOptionIds.CenterDrill, $"Centro e broca Ø{N(diameter)}", center is null ? "Marca o furo antes de furar" : $"Broca de centro Ø{N(center.Diameter!.Value)} marca o furo antes de furar", "Uma ferramenta a mais",
-                lack ?? (center is null ? "Falta no armário: broca de centro" : null), input.Choices is not null),
+                lack ?? (center is null ? centerLack ?? "Falta no armário: broca de centro" : null), input.Choices is not null),
             new(PlanOptionIds.Drill, $"Só broca Ø{N(diameter)}", "Furação direta", "Mais rápido", lack, input.Choices is null),
         ];
 
@@ -571,14 +595,17 @@ public static class AssistPlanner
         Drill(holes.Except(holesInPockets), inPocket: false);
 
         // ASSIST-FRESA-02 (Igor, 25/12): furo grande sai com a maior broca perto do Ø e depois a fresa interpola. A broca precisa ter pelo
-        // menos metade do furo, deixar material na parede e abrir espaço para a fresa descer sem cortar com o centro
-        (BankTool Drill, BankTool Mill, CamLevels Levels, PocketParams Params)? DrillMill(Contour c, double depth, IReadOnlyList<BankTool> reaching)
+        // menos metade do furo, deixar material na parede e abrir espaço para a fresa descer sem cortar com o centro. CAM-DESCIDAS-01: no furo
+        // cego a ponta deixa um cone no fundo, e a fresa entra em hélice em vez de descer reto
+        (BankTool Drill, BankTool Mill, CamLevels Levels, PocketParams Params)? DrillMill(Contour c, double depth, IReadOnlyList<BankTool> reaching, out BankTool? noCut)
         {
             double size = HoleSize(c);
             bool through = IsThrough(depth, input);
             double solid = depth - StartDepth(ops, ops.Count, input, c);
-            List<BankTool> drills = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter >= size / 2 && t.Diameter <= size - (2 * HoleWallStock) + 1e-9
+            List<BankTool> sized = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter >= size / 2 && t.Diameter <= size - (2 * HoleWallStock) + 1e-9
                 && MissingData(t).Count == 0 && Reaches(t, through ? solid + TipOf(t) : solid)).OrderByDescending(t => t.Diameter).ThenBy(OwnCut).ThenBy(t => t.Number)];
+            List<BankTool> drills = [.. sized.Where(DrillReady)];
+            noCut = drills.Count == 0 ? sized.FirstOrDefault() : null;
             Serve(drills, $"Furo Ø{N(size)}");
             foreach (BankTool d in drills)
             {
@@ -587,6 +614,7 @@ public static class AssistPlanner
                     CamTool tool = MillTool(m);
                     CamLevels levels = LevelsFor(depth, tool);
                     PocketParams p = LeadIn(c, [], tool) with { Entry = PocketEntry.PreDrill };
+                    p = through ? p : HelixInHole(p, size, tool.Diameter);
                     (double x0, double y0, double x1, double y1) = c.BoundsXY();
                     if (CamOperations.Pocket(c, tool, levels, p with { PreDrillPoint = new Point2((x0 + x1) / 2, (y0 + y1) / 2) }).Ok)
                     {
@@ -623,11 +651,16 @@ public static class AssistPlanner
             double peck = depth > 3 * d.Diameter.Value ? Math.Round(d.Diameter.Value, 1) : 0;
             anyThrough |= IsThrough(depth, input);
             NoteLead($"Furo Ø{N(size)}", tool, p);
+            if (p.Entry == PocketEntry.Helix)
+            {
+                notes.Add($"Furo Ø{N(size)}: a ponta da broca deixa um cone no fundo, então a fresa entra em hélice.");
+            }
+
             return
             [
                 new CamOperationSpec(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depth, 5))
                 {
-                    Drill = new DrillSpec(peck > 0 ? DrillCycleKind.Peck : DrillCycleKind.Drill, peck, 0) { TipAngle = d.TipAngle!.Value }, ContourIndex = all.IndexOf(c), Label = $"Furo Ø{N(size)}: broca Ø{N(d.Diameter.Value)}",
+                    Drill = new DrillSpec(peck > 0 ? DrillCycleKind.Peck : DrillCycleKind.Drill, peck, 0) { TipAngle = d.TipAngle!.Value, TipThrough = IsThrough(depth, input) }, ContourIndex = all.IndexOf(c), Label = $"Furo Ø{N(size)}: broca Ø{N(d.Diameter.Value)}",
                 },
                 pocket with { Tool = tool, Levels = levels, PocketParams = p, Label = $"Furo Ø{N(size)}: interpolar" },
             ];
@@ -691,10 +724,10 @@ public static class AssistPlanner
             {
                 double size = HoleSize(c);
                 string range = $"broca Ø{N(size / 2)} a Ø{N(size - (2 * HoleWallStock))}";
-                var pair = DrillMill(c, depthPocket, reaching);
+                var pair = DrillMill(c, depthPocket, reaching, out BankTool? noCut);
                 options.Add(new PlanOption(PlanOptionIds.DrillMill, "Broca e depois fresa interpolando",
                     pair is { } found ? $"Broca Ø{N(found.Drill.Diameter!.Value)}, acabamento com fresa Ø{N(found.Mill.Diameter!.Value)}" : "Broca abre o furo e a fresa termina no diâmetro",
-                    "Abre rápido; uma ferramenta a mais", pair is null ? $"Falta no armário: {range}, com fresa que desça dentro dela" : null, Recommended: true));
+                    "Abre rápido; uma ferramenta a mais", pair is not null ? null : noCut is not null ? $"Falta {string.Join(" e ", MissingCut(noCut))} de {NameOf(noCut)}" : $"Falta no armário: {range}, com fresa que desça dentro dela", Recommended: true));
                 IReadOnlyList<PocketStep> alone = rings is null ? adaptiveHoles.GetValueOrDefault((size, depthPocket)) ?? PlanPocket.Choose(input, baseSpec, islands, reaching, MillTool, LevelsFor) : [];
                 adaptiveHoles[(size, depthPocket)] = alone;
                 double? milled = rings?.Tool.Diameter ?? alone.FirstOrDefault()?.Tool.Diameter;
@@ -711,7 +744,7 @@ public static class AssistPlanner
 
                 if (pair is null)
                 {
-                    notes.Add($"Furo Ø{N(size)}: sem broca no armário para abrir antes (Ø{N(size / 2)} a Ø{N(size - (2 * HoleWallStock))}, com fresa que desça dentro dela). A fresa entra no material cheio.");
+                    notes.Add(noCut is not null ? $"Furo Ø{N(size)}: {AskCut(noCut)} Sem ela, a fresa entra no material cheio." : $"Furo Ø{N(size)}: sem broca no armário para abrir antes (Ø{N(size / 2)} a Ø{N(size - (2 * HoleWallStock))}, com fresa que desça dentro dela). A fresa entra no material cheio.");
                 }
 
                 Rings(rings);
@@ -860,6 +893,16 @@ public static class AssistPlanner
 
             return null;
         }
+    }
+
+    /// <summary>
+    /// CAM-DESCIDAS-01: entrada em hélice dentro do furo Ø<paramref name="hole"/> que a broca abriu, folgada da parede. Serve também com a
+    /// broca mais rasa que a fresa: a hélice corta o que sobrou.
+    /// </summary>
+    internal static PocketParams HelixInHole(PocketParams p, double hole, double mill)
+    {
+        double free = ((hole - mill) / 2) - p.FinishAllowance;
+        return p with { Entry = PocketEntry.Helix, HelixDiameter = Math.Round(mill + (2 * Math.Min(mill * 0.125, free * 0.9)), 2), HelixPitch = Math.Round(mill * 0.1, 2) };
     }
 
     /// <summary>Começo do nome das operações de furo de centro.</summary>
