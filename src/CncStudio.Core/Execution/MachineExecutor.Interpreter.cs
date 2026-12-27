@@ -188,7 +188,11 @@ public sealed partial class MachineExecutor
     }
 
     /// <summary>Avisos que dependem da execução inteira (código que nunca roda).</summary>
-    private void FinishRun() => WarnUnreachableCode();
+    private void FinishRun()
+    {
+        FlushArrival();
+        WarnUnreachableCode();
+    }
 
     /// <summary>Executa um bloco: fluxo e variáveis primeiro, depois a parte de máquina.</summary>
     private void Step(Frame frame)

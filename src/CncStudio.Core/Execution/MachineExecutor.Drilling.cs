@@ -36,6 +36,7 @@ public sealed partial class MachineExecutor
     private double? _cycleZ;
     private double _cycleQ;
     private double _initialLevel;     // Z (programa) quando o ciclo começou
+    private bool _initialAtHome;      // CAM-CRITICOS-01: o ciclo começou na altura de máquina (logo depois do G28): nível inicial desconhecido
     private bool _cycleDwells;        // G82: espera no fundo
     private double _cycleDwellSeconds; // P do G82 (modal)
 
@@ -55,6 +56,7 @@ public sealed partial class MachineExecutor
             if (_drillCycle == DrillCycle.None)
             {
                 _initialLevel = (_position - Offset).Z;
+                _initialAtHome = _zAtMachineHome;
             }
 
             _drillCycle = cycle;
@@ -110,10 +112,13 @@ public sealed partial class MachineExecutor
 
             double rLevel = _incremental ? _initialLevel + rValue : rValue;
             double bottom = _incremental ? rLevel + zValue : zValue;
-            double returnLevel = _returnToR ? rLevel : Math.Max(_initialLevel, rLevel);
+            bool toHome = _initialAtHome && !_returnToR; // sobe até R e daí à altura de máquina, que não é desenhada
+            double returnLevel = _returnToR || toHome ? rLevel : Math.Max(_initialLevel, rLevel);
 
+            int mark = _moves.Count;
             AddLine(line, ToMachine(x, y, program.Z), MotionMode.Rapid);
             AddLine(line, ToMachine(x, y, rLevel), MotionMode.Rapid);
+            ReleaseHome(line, mark, rapid: true);
 
             bool feedOut = _drillCycle is DrillCycle.Tap or DrillCycle.Bore;
             if (_drillCycle is DrillCycle.Peck or DrillCycle.ChipBreak && _cycleQ > 0)
@@ -143,6 +148,8 @@ public sealed partial class MachineExecutor
             {
                 AddLine(line, ToMachine(x, y, returnLevel), MotionMode.Rapid);
             }
+
+            _zAtMachineHome |= toHome;
         }
     }
 
@@ -184,7 +191,9 @@ public sealed partial class MachineExecutor
         double x = program.X;
         double y = program.Y;
 
+        int mark = _moves.Count;
         AddLine(line, ToMachine(x, y, safe), MotionMode.Rapid);
+        ReleaseHome(line, mark, rapid: true);
 
         if (cycle.Name == "CYCLE83")
         {

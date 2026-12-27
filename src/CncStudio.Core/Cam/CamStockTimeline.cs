@@ -352,7 +352,7 @@ public sealed partial class CamStockTimeline
             double now = VolumeOf(map, stock);
             IReadOnlyList<int> rapids = simulation.RapidCollisions;
             Point3? rapidPoint = rapids.Count > 0 && rapids[0] < path.Moves.Count
-                ? path.Moves[rapids[0]].End : null;
+                ? simulation.RapidCollisionLine(rapids[0]) == path.Moves[rapids[0]].LineNumber ? path.Moves[rapids[0]].End : path.Moves[rapids[0]].Start : null;
             HeightMap.Snapshot? after = map?.TakeSnapshot();
             double? wall = null;
             if (map is not null && cuttingLength is { } cut)

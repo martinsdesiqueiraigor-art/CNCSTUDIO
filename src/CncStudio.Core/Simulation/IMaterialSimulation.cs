@@ -34,6 +34,12 @@ public interface IMaterialSimulation
     /// <summary>Movimentos G00 que removeram material (colisões).</summary>
     IReadOnlyList<int> RapidCollisions { get; }
 
+    /// <summary>
+    /// CAM-CRITICOS-01: linha do programa do G00 que bateu no movimento <paramref name="move"/> de <see cref="RapidCollisions"/>. É outra
+    /// linha quando quem bateu foi a descida até o começo dele (<see cref="Trajectory.Move.ArrivalLine"/>).
+    /// </summary>
+    int RapidCollisionLine(int move);
+
     /// <summary>Muda a cada remoção de material (para saber se precisa redesenhar).</summary>
     int Version { get; }
 

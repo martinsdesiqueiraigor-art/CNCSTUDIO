@@ -125,6 +125,12 @@ public sealed class TurningSimulator : IMaterialSimulation
     public int CurrentLineNumber => CurrentMove?.LineNumber ?? 0;
     public double Travelled { get; private set; }
     public IReadOnlyList<int> RapidCollisions => _rapidCollisions;
+
+    // Descidas que chegaram dentro do material. Não é limpa ao voltar: o mesmo programa no mesmo bruto bate sempre no mesmo lugar
+    private readonly HashSet<int> _arrivalHits = [];
+
+    /// <inheritdoc/>
+    public int RapidCollisionLine(int move) => _arrivalHits.Contains(move) ? _moves[move].ArrivalLine : _moves[move].LineNumber;
     public int Version => _stock.Version;
 
     public void Reset()
@@ -214,9 +220,17 @@ public sealed class TurningSimulator : IMaterialSimulation
         bool done = _distanceInPiece >= length - 1e-9;
         Point3 to = done ? b : Point3.Lerp(a, b, _distanceInPiece / length);
 
+        // CAM-CRITICOS-01: chegada em rápido de uma posição desconhecida: confere o ponto antes de andar o movimento
+        Move move = _moves[_moveIndex];
+        bool arrivalHit = move.ArrivalLine > 0 && _pieceIndex == 0 && from <= 0 && CutPiece(a, a, 0, 0, 0);
+        if (arrivalHit)
+        {
+            _arrivalHits.Add(_moveIndex);
+        }
+
         bool removed = CutPiece(a, b, length, from, done ? length : _distanceInPiece);
         ToolPosition = to;
-        if (removed && _moveIndex > 0 && _moves[_moveIndex].IsRapid && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
+        if ((arrivalHit || (removed && (_moveIndex > 0 || move.ArrivalLine > 0) && move.IsRapid)) && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
         {
             _rapidCollisions.Add(_moveIndex);
         }

@@ -362,7 +362,7 @@ internal static class PathPostProcessing
         }
 
         return ArcMove(start, end, element.CenterX, element.CenterY, element.CounterClockwise, m,
-            fullCircle: Math.Abs(m.Sweep) > 2 * Math.PI - 1e-6);
+            fullCircle: Math.Abs(m.Sweep) > 2 * Math.PI - 1e-6) with { ArrivalLine = m.ArrivalLine };
     }
 
     /// <summary>Monta um arco no plano XY de "from" até "to" em volta de (cx, cy).</summary>

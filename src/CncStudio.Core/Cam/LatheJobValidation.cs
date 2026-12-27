@@ -330,7 +330,8 @@ public static partial class LatheJobValidation
     /// </summary>
     public static TurningCheckResult? ShapeChecks(string program, CamDialect dialect = CamDialect.Fanuc)
     {
-        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe };
+        // CAM-CRITICOS-01: como o Code, a ferramenta aparece no primeiro ponto programado, e a chegada nele é conferida
+        MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Lathe, StartUnknown = true };
         ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings);
         if (ProgramStock.Read(program, MachineKind.Lathe, analysis.ToolPath.CuttingBounds) is null)
         {

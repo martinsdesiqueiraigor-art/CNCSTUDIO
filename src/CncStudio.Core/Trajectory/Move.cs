@@ -59,6 +59,12 @@ public readonly record struct Move
     /// <summary>CODE-ROSCA-02: passo da rosca (mm por rotação) quando o movimento é um passe de rosca (G32/G33, G76, G92, CYCLE97); 0 = não é rosca.</summary>
     public double Lead { get; init; }
 
+    /// <summary>
+    /// CAM-CRITICOS-01: linha do rápido que trouxe a ferramenta até <see cref="Start"/> vinda de uma posição de máquina desconhecida
+    /// (depois de G28/G30/G53, ou no começo do programa); 0 = não veio. Esse rápido não é desenhado, mas a simulação confere a chegada.
+    /// </summary>
+    public int ArrivalLine { get; init; }
+
     /// <summary>Posição na lista <c>ToolPath.Modals</c>: o estado modal da máquina neste movimento.</summary>
     public int ModalId { get; init; }
 
