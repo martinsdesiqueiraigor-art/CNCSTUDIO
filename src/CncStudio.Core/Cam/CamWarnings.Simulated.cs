@@ -23,19 +23,62 @@ public static partial class CamWarnings
             }
         }
 
-        Rapids(input, list, NotChecked);
+        void Answer(PathAnswer answer)
+        {
+            list.AddRange(answer.Findings.Select(f => new CamWarning(f.Grave ? CamWarningLevel.Grave : CamWarningLevel.Check, f.Text, f.Operation is null ? null : "op")
+            {
+                Operations = f.Operation is { } op ? [op] : [], Place = f.Operation is null ? PlaceProgram : "Trabalho", Detail = f.Detail, Question = answer.Question, Line = f.Line, Point = f.Point,
+            }));
+            if (answer.Unchecked is { } why)
+            {
+                // o que falta no armário não espera o cálculo nem as outras operações
+                if (answer.ToolData || (input.Build.Ok && !input.Calculating))
+                {
+                    list.Add(new CamWarning(CamWarningLevel.NotChecked, why, answer.ToolData ? CabinetTarget : null) { Place = answer.ToolData ? PlaceCabinet : PlaceProgram, Question = answer.Question });
+                }
+
+                skipped |= !input.Build.Ok;
+            }
+            else if (answer.State == PathState.Clear)
+            {
+                list.Add(new CamWarning(CamWarningLevel.Ok, ClearText(answer.Question)) { Question = answer.Question });
+            }
+        }
+
+        PathReport? path = input.Path;
+        Answer(path?[PathQuestion.Rapid] ?? PathCheck.Rapid(input.States, input.RapidsInStock));
         bool compared = input.Compare?.Any(c => c.Verdict is not (CamStockVerdict.NoState or CamStockVerdict.Disabled)) == true;
-        bool together = !compared && incomplete.Length == 0 && input.Leftover is { End: null }; // sem peça 3D: uma linha só para os dois
+        PathAnswer? cut = path?[PathQuestion.Cut];
+        bool together = cut is null && !compared && incomplete.Length == 0 && input.Leftover is { End: null }; // sem peça 3D: uma linha só para os dois
+        if (cut is not null)
+        {
+            Answer(cut);
+        }
+
         if (compared)
         {
-            Gouge(input.Compare!, list, NotChecked);
+            Gouge(input.Compare!, cut, list, NotChecked);
         }
-        else if (!together)
+        else if (!together && cut is null)
         {
             NotChecked("Peça × bruto: não conferido");
         }
 
-        Holder(input, list, NotChecked);
+        foreach (PathAnswer answer in path?.Answers.Where(a => a.Question is PathQuestion.Program or PathQuestion.Plunge) ?? [])
+        {
+            Answer(answer);
+        }
+
+        if (path is not null || input.Holder is not { Count: 0 }) // lista vazia = nenhuma operação para conferir
+        {
+            Answer(path?[PathQuestion.Holder] ?? PathCheck.Holder(input.Holder, input.Build.Ok));
+        }
+
+        foreach (PathAnswer answer in path?.Answers.Where(a => a.Question is PathQuestion.Fixture or PathQuestion.Rotary) ?? [])
+        {
+            Answer(answer);
+        }
+
         if (incomplete.Length > 0)
         {
             skipped = true;
@@ -55,31 +98,17 @@ public static partial class CamWarnings
         return list;
     }
 
-    private static void Rapids(CamWarningInput input, List<CamWarning> list, Action<string> notChecked)
+    /// <summary>O que a lista de conferidos diz de cada pergunta sem problema.</summary>
+    private static string ClearText(PathQuestion question) => question switch
     {
-        CamStockState[] hits = [.. (input.States ?? []).Where(s => s.RapidHits > 0)];
-        foreach (CamStockState s in hits)
-        {
-            string where = s.RapidPoint is { } p ? $"X{N(Math.Round(p.X, 3))} Y{N(Math.Round(p.Y, 3))} Z{N(Math.Round(p.Z, 3))}" : "";
-            list.Add(Op(CamWarningLevel.Grave, s.Index, $"{(s.RapidHits == 1 ? "G00 entra" : $"{s.RapidHits} G00 entram")} no material: confira a ordem das operações ou as alturas",
-                detail: where.Length > 0 ? "ex.: " + where : null));
-        }
-
-        if (input.RapidsInStock is not { } lines)
-        {
-            notChecked("G00 no material: não conferido");
-        }
-        else if (lines.Count > 0 && hits.Length == 0)
-        {
-            // só a simulação do programa inteiro acusou (ex.: entre uma operação e outra)
-            list.Add(new CamWarning(CamWarningLevel.Grave,
-                $"G00 no material: {lines.Count} (linha{(lines.Count > 1 ? "s" : "")} {string.Join(", ", lines.Take(5))}{(lines.Count > 5 ? "…" : "")})") { Place = PlaceProgram });
-        }
-        else if (lines.Count == 0 && hits.Length == 0)
-        {
-            list.Add(new CamWarning(CamWarningLevel.Ok, "G00 no material: nenhum (programa simulado)"));
-        }
-    }
+        PathQuestion.Rapid => "G00 no material: nenhum (programa simulado)",
+        PathQuestion.Cut => "Corte na peça pronta: nenhum",
+        PathQuestion.Program => "Programa igual à trajetória",
+        PathQuestion.Plunge => "Descida a prumo em material cheio: nenhuma",
+        PathQuestion.Holder => "Porta-ferramenta não encosta no material (simulação)",
+        PathQuestion.Fixture => "Fixação conferida",
+        _ => "Giro do 4º eixo conferido",
+    };
 
     /// <summary>
     /// Volume que cada operação cortou além da peça (mm³). O comparativo soma desde o começo do programa; aqui a operação só leva o que
@@ -111,12 +140,17 @@ public static partial class CamWarnings
         return found;
     }
 
-    private static void Gouge(IReadOnlyList<CamStockCompareSummary> compare, List<CamWarning> list, Action<string> notChecked)
+    /// <summary>
+    /// Volume cortado além da peça pela altura do material. Com a resposta do conferidor (<paramref name="cut"/>), só acrescenta a operação
+    /// que ele não acusou.
+    /// </summary>
+    private static void Gouge(IReadOnlyList<CamStockCompareSummary> compare, PathAnswer? cut, List<CamWarning> list, Action<string> notChecked)
     {
-        IReadOnlyDictionary<int, double> cut = GougeByOperation(compare);
-        foreach ((int index, double volume) in cut)
+        IReadOnlyDictionary<int, double> volumes = GougeByOperation(compare);
+        HashSet<int> known = [.. (cut?.Findings ?? []).Select(f => f.Operation).OfType<int>()];
+        foreach ((int index, double volume) in volumes.Where(v => !known.Contains(v.Key)))
         {
-            list.Add(Op(CamWarningLevel.Grave, index, $"Cortou {CutVolume(volume)} além da peça", detail: "indicativo: confira na simulação"));
+            list.Add(Op(CamWarningLevel.Grave, index, $"Cortou {CutVolume(volume)} além da peça", detail: "indicativo: confira na simulação") with { Question = PathQuestion.Cut });
         }
 
         foreach ((int index, double volume) in GougeByOperation(compare, small: true))
@@ -125,63 +159,22 @@ public static partial class CamWarnings
         }
 
         int blind = compare.Count(c => c.Verdict == CamStockVerdict.NoState);
+        if (cut is not null)
+        {
+            return;
+        }
+
         if (blind > 0)
         {
             notChecked($"Peça × bruto: não conferido em {blind} {(blind == 1 ? "operação" : "operações")}");
         }
-        else if (cut.Count == 0)
+        else if (volumes.Count == 0)
         {
             list.Add(new CamWarning(CamWarningLevel.Ok, "Peça × bruto: sem corte além da peça (indicativo)"));
         }
     }
 
     private static string CutVolume(double mm3) => mm3 >= 1000 ? (mm3 / 1000).ToString("0.0", Br) + " cm³" : mm3.ToString(mm3 >= 10 ? "0" : "0.##", Br) + " mm³";
-
-    /// <summary>CAM-SUPORTE-01: o porta contra o material (<see cref="CamStockTimeline.CheckHolder"/>); sem dado nunca vira ✓.</summary>
-    private static void Holder(CamWarningInput input, List<CamWarning> list, Action<string> notChecked)
-    {
-        if (input.Holder is not { Count: > 0 } results)
-        {
-            if (input.Holder is null)
-            {
-                notChecked("Porta-ferramenta não conferido");
-            }
-
-            return;
-        }
-
-        CamHolderResult[] hit = [.. results.Where(r => r.State == CamHolderState.Hit)];
-        list.AddRange(hit.Select(r => Op(CamWarningLevel.Grave, r.Index, "Porta-ferramenta encosta no material")));
-        // uma linha só para o que falta, com os F (a lista por operação encheria o painel)
-        CamHolderResult[] unknown = [.. results.Where(r => r.State == CamHolderState.NoData && r.Missing!.StartsWith('F'))];
-        if (unknown.Length > 0)
-        {
-            var groups = unknown.Select(r => r.Missing!.Split(": ")).GroupBy(m => m[1])
-                .Select(g => $"{g.Key} ({Range([.. g.Select(m => m[0]).Distinct()])})");
-            list.Add(new CamWarning(CamWarningLevel.Check, $"Porta não conferido: falta {string.Join("; ", groups)}") { Place = PlaceCabinet });
-        }
-
-        int[] blind = [.. results.Where(r => r.State == CamHolderState.NoState).Select(r => r.Index + 1)];
-        if (blind.Length > 0)
-        {
-            notChecked($"Porta não conferido (sem material simulado): op. {string.Join(", ", blind)}");
-        }
-
-        if (hit.Length == 0 && blind.Length == 0 && results.All(r => r.State == CamHolderState.Clear))
-        {
-            list.Add(new CamWarning(CamWarningLevel.Ok, "Porta-ferramenta não encosta no material (simulação)"));
-        }
-    }
-
-    /// <summary>"F1 a F6" quando seguidos (três ou mais); senão "F1, F3 e F6".</summary>
-    private static string Range(string[] names)
-    {
-        int[] n = [.. names.Select(x => int.TryParse(x.AsSpan(1), out int v) ? v : -1).Order()];
-        string letter = names[0][..1];
-        return n.Length == 1 ? letter + n[0]
-            : n.Length > 2 && n[^1] - n[0] == n.Length - 1 ? $"{letter}{n[0]} a {letter}{n[^1]}"
-            : string.Join(", ", n.SkipLast(1).Select(v => letter + v)) + $" e {letter}{n[^1]}";
-    }
 
     // ---------------------------------------------------------------- sobra (CAM-SOBRA-01)
 

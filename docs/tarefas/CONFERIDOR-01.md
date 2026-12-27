@@ -1,5 +1,5 @@
 # Ficha CONFERIDOR-01: conferidor único de percurso
-Tamanho: G, em dois PRs · **Aguarda o OK do Igor. Sem código até lá.**
+Tamanho: G, em dois PRs · Aprovada pelo Igor em 27/12 ("Aprovar, grave trava")
 Base: origin/dev em a711dd3 (já com os PRs 388, 389 e 391)
 Objetivo: uma só peça do Core confere o movimento inteiro, e o CAM, o Code e o Assist mostram o mesmo resultado.
 Ler: `docs/auditoria-engenharia-casillas/CAM/12-arquitetura-alvo.md` (seção 5) e `docs/tarefas/CAM-AVISOS-01.md`
