@@ -99,7 +99,7 @@ public class CamRapidos02Tests
     [InlineData(ContourSide.Inside, true)]
     public void Contorno_nao_sobe_nem_desce_andando(ContourSide side, bool comp)
     {
-        CamJob job = Job(new CamOperationSpec(JobOpKind.Contour, Tool, Levels) { ContourIndex = 1, ContourParams = new ContourParams(side, true, comp, 0, 6) }, false);
+        CamJob job = Job(new CamOperationSpec(JobOpKind.Contour, Tool, Levels) { ContourIndex = side == ContourSide.Inside ? 0 : 1, ContourParams = new ContourParams(side, true, comp, 0, 6) }, false);
         JobOpResult r = CamJobBuilder.BuildOperations(job, null)[^1];
         Assert.True(r.Ok, r.Result?.Error);
         Assert.Empty(Diagonals(r.Result!.Operation!.Moves, Levels.TopZ));

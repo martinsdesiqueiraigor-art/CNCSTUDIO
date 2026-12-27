@@ -586,7 +586,7 @@ public static class AssistPlanner
                 {
                     CamTool tool = MillTool(m);
                     CamLevels levels = LevelsFor(depth, tool);
-                    var p = new PocketParams(60, 0.1, Math.Min(2, tool.Radius)) { Entry = PocketEntry.PreDrill };
+                    PocketParams p = LeadIn(c, [], tool) with { Entry = PocketEntry.PreDrill };
                     (double x0, double y0, double x1, double y1) = c.BoundsXY();
                     if (CamOperations.Pocket(c, tool, levels, p with { PreDrillPoint = new Point2((x0 + x1) / 2, (y0 + y1) / 2) }).Ok)
                     {
@@ -598,6 +598,21 @@ public static class AssistPlanner
             return null;
         }
 
+        // CAM-CRITICOS-02: no rasgo estreito e no furo pouco maior que a fresa, o raio de entrada de sempre bateria na parede oposta
+        static PocketParams LeadIn(Contour c, IReadOnlyList<Contour> islands, CamTool tool)
+        {
+            double usual = Math.Min(2, tool.Radius);
+            return new PocketParams(60, 0.1, CamOperations.PocketLeadThatFits(c, islands, tool.Radius, usual) ?? usual);
+        }
+
+        void NoteLead(string what, CamTool tool, PocketParams p)
+        {
+            if (p.LeadRadius < Math.Min(2, tool.Radius) - 1e-9)
+            {
+                notes.Add($"{what}: raio de entrada do acabamento em {N(p.LeadRadius)} mm, o maior que cabe com a fresa Ø{N(tool.Diameter)}.");
+            }
+        }
+
         List<CamOperationSpec> DrillThenMill(Contour c, double depth, (BankTool Drill, BankTool Mill, CamLevels Levels, PocketParams Params) pair, CamOperationSpec pocket)
         {
             double size = HoleSize(c);
@@ -607,6 +622,7 @@ public static class AssistPlanner
             CamTool tool = Use(m, () => MillTool(m), $"Fresa {NameOf(m)} Ø{N(m.Diameter!.Value)}: a maior do armário que desce dentro do furo de Ø{N(d.Diameter.Value)}. Critério só de geometria: não avalia material, balanço nem rigidez.");
             double peck = depth > 3 * d.Diameter.Value ? Math.Round(d.Diameter.Value, 1) : 0;
             anyThrough |= IsThrough(depth, input);
+            NoteLead($"Furo Ø{N(size)}", tool, p);
             return
             [
                 new CamOperationSpec(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depth, 5))
@@ -642,7 +658,7 @@ public static class AssistPlanner
                 {
                     CamTool tool = MillTool(t);
                     CamLevels levels = LevelsFor(depthPocket, tool);
-                    var p = new PocketParams(60, 0.1, Math.Min(2, tool.Radius));
+                    PocketParams p = LeadIn(c, islands, tool);
                     OperationResult r = islands.Count > 0 ? CamOperations.PocketWithIslands(c, islands, tool, levels, p) : CamOperations.Pocket(c, tool, levels, p);
                     if (r.Ok)
                     {
@@ -660,6 +676,7 @@ public static class AssistPlanner
                 if (mill is { } m)
                 {
                     chosen.Add(baseSpec with { Tool = Use(m.Tool, () => m.Cut, MillNote(m.Tool, limit)), Levels = m.Levels, PocketParams = m.Params });
+                    NoteLead(IsCircle(c) ? $"Furo Ø{N(HoleSize(c))}" : $"Bolsão {pocketNo}", m.Cut, m.Params);
                 }
             }
 
