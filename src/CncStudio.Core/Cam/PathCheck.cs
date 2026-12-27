@@ -63,6 +63,7 @@ public static partial class PathCheck
             : "falta " + string.Join("; ", unknown.Select(r => r.Missing!.Split(": ")).GroupBy(m => m[1]).Select(g => $"{g.Key} ({Range([.. g.Select(m => m[0]).Distinct()])})"));
         string? why = blind.Length == 0 ? data
             : $"{(data is null ? "" : data + "; ")}sem material simulado na op. {string.Join(", ", blind)}";
+        why ??= results.Any(r => r.State == CamHolderState.NoState) ? "complete o trabalho" : null;
         return new PathAnswer(PathQuestion.Holder) { Findings = hit, Unchecked = why is null ? null : "Porta não conferido: " + why, ToolData = data is not null };
     }
 
@@ -94,8 +95,15 @@ public static partial class PathCheck
             }
         }
 
-        IReadOnlyList<int>? lines = build.Program.Length == 0 ? null : CamJobValidation.RapidsInStock(build.Program, job.Dialect);
-        return new PathReport([Rapid(timeline?.States, lines), Holder(holder, build.Ok), .. NotYet(job)]);
+        if (build.Program.Length == 0)
+        {
+            return new PathReport([Rapid(timeline?.States, null), Holder(holder, build.Ok), .. NotYet(job)]);
+        }
+
+        CamHandoff handoff = CamHandoff.Create(job, build.Program, machine, bank);
+        PathProgram program = PathProgram.Read(job, build, handoff);
+        IReadOnlyList<int>? lines = CamJobValidation.RapidsInStock(build.Program, job.Dialect);
+        return new PathReport([Rapid(timeline?.States, lines, program.OperationOf), Cut(job, program, handoff, part, cancel), Holder(holder, build.Ok), .. NotYet(job)]);
     }
 
     /// <summary>Fixação e giro da peça: a primeira versão diz que não confere, com o motivo.</summary>
