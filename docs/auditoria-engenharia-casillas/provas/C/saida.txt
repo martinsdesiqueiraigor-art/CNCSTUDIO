@@ -1,0 +1,180 @@
+== A: zero na base, topo digitado = altura (26) x topo digitado = 0
+  leitura ok=True esp=26 contornos=4 notas: Lido do STEP: peça 100 × 100 mm, espessura 26 mm, topo em Z0. Profundidades das faces do modelo.
+  op Degrau | F9 D50 topo 0 fundo -16 passe 12
+  op Furo Ø24: broca Ø22 | F10 D22 topo 0 fundo -26 passe 5
+  op Furo Ø24: interpolar | F1 D16 topo 0 fundo -26 passe 16
+  op Contorno da peça | F1 D16 topo 0 fundo -26 passe 16
+  fora: 
+  notas: Fresa F9 Topo 50 Ø50: a maior do armário que faz o degrau. Critério só de geometria: não avalia material, potência nem rigidez. | F9 Topo 50 corta 12 mm e o degrau tem 16 mm: desce em passes. Confira se o corpo da ferramenta não encosta na parede; o CAM também avisa. | O degrau vai até o fim do bruto: defina o bruto no Trabalho para o CAM gerar. | Furo Ø24: F10 Broca 22 Ø22 abre o furo (a maior do armário que deixa material na parede) e a fresa termina no diâmetro. | Fresa F1 Topo 16 Ø16: a maior do armário que desce dentro do furo de Ø22. Critério só de geometria: não avalia material, balanço nem rigidez. | Avanço de F1 Topo 16: 0,128 mm por dente, no lugar dos 0,2 do material. O Assist limita a 0,8% do Ø. Confira no catálogo da ferramenta. | Peça de 100 × 100 mm, espessura 26 mm, topo em Z0. | Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacr
+  revisao ok=True 
+  [topo 26, Z0 na base] Ok=False erros=Operação 1: Borda aberta precisa de bruto bloco, cilindro ou tubo.
+   avisos: 
+   rapidos: 
+  revisao ok=True 
+  [topo 0, Z0 na base] Ok=True erros=
+   avisos: Rampa em zigue-zague nos passes curtos: reduza o passe em Z se preferir descer mais suave. | Bolsão com ilhas: confira na simulação antes de cortar. | Furação passante: a ponta passa 7,609 mm abaixo do fundo (ponta 6,61 + saída 1). Conferir a mesa e o calço por baixo. | Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   rapidos: 
+   Z min -7.609 Z max 76
+== B: morsa x degrau aberto (degrau ate -16; pega 14 => topo do mordente -12)
+  pega 14 falta: 
+   ok: Abertura: o bruto de 104 mm cabe (máxima 125 mm).
+   ok: Pega: 14 mm. O topo do mordente fica em Z-12.
+   ok: Nenhuma operação do plano entra no mordente.
+  pega 8 falta: 
+   ok: Abertura: o bruto de 104 mm cabe (máxima 125 mm).
+   ok: Pega: 8 mm. O topo do mordente fica em Z-18.
+   ok: Nenhuma operação do plano entra no mordente.
+  degrau: 522 movimentos abaixo de Z-12; centro da fresa Y max 53, borda 78 (mordente comeca em Y 52), Z min -16
+== C: furo cego que abre por BAIXO (D10, Z0..12, peca de 20)
+  leitura ok=True esp=20 contornos=2 notas: 1 face(s) voltada(s) para baixo ficaram de fora: a fresa só chega por cima (3 eixos). | Lido do STEP: peça 60 × 60 mm, espessura 20 mm, topo em Z0. Profundidades das faces do modelo.
+  op Furo Ø10 | F2 D10 topo 0 fundo -20 passe 5
+  op Contorno da peça | F1 D16 topo 0 fundo -20 passe 16
+  fora: 
+  notas: Broca para furo Ø10: F2 Broca 10 Ø10 (mesmo diâmetro). Critério: broca do armário com Ø a menos de 0,05 mm do furo. F2 não tem rotação nem avanço no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca. | Fresa F1 Topo 16 Ø16: a menor do armário para o contorno (não há até Ø12 que alcance o fundo). Critério só de geometria: não avalia material, balanço nem rigidez. | Avanço de F1 Topo 16: 0,128 mm por dente, no lugar dos 0,2 do material. O Assist limita a 0,8% do Ø. Confira no catálogo da ferramenta. | Peça de 60 × 60 mm, espessura 20 mm, topo em Z0. | Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício. | Furo passante: a ponta da broca desce além do fundo, para o Ø cheio sair do outro lado. Digite a saída na revisão e confira a mesa e o calço por baixo. | Contorno da peça por último, sem pontes: a 
+  revisao ok=True 
+  [C Assist] Ok=True erros=
+   avisos: Furação passante: a ponta passa 4,004 mm abaixo do fundo (ponta 3 + saída 1). Conferir a mesa e o calço por baixo.
+   rapidos: 
+   Z min -24.004 Z max 50
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (BRUTO 64 X 64 X 20 EM X-32 Y-32 Z-20)
+     (FERRAMENTA T1 BROCA D10 ANG118 CORTE80 F2)
+     G54
+     (Furo Ø10)
+     G91 G28 Z0
+     G90
+     T1 M6 (Broca 10)
+     S9549 M3
+     G0 X0. Y0.
+     G43 H1 Z50.
+     M8
+     G98 G81 X0. Y0. Z-24.004 R2. F955.
+     G80
+     M9
+     M5
+     G91 G28 Z0
+     G90
+     M30
+     %
+     
+  CAM grupo D10 faces 1: HoleGroup { Diameter = 10, TopZ = -8, BottomZ = -20, Through = True, Faces = System.Collections.Generic.List`1[CncStudio.Core.Cam3D.MeshFace], Depth = 12, Deep = False }
+  CAM Furacao: topo -8 aprox -6 seguro 42 fundo -20
+== D: furo cego D24 x 10 em disco de 20, broca D22 + fresa D16
+  leitura ok=True esp=20 contornos=2 notas: Lido do STEP: peça 80 × 80 mm, espessura 20 mm, topo em Z0. Profundidades das faces do modelo.
+  op Furo Ø24: broca Ø22 | F10 D22 topo 0 fundo -10 passe 5
+  op Furo Ø24: interpolar | F1 D16 topo 0 fundo -10 passe 10
+  op Contorno da peça | F1 D16 topo 0 fundo -20 passe 16
+  fora: 
+  notas: Furo Ø24: F10 Broca 22 Ø22 abre o furo (a maior do armário que deixa material na parede) e a fresa termina no diâmetro. | Fresa F1 Topo 16 Ø16: a maior do armário que desce dentro do furo de Ø22. Critério só de geometria: não avalia material, balanço nem rigidez. | Avanço de F1 Topo 16: 0,128 mm por dente, no lugar dos 0,2 do material. O Assist limita a 0,8% do Ø. Confira no catálogo da ferramenta. | Peça de 80 × 80 mm, espessura 20 mm, topo em Z0. | Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de sacrifício. | Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar. | Dados de corte de "Aluminio" ainda são rascunho: confira no catálogo da ferramenta.
+  campo 0 Furo Ø24: broca Ø22 10
+  campo 1 Furo Ø24: interpolar 10
+  campo 2 Contorno da peça 20
+  broca 10: revisao ok=True  | Limite de rotação do fuso não informado no perfil da máquina: rotação NÃO VERIFICADA. Informe a rotação máxima em CAM › Máquina.|Alturas Z informadas pelo usuário (seguro 50, aproximação 2, topo da peça 0). Estar acima da peça não garante estar livre de morsa, grampos ou castanhas: não verificado.|Fixação do Trabalho fresa: não definida. Defina no item "Fixação" do Trabalho fresa antes de cortar; o Assist não verifica fixação nem colisão.|"Contorno da peça" ficou fora do plano: faça o contorno depois, com a fixação definida por você.
+  [D broca 10] Ok=True erros=
+   avisos: Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   rapidos: 
+   Z min -20 Z max 50
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (BRUTO 84 X 84 X 20 EM X-42 Y-42 Z-20)
+     (FERRAMENTA T1 BROCA D22 ANG118 CORTE80 F10)
+     (FERRAMENTA T2 TOPO D16 CORTE45 F1)
+     G54
+     (Furo Ø24: broca Ø22)
+     G91 G28 Z0
+     G90
+     T1 M6 (Broca 22)
+     S4341 M3
+     G0 X0. Y0.
+     G43 H1 Z50.
+     M8
+     G98 G81 X0. Y0. Z-10. R2. F434.
+     G80
+     (Furo Ø24: interpolar)
+     M9
+     M5
+     G91 G28 Z0
+     G90
+     T2 M6 (Topo 16)
+     S5968 M3
+     G0 X-3.9 Y0.
+     G43 H2 Z50.
+     M8
+     X0.
+     Z2.
+     G1 Z0. F917.
+     Z-10.
+     X-3.9 F2292.
+     G3 X3.9 Y0. I3.9 J0.
+     G3 X-3.9 Y0. I-3.9 J0.
+     G1 X-1.5
+     G3 X1.5 Y0. I1.5 J0.
+     G3 X-1.5 Y0. I-1.5 J0.
+     G0 Z2.
+     X-2. Y2.
+  broca 3: revisao ok=True  | Limite de rotação do fuso não informado no perfil da máquina: rotação NÃO VERIFICADA. Informe a rotação máxima em CAM › Máquina.|Alturas Z informadas pelo usuário (seguro 50, aproximação 2, topo da peça 0). Estar acima da peça não garante estar livre de morsa, grampos ou castanhas: não verificado.|Fixação do Trabalho fresa: não definida. Defina no item "Fixação" do Trabalho fresa antes de cortar; o Assist não verifica fixação nem colisão.|"Contorno da peça" ficou fora do plano: faça o contorno depois, com a fixação definida por você.
+  [D broca 3] Ok=True erros=
+   avisos: Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   rapidos: 
+   Z min -20 Z max 50
+     %
+     O0001 (P)
+     (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+     G21 G17 G40 G49 G80 G90 G94
+     (BRUTO 84 X 84 X 20 EM X-42 Y-42 Z-20)
+     (FERRAMENTA T1 BROCA D22 ANG118 CORTE80 F10)
+     (FERRAMENTA T2 TOPO D16 CORTE45 F1)
+     G54
+     (Furo Ø24: broca Ø22)
+     G91 G28 Z0
+     G90
+     T1 M6 (Broca 22)
+     S4341 M3
+     G0 X0. Y0.
+     G43 H1 Z50.
+     M8
+     G98 G81 X0. Y0. Z-3. R2. F434.
+     G80
+     (Furo Ø24: interpolar)
+     M9
+     M5
+     G91 G28 Z0
+     G90
+     T2 M6 (Topo 16)
+     S5968 M3
+     G0 X-3.9 Y0.
+     G43 H2 Z50.
+     M8
+     X0.
+     Z2.
+     G1 Z0. F917.
+     Z-10.
+     X-3.9 F2292.
+     G3 X3.9 Y0. I3.9 J0.
+     G3 X-3.9 Y0. I-3.9 J0.
+     G1 X-1.5
+     G3 X1.5 Y0. I1.5 J0.
+     G3 X-1.5 Y0. I-1.5 J0.
+     G0 Z2.
+     X-2. Y2.
+== E: bruto 3 mm mais alto que a peca, revisao com topo 0 e aproximacao 2
+  [E topo +3] Ok=True erros=
+   avisos: Rampa em zigue-zague nos passes curtos: reduza o passe em Z se preferir descer mais suave. | Bolsão com ilhas: confira na simulação antes de cortar. | Furação passante: a ponta passa 7,609 mm abaixo do fundo (ponta 6,61 + saída 1). Conferir a mesa e o calço por baixo. | Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   rapidos: Operação 1: 3 rápidos (G0) entram no material que as operações anteriores ainda não tiraram (ex.: X46.697 Y-6.148 Z2). Colisão provável: confira a ordem das operações ou as alturas (verificação, nunca garantia).
+   Z min -33.609 Z max 50
+== F: rebaixo concentrico D16 x 5 sobre furo D8 passante
+  leitura ok=True esp=20 contornos=3 notas: Lido do STEP: peça 60 × 60 mm, espessura 20 mm, topo em Z0. Profundidades das faces do modelo.
+  op Furo Ø8 | F2 D8 topo 0 fundo -20 passe 5
+  op Furo Ø16 | F3 D16 topo 0 fundo -5 passe 5
+  op Contorno da peça | F1 D6 topo 0 fundo -20 passe 6
+  fora: 
+  notas: Broca para furo Ø8: F2 Broca 8 Ø8 (mesmo diâmetro). Critério: broca do armário com Ø a menos de 0,05 mm do furo. F2 não tem rotação nem avanço no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca. | Broca para furo Ø16: F3 Broca 16 Ø16 (mesmo diâmetro). Critério: broca do armário com Ø a menos de 0,05 mm do furo. F3 não tem rotação nem avanço no armário: calculado pelo material com a conta da fresa. Confira no catálogo da broca. | Fresa F1 Topo 6 Ø6: a maior do armário que cabe na região (limite Ø12). Critério só de geometria: não avalia material, balanço nem rigidez. | Avanço de F1 Topo 6: 0,048 mm por dente, no lugar dos 0,2 do material. O Assist limita a 0,8% do Ø. Confira no catálogo da ferramenta. | Peça de 60 × 60 mm, espessura 20 mm, topo em Z0. | Profundidades de furos e bolsões lidas do modelo STEP (o contorno vai até a espessura). Confira no Trabalho. Para passar do fundo, use calço ou mesa de 
+  CAM grupos 0; Furo com degrau (Ø16 e Ø8): fica para bolsão ou contorno. | Furo com degrau (Ø8 e Ø16): fica para bolsão ou contorno.
+== G: mesmo T, dois diametros, digitados a mao (sem F)
+  Ok=True  avisos T1 aparece com diâmetros diferentes (Ø10 e Ø6): use um número de ferramenta para cada uma.|Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.|Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+  pacote: T1 D10, T1 D6 ; O do Code: T1=D10

@@ -1,0 +1,109 @@
+./rev/a3/Program.cs(58,39): warning CS0219: The variable 'first' is assigned but its value is never used [./rev/a3/p.csproj]
+
+===== P1b DXF comum: retangulo de cantos redondos, girado, coordenadas com 4 e 6 casas
+casas 3 giro 0 Outside: voltas inteiras = 0 
+casas 3 giro 0 Inside: voltas inteiras = 0 
+casas 3 giro 30: nao fechou: 1 cadeia(s) aberta(s): as pontas não se encontram (confira o desenho no CAD).
+casas 3 giro 17: nao fechou: 1 cadeia(s) aberta(s): as pontas não se encontram (confira o desenho no CAD).
+casas 4 giro 0 Outside: voltas inteiras = 0 
+casas 4 giro 0 Inside: voltas inteiras = 0 
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+casas 4 giro 30 Inside: voltas inteiras = 4 G2 X-14.785 Y40.308 I-2.5 J4.33 ; G2 X0.655 Y8.865 I-4.33 J-2.5
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+casas 6 giro 0 Outside: voltas inteiras = 0 
+casas 6 giro 0 Inside: voltas inteiras = 0 
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+casas 6 giro 30 Inside: voltas inteiras = 3 G2 X44.971 Y74.808 I-2.5 J4.33 ; G2 X-15.645 Y37.098 I-4.33 J-2.5
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+
+===== P4 giro com quina da barra acima do Z seguro
+AVISO Eixo A termina em 90° e volta a 0° no fim. NÃO VERIFICADO EM MÁQUINA: no fim do programa o eixo rotativo volta a 0° depois de Z subir à referência. Confira que a peça e a fixação giram livres e rode primeiro no ar.
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+AVISO Face girada a 0° no eixo A: confira o sentido do giro e rode primeiro no ar.
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+AVISO Face girada a 90° no eixo A: confira o sentido do giro e rode primeiro no ar.
+  3: (GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+  13: G43 H1 Z60.
+  15: A0.
+  16: Z55.
+  17: Z52.
+  18: G1 Z50. F200.
+  47: G0 Z52.
+  48: Z55.
+  49: Z60.
+  52: A90.
+  53: Z55.
+  54: Z52.
+  55: G1 Z50. F200.
+  84: G0 Z52.
+  85: Z55.
+  86: Z60.
+  91: (EIXO A A ZERO - NAO VERIFICADO EM MAQUINA)
+  92: G0 A0.
+quina de barra 100x100 = raio 70.7 do eixo
+
+===== P5 mesma ferramenta, Z seguro diferente e face plana apos girada
+G3 X-8. Y13. I-3. J0.
+G0 Z2.
+Z5.
+(ALTO)
+X92. Y7. Z40.
+Z32.
+G1 Z25. F200.
+G3 X95. Y10. I0. J3. F600.
+G3 X-8. Y13. I-3. J0.
+G0 Z2.
+Z5.
+(FURO ALTO)
+G0 X110. Y10.
+G43 H1 Z40.
+M8
+G98 G81 X110. Y10. Z20. R32. F200.
+
+===== P8 pre-furo menor e mais raso que a fresa
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+(FERRAMENTA T1 D10)
+(FERRAMENTA T2 D3)
+G54
+(Furação)
+G91 G28 Z0
+G90
+T2 M6 (BROCA D3)
+S2000 M3
+G0 X30. Y20.
+
+===== P9 DXF: circulo espelhado (extrusao 0,0,-1)
+centro lido X-30 (certo no DXF: X30); avisos: O DXF não informa a unidade: as medidas foram lidas como milímetros (confira o tamanho).
+
+===== P10 desbaste 3D em linhas numa cavidade fechada
+Desbaste por níveis com fresa esférica D10: sobra de 0.3 mm nas paredes e 0.3 mm no fundo para o acabamento. / Bruto = prisma do tamanho do modelo em XY, do topo ao fundo; material fora dele não é visto. / O modelo tem malha aberta: confira o percurso na simulação. / 3 níveis de corte, passo em Z até 5 mm. / A descida de cada trecho é vertical sobre material já retirado nos níveis acima; mantenha o avanço de descida baixo.
+descidas verticais em avanco: 9: X44.5 Y15 Z2->-5; X15.5 Y20 Z2->-5; X44.5 Y25 Z2->-5
+
+===== P7 torno: duas operacoes G96 no mesmo T com Vc diferente
+AVISO Sem compensação do raio da ponta: cone e arco saem fora da medida no valor do raio.
+Fanuc pedido: Vc 250/3000 rpm e depois Vc 90/1200 rpm. Blocos de rotacao: G50 S3000 | G96 S250 M3
+AVISO Sem compensação do raio da ponta: cone e arco saem fora da medida no valor do raio.
+Siemens pedido: Vc 250/3000 rpm e depois Vc 90/1200 rpm. Blocos de rotacao: G96 S250 M3 LIMS=3000
+
+===== P6 operacao plana primeiro com eixo rotativo no programa
+AVISO Eixo A termina em 90° e volta a 0° no fim. NÃO VERIFICADO EM MÁQUINA: no fim do programa o eixo rotativo volta a 0° depois de Z subir à referência. Confira que a peça e a fixação giram livres e rode primeiro no ar.
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+AVISO Face girada a 90° no eixo A: confira o sentido do giro e rode primeiro no ar.
+%
+O0001 (P)
+(GERADO PELO CASILLAS CAM - SIMULE ANTES DE RODAR NA MAQUINA)
+G21 G17 G40 G49 G80 G90 G94
+(FERRAMENTA T1 D10)
+G54
+(Bolsão)
+G91 G28 Z0
+G90
+T1 M6 (TOPO D10)
+S3000 M3
+G0 X40. Y-15.
+G43 H1 Z30.
+M8
+linhas com A: (Bolsão [A90]) | A90. | G0 A0.

@@ -1,0 +1,70 @@
+using CncStudio.Core; using CncStudio.Core.Cam; using CncStudio.Core.Cam3D; using CncStudio.Core.Geometry; using CncStudio.Core.Dialects; using CncStudio.Core.Trajectory;
+using System.Globalization;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var T = new CamTool(1, 10, 3000, 600, 200, "TOPO D10");
+Contour Poly(params (double x,double y)[] p) => new Contour(Enumerable.Range(0,p.Length).Select(i=>Segment2.Line(new Point2(p[i].x,p[i].y), new Point2(p[(i+1)%p.Length].x,p[(i+1)%p.Length].y))).ToList());
+CamJob Job(){ var j=new CamJob{Name="P",ProgramNumber=1,WorkOffset=54,Zero=JobZero.Legacy}; return j; }
+void H(string s)=>Console.WriteLine("\n===== "+s);
+void Show(JobBuild b){ foreach(var e in b.Errors) Console.WriteLine("ERRO "+e); foreach(var w in b.Warnings) Console.WriteLine("AVISO "+w); }
+
+TriangleMesh Boxes(params (double x0,double y0,double z0,double x1,double y1,double z1)[] bs){ var l=new List<(Point3,Point3,Point3)>(); foreach(var q in bs){ Point3 P(int i)=>new((i&1)==0?q.x0:q.x1,(i&2)==0?q.y0:q.y1,(i&4)==0?q.z0:q.z1); int[][] f=[[0,2,3],[0,3,1],[4,5,7],[4,7,6],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[0,4,6],[0,6,2],[1,3,7],[1,7,5]]; foreach(var t in f) l.Add((P(t[0]),P(t[1]),P(t[2])));} return new TriangleMesh(l);}
+H("P1b DXF comum: retangulo de cantos redondos, girado, coordenadas com 4 e 6 casas");
+foreach(int dec in new[]{3,4,6}) foreach(double rot in new[]{0.0,30.0,17.0}){
+ string N(double v)=>Math.Round(v,dec).ToString("0.########");
+ double a=rot*Math.PI/180; (double X,double Y) R(double x,double y)=>(x*Math.Cos(a)-y*Math.Sin(a),x*Math.Sin(a)+y*Math.Cos(a));
+ var sb=new System.Text.StringBuilder("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+ void L(double x0,double y0,double x1,double y1){var p=R(x0,y0);var q=R(x1,y1); sb.Append($"0\nLINE\n8\n0\n10\n{N(p.X)}\n20\n{N(p.Y)}\n11\n{N(q.X)}\n21\n{N(q.Y)}\n");}
+ void A(double cx,double cy,double r,double s0,double s1){var p=R(cx,cy); sb.Append($"0\nARC\n8\n0\n10\n{N(p.X)}\n20\n{N(p.Y)}\n40\n{N(r)}\n50\n{N((s0+rot)%360)}\n51\n{N((s1+rot)%360)}\n");}
+ double W=83.7,HH=47.3,r=7.35;
+ L(r,0,W-r,0);A(W-r,r,r,270,360);L(W,r,W,HH-r);A(W-r,HH-r,r,0,90);L(W-r,HH,r,HH);A(r,HH-r,r,90,180);L(0,HH-r,0,r);A(r,r,r,180,270);
+ sb.Append("0\nENDSEC\n0\nEOF\n");
+ var dx=DxfImporter.ParseInMillimeters(sb.ToString());
+ if(dx.Contours.Count==0){Console.WriteLine($"casas {dec} giro {rot}: nao fechou: {string.Join(";",dx.Warnings)}");continue;}
+ foreach(var side in new[]{ContourSide.Outside,ContourSide.Inside}){
+ var j=Job(); j.Contours.Add(dx.Contours[0]);
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Contour,T,new CamLevels(20,2,0,-5,5)){ContourIndex=0,ContourParams=new ContourParams(side)});
+ var b=CamJobBuilder.Build(j,null); if(b.Program.Length==0){Show(b);continue;}
+ var an=ProgramAnalyzer.Analyze(b.Program,Dialect.Fanuc); var full=an.ToolPath.Moves.Where(m=>m.IsArc&&Math.Abs(m.Sweep)>6.2).ToList();
+ var ls=b.Program.Split('\n'); Console.WriteLine($"casas {dec} giro {rot} {side}: voltas inteiras = {full.Count} "+string.Join(" ; ",full.Take(2).Select(m=>ls[m.LineNumber-1])));
+ if(dec==4&&rot==30&&side==ContourSide.Outside) File.WriteAllText("./probe-A/p1b.nc",b.Program);
+ }}
+H("P4 giro com quina da barra acima do Z seguro");
+{ var m=MachineProfile.FourAxisTableA(); var j=Job(); j.Contours.Add(Poly((20,-20),(60,-20),(60,20),(20,20)));
+ foreach(int k in new[]{0,1}) j.Operations.Add(new CamOperationSpec(JobOpKind.Pocket,T,new CamLevels(5,2,0,-5,5)){ContourIndex=0,PocketParams=new PocketParams(),Face=new RotaryFaceSpec("A",90*k,50),Label="FACE "+90*k});
+ var b=CamJobBuilder.Build(j,m); Show(b); foreach(var l in b.Program.Split('\n').Select((x,i)=>(x,i)).Where(t=>t.x.Contains(" A")||t.x.StartsWith("A")||t.x.Contains("Z6")||t.x.Contains("Z5"))) Console.WriteLine($"  {l.i+1}: {l.x}"); Console.WriteLine("quina de barra 100x100 = raio "+(50*Math.Sqrt(2)).ToString("0.0")+" do eixo"); 
+}
+H("P5 mesma ferramenta, Z seguro diferente e face plana apos girada");
+{ var j=Job(); j.Contours.Add(Poly((0,0),(20,0),(20,20),(0,20))); j.Contours.Add(Poly((100,0),(120,0),(120,20),(100,20)));
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Contour,T,new CamLevels(5,2,0,-5,5)){ContourIndex=0,ContourParams=new ContourParams(ContourSide.Outside)});
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Contour,T,new CamLevels(40,32,30,20,5)){ContourIndex=1,ContourParams=new ContourParams(ContourSide.Outside),Label="ALTO"});
+ var b=CamJobBuilder.Build(j,null); Show(b); var ls=b.Program.Split('\n').ToList(); int i=ls.FindIndex(x=>x.Contains("ALTO")); Console.WriteLine(string.Join("\n",ls.Skip(i-3).Take(8)));
+}
+{ var j=Job(); j.Contours.Add(Poly((0,0),(20,0),(20,20),(0,20))); j.Contours.Add(Contour.Circle(new Point2(110,10),4));
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Contour,T,new CamLevels(5,2,0,-5,5)){ContourIndex=0,ContourParams=new ContourParams(ContourSide.Outside)});
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Drilling,T,new CamLevels(40,32,30,20,5)){ContourIndex=1,Drill=new DrillSpec(DrillCycleKind.Drill,0,0),Label="FURO ALTO"});
+ var b=CamJobBuilder.Build(j,null); Show(b); var ls=b.Program.Split('\n').ToList(); int i=ls.FindIndex(x=>x.Contains("FURO ALTO")); Console.WriteLine(string.Join("\n",ls.Skip(i-3).Take(8)));
+}
+H("P8 pre-furo menor e mais raso que a fresa");
+{ var j=Job(); j.Contours.Add(Poly((0,0),(60,0),(60,40),(0,40))); j.Contours.Add(Contour.Circle(new Point2(30,20),1.5));
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Drilling,new CamTool(2,3,2000,200,100,"BROCA D3"),new CamLevels(20,2,0,-1,5)){ContourIndex=1,Drill=new DrillSpec(DrillCycleKind.Drill,0,0)});
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Pocket,T,new CamLevels(20,2,0,-10,10)){ContourIndex=0,PocketParams=new PocketParams{Entry=PocketEntry.PreDrill}});
+ var b=CamJobBuilder.Build(j,null); Show(b); var ls=b.Program.Split('\n').ToList(); int i=ls.FindIndex(x=>x.Contains("T1 M6")||x.Contains("T1")); Console.WriteLine(string.Join("\n",ls.Skip(i).Take(9)));
+}
+H("P9 DXF: circulo espelhado (extrusao 0,0,-1)");
+{ string t="0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n-30\n20\n10\n40\n4\n210\n0\n220\n0\n230\n-1\n0\nENDSEC\n0\nEOF\n"; var d=DxfImporter.Parse(t); var c=d.Contours[0].Segments[0].Center; Console.WriteLine($"centro lido X{c.X} (certo no DXF: X30); avisos: {string.Join(" | ",d.Warnings)}"); }
+H("P10 desbaste 3D em linhas numa cavidade fechada");
+{ var m=Boxes((0,0,-30,60,40,-20),(0,0,-20,60,8,0),(0,32,-20,60,40,0),(0,8,-20,10,32,0),(50,8,-20,60,32,0));
+ var r=SurfaceRoughing.ByLevels(m,T,new CamLevels(20,2,0,-20,5),new RoughParams(5,0.3,0.3)); Console.WriteLine(r.Ok?string.Join(" / ",r.Operation!.Warnings):r.Error);
+ if(r.Ok){ToolMove p=default; int n=0,first=0; var hs=new List<string>(); foreach(var mv in r.Operation!.Moves){ if(mv.Kind==MoveKind.Feed&&Math.Abs(mv.X-p.X)<1e-9&&Math.Abs(mv.Y-p.Y)<1e-9&&mv.Z<p.Z-1){n++; if(hs.Count<3)hs.Add($"X{mv.X:0.#} Y{mv.Y:0.#} Z{p.Z:0.#}->{mv.Z:0.#}");} p=mv;} Console.WriteLine($"descidas verticais em avanco: {n}: {string.Join("; ",hs)}");}
+}
+H("P7 torno: duas operacoes G96 no mesmo T com Vc diferente");
+{ Point2[] pts=[new(0,8),new(-2,10),new(-25,10),new(-25,14),new(-45,14)];
+ var j=new LatheJob{Name="V",Profile=LatheProfile.From(Enumerable.Range(1,pts.Length-1).Select(i=>Segment2.Line(pts[i-1],pts[i])).ToList(),out _)!};
+ var f=LatheJobInfo.NewOperation(LatheOpKind.Facing,false,new LatheTool(1,"CNMG",250,3000,0)); var t2=LatheJobInfo.NewOperation(LatheOpKind.Turning,false,new LatheTool(1,"CNMG",90,1200,0));
+ j.Operations.Add(f); j.Operations.Add(t2); foreach(var d in new[]{CamDialect.Fanuc,CamDialect.Siemens}){ j.Dialect=d; var b=LatheJobBuilder.Build(j); foreach(var e in b.Errors)Console.WriteLine("ERRO "+e); foreach(var w in b.Warnings)Console.WriteLine("AVISO "+w); Console.WriteLine($"{d} pedido: Vc 250/3000 rpm e depois Vc 90/1200 rpm. Blocos de rotacao: "+string.Join(" | ",b.Program.Split('\n').Where(x=>x.StartsWith("G50")||x.StartsWith("G96")||x.StartsWith("G97"))));}
+}
+H("P6 operacao plana primeiro com eixo rotativo no programa");
+{ var m=MachineProfile.FourAxisTableA(); var j=Job(); j.Contours.Add(Poly((20,-20),(60,-20),(60,20),(20,20)));
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Pocket,T,new CamLevels(30,2,0,-5,5)){ContourIndex=0,PocketParams=new PocketParams()});
+ j.Operations.Add(new CamOperationSpec(JobOpKind.Pocket,T,new CamLevels(30,2,0,-5,5)){ContourIndex=0,PocketParams=new PocketParams(),Face=new RotaryFaceSpec("A",90,50)});
+ var b=CamJobBuilder.Build(j,m); Show(b); Console.WriteLine(string.Join("\n",b.Program.Split('\n').Take(14))); Console.WriteLine("linhas com A: "+string.Join(" | ",b.Program.Split('\n').Where(x=>System.Text.RegularExpressions.Regex.IsMatch(x,@"\bA-?\d")))); }

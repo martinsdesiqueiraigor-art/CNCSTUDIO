@@ -1,0 +1,72 @@
+./rev/a0/Program.cs(10,14): warning CS8321: The local function 'Boxes' is declared but never used [./rev/a0/p.csproj]
+
+===== P1b DXF comum: retangulo de cantos redondos, girado, coordenadas com 4 e 6 casas
+casas 4 giro 0 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 4 giro 0 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 4 giro 0 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+casas 4 giro 30 Inside Contour: invasao da parede 10 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 4 G2 X-14.785 Y40.308 I-2.5 J4.33
+casas 4 giro 30 Inside Pocket: invasao da parede 10.3 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 12 G2 X-14.635 Y40.048 I-2.65 J4.59
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O bolsão não comporta a ferramenta: O deslocamento não cabe neste contorno.
+casas 6 giro 0 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 6 giro 0 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 6 giro 0 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+casas 6 giro 30 Inside Contour: invasao da parede 10 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 3 G2 X44.971 Y74.808 I-2.5 J4.33
+casas 6 giro 30 Inside Pocket: invasao da parede 10.3 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 9 G2 X45.121 Y74.548 I-2.65 J4.59
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O deslocamento não cabe neste contorno.
+ERRO Operação 1: O bolsão não comporta a ferramenta: O deslocamento não cabe neste contorno.
+casas 8 giro 0 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 8 giro 0 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 8 giro 0 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 8 giro 30 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 8 giro 30 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 8 giro 30 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 8 giro 17 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 8 giro 17 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 8 giro 17 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 12 giro 0 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 12 giro 0 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 12 giro 0 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 12 giro 30 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 12 giro 30 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 12 giro 30 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 12 giro 17 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 12 giro 17 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 12 giro 17 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 15 giro 0 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 15 giro 0 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 15 giro 0 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 15 giro 30 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 15 giro 30 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 15 giro 30 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+casas 15 giro 17 Outside Contour: invasao da parede 0 mm; avisos []; voltas inteiras = 0 
+casas 15 giro 17 Inside Contour: invasao da parede 0 mm; avisos [Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.]; voltas inteiras = 0 
+casas 15 giro 17 Inside Pocket: invasao da parede 0 mm; avisos [Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.]; voltas inteiras = 0 
+
+===== P8 detalhe
+T1 M6 (TOPO D10)
+S3000 M3
+G0 X30. Y5.
+G43 H1 Z20.
+M8
+Y20.
+Z2.
+G1 Z0. F200.
+
+===== P11 torno: arco minusculo da compensacao da ponta
+queda 0.02 Fanuc: N102 G01 X20. Z-20.8 | N103 G03 X20. Z-20.801 I-0.8 K0. | N104 G01 X19.962 Z-40. | N105 G01 X28.4 Z-40. | N106 G03 X30. Z-40.8 I0. K-0.8 | N107 G01 X30. Z-61.6
+   voltas inteiras lidas: 0
+queda 0.02 Siemens: G01 X20 Z-20.8 | G03 X20 Z-20.801 I-0.8 K0 | G01 X19.962 Z-40 | G01 X28.4 Z-40 | G03 X30 Z-40.8 I0 K-0.8 | G01 X30 Z-61.6
+   voltas inteiras lidas: 0
+queda 0.002 Fanuc: N102 G01 X20. Z-20.8 | N103 G03 X20. Z-20.8 I-0.8 K0. | N104 G01 X19.996 Z-40. | N105 G01 X28.4 Z-40. | N106 G03 X30. Z-40.8 I0. K-0.8 | N107 G01 X30. Z-61.6
+   voltas inteiras lidas: 2
+queda 0.002 Siemens: G01 X20 Z-20.8 | G03 X20 Z-20.8 I-0.8 K0 | G01 X19.996 Z-40 | G01 X28.4 Z-40 | G03 X30 Z-40.8 I0 K-0.8 | G01 X30 Z-61.6
+   voltas inteiras lidas: 2
+queda 0.0005 Fanuc: N102 G01 X20. Z-20.8 | N103 G03 X20. Z-20.8 I-0.8 K0. | N104 G01 X19.999 Z-40. | N105 G01 X28.4 Z-40. | N106 G03 X30. Z-40.8 I0. K-0.8 | N107 G01 X30. Z-61.6
+   voltas inteiras lidas: 2
+queda 0.0005 Siemens: G01 X20 Z-20.8 | G03 X20 Z-20.8 I-0.8 K0 | G01 X19.999 Z-40 | G01 X28.4 Z-40 | G03 X30 Z-40.8 I0 K-0.8 | G01 X30 Z-61.6
+   voltas inteiras lidas: 2
