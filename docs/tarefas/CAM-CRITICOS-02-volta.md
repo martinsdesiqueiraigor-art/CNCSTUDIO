@@ -17,10 +17,10 @@ Corrige os defeitos 2, 3, 6 e 7 da auditoria (`docs/auditoria-engenharia-casilla
 **Escolhas de comportamento:** entrada que não cabe é recusada, e não diminuída em silêncio. Furo fechado por cima é recusado; não há opção de "furar assim mesmo".
 
 **Testes:**
-- Suíte do Core: 3654 aprovados, **2 reprovados**, 2 ignorados que já eram (peça T1). Teste mestre (8 G-codes) verde.
-- Os 2 reprovados são `CamRapidos02Tests.Contorno_nao_sobe_nem_desce_andando`, por dentro, com e sem compensação. O teste usa entrada de raio 6 num círculo Ø20 com fresa Ø10, que entra 1,08 e 1,32 mm na peça: é o defeito 2. **Não foi alterado: espera autorização do Igor.** A troca proposta é usar, só por dentro, o retângulo 80 × 60 que o teste já tem; conferida localmente, passa.
+- Suíte do Core: 3654 aprovados, 2 reprovados e 2 ignorados que já eram (peça T1). Teste mestre (8 G-codes) verde. Os 2 reprovados eram do teste abaixo; corrigido, rodei de novo só a classe dele e os testes novos, todos verdes.
+- Teste alterado, **com autorização do Igor (27/12, no cartão)**: `CamRapidos02Tests.Contorno_nao_sobe_nem_desce_andando`, só nos 2 casos por dentro. Usava entrada de raio 6 num círculo Ø20 com fresa Ø10, que entra 1,08 e 1,32 mm na peça (é o defeito 2); agora usa o retângulo 80 × 60 que o teste já tinha.
 - Novos: `CamCriticos02EntradaTests`, `CamCriticos02VarreduraTests` e `CamCriticos02FuroTests`. Rodados no `dev` sem a correção, os casos dos quatro defeitos reprovam.
-- Testes alterados: nenhum. Programas de referência regravados: `F1.nc` e `F1-unico.nc`, só no acabamento 3D da calota, onde a reta passava um pouco por baixo da peça.
+- Programas de referência regravados: `F1.nc` e `F1-unico.nc`, só no acabamento 3D da calota, onde a reta passava um pouco por baixo da peça.
 - App e Web compilam.
 
 **Limitações e pendências:**
