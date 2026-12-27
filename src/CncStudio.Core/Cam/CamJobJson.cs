@@ -517,7 +517,11 @@ public static class CamJobJson
                 // CAM-FURO-02: furo passante (ponta passa do fundo)
                 o["drill"]!["through"] = true;
                 o["drill"]!["exit"] = d.Exit;
-                o["drill"]!["tipAngle"] = d.TipAngle;
+            }
+
+            if (d.TipThrough || d.TipAngle > 0)
+            {
+                o["drill"]!["tipAngle"] = d.TipAngle; // CAM-DESCIDAS-01: o pré-furo confere o cone que a ponta deixa
             }
         }
 
@@ -997,7 +1001,12 @@ public static class CamJobJson
             spec = spec with { Drill = new DrillSpec(Enum<DrillCycleKind>(Str(d, "cycle"), "ciclo de furação"), Num(d, "peck"), Num(d, "dwell")) };
             if (d["through"] is not null && Bool(d, "through"))
             {
-                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit"), TipAngle = Num(d, "tipAngle") } };
+                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit") } };
+            }
+
+            if (spec.Drill!.TipThrough || d["tipAngle"] is not null)
+            {
+                spec = spec with { Drill = spec.Drill with { TipAngle = Num(d, "tipAngle") } };
             }
         }
 

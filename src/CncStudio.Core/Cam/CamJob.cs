@@ -440,7 +440,7 @@ public static class CamJobBuilder
         for (int i = 0; i < job.Operations.Count; i++)
         {
             CamOperationSpec s = job.Operations[i];
-            items.Add(s.Enabled ? new JobOpResult(i, false, BuildOne(job, s, machine)) : new JobOpResult(i, true, null));
+            items.Add(s.Enabled ? new JobOpResult(i, false, BuildOne(job, s, machine, i)) : new JobOpResult(i, true, null));
         }
 
         return items;
@@ -588,7 +588,8 @@ public static class CamJobBuilder
         return item.Error is { } e && (e.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) || e.StartsWith(CamSurface3D.RestUnavailable, StringComparison.Ordinal));
     }
 
-    internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine)
+    /// <param name="index">Posição da operação no trabalho: <paramref name="s"/> pode ser uma cópia ajustada. Null = a posição dela na lista.</param>
+    internal static OperationResult BuildOne(CamJob job, CamOperationSpec s, MachineProfile? machine, int? index = null)
     {
         if (CamJobInfo.MissingError(s) is { } missing)
         {
@@ -619,7 +620,7 @@ public static class CamJobBuilder
                 return new OperationResult(null, levelError);
             }
 
-            result = Plain(job, s);
+            result = Plain(job, s, index is { } known ? known : job.Operations.FindIndex(o => ReferenceEquals(o, s)) is >= 0 and var found ? found : job.Operations.Count);
         }
 
         if (!result.Ok)
@@ -678,7 +679,7 @@ public static class CamJobBuilder
     /// Bolsão do filtro automático (CAM-ILHAS-01): ilhas = os contornos da operação depois do de fora (só os que sobem; outros
     /// contornos do trabalho não entram). Borda aberta: o limite vira o corte do bruto na altura do fundo, aumentado do raio + folga.
     /// </summary>
-    private static OperationResult AutoPocket(CamJob job, CamOperationSpec s, Contour part, GeoSource geo)
+    private static OperationResult AutoPocket(CamJob job, CamOperationSpec s, Contour part, GeoSource geo, int index)
     {
         List<Contour> islands = [.. geo.Owned.Skip(1).Where(i => i >= 0 && i < job.Contours.Count).Select(i => job.Contours[i])];
         Contour boundary = part;
@@ -720,10 +721,9 @@ public static class CamJobBuilder
             }
         }
 
-        PocketParams pocket = s.PocketParams!.Entry == PocketEntry.PreDrill ? s.PocketParams with { PreDrillPoint = FirstPreDrill(job, s, boundary) } : s.PocketParams!;
-        return islands.Count > 0
+        return FromPreDrill(job, s, index, boundary, pocket => islands.Count > 0
             ? CamOperations.PocketWithIslands(boundary, islands, s.Tool, s.Levels, pocket)
-            : CamOperations.Pocket(boundary, s.Tool, s.Levels, pocket);
+            : CamOperations.Pocket(boundary, s.Tool, s.Levels, pocket));
     }
 
     /// <summary>
@@ -755,7 +755,7 @@ public static class CamJobBuilder
             : Contour.Rectangle(cx - half - grow, b.MinY - grow, (2 * half) + (2 * grow), b.SizeY + (2 * grow));
     }
 
-    private static OperationResult Plain(CamJob job, CamOperationSpec s)
+    private static OperationResult Plain(CamJob job, CamOperationSpec s, int index)
     {
         Contour? part = s.ContourIndex >= 0 && s.ContourIndex < job.Contours.Count ? job.Contours[s.ContourIndex] : null;
         switch (s.Kind)
@@ -765,13 +765,12 @@ public static class CamJobBuilder
             case JobOpKind.Pocket:
                 if (s.Geometry is { Loops: LoopFilter.Auto } auto)
                 {
-                    return AutoPocket(job, s, part!, auto);
+                    return AutoPocket(job, s, part!, auto, index);
                 }
 
-                PocketParams pocket = s.PocketParams!.Entry == PocketEntry.PreDrill ? s.PocketParams with { PreDrillPoint = FirstPreDrill(job, s, part!) } : s.PocketParams!;
-                return s.Islands
+                return FromPreDrill(job, s, index, part!, pocket => s.Islands
                     ? CamOperations.PocketWithIslands(part!, CamOperations.FindIslands(part!, job.Contours), s.Tool, s.Levels, pocket)
-                    : CamOperations.Pocket(part!, s.Tool, s.Levels, pocket);
+                    : CamOperations.Pocket(part!, s.Tool, s.Levels, pocket));
             case JobOpKind.Chamfer:
                 return CamOperations.Chamfer(part!, s.Tool, s.Levels, s.Chamfer!);
             case JobOpKind.Facing:
@@ -820,19 +819,52 @@ public static class CamJobBuilder
     }
 
     /// <summary>
-    /// Pré-furo: o primeiro furo (centro) de uma Furação ligada que vem antes do bolsão e cai por inteiro dentro dele. Null = nenhum.
+    /// Gera o bolsão com a entrada escolhida. CAM-DESCIDAS-01: no pré-furo, furo que não abre espaço para a fresa até o fundo é recusado com
+    /// o motivo. O adaptativo só é recusado se precisar mesmo do furo (ele pode entrar por fora, pelo que já está limpo ou em hélice).
     /// </summary>
-    private static Point2? FirstPreDrill(CamJob job, CamOperationSpec pocket, Contour boundary)
+    private static OperationResult FromPreDrill(CamJob job, CamOperationSpec s, int index, Contour boundary, Func<PocketParams, OperationResult> build)
+    {
+        PocketParams p = s.PocketParams!;
+        if (p.Entry != PocketEntry.PreDrill)
+        {
+            return build(p);
+        }
+
+        (Point2? point, string? problem) = FirstPreDrill(job, s, index, boundary);
+        if (point is not null || problem is null)
+        {
+            return build(p with { PreDrillPoint = point });
+        }
+
+        if (p.Strategy != PocketStrategy.Adaptive)
+        {
+            return new OperationResult(null, problem);
+        }
+
+        OperationResult r = build(p with { PreDrillPoint = null });
+        if (r.Error?.StartsWith("Pré-furo", StringComparison.Ordinal) == true)
+        {
+            return new OperationResult(null, problem);
+        }
+
+        return r.Operation is { } op && !p.Rest && p.AdaptiveStock is null
+            ? new OperationResult(op with { Warnings = [.. op.Warnings, problem + " A entrada saiu em hélice, com o Ø e o passo desta operação."] }, null)
+            : r;
+    }
+
+    /// <summary>
+    /// Pré-furo: o primeiro furo (centro) de uma Furação ligada que vem antes do bolsão, cai dentro dele e serve para esta fresa
+    /// (<see cref="PreDrillHole"/>). Sem nenhum que sirva, o motivo do primeiro que caiu dentro. Os dois null = nenhum furo ali.
+    /// </summary>
+    private static (Point2? Point, string? Problem) FirstPreDrill(CamJob job, CamOperationSpec pocket, int index, Contour boundary)
     {
         List<Point2> area = boundary.Sample();
-        foreach (CamOperationSpec s in job.Operations)
+        double bottom = pocket.Levels.BottomZ + (pocket.PocketParams!.Strategy == PocketStrategy.Adaptive ? pocket.PocketParams.FloorAllowance : 0);
+        string? firstProblem = null;
+        for (int k = 0; k < index; k++)
         {
-            if (ReferenceEquals(s, pocket))
-            {
-                break;
-            }
-
-            if (s.Kind != JobOpKind.Drilling || !s.Enabled)
+            CamOperationSpec s = job.Operations[k];
+            if (!PreDrillHole.Opens(s) || !s.Enabled)
             {
                 continue;
             }
@@ -842,14 +874,22 @@ public static class CamJobBuilder
                 : one is null ? job.Contours : [one];
             foreach (DrillHole h in CamOperations.HolesFromCircles(source))
             {
-                if (CamOperations.PointInside(area, h.Center))
+                if (!CamOperations.PointInside(area, h.Center))
                 {
-                    return h.Center;
+                    continue;
                 }
+
+                if (PreDrillHole.Problem(s, k + 1, pocket.Tool, bottom) is not { } problem)
+                {
+                    return (h.Center, null);
+                }
+
+                firstProblem ??= problem;
+                break; // os outros furos desta operação são iguais
             }
         }
 
-        return null;
+        return (null, firstProblem);
     }
 
     private static OperationResult Wrap(CamOperationSpec s, MachineProfile? machine)

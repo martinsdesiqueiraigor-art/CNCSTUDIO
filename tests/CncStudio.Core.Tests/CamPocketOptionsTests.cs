@@ -97,7 +97,7 @@ public class CamPocketOptionsTests
         job.Contours.Add(Box);
         job.Contours.Add(Contour.Circle(new Point2(40, 30), 3));
         var pocket = new CamOperationSpec(JobOpKind.Pocket, Tool, Levels) { ContourIndex = 0, PocketParams = new PocketParams(60, 0, 2) { Entry = PocketEntry.PreDrill } };
-        job.Operations.Add(new CamOperationSpec(JobOpKind.Drilling, new CamTool(2, 6, 4000, 400, 150), Levels) { ContourIndex = 1, Drill = new DrillSpec(DrillCycleKind.Drill) });
+        job.Operations.Add(new CamOperationSpec(JobOpKind.Drilling, new CamTool(2, 10, 4000, 400, 150), Levels) { ContourIndex = 1, Drill = new DrillSpec(DrillCycleKind.Drill) { TipThrough = true, TipAngle = 118 } });
         job.Operations.Add(pocket);
 
         CamOperation op = Ok(CamJobBuilder.BuildOperations(job, null)[1].Result!);

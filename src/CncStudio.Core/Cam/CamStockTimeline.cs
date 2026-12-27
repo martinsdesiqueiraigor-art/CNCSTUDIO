@@ -416,7 +416,7 @@ public sealed partial class CamStockTimeline
                 : (item, start, null);
         }
 
-        OperationResult again = CamJobBuilder.BuildOne(job, spec with { Levels = start.Levels }, machine);
+        OperationResult again = CamJobBuilder.BuildOne(job, spec with { Levels = start.Levels }, machine, i);
         return again.Ok
             ? (new JobOpResult(i, false, again), start, CamStockStart.AdjustedNote(i, start))
             : (item, start, CamStockStart.KeptNote(i, again.Error ?? "não gerou com as alturas novas"));
@@ -447,7 +447,7 @@ public sealed partial class CamStockTimeline
         HeightMap view = TopBefore(map, initialMap, stock, initialVoxels, last);
         CamOperationSpec spec = job.Operations[i];
         var rest = RestStock.From(view, zero);
-        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine));
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine, i));
     }
 
     /// <summary>
@@ -504,7 +504,7 @@ public sealed partial class CamStockTimeline
         RestArea3D? previous = Enumerable.Range(0, i).Where(k => CamRest3D.SourceOf(job, k) == source).Select(k => built[k].RestArea).LastOrDefault(a => a is not null);
         var area = RestArea3D.From(map, left, source, job.Operations[source], zero, previous);
         Surface3DParams p = spec.Surface3D!;
-        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { Surface3D = p with { Rest = p.Rest! with { Area = area, Cancel = cancel } } }, machine)) { RestArea = area };
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { Surface3D = p with { Rest = p.Rest! with { Area = area, Cancel = cancel } } }, machine, i)) { RestArea = area };
     }
 
     /// <summary>
