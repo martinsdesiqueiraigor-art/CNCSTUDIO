@@ -73,6 +73,9 @@ public static class SurfaceFinish
         bool leftToRight = true;
         bool first = true;
 
+        // altura em que a ponta encosta na peça, também entre as amostras (nas faces escolhidas o fundo não corta a altura)
+        double? Limit(double x, double y) => cutter.TipHeight(x, y) is { } z ? (faces is null ? Math.Max(z, floor) : z) : null;
+
         // Amostras de cada linha (null = fora do modelo)
         var sampled = new List<(double X, double? Z)>[rows.Count];
         Cores.Each(rows.Count, line =>
@@ -102,6 +105,8 @@ public static class SurfaceFinish
                 double? z = region is null || CamOperations.PointInside(region, new Point2(x, y)) ? cutter.TipHeight(x, y) : null;
                 pts.Add((x, z is { } v ? Math.Max(v, floor) : null));
             }
+
+            sampled[line] = Between(pts, x => Limit(x, y), p.Tolerance / 2);
         });
 
         for (int line = 0; line < rows.Count; line++)
@@ -364,8 +369,103 @@ public static class SurfaceFinish
         return inside;
     }
 
-    /// <summary>Tira pontos que ficam a menos de <paramref name="tolerance"/> da reta entre os vizinhos mantidos (Douglas-Peucker no plano X–Z).</summary>
+    /// <summary>Menor distância entre dois pontos do percurso (mm): dentro dela, o degrau vira subida ou descida a prumo.</summary>
+    private const double MinSplit = 0.02;
+
+    /// <summary>
+    /// CAM-CRITICOS-02 (A3): confere a reta entre cada duas amostras. Procura dividindo onde ela se afasta da altura da peça mais que
+    /// <paramref name="error"/>; se em algum ponto passar por baixo, o percurso sobe para a altura da peça ali, e ao lado de parede em pé a
+    /// ponta sobe ou desce a prumo. Sem isto a ligação das amostras atravessava o pé da parede. Onde a reta passa por cima, nada muda.
+    /// </summary>
+    private static List<(double X, double? Z)> Between(List<(double X, double? Z)> pts, Func<double, double?> limit, double error)
+    {
+        var path = new List<(double X, double? Z)>(pts.Count);
+        for (int i = 0; i < pts.Count; i++)
+        {
+            if (i > 0 && pts[i - 1].Z is { } za && pts[i].Z is { } zb)
+            {
+                (double xa, double xb) = (pts[i - 1].X, pts[i].X);
+                int before = path.Count;
+                Add(xa, za, xb, zb);
+                double Line(double x) => za + ((x - xa) / (xb - xa) * (zb - za));
+                if (!path.Skip(before).Any(q => q.Z > Line(q.X) + error))
+                {
+                    path.RemoveRange(before, path.Count - before);
+                }
+
+                for (int k = before; k < path.Count; k++)
+                {
+                    path[k] = (path[k].X, Math.Max(path[k].Z!.Value, Line(path[k].X)));
+                }
+            }
+
+            path.Add(pts[i]);
+        }
+
+        return path;
+
+        // põe só o que fica entre os dois pontos
+        void Add(double xa, double za, double xb, double zb)
+        {
+            double worst = 0, top = Math.Max(za, zb), zm = (za + zb) / 2;
+            for (int k = 1; k <= 3; k++)
+            {
+                double t = k / 4.0, line = za + (t * (zb - za));
+                if (limit(xa + (t * (xb - xa))) is not { } z)
+                {
+                    continue; // sem peça ao alcance: a reta serve
+                }
+
+                worst = Math.Max(worst, Math.Abs(z - line));
+                top = Math.Max(top, z);
+                zm = k == 2 ? z : zm;
+            }
+
+            if (worst <= error)
+            {
+                return;
+            }
+
+            if (xb - xa > MinSplit)
+            {
+                double xm = (xa + xb) / 2;
+                Add(xa, za, xm, zm);
+                path.Add((xm, zm));
+                Add(xm, zm, xb, zb);
+                return;
+            }
+
+            if (top > za + 1e-9)
+            {
+                path.Add((xa, top));
+            }
+
+            if (top > zb + 1e-9)
+            {
+                path.Add((xb, top));
+            }
+        }
+    }
+
+    /// <summary>Tira os pontos que a reta já cobre, sem mexer nas subidas e descidas a prumo (dois pontos no mesmo X).</summary>
     private static List<(double X, double Z)> Simplify(List<(double X, double Z)> pts, double tolerance)
+    {
+        var kept = new List<(double X, double Z)>(pts.Count);
+        int start = 0;
+        for (int i = 1; i <= pts.Count; i++)
+        {
+            if (i == pts.Count || Math.Abs(pts[i].X - pts[i - 1].X) < 1e-9)
+            {
+                kept.AddRange(SimplifySpan(pts.GetRange(start, i - start), tolerance));
+                start = i;
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>Tira pontos que ficam a menos de <paramref name="tolerance"/> da reta entre os vizinhos mantidos (Douglas-Peucker no plano X–Z).</summary>
+    private static List<(double X, double Z)> SimplifySpan(List<(double X, double Z)> pts, double tolerance)
     {
         if (pts.Count <= 2)
         {
