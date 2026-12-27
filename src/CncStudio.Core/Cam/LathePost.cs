@@ -273,6 +273,15 @@ public static class LathePost
             }
         }
 
+        // O arco como o comando o lê: X em diâmetro e Z com 3 casas, centro (I/K) a partir do início arredondado
+        static Segment2 Posted(Segment2 s)
+        {
+            static Point2 At(Point2 p) => new(Math.Round(p.X, 3), Math.Round(2 * p.Y, 3) / 2);
+            Point2 start = At(s.Start);
+            var center = new Point2(start.X + Math.Round(s.Center.X - s.Start.X, 3), start.Y + Math.Round(s.Center.Y - s.Start.Y, 3));
+            return Segment2.Arc(start, At(s.End), center, s.Ccw);
+        }
+
         List<string> ProfileBlocks(LatheCycle c, bool approachBlock)
         {
             var blocks = new List<string>();
@@ -298,7 +307,15 @@ public static class LathePost
 
             foreach (Segment2 s in c.Profile.Segments)
             {
-                if (s.IsArc)
+                if (s.IsArc && PostedArc.Check(s, Posted(s)) == PostedArc.Shape.Tiny)
+                {
+                    // CAM-CRITICOS-01: arco menor que a casa do programa viraria volta inteira: reta, e nada se a ponta é a mesma
+                    if (N(2 * s.End.Y) != N(2 * s.Start.Y) || N(s.End.X) != N(s.Start.X))
+                    {
+                        blocks.Add($"G01 X{N(2 * s.End.Y)} Z{N(s.End.X)}");
+                    }
+                }
+                else if (s.IsArc)
                 {
                     // Cartas com Z para a direita e raio para cima: anti-horário = G03
                     blocks.Add($"{(s.Ccw ? "G03" : "G02")} X{N(2 * s.End.Y)} Z{N(s.End.X)} I{N(s.Center.Y - s.Start.Y)} K{N(s.Center.X - s.Start.X)}");

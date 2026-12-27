@@ -179,6 +179,7 @@ public static class CamPost
         private MoveKind? _modal;
         private double _feed = double.NaN;
         private double _x = double.NaN, _y = double.NaN, _z = double.NaN;
+        private Point2? _exact; // posição antes de arredondar (para conferir o arco)
         private readonly Dictionary<string, double> _rot = [];
 
         public override string ToString() => _sb.ToString();
@@ -309,6 +310,7 @@ public static class CamPost
             _modal = null;
             _feed = double.NaN;
             _x = _y = _z = double.NaN;
+            _exact = null;
             _ = safeZ;
         }
 
@@ -324,6 +326,7 @@ public static class CamPost
             _modal = MoveKind.Rapid;
             _x = Math.Round(p.X, 3);
             _y = Math.Round(p.Y, 3);
+            _exact = p;
             _z = Math.Round(safeZ, 3);
         }
 
@@ -379,6 +382,28 @@ public static class CamPost
             double x = Math.Round(m.X, 3), y = Math.Round(m.Y, 3), z = Math.Round(m.Z, 3);
             var sb = new StringBuilder();
             bool arc = m.IsArc;
+            if (arc && !double.IsNaN(_x) && !double.IsNaN(_y))
+            {
+                // CAM-CRITICOS-01: o arco como o comando o lê (I/J arredondados, a partir do início arredondado)
+                var from = new Point2(_x, _y);
+                var center = new Point2(_x + Math.Round(m.Center.X - _x, 3), _y + Math.Round(m.Center.Y - _y, 3));
+                bool ccw = m.Kind == MoveKind.ArcCcw;
+                switch (PostedArc.Check(Segment2.Arc(_exact ?? from, m.XY, m.Center, ccw), Segment2.Arc(from, new Point2(x, y), center, ccw)))
+                {
+                    case PostedArc.Shape.Tiny when x == _x && y == _y && z == _z && m.Comp is null && m.RotaryLetter is null:
+                        _exact = m.XY;
+                        return; // a ferramenta já está lá
+                    case PostedArc.Shape.Tiny:
+                        m = m with { Kind = MoveKind.Feed };
+                        arc = false;
+                        break;
+                    case PostedArc.Shape.Full:
+                        (x, y) = (_x, _y);
+                        break;
+                }
+            }
+
+            _exact = m.XY;
             if (m.Kind != _modal || arc)
             {
                 sb.Append(m.Kind switch
@@ -552,6 +577,7 @@ public static class CamPost
 
             _modal = null;
             _x = _y = _z = double.NaN;
+            _exact = null;
             _feed = double.NaN;
         }
     }
