@@ -171,18 +171,15 @@ public partial class JobView : UserControl
             }
         };
         // um zero só no Core: o programa gerado é o da fixação 1
-        Bar.GenerateButton.Content = "Gerar G-code da fixação 1";
-        Bar.GenerateButton.Click += (_, _) =>
+        Bar.GenerateText = "Gerar G-code da fixação 1";
+        Bar.GenerateButton.Click += async (_, _) =>
         {
             if (!LicenseGate.Check("gerar o G-code"))
             {
                 return;
             }
 
-            Refresh(keep: true, props: false);
-            SetTab(2);
-            Output.CaretIndex = 0;
-            Output.Focus();
+            await GenerateAsync();
         };
         CopyButton.Click += async (_, _) =>
         {
@@ -968,6 +965,9 @@ public partial class JobView : UserControl
 
     private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
 
+    /// <summary>Título da aba Código NC sem o que a conferência acrescenta.</summary>
+    private string _codeTitle = "";
+
     private void ShowBuildOutput()
     {
         ShowWarnings();
@@ -986,7 +986,7 @@ public partial class JobView : UserControl
         Output.Text = gcode ? _build.Program : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
-        CodeTitle.Text = _startPending ? StartPendingTitle
+        CodeTitle.Text = _codeTitle = _startPending ? StartPendingTitle
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";

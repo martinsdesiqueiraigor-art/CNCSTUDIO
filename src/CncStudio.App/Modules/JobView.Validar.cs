@@ -248,7 +248,12 @@ public partial class JobView
         Dictionary<int, TimeSpan?> times = await Task.Run(() => CamOpTimes.Estimate(program, ops, siemens, false));
         await _checksTask; // a folha não sai com a conferência pela metade
         // CAM-AVISOS-01: a mesma lista da tela, sem os lembretes (só explicam o programa)
-        IReadOnlyList<LatheCheckItem> lines = CamJobValidation.Lines(_warnings.Where(w => w.Level != CamWarningLevel.Reminder));
+        List<LatheCheckItem> lines = [.. CamJobValidation.Lines(_warnings.Where(w => w.Level != CamWarningLevel.Reminder))];
+        if (Released())
+        {
+            lines.Insert(0, new LatheCheckItem(LatheCheckState.Error, _release!.SheetNote + ". Quem liberou marcou que conferiu.")); // CONFERIDOR-01
+        }
+
         Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, lines, DateTime.Now), _job.Name);
     }
 

@@ -37,6 +37,9 @@ public sealed class JobBar : Border
 
     public Button GenerateButton { get; } = new() { Content = "Gerar G-code", Padding = new Thickness(14, 7), FontWeight = FontWeight.SemiBold };
 
+    /// <summary>Texto do botão Gerar; com aviso grave sem liberar ele vira "Liberar e gerar…" (CONFERIDOR-01).</summary>
+    public string GenerateText { get; set; } = "Gerar G-code";
+
     private bool _compact;
 
     /// <summary>
@@ -219,6 +222,19 @@ public sealed class JobBar : Border
         {
             GenerateButton.IsEnabled = false;
             reason = "O Gerar espera a conferência do percurso terminar.";
+        }
+
+        bool release = can && gate is { NeedsRelease: true };
+        GenerateButton.Content = release ? "Liberar e gerar…" : GenerateText;
+        if (release)
+        {
+            reason = "Mostra os avisos graves e pergunta antes de gerar.";
+            GenerateButton.Foreground = GenerateButton.BorderBrush = UiKit.Status("bad").Fg;
+        }
+        else
+        {
+            GenerateButton.ClearValue(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty);
+            GenerateButton.ClearValue(Avalonia.Controls.Primitives.TemplatedControl.BorderBrushProperty);
         }
 
         ToolTip.SetTip(GenerateButton, reason);

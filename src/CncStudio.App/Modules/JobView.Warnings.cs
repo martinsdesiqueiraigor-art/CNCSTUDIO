@@ -156,6 +156,18 @@ public partial class JobView
 
         bool gcode = !_startPending && !DepthBlocked && CabinetErrors().Count == 0 && _build.Ok && _build.Program.Length > 0;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
-        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending, gate: gcode ? CamGate.Of(_warnings, Checking, released: false, ready) : null);
+        CamGate? gate = gcode ? CamGate.Of(_warnings, Checking, Released(), ready) : null;
+        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending, gate: gate);
+        if (gcode)
+        {
+            // o programa aparece na aba Código NC antes do Gerar: o aviso grave vai no título dela
+            bool grave = gate is { Kind: "bad" };
+            CodeTitle.Text = _codeTitle + (gate is { NeedsRelease: true } ? " · " + (CamWarnings.Count(_warnings, CamWarningLevel.Grave) is > 1 and var n ? $"{n} avisos graves não liberados" : "1 aviso grave não liberado") : grave ? " · " + _release!.SheetNote["G-code ".Length..] : "");
+            CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
+            if (grave)
+            {
+                CodeTitle.Foreground = UiKit.Status("bad").Fg;
+            }
+        }
     }
 }
