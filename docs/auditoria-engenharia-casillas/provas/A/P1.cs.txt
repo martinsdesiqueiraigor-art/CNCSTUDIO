@@ -1,0 +1,49 @@
+using CncStudio.Core; using CncStudio.Core.Cam; using CncStudio.Core.Cam3D; using CncStudio.Core.Geometry; using CncStudio.Core.Dialects; using CncStudio.Core.Trajectory;
+using System.Globalization;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var T = new CamTool(1, 10, 3000, 600, 200, "TOPO D10");
+Contour Poly(params (double x,double y)[] p) => new Contour(Enumerable.Range(0,p.Length).Select(i=>Segment2.Line(new Point2(p[i].x,p[i].y), new Point2(p[(i+1)%p.Length].x,p[(i+1)%p.Length].y))).ToList());
+CamJob Job(){ var j=new CamJob{Name="P",ProgramNumber=1,WorkOffset=54,Zero=JobZero.Legacy}; return j; }
+void H(string s)=>Console.WriteLine("\n===== "+s);
+void Show(JobBuild b){ foreach(var e in b.Errors) Console.WriteLine("ERRO "+e); foreach(var w in b.Warnings) Console.WriteLine("AVISO "+w); }
+
+H("P1 arco minusculo vira volta inteira");
+foreach (double ang in new[]{1e-3,2e-4,1e-4,5e-5,1e-5}) foreach (var d in new[]{CamDialect.Fanuc,CamDialect.Siemens}) {
+  var c=Poly((0,0),(50,-50*Math.Tan(ang/2)),(100,0),(100,60),(0,60));
+  var j=Job(); j.Dialect=d; j.Contours.Add(c);
+  j.Operations.Add(new CamOperationSpec(JobOpKind.Contour,T,new CamLevels(20,2,0,-5,5)){ContourIndex=0,ContourParams=new ContourParams(ContourSide.Outside)});
+  var b=CamJobBuilder.Build(j,null); Show(b);
+  var an=ProgramAnalyzer.Analyze(b.Program, d==CamDialect.Fanuc?Dialect.Fanuc:Dialect.Siemens);
+  var full=an.ToolPath.Moves.Where(m=>m.IsArc && Math.Abs(m.Sweep)>6.2).ToList();
+  Console.WriteLine($"{d} angulo {ang} rad: voltas inteiras lidas = {full.Count}; erros leitura={an.ToolPath.Diagnostics.Count(x=>x.Severity==CncStudio.Core.Parsing.DiagnosticSeverity.Error)}");
+  if(full.Count>0){ var lines=b.Program.Split('\n'); foreach(var m in full.Take(2)) Console.WriteLine($"   bloco {m.LineNumber}: {lines[m.LineNumber-2]} | {lines[m.LineNumber-1]}  (raio {m.StartRadius:0.###}, extensao X {m.Start.X-2*m.StartRadius:0.#}..)"); }
+}
+H("P2 arco de entrada invade a parede oposta");
+foreach(var (w,h,lead) in new[]{(40.0,12.0,3.0),(40.0,16.0,8.0),(60.0,40.0,3.0)}){
+  var c=Poly((0,0),(w,0),(w,h),(0,h));
+  foreach(var kind in new[]{JobOpKind.Contour,JobOpKind.Pocket}){
+  var j=Job(); j.Contours.Add(c); j.Stock=new JobStock(-10,-10,w+20,h+20,20);
+  var s=new CamOperationSpec(kind,T,new CamLevels(20,2,0,-5,5)){ContourIndex=0};
+  s=kind==JobOpKind.Contour? s with{ContourParams=new ContourParams(ContourSide.Inside,LeadRadius:lead)}: s with{PocketParams=new PocketParams(60,0.3,lead)};
+  j.Operations.Add(s); var b=CamJobBuilder.Build(j,null); Console.WriteLine($"-- {kind} {w}x{h} lead {lead}"); Show(b);
+  if(b.Program.Length==0) continue;
+  var an=ProgramAnalyzer.Analyze(b.Program,Dialect.Fanuc);
+  double worst=0; Point3 at=default; foreach(var m in an.ToolPath.Moves){ for(int k=0;k<=40;k++){ var p=m.PointAt(k/40.0); if(p.Z>-1e-6) continue; double o=Math.Max(Math.Max(5-p.X,p.X+5-w),Math.Max(5-p.Y,p.Y+5-h)); if(o>worst){worst=o;at=p;} } }
+  Console.WriteLine($"   invasao maxima da parede = {worst:0.###} mm em X{at.X:0.###} Y{at.Y:0.###} Z{at.Z:0.###}");
+  }}
+H("P3 varredura 3D contra parede em pe");
+TriangleMesh Boxes(params (double x0,double y0,double z0,double x1,double y1,double z1)[] bs){ var l=new List<(Point3,Point3,Point3)>(); foreach(var q in bs){ Point3 P(int i)=>new((i&1)==0?q.x0:q.x1,(i&2)==0?q.y0:q.y1,(i&4)==0?q.z0:q.z1); int[][] f=[[0,2,3],[0,3,1],[4,5,7],[4,7,6],[0,1,5],[0,5,4],[2,6,7],[2,7,3],[0,4,6],[0,6,2],[1,3,7],[1,7,5]]; foreach(var t in f) l.Add((P(t[0]),P(t[1]),P(t[2])));} return new TriangleMesh(l);}
+foreach (double off in new[]{0.0,0.13,0.25,0.37}){
+ var m=Boxes((0,0,-30,60,40,-20),(20+off,10,-20,40+off,30,0));
+ var ball=new CamTool(2,6,8000,1200,400,"ESF D6");
+ var r=SurfaceFinish.Raster(m,ball,new CamLevels(20,5,0,-20,5),new SurfaceParams(1,0.01));
+ if(!r.Ok){Console.WriteLine(r.Error);continue;}
+ var dc=new DropCutter(m,3); double worst=0; Point3 at=default; ToolMove? pr=null; double fz=0;
+ foreach(var mv in r.Operation!.Moves){ if(pr is {} a && mv.Kind==MoveKind.Feed){ for(int k=0;k<=50;k++){ double t=k/50.0,x=a.X+t*(mv.X-a.X),y=a.Y+t*(mv.Y-a.Y),z=a.Z+t*(mv.Z-a.Z); double h=Math.Max(dc.TipHeight(x,y)??-999,-20); if(h-z>worst){worst=h-z;at=new(x,y,z);} } } pr=mv; }
+ // penetracao normal na parede x: distancia do centro da esfera a parede
+ double pen=0; pr=null; foreach(var mv in r.Operation!.Moves){ if(pr is {} a && mv.Kind==MoveKind.Feed && Math.Abs(mv.Y-20)<5){ for(int k=0;k<=200;k++){ double t=k/200.0,x=a.X+t*(mv.X-a.X),z=a.Z+t*(mv.Z-a.Z)+3; double dx=Math.Max(20+off-x,Math.Max(x-(40+off),0)), dz=Math.Max(z-0,0); double d=Math.Sqrt(dx*dx+dz*dz); pen=Math.Max(pen,3-d);} } pr=mv; }
+ Console.WriteLine($"degrau em X={20+off}: ponta ate {worst:0.###} mm abaixo da altura segura em X{at.X:0.###}; invasao real da esfera no ressalto = {pen:0.###} mm; avisos: {string.Join(" / ",r.Operation.Warnings)}");
+}
+H("P3b mesma peca pelo Nivel Z e pela passada na superficie");
+{ var m=Boxes((0,0,-30,60,40,-20),(20.25,10,-20,40.25,30,0)); var ball=new CamTool(2,6,8000,1200,400,"ESF D6");
+ var r=SurfaceFinish.ZLevels(m,ball,new CamLevels(20,5,0,-20,5),new ZLevelParams(1,1,0.01),null,null); Console.WriteLine(r.Ok? string.Join(" / ",r.Operation!.Warnings): "ERRO "+r.Error); }

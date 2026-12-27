@@ -1,0 +1,50 @@
+./rev/a1/Program.cs(41,91): warning CS0219: The variable 'fz' is assigned but its value is never used [./rev/a1/p.csproj]
+
+===== P1 arco minusculo vira volta inteira
+Fanuc angulo 0.001 rad: voltas inteiras lidas = 0; erros leitura=0
+Siemens angulo 0.001 rad: voltas inteiras lidas = 0; erros leitura=0
+Fanuc angulo 0.0002 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 23: G1 X50. Y-5.005 | G2 X50. Y-5.005 I0. J5.  (raio 5, extensao X 40..)
+Siemens angulo 0.0002 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 24: G1 X50 Y-5.005 | G2 X50 Y-5.005 I0 J5  (raio 5, extensao X 40..)
+Fanuc angulo 0.0001 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 23: G1 X50. Y-5.002 | G2 X50. Y-5.002 I0. J4.999  (raio 4.999, extensao X 40..)
+Siemens angulo 0.0001 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 24: G1 X50 Y-5.002 | G2 X50 Y-5.002 I0 J4.999  (raio 4.999, extensao X 40..)
+Fanuc angulo 5E-05 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 23: G1 X50. Y-5.001 | G2 X50. Y-5.001 I0. J5.  (raio 5, extensao X 40..)
+Siemens angulo 5E-05 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 24: G1 X50 Y-5.001 | G2 X50 Y-5.001 I0 J5  (raio 5, extensao X 40..)
+Fanuc angulo 1E-05 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 23: G1 X50. | G2 X50. Y-5. I0. J5.  (raio 5, extensao X 40..)
+Siemens angulo 1E-05 rad: voltas inteiras lidas = 1; erros leitura=0
+   bloco 24: G1 X50 | G2 X50 Y-5 I0 J5  (raio 5, extensao X 40..)
+
+===== P2 arco de entrada invade a parede oposta
+-- Contour 40x12 lead 3
+AVISO Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.
+   invasao maxima da parede = 1 mm em X17 Y8 Z-0.1
+-- Pocket 40x12 lead 3
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   invasao maxima da parede = 1 mm em X17 Y8 Z-0.1
+-- Contour 40x16 lead 8
+AVISO Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.
+   invasao maxima da parede = 2 mm em X12 Y13 Z-0.1
+-- Pocket 40x16 lead 8
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   invasao maxima da parede = 0 mm em X0 Y0 Z0
+-- Contour 60x40 lead 3
+AVISO Contorno por dentro: a ferramenta desce na vertical dentro do desenho. Faça um pré-furo ou use o bolsão antes.
+   invasao maxima da parede = 0 mm em X0 Y0 Z0
+-- Pocket 60x40 lead 3
+AVISO Bolsão sem ilhas: se houver ilhas, use a simulação para conferir.
+   invasao maxima da parede = 0 mm em X0 Y0 Z0
+
+===== P3 varredura 3D contra parede em pe
+degrau em X=20: ponta ate 10.622 mm abaixo da altura segura em X42.82; invasao real da esfera no ressalto = 0.128 mm; avisos: Fresa esférica D6: cúspide teórica de 0.042 mm em superfície plana com passo de 1 mm.
+degrau em X=20.13: ponta ate 15.364 mm abaixo da altura segura em X42.95; invasao real da esfera no ressalto = 0.332 mm; avisos: Fresa esférica D6: cúspide teórica de 0.042 mm em superfície plana com passo de 1 mm.
+degrau em X=20.25: ponta ate 16.429 mm abaixo da altura segura em X42.48; invasao real da esfera no ressalto = 0.218 mm; avisos: Fresa esférica D6: cúspide teórica de 0.042 mm em superfície plana com passo de 1 mm.
+degrau em X=20.37: ponta ate 15.364 mm abaixo da altura segura em X17.55; invasao real da esfera no ressalto = 0.332 mm; avisos: Fresa esférica D6: cúspide teórica de 0.042 mm em superfície plana com passo de 1 mm.
+
+===== P3b mesma peca pelo Nivel Z e pela passada na superficie
+Fresa esférica D6: cúspide teórica de 0.042 mm em superfície plana com passo de 1 mm. / Nível Z: 4 voltas (2 extras nas partes rasas) · 1 descida. / Nível Z: parede em pé não é cortada. Use Contorno. / Área plana sem corte no nível Z: 2701,5 mm². Use a Varredura em X nela.
