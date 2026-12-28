@@ -32,7 +32,13 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     /// <summary>CAM-DESBASTE-VOLTAS-01: no desbaste, voltas no contorno em vez de linhas em X. Campo opcional do arquivo; ausente = linhas.</summary>
     public bool ContourLoops { get; init; }
 
-    /// <summary>CAM-DESBASTE-VOLTAS-01: maior ângulo da entrada em rampa (graus); só vale com <see cref="ContourLoops"/>. Nasce vazio.</summary>
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: como o desbaste desce no material; null = ainda não escolhida (a operação fica Incompleta).</summary>
+    public RoughEntryKind? Entry { get; init; }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: Ø do furo que a hélice abre (mm); só vale com a entrada em hélice. Nasce vazio.</summary>
+    public double HelixDiameter { get; init; }
+
+    /// <summary>Maior ângulo da entrada em rampa ou hélice (graus); só vale com elas. Nasce vazio.</summary>
     public double LoopRampAngle { get; init; }
 
     /// <summary>CAM-NIVELZ-01: no acabamento, voltas em altura fixa em vez da varredura em X. Campo opcional do arquivo; ausente = varredura.</summary>
@@ -91,11 +97,16 @@ public static class CamSurface3D
         return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
     }
 
-    /// <summary>CAM-DESBASTE-VOLTAS-01: troca o percurso do desbaste. Em voltas sem o ângulo da rampa digitado, a operação fica Incompleta.</summary>
-    public static CamOperationSpec WithLoops(CamOperationSpec s, bool on)
+    /// <summary>CAM-DESBASTE-VOLTAS-01: troca o percurso do desbaste; a entrada é a mesma nos dois.</summary>
+    public static CamOperationSpec WithLoops(CamOperationSpec s, bool on) => s with { Surface3D = s.Surface3D! with { ContourLoops = on } };
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: escolhe a entrada do desbaste. Sem o ângulo ou o Ø que ela usa, a operação fica Incompleta.</summary>
+    public static CamOperationSpec WithEntry(CamOperationSpec s, RoughEntryKind kind)
     {
-        CamOperationSpec next = s with { Surface3D = s.Surface3D! with { ContourLoops = on } };
-        return on && !(next.Surface3D.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
+        Surface3DParams p = s.Surface3D! with { Entry = kind };
+        CamOperationSpec next = CamJobInfo.SetMissing(s with { Surface3D = p }, CamJobInfo.RoughEntryField, false);
+        next = kind != RoughEntryKind.Plunge && !(p.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
+        return kind == RoughEntryKind.Helix && !(p.HelixDiameter > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.HelixDiameterField, true) : next;
     }
 
     /// <summary>
@@ -205,9 +216,12 @@ public static class CamSurface3D
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region, Stock = p.ContourLoops ? solid : null },
-                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null) { Loops = p.ContourLoops ? Loops(p, solid) : null }, shape,
-                    p.CornerRadius, area, region));
+            RoughLoops entry = Entry(p, solid);
+            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region, Stock = p.ContourLoops || entry.Kind != RoughEntryKind.Plunge ? solid : null },
+                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null)
+                    {
+                        Loops = p.ContourLoops ? entry : null, LineEntry = entry,
+                    }, shape, p.CornerRadius, area, region));
         }
 
         if (region is not null && result.Operation is { } op)
@@ -222,18 +236,25 @@ public static class CamSurface3D
         return result;
     }
 
-    /// <summary>O bruto do trabalho visto de cima, para o desbaste em voltas saber por onde entrar sem material.</summary>
-    private static RoughLoops Loops(Surface3DParams p, StockSolid? stock)
+    /// <summary>
+    /// A entrada escolhida, com o bruto do trabalho visto de cima para o desbaste saber por onde entrar sem material. A entrada vazia não
+    /// chega aqui pelo Trabalho (a operação está Incompleta); sem ela a descida é a prumo.
+    /// </summary>
+    private static RoughLoops Entry(Surface3DParams p, StockSolid? stock)
     {
+        var entry = new RoughLoops(p.LoopRampAngle) { Kind = p.Entry ?? RoughEntryKind.Plunge, HelixDiameter = p.HelixDiameter };
         if (stock is not { } b)
         {
-            return new RoughLoops(p.LoopRampAngle);
+            return entry;
         }
 
         double cx = (b.MinX + b.MaxX) / 2, cy = (b.MinY + b.MaxY) / 2, outer = b.Diameter / 2, inner = b.Kind == StockSolidKind.Tube ? b.InnerDiameter / 2 : 0;
         bool round = b.Kind is StockSolidKind.Cylinder or StockSolidKind.Tube && b.Axis == StockAxis.Z;
-        return new RoughLoops(p.LoopRampAngle, (b.MinX, b.MinY, b.MaxX, b.MaxY),
-            round ? (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) is var d && d <= outer && d >= inner : null);
+        return entry with
+        {
+            Stock = (b.MinX, b.MinY, b.MaxX, b.MaxY),
+            HasMaterial = round ? (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) is var d && d <= outer && d >= inner : null,
+        };
     }
 
     /// <summary>Começo do texto que diz em quantas faces a operação corta (só explica: é lembrete).</summary>
@@ -505,7 +526,7 @@ public sealed class CamRest3D
             s = ToolBankPick.EmptyTool(s) with
             {
                 Label = "Resto " + name,
-                MissingFields = [.. s.MissingFields.Where(f => f is not (CamJobInfo.Surface3DWallField or CamJobInfo.Surface3DFloorField))],
+                MissingFields = [.. s.MissingFields.Where(f => f is not (CamJobInfo.Surface3DWallField or CamJobInfo.Surface3DFloorField or CamJobInfo.RoughEntryField))],
                 Group = group,
                 Levels = origin.Levels with { StepDown = job.NewOpValues.StepDown ?? origin.Levels.StepDown },
                 Surface3D = s.Surface3D! with { Rest = new Rest3DParams(key, minRest) },

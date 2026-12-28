@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.Core.Cam;
 
@@ -556,7 +557,24 @@ public static class CamJobJson
             // CAM-DESBASTE-VOLTAS-01: só com as voltas escolhidas
             if (sf.ContourLoops)
             {
-                node["voltasNoContorno"] = new JsonObject { ["anguloRampa"] = sf.LoopRampAngle };
+                node["voltasNoContorno"] = true;
+            }
+
+            // CAM-DESBASTE-ENTRADAS-01: a entrada do desbaste; o Ø e o ângulo digitados saem também quando a entrada de agora não os usa
+            if (sf.Entry is { } entry)
+            {
+                var into = new JsonObject { ["tipo"] = EntryCodes[(int)entry] };
+                if (sf.HelixDiameter > 0)
+                {
+                    into["diametroHelice"] = sf.HelixDiameter;
+                }
+
+                if (sf.LoopRampAngle > 0)
+                {
+                    into["anguloRampa"] = sf.LoopRampAngle;
+                }
+
+                node["entrada"] = into;
             }
 
             // CAM-NIVELZ-01: só com o nível Z escolhido
@@ -911,6 +929,11 @@ public static class CamJobJson
         return new GeoSource(refs, Enum<LoopFilter>(Str(g, "loops"), "filtro de laços"), owned) { Border = border };
     }
 
+    private static readonly string[] EntryCodes = ["prumo", "rampa", "helice"];
+
+    private static RoughEntryKind EntryFrom(string code) =>
+        Array.IndexOf(EntryCodes, code) is >= 0 and var at ? (RoughEntryKind)at : throw new FormatException("Entrada do desbaste 3D inválida no arquivo.");
+
     private static CamOperationSpec OpFrom(JsonObject o)
     {
         JsonObject t = Obj(o, "tool"), l = Obj(o, "levels");
@@ -1022,8 +1045,10 @@ public static class CamJobJson
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                     FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
                     FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
-                    ContourLoops = sf["voltasNoContorno"] is JsonObject,
-                    LoopRampAngle = sf["voltasNoContorno"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
+                    ContourLoops = sf["voltasNoContorno"] is not null,
+                    Entry = sf["entrada"] is JsonObject kind ? EntryFrom(Str(kind, "tipo")) : null,
+                    HelixDiameter = sf["entrada"]?["diametroHelice"] is not null && sf["entrada"] is JsonObject helix ? Num(helix, "diametroHelice") : 0,
+                    LoopRampAngle = sf["entrada"]?["anguloRampa"] is not null && sf["entrada"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
                     ZLevels = sf["nivelZ"] is JsonObject,
                     ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
                     ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,
@@ -1031,6 +1056,12 @@ public static class CamJobJson
                     Rest = sf["resto"] is JsonObject rest ? new Rest3DParams((int)Num(rest, "origem"), Num(rest, "minimo")) : null,
                 },
             };
+
+            // CAM-DESBASTE-ENTRADAS-01: trabalho salvo antes da entrada abre Incompleto, pedindo a escolha
+            if (spec is { Kind: JobOpKind.Rough3D, Surface3D: { Rest: null, Entry: null } })
+            {
+                spec = CamJobInfo.SetMissing(spec, CamJobInfo.RoughEntryField, true);
+            }
         }
 
         if (o["wrap"] is JsonObject w)

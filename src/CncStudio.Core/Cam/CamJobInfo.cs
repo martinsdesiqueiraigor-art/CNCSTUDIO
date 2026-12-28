@@ -1,4 +1,5 @@
 using System.Globalization;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.Core.Cam;
 
@@ -181,6 +182,9 @@ public static class CamJobInfo
     /// <summary>CAM-NIVELZ-01: os passos do acabamento em nível Z.</summary>
     public const string ZLevelStepField = "Passo em Z";
     public const string ZLevelStepOverField = "Passo lateral máximo";
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: como o desbaste 3D desce no material; nasce vazia (nada suposto).</summary>
+    public const string RoughEntryField = "Entrada";
     public const string TipAngleField = "Ângulo da ponta";
     public const string DrillExitField = "Saída abaixo do fundo";
     public const string ChamferWidthField = "Largura do chanfro";
@@ -220,8 +224,10 @@ public static class CamJobInfo
     /// </summary>
     public static bool Counts(CamOperationSpec s, string field) => field switch
     {
-        // CAM-DESBASTE-VOLTAS-01: também no desbaste 3D em voltas
-        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp || (s.Kind == JobOpKind.Rough3D && s.Surface3D is { ContourLoops: true, Rest: null }),
+        // CAM-DESBASTE-ENTRADAS-01: também no desbaste 3D, na rampa e na hélice (menos no "Usinar resto")
+        RoughEntryField => s.Kind == JobOpKind.Rough3D && s.Surface3D is { Rest: null },
+        RampAngleField => s.PocketParams?.Entry == PocketEntry.Ramp || (s.Kind == JobOpKind.Rough3D && s.Surface3D is { Entry: RoughEntryKind.Ramp or RoughEntryKind.Helix, Rest: null }),
+        HelixDiameterField when s.Kind == JobOpKind.Rough3D => s.Surface3D is { Entry: RoughEntryKind.Helix, Rest: null },
         ContourRampField => s.Kind == JobOpKind.Contour,
         // CAM-ADAPT-01c: no adaptativo com borda aberta a entrada é por fora; a hélice só conta com parede fechada
         HelixDiameterField or HelixPitchField => s.PocketParams?.Entry == PocketEntry.Helix
@@ -660,7 +666,7 @@ public static class CamJobInfo
             JobOpKind.WrapText => new CamOperationSpec(JobOpKind.WrapText, t, levels) { Wrap = new WrapSpec("CASILLAS", 6, "A", new WrapSetup(40, 0, 0, 0.3, 0.15, 3, 200, 60)) },
             // CAM-3D-01: passo, sobras e tolerância nascem vazios (nada suposto)
             JobOpKind.Rough3D or JobOpKind.Finish3D => new CamOperationSpec(kind, t, levels) { Surface3D = new Surface3DParams(0, 0, 0, 0) }
-                with { MissingFields = kind == JobOpKind.Rough3D ? [Surface3DStepOverField, Surface3DWallField, Surface3DFloorField] : [Surface3DStepOverField, Surface3DToleranceField] },
+                with { MissingFields = kind == JobOpKind.Rough3D ? [Surface3DStepOverField, RoughEntryField, Surface3DWallField, Surface3DFloorField] : [Surface3DStepOverField, Surface3DToleranceField] },
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de operação sem valores padrão."),
         };
     }

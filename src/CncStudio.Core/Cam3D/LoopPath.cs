@@ -5,7 +5,7 @@ using CncStudio.Core.Simulation;
 namespace CncStudio.Core.Cam3D;
 
 /// <summary>Transforma as voltas em movimentos e tira o material delas, para o passe seguinte ver o que ficou.</summary>
-internal sealed class LoopPath(ILoopField field, HeightMap map, CamTool tool, CamLevels levels, double stepOver)
+internal sealed partial class LoopPath(ILoopField field, HeightMap map, CamTool tool, CamLevels levels, double stepOver)
 {
     /// <summary>Erro das retas em XY e em Z (mm).</summary>
     private const double ChordError = 0.005;
@@ -136,7 +136,7 @@ internal sealed class LoopPath(ILoopField field, HeightMap map, CamTool tool, Ca
         }
 
         // volta toda no material: antes da rampa, procura ao lado dela um lugar livre para descer
-        (int At, Point3 From)? free = RampLimit is not null && lowest > map.CellSize / 4 ? Beside(path) : null;
+        (int At, Point3 From)? free = Chosen && lowest > map.CellSize / 4 ? Beside(path) : null;
         start = free?.At ?? start;
         if (start > 0)
         {
@@ -147,26 +147,35 @@ internal sealed class LoopPath(ILoopField field, HeightMap map, CamTool tool, Ca
 
         Point3 first = free?.From ?? path[0];
         lowest = free is null ? lowest : 0;
-        if (Moves.Count == 0)
-        {
-            Moves.Add(new ToolMove(MoveKind.Rapid, first.X, first.Y, levels.SafeZ));
-        }
-        else
-        {
-            Moves.Add(new ToolMove(MoveKind.Rapid, Moves[^1].X, Moves[^1].Y, levels.ClearanceZ));
-            Moves.Add(new ToolMove(MoveKind.Rapid, first.X, first.Y, levels.ClearanceZ));
-        }
-
-        Moves.Add(new ToolMove(MoveKind.Rapid, first.X, first.Y, levels.ClearanceZ));
         double drop = lowest > map.CellSize / 4 ? Math.Min(lowest + (map.CellSize / 2), levels.ClearanceZ - first.Z) : 0;
         double length = path.Zip(path.Skip(1)).Sum(p => p.First.DistanceTo(p.Second));
+        if (drop > 0 && Straight)
+        {
+            Straights++;
+            drop = 0;
+        }
+
+        if (drop > 0 && HelixDiameter is { } diameter)
+        {
+            if (HelixPlace(path, diameter) is { } place)
+            {
+                Helix(place.On, place.Center);
+                List<Point3> turned = [place.On, .. path.Skip(place.At + 1), .. path.Skip(1).Take(place.At), place.On];
+                path.Clear();
+                path.AddRange(turned);
+                return;
+            }
+
+            HelixMisses += length < tool.Diameter ? 0 : 1;
+        }
+
         if (drop > 0 && length < tool.Diameter)
         {
             Plunges++;
             drop = 0;
         }
 
-        Moves.Add(new ToolMove(MoveKind.Feed, first.X, first.Y, first.Z + drop, Feed: tool.FeedZ));
+        Descend(first with { Z = first.Z + drop });
         if (drop <= 0)
         {
             return;
@@ -238,9 +247,7 @@ internal sealed class LoopPath(ILoopField field, HeightMap map, CamTool tool, Ca
                 continue;
             }
 
-            // na descida, a velocidade em Z não passa do avanço em Z da ferramenta
-            double feed = down > 1e-9 ? Math.Max(1, Math.Min(tool.FeedXY, Math.Floor(tool.FeedZ * length / down))) : tool.FeedXY;
-            Moves.Add(new ToolMove(MoveKind.Feed, p.X, p.Y, p.Z, Feed: feed));
+            Moves.Add(new ToolMove(MoveKind.Feed, p.X, p.Y, p.Z, Feed: FeedFor(length, down)));
             int n = Math.Max(1, (int)Math.Ceiling(length / (map.CellSize / 2)));
             for (int i = 1; i <= n; i++)
             {
@@ -249,6 +256,10 @@ internal sealed class LoopPath(ILoopField field, HeightMap map, CamTool tool, Ca
             }
         }
     }
+
+    /// <summary>Avanço do trecho: na descida, a velocidade em Z não passa do avanço em Z da ferramenta.</summary>
+    private double FeedFor(double length, double down) =>
+        down > 1e-9 ? Math.Max(1, Math.Min(tool.FeedXY, Math.Floor(tool.FeedZ * length / down))) : tool.FeedXY;
 
     /// <summary>Volta sem os pontos que a reta entre os vizinhos já cobre, começando em <paramref name="start"/>; fecha no primeiro ponto.</summary>
     private static List<Point2> Simplify(List<Point2> loop, int start)

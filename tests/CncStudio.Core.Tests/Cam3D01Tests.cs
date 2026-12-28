@@ -116,6 +116,7 @@ public class Cam3D01Tests
         s = ToolBankPick.Apply(s, bankTool);
         s = CamJobInfo.SetMissing(CamJobInfo.SetMissing(CamJobInfo.SetMissing(CamJobInfo.SetMissing(s, CamJobInfo.Surface3DStepOverField, false),
             CamJobInfo.Surface3DWallField, false), CamJobInfo.Surface3DFloorField, false), CamJobInfo.Surface3DToleranceField, false);
+        s = kind == JobOpKind.Rough3D ? CamSurface3D.WithEntry(s, Cam3D.RoughEntryKind.Plunge) : s; // CAM-DESBASTE-ENTRADAS-01: a entrada é obrigatória
         s = s with { Tool = s.Tool with { SpindleRpm = 3000, FeedXY = 800, FeedZ = 300 }, Surface3D = s.Surface3D! with { StepOver = 3, Tolerance = 0.02, WallStock = 0.3, FloorStock = 0.3 } };
         job.Operations.Clear();
         job.Operations.Add(s);

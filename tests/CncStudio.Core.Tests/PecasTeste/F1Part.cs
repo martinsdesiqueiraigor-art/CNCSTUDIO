@@ -212,7 +212,7 @@ internal static class F1Part
         // bolsão e alimenta o resto da operação 8
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Rough3D, ContourSide.Outside, -1), 1, Levels(2, -10, 2.5), "DESBASTE 3D CALOTA") with
         {
-            Surface3D = new Surface3DParams(8, 0, 0.3, 0.3) { ToolType = "topo" },
+            Surface3D = new Surface3DParams(8, 0, 0.3, 0.3) { ToolType = "topo", Entry = RoughEntryKind.Plunge },
         });
 
         // 8. resto nos cantos R3 e em volta da ilha com T2 Ø6 (mesma face do bolsão)
