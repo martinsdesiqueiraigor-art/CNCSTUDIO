@@ -21,9 +21,15 @@ Esférica Ø6. "Afunda" é quanto o percurso entra na peça em relação à supe
 | 0,01 mm | 0,006 mm | 0,011 mm | 1,1 s | 1,0 s |
 | 0,005 mm | 0,003 mm | 0,006 mm | 2,4 s | 1,7 s |
 
-F1 com a tolerância do trabalho (0,02 mm); peça livre com 0,005 mm.
+F1 com a tolerância do trabalho (0,02 mm); peça livre com 0,005 mm. Erro medido nos pontos programados. Entre um ponto e outro ele é maior, e é o que vale no aceite:
 
-- **A tolerância digitada não é cumprida hoje.** Na calota da F1, baixar de 0,02 para 0,002 mm não melhorou nada: afunda 0,030 e 0,035 mm. Quem limita é a malha. O conferidor não vê, porque compara com a mesma malha e tem folga.
+| Tolerância digitada: 0,02 mm | F1: afunda até | Peça livre: afunda até | Movimentos na F1 |
+|---|---|---|---|
+| Hoje: malha 0,05, percurso 0,02 | 0,043 mm | 0,067 mm | 638 |
+| Só a malha fina: 0,01 e 0,02 | 0,020 mm | 0,028 mm | 740 |
+| **Proposta: 0,01 e 0,01** | **0,014 mm** | **0,018 mm** | 974 |
+
+- **A tolerância digitada não é cumprida hoje.** Na calota da F1, baixar de 0,02 para 0,002 mm não melhorou nada: nos pontos, afunda 0,030 e 0,035 mm. Quem limita é a malha. O conferidor não vê, porque compara com a mesma malha e tem folga.
 - **Malha grossa no desbaste não compensa.** Na F1, a de 0,2 mm não poupou tempo e fez o conferidor acusar 1 grave. O desbaste fica como está.
 - **Trocar a malha da peça inteira quebra trabalhos.** O trabalho reconhece faces e arestas pela malha de 0,05 mm. Na F1, a 0,01 mm já se perde 1 aresta; a 0,005 mm com ângulo de 0,05 rad, 11 faces. Essas operações virariam Incompletas.
 - **Furos já saem com o diâmetro certo.** Os 10 furos da F1 dão o valor do CAD nas 4 casas, com qualquer malha testada. A ponte não melhora isso.
@@ -31,7 +37,7 @@ F1 com a tolerância do trabalho (0,02 mm); peça livre com 0,005 mm.
 ## PR 1: malha conforme a tolerância (G) · ramo ajuste-STEP-PRECISAO-01
 Duas malhas do mesmo STEP:
 - **Base, 0,05 mm, igual à de hoje:** tela, clique, faces, furos, bolsões, contornos, desbaste, "Usinar resto", sobra e simulação.
-- **Fina, só para o Acabamento 3D:** metade da Tolerância 3D da operação, entre 0,005 e 0,05 mm; ângulo de 0,2 rad. A outra metade fica para o percurso. Tolerâncias iguais usam a mesma malha.
+- **Fina, só para o Acabamento 3D:** metade da Tolerância 3D da operação, entre 0,005 e 0,05 mm; ângulo de 0,2 rad. O percurso usa a outra metade, para a soma caber no que foi digitado. O programa dessa operação fica cerca de 50% mais longo nas duas peças. Tolerâncias iguais usam a mesma malha. Peça em STL continua como hoje.
 
 Fatias:
 1. **Leitura:** ler o STEP na precisão pedida, com os mesmos giros e o mesmo topo da base. A malha fica guardada enquanto a peça estiver aberta e não vai para o arquivo.
@@ -48,8 +54,8 @@ Testes autorizados a mudar: nenhum. Programas de referência: nenhum previsto, p
 **G-code:** muda só no Acabamento 3D de peça STEP.
 
 Pronto quando:
-1. F1 em STEP, tolerância 0,02: o acabamento da calota afunda no máximo 0,01 mm contra a esfera de R16,25 do CAD (hoje 0,030).
-2. Peça livre, tolerância 0,02: no máximo 0,02 mm (hoje 0,061 com a malha base).
+1. F1 em STEP, tolerância 0,02: o acabamento da calota afunda no máximo 0,02 mm contra a esfera de R16,25 do CAD, medido também entre os pontos (hoje 0,043).
+2. Peça livre, tolerância 0,02: no máximo 0,02 mm, medido do mesmo jeito (hoje 0,067).
 3. A F1 em STEP abre sem nenhuma face ou aresta perdida, e as outras operações dão o mesmo G-code de antes.
 4. `F1.nc` e os 8 G-codes de referência ficam iguais.
 5. Na nuvem, no máximo + 0,5 s na F1 e + 3 s na peça livre, sem travar a tela. Se passar, parar e avisar.
