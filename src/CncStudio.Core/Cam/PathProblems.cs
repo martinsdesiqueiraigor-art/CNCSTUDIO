@@ -36,7 +36,7 @@ public static class PathProblems
     public static bool IsPath(ParseDiagnostic problem)
     {
         ArgumentNullException.ThrowIfNull(problem);
-        return problem.Message is PathCheck.CodeRapid or PathCheck.CodeRapidDeduced || problem.Message.Contains(PathCheck.PlungeWords, StringComparison.Ordinal);
+        return problem.Message is PathCheck.CodeRapid or PathCheck.CodeRapidDeduced or PathCheck.CodeRapidSupposed || problem.Message.Contains(PathCheck.PlungeWords, StringComparison.Ordinal);
     }
 
     /// <summary>"✕ rápido · ✓ descida a prumo · – não conferidos: peça, porta, fixação", na ordem: problema, conferido, não conferido.</summary>

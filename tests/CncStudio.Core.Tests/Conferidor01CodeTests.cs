@@ -15,7 +15,7 @@ public class Conferidor01CodeTests
     {
         ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect, MachineSettings.Default with { StartUnknown = true });
         MachiningSetup setup = ProgramTools.ForSimulation(null, analysis.ToolPath.Machine, program, analysis.ToolPath.CuttingBounds);
-        MaterialSimulationParts? parts = SimulationFactory.UsesVoxels(analysis.ToolPath, setup) ? null : SimulationFactory.Create(analysis, setup, program);
+        MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
         return (analysis, PathCheck.Program(analysis.ToolPath, parts, PathCheck.ToolsOf(setup, program), PathCheck.StockGiven(null, analysis.ToolPath.Machine, program)));
     }
 

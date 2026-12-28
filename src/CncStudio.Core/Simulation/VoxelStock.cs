@@ -98,7 +98,7 @@ public sealed class VoxelStock
     {
         // o topo da vista é o do bruto pedido, não o da última camada (Nz arredondado para cima): sem isso o material parecia mais
         // alto que o bruto e o "começar no material" recusava a operação
-        double top = Math.Min(OriginZ + (Nz * VoxelSize), _maxZ);
+        double top = Top;
         var map = new HeightMap(OriginX, OriginY, Nx, Ny, VoxelSize, top, OriginZ);
         var heights = new float[Nx * Ny];
         bool[]? empty = null;
@@ -106,27 +106,37 @@ public sealed class VoxelStock
         {
             for (int x = 0; x < Nx; x++)
             {
-                int z = Nz - 1;
-                while (z >= 0 && !IsSolid(x, y, z))
+                if (TopOf(x, y) is { } height)
                 {
-                    z--;
+                    heights[(y * Nx) + x] = (float)height;
                 }
-
-                if (z < 0)
+                else
                 {
                     empty ??= new bool[Nx * Ny];
                     empty[(y * Nx) + x] = true;
                     heights[(y * Nx) + x] = (float)OriginZ;
-                }
-                else
-                {
-                    heights[(y * Nx) + x] = (float)Math.Min(OriginZ + ((z + 1) * VoxelSize), top);
                 }
             }
         }
 
         map.Load(heights, empty);
         return map;
+    }
+
+    private double Top => Math.Min(OriginZ + (Nz * VoxelSize), _maxZ);
+
+    /// <summary>Altura (Z) do material mais alto da coluna agora; null = coluna sem material.</summary>
+    public double? TopOf(int x, int y)
+    {
+        for (int z = Nz - 1; z >= 0; z--)
+        {
+            if (IsSolid(x, y, z))
+            {
+                return Math.Min(OriginZ + ((z + 1) * VoxelSize), Top);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Tem material agora? Fora da grade, não.</summary>

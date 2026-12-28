@@ -370,7 +370,7 @@ public partial class GraphicsPanel : UserControl
 
     /// <summary>
     /// CONFERIDOR-01: a mesma simulação da tela, separada, para conferir o programa inteiro sem esperar o play. Os dados são lidos aqui, na
-    /// tela; a função devolvida monta o material e pode rodar em outra linha de execução. Null com a peça girada (voxels não acusam o G00).
+    /// tela; a função devolvida monta o material e pode rodar em outra linha de execução.
     /// </summary>
     public Func<MaterialSimulationParts>? SimulationForCheck()
     {
@@ -382,11 +382,6 @@ public partial class GraphicsPanel : UserControl
         MachiningSetup? setup = Setup?.Clone();
         string text = ProgramText;
         Dictionary<int, double> diameters = path.Moves.Select(m => m.Tool).Concat(path.Tools).Append(0).Distinct().ToDictionary(t => t, DiameterOf);
-        if (path.Machine != MachineKind.Lathe && SimulationFactory.UsesVoxels(path, setup))
-        {
-            return null;
-        }
-
         Dictionary<int, ToolProfile> profiles = path.Machine == MachineKind.Lathe ? []
             : diameters.ToDictionary(d => d.Key, d => ProfileOf?.Invoke(d.Key) ?? ToolProfile.Flat(d.Value));
         return () => SimulationFactory.Create(path, setup, text, SimulationFactory.DesktopCells, t => profiles[t], t => diameters[t]);

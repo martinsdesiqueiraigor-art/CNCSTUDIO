@@ -26,7 +26,7 @@ public static partial class PathCheck
     private static (IReadOnlyList<int>? RapidLines, PathAnswer Plunge) Simulated(CamJob job, string text, PathProgram program, CamHandoff handoff, CancellationToken cancel)
     {
         var plunge = new PathAnswer(PathQuestion.Plunge);
-        if (CamJobValidation.Simulate(text, program.Analysis) is not { Map: { } map } parts)
+        if (CamJobValidation.Simulate(text, program.Analysis) is not { } parts || TopOf(parts) is not { } top)
         {
             return (null, plunge with { Unchecked = "Descida a prumo: não conferida (sem material simulado)" });
         }
@@ -34,6 +34,7 @@ public static partial class PathCheck
         Dictionary<int, HandoffTool> tools = handoff.Tools.GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.First());
         var shapes = new Dictionary<int, ToolProfile>();
         var open = new List<int>();
+        var turned = new List<int>();
         for (int i = 0; i < job.Operations.Count; i++)
         {
             CamOperationSpec s = job.Operations[i];
@@ -63,10 +64,16 @@ public static partial class PathCheck
                 continue;
             }
 
+            if (TurnedAt(program.Analysis.ToolPath, k))
+            {
+                turned.Add(op); // a coluna de material é medida de cima, com a peça sem girar
+                continue;
+            }
+
             cancel.ThrowIfCancellationRequested();
             parts.Simulation.RunToMove(k); // o material como está antes desta descida
             // CAM-DESBASTE-ENTRADAS-01: até o limite digitado na operação, descer a prumo é uma escolha
-            if (FullBelow(map, m, profile) is { } depth && !(PlungeLimit(job, op) is { } limit && depth <= limit + 0.01))
+            if (FullBelow(top, m, profile) is { } depth && !(PlungeLimit(job, op) is { } limit && depth <= limit + 0.01))
             {
                 worst[op] = worst.TryGetValue(op, out (double Depth, int Count, Move Move) w)
                     ? (Math.Max(depth, w.Depth), w.Count + 1, depth > w.Depth ? m : w.Move) : (depth, 1, m);
@@ -74,10 +81,38 @@ public static partial class PathCheck
         }
 
         parts.Simulation.RunToEnd();
-        return (CamJobValidation.RapidLines(parts.Simulation), plunge with
+        return (program.Analysis.Rotary.Doubt is null ? CamJobValidation.RapidLines(parts.Simulation) : null, plunge with
         {
             Findings = [.. worst.OrderBy(w => w.Key).Select(w => FoundAt(PlungeText(w.Value.Depth, w.Value.Count), w.Key, w.Value.Move, w.Value.Move.End) with { Grave = false, Detail = OverLimit(job, w.Key) })],
-            Unchecked = open.Count == 0 ? null : $"Descida a prumo: não conferida ({Ops(open)}: o armário não diz a forma da ferramenta)",
+            Unchecked = PlungeUnchecked(open.Count == 0 ? null : Ops(open) + ": o armário não diz a forma da ferramenta", turned.Count == 0 ? null : Ops(turned) + ": peça girada"),
+        });
+    }
+
+    private static string? PlungeUnchecked(params string?[] reasons) =>
+        reasons.All(r => r is null) ? null : $"Descida a prumo: não conferida ({string.Join("; ", reasons.OfType<string>())})";
+
+    /// <summary>O movimento começa ou termina com a peça girada.</summary>
+    private static bool TurnedAt(ToolPath path, int move) => path.RotaryAt(move).IsRotated || path.RotaryAtStart(move).IsRotated;
+
+    /// <summary>O material visto de cima agora, na grade de alturas ou em voxels: célula, folga da medida e topo em X, Y (null = sem material).</summary>
+    private sealed record MaterialTop(double Minimum, Func<double, double, double?> At);
+
+    private static MaterialTop? TopOf(MaterialSimulationParts parts)
+    {
+        if (parts.Map is { } map)
+        {
+            return new MaterialTop(PlungeMinimum, (x, y) =>
+            {
+                int c = (int)Math.Floor((x - map.OriginX) / map.CellSize), r = (int)Math.Floor((y - map.OriginY) / map.CellSize);
+                return c < 0 || r < 0 || c >= map.Columns || r >= map.Rows || map.IsEmptyCell(c, r) ? null : map[c, r];
+            });
+        }
+
+        // em voxels o fundo já cortado pode ficar até uma célula acima do real: menos que isso não conta como material
+        return parts.Voxels is not { } v ? null : new MaterialTop(Math.Max(PlungeMinimum, v.VoxelSize), (x, y) =>
+        {
+            int c = (int)Math.Floor((x - v.OriginX) / v.VoxelSize), r = (int)Math.Floor((y - v.OriginY) / v.VoxelSize);
+            return c < 0 || r < 0 || c >= v.Nx || r >= v.Ny ? null : v.TopOf(c, r);
         });
     }
 
@@ -87,7 +122,7 @@ public static partial class PathCheck
         PlungeLimit(job, operation) is { } limit ? $"passa do limite de {Mm(limit)} mm da operação: faça outro desbaste antes" : null;
 
     /// <summary>Altura de material que a ponta atravessa nesta descida quando quase todo o disco dela está cheio; null = há por onde descer.</summary>
-    private static double? FullBelow(HeightMap map, Move move, ToolProfile profile)
+    private static double? FullBelow(MaterialTop material, Move move, ToolProfile profile)
     {
         double lowest = double.PositiveInfinity;
         int full = 0, total = 0;
@@ -103,14 +138,13 @@ public static partial class PathCheck
                 }
 
                 total++;
-                int c = (int)Math.Floor((move.End.X + dx - map.OriginX) / map.CellSize), r = (int)Math.Floor((move.End.Y + dy - map.OriginY) / map.CellSize);
-                if (c < 0 || r < 0 || c >= map.Columns || r >= map.Rows || map.IsEmptyCell(c, r))
+                if (material.At(move.End.X + dx, move.End.Y + dy) is not { } top)
                 {
-                    continue; // fora do bruto
+                    continue; // fora do bruto ou já vazado
                 }
 
-                double above = Math.Min(map[c, r], move.Start.Z + profile.HeightAt(d)) - (move.End.Z + profile.HeightAt(d));
-                if (above > PlungeMinimum)
+                double above = Math.Min(top, move.Start.Z + profile.HeightAt(d)) - (move.End.Z + profile.HeightAt(d));
+                if (above > material.Minimum)
                 {
                     full++;
                     lowest = Math.Min(lowest, above);

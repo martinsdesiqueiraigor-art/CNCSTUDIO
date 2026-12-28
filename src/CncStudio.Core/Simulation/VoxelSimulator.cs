@@ -234,14 +234,14 @@ public sealed class VoxelSimulator : IMaterialSimulation
 
         Move move = _moves[_moveIndex];
         // chegada em rápido de uma altura desconhecida: confere o ponto, com a peça no ângulo do começo, antes de andar o movimento
-        bool arrivalHit = move.ArrivalLine > 0 && _pieceIndex == 0 && from <= 0 && Arrives(move);
+        bool arrivalHit = move.ArrivalLine > 0 && _pieceIndex == 0 && from <= 0 && !Skipped() && Arrives(move);
         if (arrivalHit)
         {
             _arrivalHits.Add(_moveIndex);
         }
 
         // girar a mesa com a ferramenta numa altura que o programa não diz (depois do G28) não tira nem acusa nada
-        bool removed = !move.PositionUnknown && CutPiece(move, a, b, length, from, pieceDone ? length : _distanceInPiece);
+        bool removed = !move.PositionUnknown && !Skipped() && CutPiece(move, a, b, length, from, pieceDone ? length : _distanceInPiece);
         ToolPosition = to;
         if ((arrivalHit || (removed && (_moveIndex > 0 || move.ArrivalLine > 0) && move.IsRapid)) && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
         {
@@ -335,6 +335,9 @@ public sealed class VoxelSimulator : IMaterialSimulation
         (Point3 tip, Point3 dir) = InPart(p, offset, angles);
         return _stock.Carve(tip, dir, _profile, ToolLength, move.Tool);
     }
+
+    /// <summary>Peça girada sem ninguém dizer onde ela gira: não corta nem acusa, como na grade de alturas.</summary>
+    private bool Skipped() => _frame is null && (_path.RotaryAt(_moveIndex).IsRotated || _path.RotaryAtStart(_moveIndex).IsRotated);
 
     private bool Arrives(Move move) => Stamp(move, move.Start, _path.Modals[move.ModalId].Offset, _path.RotaryAtStart(_moveIndex));
 

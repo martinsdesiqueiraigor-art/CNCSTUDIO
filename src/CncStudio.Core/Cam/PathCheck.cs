@@ -103,7 +103,13 @@ public static partial class PathCheck
         CamHandoff handoff = CamHandoff.Create(job, build.Program, machine, bank);
         PathProgram program = PathProgram.Read(job, build, handoff);
         (IReadOnlyList<int>? lines, PathAnswer plunge) = Simulated(job, build.Program, program, handoff, cancel);
-        return new PathReport([Rapid(timeline?.States, lines, program.OperationOf), Cut(job, program, handoff, part, cancel), SameAsProgram(job, program), plunge, Holder(holder, build.Ok), .. NotYet(job)]);
+        PathAnswer rapid = Rapid(timeline?.States, lines, program.OperationOf);
+        if (program.Analysis.Rotary.Doubt is { } doubt)
+        {
+            rapid = rapid with { Unchecked = $"G00 no material: não conferido ({doubt})" };
+        }
+
+        return new PathReport([rapid, Cut(job, program, handoff, part, cancel), SameAsProgram(job, program), plunge, Holder(holder, build.Ok), .. NotYet(job)]);
     }
 
     /// <summary>Fixação e giro da peça: a primeira versão diz que não confere, com o motivo.</summary>
@@ -117,7 +123,7 @@ public static partial class PathCheck
 
         if (job.Operations.Any(o => o.Enabled && Turned(o)))
         {
-            yield return new PathAnswer(PathQuestion.Rotary) { Unchecked = "Giro do 4º eixo: não conferido (confira o giro livre e rode primeiro no ar)" };
+            yield return new PathAnswer(PathQuestion.Rotary) { Unchecked = "Giro do 4º eixo: não conferido (mesa, fixação, porta e cabeçote não entram na simulação; confira o giro livre e rode primeiro no ar)" };
         }
     }
 

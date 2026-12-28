@@ -51,7 +51,7 @@ public partial class MainWindow
         try
         {
             CancellationToken cancel = source.Token;
-            report = await Task.Run(() => PathCheck.Program(analysis.ToolPath, simulation?.Invoke(), tools, stockGiven, cancel), cancel);
+            report = await Task.Run(() => PathCheck.Program(analysis.ToolPath, simulation?.Invoke(), tools, stockGiven, analysis.Rotary, cancel), cancel);
         }
         catch (OperationCanceledException)
         {
@@ -68,7 +68,7 @@ public partial class MainWindow
         }
 
         _pathChecking = false;
-        _pathReport = report ?? PathCheck.Program(analysis.ToolPath, null, tools, stockGiven);
+        _pathReport = report ?? PathCheck.Program(analysis.ToolPath, null, tools, stockGiven, analysis.Rotary);
         RefreshDiagnostics();
         RefreshAnalysisStatus(analysis);
     }
