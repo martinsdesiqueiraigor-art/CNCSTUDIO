@@ -368,6 +368,57 @@ public partial class GraphicsPanel : UserControl
         Enqueue(s => s.RunToMove(at));
     }
 
+    /// <summary>O bruto da fresa e a simulação dele: a mesma montagem para a tela e para a conferência do percurso.</summary>
+    private static (HeightMap Map, MaterialSimulator Simulation) MillMaterial(Stock? stock, ToolPath path, MachiningSetup? setup, Func<int, ToolProfile> profileOf, int cells)
+    {
+        HeightMap map = SimulationFactory.MillStock(stock, path, profileOf, cells);
+        // CAM-CIL-01: bruto redondo, tubo ou sextavado em pé (do setup ou do comentário BRUTO D…, que o setup da simulação já traz)
+        // com a forma, como na web; antes o desktop desenhava só o bloco que o envolve
+        if (stock is not null && SimulationFactory.MillShapeOf(setup) is { } shape)
+        {
+            SimulationFactory.ApplyRoundShape(map, shape);
+        }
+
+        return (map, new MaterialSimulator(map, path.Moves, profileOf, SimulationFactory.RotatedMoveSkipper(path)));
+    }
+
+    /// <summary>
+    /// CONFERIDOR-01: a mesma simulação da tela, separada, para conferir o programa inteiro sem esperar o play. Os dados são lidos aqui, na
+    /// tela; a função devolvida monta o material e pode rodar em outra linha de execução. Null com a peça girada (voxels não acusam o G00).
+    /// </summary>
+    public Func<MaterialSimulationParts>? SimulationForCheck()
+    {
+        if (_path is not { Moves.Count: > 0 } path)
+        {
+            return null;
+        }
+
+        Stock? stock = Stock;
+        MachiningSetup? setup = Setup;
+        Dictionary<int, double> diameters = path.Moves.Select(m => m.Tool).Concat(path.Tools).Append(0).Distinct().ToDictionary(t => t, DiameterOf);
+        if (path.Machine == MachineKind.Lathe)
+        {
+            return () =>
+            {
+                TurningStock bar = SimulationFactory.LatheStock(stock, path);
+                return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, t => diameters[t], t => LatheToolShape.CutOf(setup?.ToolOf(t)),
+                    t => LatheToolShape.CuttingInsert(setup?.ToolOf(t))), null, bar, stock);
+            };
+        }
+
+        if (SimulationFactory.UsesVoxels(path, setup))
+        {
+            return null;
+        }
+
+        Dictionary<int, ToolProfile> profiles = diameters.ToDictionary(d => d.Key, d => ProfileOf?.Invoke(d.Key) ?? ToolProfile.Flat(d.Value));
+        return () =>
+        {
+            (HeightMap map, MaterialSimulator simulation) = MillMaterial(stock, path, setup, t => profiles[t], SimulationFactory.DesktopCells);
+            return new MaterialSimulationParts(simulation, map, null, stock) { Profiles = t => profiles[t] };
+        };
+    }
+
     private void Rebuild()
     {
         Pause();
@@ -408,16 +459,7 @@ public partial class GraphicsPanel : UserControl
             }
             else
             {
-                _map = SimulationFactory.MillStock(Stock, _path, profileOf,
-                    HighDetailCheck.IsChecked == true ? HighDetailCells : SimulationFactory.DesktopCells);
-                // CAM-CIL-01: bruto redondo, tubo ou sextavado em pé (do setup ou do comentário BRUTO D…, que o setup da simulação já traz)
-                // com a forma, como na web; antes o desktop desenhava só o bloco que o envolve
-                if (Stock is not null && SimulationFactory.MillShapeOf(Setup) is { } shape)
-                {
-                    SimulationFactory.ApplyRoundShape(_map, shape);
-                }
-
-                _simulation = new MaterialSimulator(_map, _path.Moves, profileOf, SimulationFactory.RotatedMoveSkipper(_path));
+                (_map, _simulation) = MillMaterial(Stock, _path, Setup, profileOf, HighDetailCheck.IsChecked == true ? HighDetailCells : SimulationFactory.DesktopCells);
                 _scene = SimulationScene.ForMill(_map, _path, profileOf, Setup);
                 _stockBounds = Bounds3.Empty
                     .Include(new Point3(_map.OriginX, _map.OriginY, _map.BottomZ))

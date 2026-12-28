@@ -150,6 +150,26 @@ public static partial class CamHandoffProgram
     public static string? StockNote(HandoffStock? s) =>
         s?.CommentText() is { } text ? $"{text} EM X{N(s.X)} Y{N(s.Y)} Z{N(s.Z)}" : null;
 
+    /// <summary>A ferramenta de uma linha "FERRAMENTA T1 TOPO D10 ..."; null quando a linha não é uma.</summary>
+    public static HandoffTool? ToolAt(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        if (ToolRegex().Match(line) is not { Success: true } m || !int.TryParse(m.Groups["t"].Value, NumberStyles.None, Inv, out int number))
+        {
+            return null;
+        }
+
+        var tool = new HandoffTool(number, Num(m, "d") ?? 0, "", 0, 0, 0)
+        {
+            Type = m.Groups["type"].Success ? m.Groups["type"].Value.ToLowerInvariant() : null,
+            CornerRadius = Num(m, "rc"),
+            TipAngle = Num(m, "ang"),
+            CutLength = Num(m, "corte"),
+            F = Num(m, "f") is { } f ? (int)f : null,
+        };
+        return WithLatheWords(tool, line[(m.Index + m.Length)..]);
+    }
+
     /// <summary>
     /// Pacote montado dos comentários de um programa do CAM (sem arquivo ao lado). Null quando o programa não é do CAM ou não traz nem
     /// ferramenta nem bruto com posição. Torno: o cabeçalho do pós do torno (plano G18).
@@ -169,23 +189,12 @@ public static partial class CamHandoffProgram
         foreach (string raw in lines)
         {
             string line = raw.Trim();
-            if (ToolRegex().Match(line) is { Success: true } m)
+            if (ToolAt(line) is { } tool)
             {
-                int number = int.Parse(m.Groups["t"].Value, Inv);
-                if (tools.Any(t => t.Number == number))
+                if (!tools.Any(t => t.Number == tool.Number))
                 {
-                    continue;
+                    tools.Add(tool);
                 }
-
-                var tool = new HandoffTool(number, Num(m, "d") ?? 0, "", 0, 0, 0)
-                {
-                    Type = m.Groups["type"].Success ? m.Groups["type"].Value.ToLowerInvariant() : null,
-                    CornerRadius = Num(m, "rc"),
-                    TipAngle = Num(m, "ang"),
-                    CutLength = Num(m, "corte"),
-                    F = Num(m, "f") is { } f ? (int)f : null,
-                };
-                tools.Add(WithLatheWords(tool, line[(m.Index + m.Length)..]));
             }
             else if (stock is null && (StockAt(line) ?? LatheStockAt(line)) is { } at)
             {

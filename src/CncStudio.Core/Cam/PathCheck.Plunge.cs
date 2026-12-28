@@ -75,8 +75,7 @@ public static partial class PathCheck
         parts.Simulation.RunToEnd();
         return (CamJobValidation.RapidLines(parts.Simulation), plunge with
         {
-            Findings = [.. worst.OrderBy(w => w.Key).Select(w => FoundAt($"Desce {Mm(w.Value.Depth)} mm a prumo em material cheio{(w.Value.Count > 1 ? $" ({w.Value.Count} vezes)" : "")}",
-                w.Key, w.Value.Move, w.Value.Move.End) with { Grave = false })],
+            Findings = [.. worst.OrderBy(w => w.Key).Select(w => FoundAt(PlungeText(w.Value.Depth, w.Value.Count), w.Key, w.Value.Move, w.Value.Move.End) with { Grave = false })],
             Unchecked = open.Count == 0 ? null : $"Descida a prumo: não conferida ({Ops(open)}: o armário não diz a forma da ferramenta)",
         });
     }
