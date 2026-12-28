@@ -796,7 +796,10 @@ public sealed partial class MachineExecutor
             if (w.Rotary && !_lathe)
             {
                 // Bloco só com eixo rotativo: a mesa gira parada. Vira um movimento de comprimento zero (um passo na simulação)
-                AddMove(new Move(_position, _position, isArc ? MotionMode.Linear : _motion, block.LineNumber, _feed, _activeTool));
+                AddMove(new Move(_position, _position, isArc ? MotionMode.Linear : _motion, block.LineNumber, _feed, _activeTool)
+                {
+                    PositionUnknown = _zAtMachineHome || _xUnknown || _yUnknown || _zUnknown,
+                });
             }
 
             return;
