@@ -34,12 +34,12 @@ public sealed partial class JobView
         }
 
         bool ready = !blocked && reasons.Count == 0 && _build.Ok && _build.Program.Length > 0;
-        if (!ready && reasons.Count == 0 && !_startPending)
+        if (!ready && reasons.Count == 0 && !ProgramPending)
         {
             reasons.AddRange(_build.Errors.DefaultIfEmpty("O CAM não gerou o programa"));
         }
 
         Dialect dialect = _job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc;
-        return new MillJobProgram(ready ? _build.Program : null, _job.Name.Trim(), dialect, reasons, _startPending && reasons.Count == 0, _jobId);
+        return new MillJobProgram(ready ? _build.Program : null, _job.Name.Trim(), dialect, reasons, ProgramPending && reasons.Count == 0, _jobId);
     }
 }

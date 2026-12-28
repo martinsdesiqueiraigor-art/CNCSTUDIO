@@ -88,6 +88,7 @@ public partial class JobView
 
         CamJob copy = again.Job!;
         copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
+        copy.FinePart = _job.FinePart;
         copy.Contours.Clear();
         copy.Contours.AddRange(_job.Contours);
         return copy;
@@ -109,6 +110,14 @@ public partial class JobView
             _stockBusy = false;
             ShowStockStates();
             UpdateStockScene();
+            return;
+        }
+
+        if (FinePending)
+        {
+            // STEP-PRECISAO-01: falta a trajetória do acabamento 3D; o cálculo começa quando a leitura fina voltar (ReadFinePart)
+            _stockBusy = true;
+            ShowStockStates();
             return;
         }
 

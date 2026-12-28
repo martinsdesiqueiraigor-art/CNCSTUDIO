@@ -52,6 +52,7 @@ public partial class JobView
         ClearMeasure();
         EndLimitPick();
         _job.PartMesh = null; // CAM-3D-01
+        ForgetFinePart();
         ForgetHoles();
         _partSelection.Clear();
         _partEdges.Clear();
@@ -163,12 +164,12 @@ public partial class JobView
         }
 
         _job.PartStep = CamJobPart.Import(part.Path, m.Raw, turns, topAtZero);
-        SetPartMesh(part.Path, m.Raw);
+        SetPartMesh(part.Path, m.Raw, _partStepFile);
         Refresh(keep: true);
     }
 
     /// <summary>Lê a peça fora da tela (não trava): STL pelo Core (em mm, CAM-ACHADOS-02), STEP pelo OpenCASCADE.</summary>
-    private static async Task<(TriangleMesh? Mesh, string? Error, double Seconds)> ReadPartStep(string path)
+    private static async Task<(TriangleMesh? Mesh, byte[]? Step, string? Error, double Seconds)> ReadPartStep(string path)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -176,15 +177,19 @@ public partial class JobView
             if (CamJobPart.IsStl(path))
             {
                 StlResult stl = await Task.Run(() => StlReader.Read(File.ReadAllBytes(path)));
-                return (stl.Mesh, stl.Error, clock.Elapsed.TotalSeconds);
+                return (stl.Mesh, null, stl.Error, clock.Elapsed.TotalSeconds);
             }
 
-            StepResult r = await Task.Run(() => StepMeshReader.Read(File.ReadAllBytes(path)));
-            return (r.Mesh, r.Error, clock.Elapsed.TotalSeconds);
+            (byte[] file, StepResult r) = await Task.Run(() =>
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                return (bytes, StepMeshReader.Read(bytes));
+            });
+            return (r.Mesh, file, r.Error, clock.Elapsed.TotalSeconds);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return (null, "não foi possível ler o arquivo (" + e.Message + ")", clock.Elapsed.TotalSeconds);
+            return (null, null, "não foi possível ler o arquivo (" + e.Message + ")", clock.Elapsed.TotalSeconds);
         }
     }
 
@@ -205,7 +210,7 @@ public partial class JobView
         _partReading = true;
         Refresh(keep: true);
         Errors.Text = "• Lendo o STEP da peça… (a tela continua livre)";
-        (TriangleMesh? raw, string? error, double seconds) = await ReadPartStep(path);
+        (TriangleMesh? raw, byte[]? file, string? error, double seconds) = await ReadPartStep(path);
         _partReading = false;
         if (raw is null)
         {
@@ -248,7 +253,7 @@ public partial class JobView
             height = $" Altura da peça: {_job.PartHeight.Value.ToString("0.###", Br)} mm (do STEP).";
         }
 
-        SetPartMesh(path, raw);
+        SetPartMesh(path, raw, file);
         Refresh(keep: true);
         // DESK-01: abre o 3D já com a peça enquadrada
         View3DButton.IsChecked = true;
@@ -265,7 +270,7 @@ public partial class JobView
 
         _partReading = true;
         Refresh(keep: true);
-        (TriangleMesh? raw, string? error, double seconds) = await ReadPartStep(part.Path);
+        (TriangleMesh? raw, byte[]? file, string? error, double seconds) = await ReadPartStep(part.Path);
         _partReading = false;
         string message;
         if (raw is null)
@@ -280,7 +285,7 @@ public partial class JobView
         {
             if (_job.PartStep?.Path == part.Path)
             {
-                SetPartMesh(part.Path, raw);
+                SetPartMesh(part.Path, raw, file);
             }
 
             message = $"• {(CamJobPart.IsStl(part.Path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.";
@@ -297,13 +302,14 @@ public partial class JobView
     }
 
     /// <summary>Guarda a malha na posição e lê as faces em segundo plano (para o clique).</summary>
-    private async void SetPartMesh(string path, TriangleMesh raw)
+    private async void SetPartMesh(string path, TriangleMesh raw, byte[]? stepFile)
     {
         JobPartStep part = _job.PartStep!;
         TriangleMesh placed = CamJobPart.Place(raw, part.Turns, part.TopAtZero);
         _partMesh = (path, raw, placed);
         // CAM-3D-01: as operações 3D cortam esta malha (já na posição do trabalho)
         _job.PartMesh = placed;
+        StartFinePart(stepFile);
         _partFeatures = null;
         _partList = null;
         ClearMeasure();
