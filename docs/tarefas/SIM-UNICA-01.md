@@ -1,5 +1,5 @@
 # Ficha SIM-UNICA-01: simulação única e 4º eixo
-Tamanho: G, um PR com 5 fatias · **Aguardando o OK do Igor**
+Tamanho: G, um PR com 5 fatias · **Aprovada pelo Igor em 28/12/2026**
 Base: origin/dev em 25a7538 (já com o PR 394) · Ramo: ajuste-SIM-UNICA-01
 Objetivo: o Code e o CAM do Windows simulam do mesmo jeito e acusam G00 no material também com a peça girada.
 Ler: `docs/auditoria-engenharia-casillas/CAM/12-arquitetura-alvo.md` (seção 4), `docs/tarefas/CONFERIDOR-01.md`, `docs/tarefas/CODE-4EIXO-01.md`
