@@ -35,7 +35,7 @@ jobs:
           mkdir -p occt/pacote
           curl -sSfL "$OCCT_URL" -o occt/occt.zip
           echo "$OCCT_SHA256  occt/occt.zip" | sha256sum -c -
-          unzip -q occt/occt.zip -d occt/pacote
+          7z x -y -bso0 -oocct/pacote occt/occt.zip
           zstd -dq occt/pacote/pkg-*.tar.zst -o occt/occt.tar
           tar -xf occt/occt.tar -C occt Library/include/opencascade Library/lib
 
