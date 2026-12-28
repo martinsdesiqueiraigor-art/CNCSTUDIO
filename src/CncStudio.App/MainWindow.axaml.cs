@@ -676,9 +676,9 @@ public partial class MainWindow : Window
     /// Dispara parse + trajetória numa thread de fundo. Se o texto mudar antes de
     /// terminar, a análise antiga é cancelada e o resultado dela é descartado.
     /// </summary>
-    /// <summary>Giro da mesa (A/B) do perfil de máquina ativo, para o desenho e o bruto usarem a peça parada; null sem eixo rotativo.</summary>
-    private CncStudio.Core.Scene.RotaryPartFrame? ActivePartFrame() =>
-        CncStudio.Core.Scene.RotaryPartFrame.From(_settings.MachineProfiles.FirstOrDefault(m => m.Name == _settings.ActiveMachineProfile));
+    /// <summary>Cópia do perfil de máquina ativo (a análise roda fora da tela): o centro do 4º eixo sai dele quando o programa não traz.</summary>
+    private CncStudio.Core.Cam.MachineProfile? ActiveMachine() =>
+        _settings.MachineProfiles.FirstOrDefault(m => m.Name == _settings.ActiveMachineProfile)?.Clone();
 
     private async void StartAnalysis()
     {
@@ -694,7 +694,8 @@ public partial class MainWindow : Window
         string? folder = _active.FilePath is not null
             ? Path.GetDirectoryName(_active.FilePath)
             : Path.Combine(AppContext.BaseDirectory, "samples", "macros");
-        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(folder)) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(folder));
+        CncStudio.Core.Cam.MachineProfile? profile = ActiveMachine();
         AnalysisStatus.Text = "Analisando…";
 
         try
@@ -702,7 +703,7 @@ public partial class MainWindow : Window
             // Parse, trajetória e figuras do backplot: tudo fora da thread de UI
             (ProgramAnalysis analysis, List<PathPolyline> figures) = await Task.Run(() =>
             {
-                ProgramAnalysis result = ProgramAnalyzer.Analyze(text, dialect, machine, cancellation.Token);
+                ProgramAnalysis result = ProgramAnalyzer.AnalyzeTurned(text, dialect, machine, profile, cancellation.Token);
                 List<PathPolyline> pathPolylines = PathPolylineBuilder.Build(
                     result.ToolPath.Moves, PathPolylineBuilder.ScreenTolerance(result.ToolPath));
                 return (result, pathPolylines);
@@ -891,7 +892,8 @@ public partial class MainWindow : Window
         Dialect dialect = CurrentDialect;
         string? filePath = _active.FilePath;
         string fileName = filePath is null ? "sem título" : Path.GetFileName(filePath);
-        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath))) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath)));
+        CncStudio.Core.Cam.MachineProfile? profile = ActiveMachine();
         // DESK-01: só o banco ativo da máquina do programa (o T1 da fresa não entra na folha do torno)
         Func<int, (double, string)?> sheetTools = SheetToolOf(CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill);
         string? stock = CurrentStockDescription;
@@ -905,7 +907,7 @@ public partial class MainWindow : Window
 
             string path = await Task.Run(() =>
             {
-                ProgramAnalysis analysis = stale ? ProgramAnalyzer.Analyze(text, dialect, machine) : current!;
+                ProgramAnalysis analysis = stale ? ProgramAnalyzer.AnalyzeTurned(text, dialect, machine, profile) : current!;
                 List<PathPolyline> drawing = stale
                     ? PathPolylineBuilder.Build(analysis.ToolPath.Moves, PathPolylineBuilder.ScreenTolerance(analysis.ToolPath))
                     : figures;
