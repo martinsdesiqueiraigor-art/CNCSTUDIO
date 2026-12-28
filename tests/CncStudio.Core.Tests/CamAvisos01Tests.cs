@@ -42,7 +42,7 @@ public class CamAvisos01PartTests(Xunit.Abstractions.ITestOutputHelper output)
     private static string[] Rows(IReadOnlyList<CamWarning> list, CamWarningLevel level) => [.. list.Where(w => w.Level == level).Select(w => $"{w.Tag} | {w.Text}")];
 
     [Fact]
-    public void F1_tem_5_para_conferir_e_17_lembretes()
+    public void F1_tem_4_para_conferir_1_nao_conferido_e_17_lembretes()
     {
         IReadOnlyList<CamWarning> list = F1();
         Assert.Empty(Rows(list, CamWarningLevel.Missing));
@@ -50,12 +50,12 @@ public class CamAvisos01PartTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(
             ["Op. 7 | Sobram 24 mm³, até 1 mm de altura", "Op. 10 | Sobram 552 mm³, até 10 mm de altura",
              "Op. 12 | A broca passa 3,7 mm abaixo do fundo: confira a mesa e o calço",
-             "Máquina | Rotação não conferida: a máquina não tem limite do fuso",
-             "Armário | Porta não conferido: falta Ø do porta e balanço (F1 a F6)"],
+             "Máquina | Rotação não conferida: a máquina não tem limite do fuso"],
             Rows(list, CamWarningLevel.Check));
+        Assert.Equal(["Armário | Porta não conferido: falta Ø do porta e balanço (F1 a F6)"], Rows(list, CamWarningLevel.NotChecked));
         Assert.Equal(17, CamWarnings.Count(list, CamWarningLevel.Reminder));
         Assert.Equal(2, CamWarnings.Count(list, CamWarningLevel.Reminder, 9));
-        Assert.Equal("5 para conferir", CamWarnings.Summary(list));
+        Assert.Equal("4 para conferir · 1 não conferido", CamWarnings.Summary(list));
     }
 
     [Fact]
@@ -84,11 +84,11 @@ public class CamAvisos01PartTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(
             ["Op. 12 | A broca passa 3,7 mm abaixo do fundo: confira a mesa e o calço",
              "Máquina | Rotação não conferida: a máquina não tem limite do fuso",
-             "Armário | Porta não conferido: falta Ø do porta e balanço (F1 e F2)",
              "Programa | Complete a op. 10 para conferir sobra, G00 e corte além da peça até o fim"],
             Rows(list, CamWarningLevel.Check));
+        Assert.Equal(["Armário | Porta não conferido: falta Ø do porta e balanço (F1 e F2)"], Rows(list, CamWarningLevel.NotChecked));
         Assert.Contains(list, w => w.Level == CamWarningLevel.Reminder && w.Operation == 6);
-        Assert.Equal("1 falta para gerar · 4 para conferir", CamWarnings.Summary(list));
+        Assert.Equal("1 falta para gerar · 3 para conferir · 1 não conferido", CamWarnings.Summary(list));
     }
 
     [Fact]

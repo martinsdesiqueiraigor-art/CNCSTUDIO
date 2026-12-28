@@ -17,7 +17,21 @@ public static partial class CamJobValidation
     {
         ArgumentNullException.ThrowIfNull(program);
         MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Mill, StartUnknown = true };
-        ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings);
+        if (Simulate(program, ProgramAnalyzer.Analyze(program, dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc, settings)) is not { } parts)
+        {
+            return null;
+        }
+
+        parts.Simulation.RunToEnd();
+        return RapidLines(parts.Simulation);
+    }
+
+    /// <summary>Linhas dos G00 que já entraram no material nesta simulação.</summary>
+    internal static IReadOnlyList<int> RapidLines(IMaterialSimulation simulation) => [.. simulation.RapidCollisions.Select(simulation.RapidCollisionLine).Distinct()];
+
+    /// <summary>A simulação do programa no começo, com o bruto e as ferramentas do cabeçalho dele; null quando não dá para conferir.</summary>
+    internal static MaterialSimulationParts? Simulate(string program, ProgramAnalysis analysis)
+    {
         ToolPath path = analysis.ToolPath;
         if (path.Moves.Count == 0 || ProgramStock.Read(program, MachineKind.Mill, path.CuttingBounds) is null)
         {
@@ -30,8 +44,6 @@ public static partial class CamJobValidation
             return null;
         }
 
-        MaterialSimulationParts parts = SimulationFactory.Create(analysis, setup, program);
-        parts.Simulation.RunToEnd();
-        return [.. parts.Simulation.RapidCollisions.Select(parts.Simulation.RapidCollisionLine).Distinct()];
+        return SimulationFactory.Create(analysis, setup, program);
     }
 }

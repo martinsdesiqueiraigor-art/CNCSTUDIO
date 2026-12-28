@@ -80,11 +80,13 @@ public partial class JobView
         int groups = _job.Groups.Count, operations = _job.Operations.Count;
         string size = (groups == 0 ? "" : groups == 1 ? "1 grupo · " : $"{groups} grupos · ") + (operations == 1 ? "1 op" : $"{operations} ops");
         List<CamWarning> open = [.. _warnings.Where(w => w.Level <= CamWarningLevel.Check)];
+        int blind = CamWarnings.Count(_warnings, CamWarningLevel.NotChecked);
         bool red = open.Any(w => w.Level <= CamWarningLevel.Grave);
         (string kind, string text) = operations == 0 ? ("neutral", "Nenhuma operação")
             : red ? ("bad", CamWarnings.Summary(open))
             : open.Count > 0 ? ("pending", $"Atenção: {CamWarnings.Summary(open)} · {size}")
-            : Calculating ? ("neutral", $"Calculando o material… · {size}") : ("ok", $"Pronto para gerar · {size}");
+            : Calculating ? ("neutral", $"Calculando o material… · {size}")
+            : blind > 0 ? ("pending", $"{CamWarnings.Summary(_warnings.Where(w => w.Level == CamWarningLevel.NotChecked))} · {size}") : ("ok", $"Pronto para gerar · {size}");
         const int most = 12;
         string tip = string.Join("\n", open.Take(most).Select(w => $"{w.Tag} · {w.Text}")) + (open.Count > most ? $"\n+ {open.Count - most}" : "");
         TreeFooter.ShowState(kind, text, operations == 0 ? "" : TotalTime.Text ?? "–", tip);

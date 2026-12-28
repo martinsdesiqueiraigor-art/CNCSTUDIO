@@ -1,4 +1,5 @@
 using System.Globalization;
+using CncStudio.Core.Geometry;
 
 namespace CncStudio.Core.Cam;
 
@@ -8,11 +9,14 @@ public enum CamWarningLevel
     /// <summary>Falta para gerar: o programa não sai sem isto.</summary>
     Missing,
 
-    /// <summary>Grave: o CAM calculou que bate, quebra ou corta errado. Só avisa: não trava nada que já não travasse.</summary>
+    /// <summary>Grave: o CAM calculou que bate, quebra ou corta errado. Trava o Gerar até a pessoa liberar (CONFERIDOR-01).</summary>
     Grave,
 
     /// <summary>Conferir: pode dar errado, ou o CAM não conseguiu conferir. Mensagem sem classe definida cai aqui.</summary>
     Check,
+
+    /// <summary>CONFERIDOR-01: uma pergunta do conferidor ficou sem resposta, com o motivo. Não trava, mas tira o verde.</summary>
+    NotChecked,
 
     /// <summary>Lembrete: só explica como a operação funciona (recolhido na tela).</summary>
     Reminder,
@@ -33,6 +37,15 @@ public sealed record CamWarning(CamWarningLevel Level, string Text, string? Targ
     public string Place { get; init; } = "Trabalho";
 
     public string? Detail { get; init; }
+
+    /// <summary>CONFERIDOR-01: a pergunta do conferidor que esta linha responde; null = não é do percurso.</summary>
+    public PathQuestion? Question { get; init; }
+
+    /// <summary>Linha do programa gerado (base 1), quando se sabe.</summary>
+    public int? Line { get; init; }
+
+    /// <summary>Onde, em coordenadas do programa, quando se sabe.</summary>
+    public Point3? Point { get; init; }
 
     public int? Operation => Operations.Count > 0 ? Operations[0] : null;
 
@@ -70,6 +83,12 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 
     public IReadOnlyList<CamHolderResult>? Holder { get; init; }
 
+    /// <summary>
+    /// CONFERIDOR-01: o resultado do conferidor (<see cref="PathCheck.Run"/>); as respostas dele valem no lugar de
+    /// <see cref="RapidsInStock"/> e <see cref="Holder"/>.
+    /// </summary>
+    public PathReport? Path { get; init; }
+
     /// <summary>Sobra no fim do programa (null = quem chama não confere sobra: nenhuma linha).</summary>
     public CamLeftoverCheck? Leftover { get; init; }
 
@@ -87,7 +106,7 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 }
 
 /// <summary>
-/// CAM-AVISOS-01: a lista única de mensagens da fresa, já classificada e em ordem (falta, grave, conferir, lembrete, conferido).
+/// CAM-AVISOS-01: a lista única de mensagens da fresa, já classificada e em ordem (falta, grave, conferir, não conferido, lembrete, conferido).
 /// A regra e a tabela aprovadas estão em <c>docs/tarefas/CAM-AVISOS-01.md</c>. Só informa: nada aqui muda o G-code.
 /// </summary>
 public static partial class CamWarnings
@@ -100,6 +119,9 @@ public static partial class CamWarnings
 
     /// <summary><see cref="CamWarning.Target"/> que leva à rotação.</summary>
     public const string SpindleTarget = "spindle";
+
+    /// <summary><see cref="CamWarning.Target"/> que abre o armário (falta um dado da ferramenta).</summary>
+    public const string CabinetTarget = "cabinet";
 
     public const string ChooseTool = "Escolha a ferramenta no armário";
 
@@ -155,16 +177,18 @@ public static partial class CamWarnings
     public static int Count(IEnumerable<CamWarning> list, CamWarningLevel level, int? operation = null) =>
         list.Count(w => w.Level == level && (operation is not { } i || w.Operations.Contains(i)));
 
-    /// <summary>"1 grave · 1 falta para gerar · 4 para conferir"; vazio quando não há nada disso (lembrete não conta).</summary>
+    /// <summary>"1 grave · 1 falta para gerar · 4 para conferir · 2 não conferidos"; vazio quando não há nada disso (lembrete não conta).</summary>
     public static string Summary(IEnumerable<CamWarning> list)
     {
         var all = list.ToList();
         int grave = Count(all, CamWarningLevel.Grave), missing = Count(all, CamWarningLevel.Missing), check = Count(all, CamWarningLevel.Check);
+        int blind = Count(all, CamWarningLevel.NotChecked);
         return string.Join(" · ", new[]
         {
             grave == 0 ? null : grave == 1 ? "1 grave" : $"{grave} graves",
             missing == 0 ? null : missing == 1 ? "1 falta para gerar" : $"{missing} faltas para gerar",
             check == 0 ? null : $"{check} para conferir",
+            blind == 0 ? null : blind == 1 ? "1 não conferido" : $"{blind} não conferidos",
         }.OfType<string>());
     }
 
