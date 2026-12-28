@@ -41,6 +41,7 @@ public partial class JobView
         _restFill = null;
         _restResult = null;
         _lapSummary = null;
+        _layersLine = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
@@ -209,12 +210,10 @@ public partial class JobView
                 // o chanfro tem um passe só: o fundo é o topo menos a profundidade do chanfro
                 Num(i, "Z fundo", "mm", s.Levels.BottomZ, (x, v) => x with { Levels = x.Levels with { BottomZ = v } });
                 if ((s.Kind != JobOpKind.Drilling || s.MissingFields.Contains("Passe em Z")) // a furação desce pelo ciclo: não usa o passe
-                    && s.Surface3D is not { Rest: not null }) // CAM-RESTO3D-01: no resto 3D ele fica na Estratégia
+                    && s.Kind != JobOpKind.Rough3D) // CAM-RESTO3D-01, CAM-DESBASTE-ENTRADAS-01: no resto e no desbaste 3D ele fica na Estratégia
                 {
-                    StepField();
+                    Num(i, CamNewOpValues.StepField, "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
                 }
-
-                void StepField() => Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
             }
 
             // CAM-FURO-02: furo passante, a ponta passa do fundo (Fusion: Drill tip through bottom + Break-through depth)
@@ -365,7 +364,7 @@ public partial class JobView
                     Pick(i, "Percurso", ["Linhas em X", "Voltas no contorno"], sf.ContourLoops ? 1 : 0, (x, n) => CamSurface3D.WithLoops(x, n == 1), rebuild: true);
                 }
 
-                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada nível, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada nível, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 string? StepError(double v) => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null;
                 if (zLevels)
                 {
@@ -379,6 +378,11 @@ public partial class JobView
 
                 if (s.Kind == JobOpKind.Rough3D)
                 {
+                    // CAM-DESBASTE-ENTRADAS-01: o mesmo valor do "Passe em Z" das outras operações, com as camadas que ele dá
+                    Num(i, CamNewOpValues.StepField, "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } },
+                        check: v => v <= 0 ? "A descida máxima por camada precisa ser maior que zero." : null, caption: "Descida máx. por camada");
+                    PropsPanel.Children.Add(_layersLine = new TextBlock { Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = i });
+                    FillLayers();
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     if (sf.ContourLoops)
@@ -510,6 +514,18 @@ public partial class JobView
         string? laps = index < _build.Items.Count ? _build.Items[index].Result?.Operation?.Warnings.FirstOrDefault(w => w.StartsWith(CamSurface3D.LapsWarning, StringComparison.Ordinal)) : null;
         line.Text = _shownPending ? "O número de voltas sai depois do OK." : laps?[CamSurface3D.LapsWarning.Length..].TrimEnd('.') ?? "";
         line.IsVisible = line.Text.Length > 0;
+    }
+
+    private TextBlock? _layersLine;
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: as camadas de verdade do desbaste 3D, com o que está digitado agora.</summary>
+    private void FillLayers()
+    {
+        if (_layersLine is { Tag: int index } line && index < _job.Operations.Count)
+        {
+            line.Text = CamSurface3D.LayersText(Shown(index)) ?? "";
+            line.IsVisible = line.Text.Length > 0;
+        }
     }
 
     private void Section(string title) => CamShell.AddSection(PropsPanel, title);

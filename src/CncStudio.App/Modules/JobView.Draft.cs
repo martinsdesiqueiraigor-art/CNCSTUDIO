@@ -396,6 +396,7 @@ public partial class JobView
             FillStartSection();
             FillRestResult();
             FillLapSummary();
+            FillLayers();
         }
     }
 

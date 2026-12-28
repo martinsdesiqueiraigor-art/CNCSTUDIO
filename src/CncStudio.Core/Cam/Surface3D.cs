@@ -98,6 +98,24 @@ public static class CamSurface3D
         return on && !(next.Surface3D.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
     }
 
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: as camadas que a descida máxima dá ("De Z2 a Z-10: 5 camadas de 2,4 mm."); null enquanto falta uma altura.
+    /// </summary>
+    public static string? LayersText(CamOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        string[] used = [CamNewOpValues.TopField, CamJobPart.BottomField, CamNewOpValues.StepField];
+        CamLevels l = s.Levels;
+        if (used.Any(f => s.MissingFields.Contains(f) || s.InvalidFields.Contains(f)) || !(l.StepDown > 0) || !(l.TopZ > l.BottomZ))
+        {
+            return null;
+        }
+
+        int n = (int)Math.Ceiling(((l.TopZ - l.BottomZ) / l.StepDown) - 1e-9);
+        string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        return $"De Z{N(l.TopZ)} a Z{N(l.BottomZ)}: {n} {(n == 1 ? "camada" : "camadas")} de {N((l.TopZ - l.BottomZ) / n)} mm.";
+    }
+
     /// <summary>CAM-NIVELZ-01: troca a estratégia do acabamento. No nível Z sem os passos digitados, a operação fica Incompleta; os da varredura ficam guardados.</summary>
     public static CamOperationSpec WithZLevels(CamOperationSpec s, bool on)
     {
