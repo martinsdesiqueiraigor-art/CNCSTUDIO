@@ -67,11 +67,11 @@ public class CamOk01Tests
     public void Limite_do_rascunho_so_cria_contorno_no_OK_e_escolher_duas_vezes_cria_um_so()
     {
         CamJob job = Trabalho();
-        int contours = job.Contours.Count;
+        int contours = job.Contours.Count, limit = job.Operations[Desbaste3D].ContourIndex; // a F1 já vem com o limite Ø40 do desenho
         var draft = new CamOperationDraft(job, Desbaste3D);
         Assert.Null(draft.EditGeometry(job, j => CamJobFromGeometry.SetLimit(j, Desbaste3D, Circulo(16))));
         Assert.Null(draft.EditGeometry(job, j => CamJobFromGeometry.SetLimit(j, Desbaste3D, Circulo(40))));
-        Assert.Equal((contours, -1), (job.Contours.Count, job.Operations[Desbaste3D].ContourIndex));
+        Assert.Equal((contours, limit), (job.Contours.Count, job.Operations[Desbaste3D].ContourIndex));
 
         draft.Apply(job);
         Assert.Equal(contours + 1, job.Contours.Count);

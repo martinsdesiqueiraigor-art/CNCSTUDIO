@@ -204,6 +204,10 @@ public static partial class CamWarnings
                 $"X {Mm(o.MinX)} a {Mm(o.MaxX)} · Y {Mm(o.MinY)} a {Mm(o.MaxY)}"));
         }
 
+        // CAM-DESBASTE-ENTRADAS-01: medido logo depois do desbaste; a operação seguinte encontra esse material
+        list.AddRange(end.Unreached.Select(o => Op(CamWarningLevel.Check, o.Operation, $"O desbaste não alcançou {Volume(o.Volume)} por falta de espaço, até {Mm(o.Height)} mm de altura",
+            detail: "faça outro desbaste com fresa menor antes do acabamento, ou confira o acabamento")));
+
         if (end.Clean.Count > 0)
         {
             string which = end.Clean.Count == 1

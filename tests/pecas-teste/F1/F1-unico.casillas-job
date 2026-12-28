@@ -2114,15 +2114,15 @@
       "kind": "Rough3D",
       "enabled": true,
       "label": "DESBASTE 3D CALOTA",
-      "contour": -1,
+      "contour": 5,
       "tool": {
-        "number": 1,
-        "diameter": 16,
-        "rpm": 8000,
-        "feedXY": 2400,
-        "feedZ": 600,
-        "name": "Topo D16",
-        "f": 1
+        "number": 2,
+        "diameter": 6,
+        "rpm": 12000,
+        "feedXY": 1500,
+        "feedZ": 400,
+        "name": "Topo D6",
+        "f": 2
       },
       "levels": {
         "safe": 25,
@@ -2132,14 +2132,16 @@
         "stepDown": 2.5
       },
       "surface3d": {
-        "stepOver": 8,
+        "stepOver": 3,
         "tolerance": 0,
         "wallStock": 0.3,
         "floorStock": 0.3,
         "toolType": "topo",
         "cornerRadius": 0,
+        "voltasNoContorno": true,
         "entrada": {
-          "tipo": "prumo"
+          "tipo": "rampa",
+          "anguloRampa": 3
         }
       }
     },
@@ -2264,7 +2266,11 @@
         "wallStock": 0,
         "floorStock": 0,
         "toolType": "esferica",
-        "cornerRadius": 0
+        "cornerRadius": 0,
+        "nivelZ": {
+          "passoZ": 0.5,
+          "passoLateralMaximo": 0.5
+        }
       }
     },
     {

@@ -577,6 +577,11 @@ public static class CamJobJson
                 node["entrada"] = into;
             }
 
+            if (sf.PlungeLimit > 0)
+            {
+                node["limitePrumo"] = sf.PlungeLimit;
+            }
+
             // CAM-NIVELZ-01: só com o nível Z escolhido
             if (sf.ZLevels)
             {
@@ -1049,6 +1054,7 @@ public static class CamJobJson
                     Entry = sf["entrada"] is JsonObject kind ? EntryFrom(Str(kind, "tipo")) : null,
                     HelixDiameter = sf["entrada"]?["diametroHelice"] is not null && sf["entrada"] is JsonObject helix ? Num(helix, "diametroHelice") : 0,
                     LoopRampAngle = sf["entrada"]?["anguloRampa"] is not null && sf["entrada"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
+                    PlungeLimit = sf["limitePrumo"] is not null ? Num(sf, "limitePrumo") : 0,
                     ZLevels = sf["nivelZ"] is JsonObject,
                     ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
                     ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,

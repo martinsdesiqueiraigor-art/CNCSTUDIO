@@ -385,6 +385,7 @@ public partial class JobView
                     PropsPanel.Children.Add(_layersLine = new TextBlock { Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = i });
                     FillLayers();
                     RoughEntryFields(i, s, sf);
+                    PlungeLimitField(i, sf);
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
 
@@ -401,6 +402,7 @@ public partial class JobView
                 else
                 {
                     Num(i, CamJobInfo.Surface3DToleranceField, "mm", sf.Tolerance, (x, v) => x with { Surface3D = x.Surface3D! with { Tolerance = v } }, check: v => v <= 0 ? "A tolerância precisa ser maior que zero." : null);
+                    PlungeLimitField(i, sf);
                 }
 
                 string shape = sf.ToolType switch
@@ -865,6 +867,38 @@ public partial class JobView
             },
             Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
+    }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: campo opcional; vazio = avisa toda descida a prumo no material.</summary>
+    private void PlungeLimitField(int i, Surface3DParams sf)
+    {
+        const string label = CamSurface3D.PlungeLimitName;
+        double value = sf.PlungeLimit;
+        var box = new TextBox { Text = value > 0 ? Fmt(value) : "", MinHeight = 26, Watermark = "avisa" };
+        (Grid field, Action<string?> mark) = CamShell.DashedField(box);
+        void Commit()
+        {
+            string typed = (box.Text ?? "").Trim();
+            double v = typed.Length == 0 ? 0 : ParseNum(typed);
+            string? why = typed.Length > 0 && !(v > 0) ? $"{label}: digite um valor maior que zero, ou deixe vazio. Até lá, avisa sempre." : null;
+            mark(why);
+            if (why is not null)
+            {
+                Errors.Text = "• " + why;
+                v = 0;
+            }
+
+            if (Math.Abs(v - value) > 1e-9)
+            {
+                value = v;
+                Edit(i, x => x with { Surface3D = x.Surface3D! with { PlungeLimit = v } });
+            }
+        }
+
+        PropsPanel.Children.Add(Row(label, field, "mm", out TextBlock side));
+        Track(label, () => value > 0 ? Fmt(value) : "", SideMark(box, side, "mm"));
+        WatchTyping(box, () => (box.Text ?? "").Trim() != (value > 0 ? Fmt(value) : ""), Commit);
+        PropsPanel.Children.Add(new TextBlock { Text = "Até esse valor, descer a prumo no material não pede conferência. Vazio: avisa sempre.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
     }
 
     private void Pick(int i, string label, string[] options, int selected, Func<CamOperationSpec, int, CamOperationSpec> apply, bool rebuild = false)

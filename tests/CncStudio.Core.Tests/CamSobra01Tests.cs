@@ -69,9 +69,10 @@ public class CamSobra01Tests(Xunit.Abstractions.ITestOutputHelper output)
         Print(end);
         LeftoverRegion dome = end.Operations.MaxBy(o => o.Volume)!;
         Assert.Equal(JobOpKind.Finish3D, job.Operations[dome.Operation].Kind);
-        Assert.InRange(dome.Volume, 450, 650);
+        Assert.InRange(dome.Volume, 120, 200); // CAM-DESBASTE-ENTRADAS-01: 552 com o acabamento em varredura
         Assert.All(end.Operations, o => Assert.NotEqual(JobOpKind.Drilling, job.Operations[o.Operation].Kind));
-        Assert.InRange(end.OutsideVolume, 0, 5);
+        // CAM-DESBASTE-ENTRADAS-01: a borda do ressalto (tira de uma célula da grade), que era contada no desbaste quando ele valia na peça inteira
+        Assert.InRange(end.OutsideVolume, 90, 110);
     }
 
     // bloco 60×40×20 com um bolsão 40×20 até Z−5 (canto vivo) e um rebaixo 6×6 até Z−5 que ninguém usina

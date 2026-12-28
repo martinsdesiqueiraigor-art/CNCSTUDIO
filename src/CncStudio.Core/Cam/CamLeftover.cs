@@ -80,6 +80,9 @@ public sealed class CamLeftoverResult
     /// <summary>A comparação peça × bruto do mesmo passo.</summary>
     public CamStockCompareResult Compared { get; }
 
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: o que cada desbaste 3D não alcançou, medido logo depois dele (outra operação pode ter tirado).</summary>
+    public IReadOnlyList<LeftoverRegion> Unreached { get; init; } = [];
+
     public double GougeVolume => Compared.GougeVolume;
 }
 
@@ -89,7 +92,7 @@ public sealed class CamLeftoverResult
 /// onde a ferramenta cortou. Furação não conta (o cone da broca é normal) e face girada também não (a comparação é vista de cima).
 /// A tolerância é a do <see cref="CamStockCompare"/>: uma célula em altura e de lado. Não é thread-safe, como o <see cref="CamStockTimeline"/>.
 /// </summary>
-public sealed class CamLeftover
+public sealed partial class CamLeftover
 {
     private const float CutTolerance = 1e-3f;
 
@@ -113,6 +116,7 @@ public sealed class CamLeftover
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(compare);
         var areas = new bool[]?[job.Operations.Count];
+        var made = new CamLeftover(timeline, compare, job, areas);
         timeline.ShowAfter(-1);
         float[] before = timeline.TopView()!.Heights.ToArray();
         for (int i = 0; i < areas.Length && i < timeline.States.Count; i++)
@@ -135,12 +139,16 @@ public sealed class CamLeftover
                 }
 
                 areas[i] = area;
+                if (Unreached(grid, now, area, compare.Part, i, s) is { } far)
+                {
+                    made._unreached.Add(far);
+                }
             }
 
             before = now;
         }
 
-        return new CamLeftover(timeline, compare, job, areas);
+        return made;
     }
 
     /// <summary>Sobra no fim do programa: depois da última operação com bruto calculado. Null se nenhuma tem.</summary>
@@ -265,14 +273,12 @@ public sealed class CamLeftover
         {
             if (found[i] is { } f)
             {
-                operations.Add(new LeftoverRegion(i, f.Total * cellArea, f.Height,
-                    map.OriginX + (f.MinColumn * map.CellSize), map.OriginY + (f.MinRow * map.CellSize),
-                    map.OriginX + ((f.MaxColumn + 1) * map.CellSize), map.OriginY + ((f.MaxRow + 1) * map.CellSize), f.MinZ, f.MaxZ));
+                operations.Add(Region(map, i, f));
             }
         }
 
         int[] clean = [.. owner.Where(o => o >= 0 && found[o] is null).Distinct().Order()];
-        return new CamLeftoverResult(map, cells, floor, owner, operations, clean, outside * cellArea, compared);
+        return new CamLeftoverResult(map, cells, floor, owner, operations, clean, outside * cellArea, compared) { Unreached = [.. _unreached.Where(u => u.Operation <= index)] };
     }
 
     /// <summary>Sobremetal que a operação deixa de propósito (parede e fundo). O bolsão comum tira o da parede no último passe.</summary>

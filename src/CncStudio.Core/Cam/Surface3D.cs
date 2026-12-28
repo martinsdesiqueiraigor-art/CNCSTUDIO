@@ -41,6 +41,12 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     /// <summary>Maior ângulo da entrada em rampa ou hélice (graus); só vale com elas. Nasce vazio.</summary>
     public double LoopRampAngle { get; init; }
 
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: quanto a ferramenta pode descer a prumo no material sem pedir conferência (mm); 0 = não informado, avisa
+    /// sempre. Só muda o aviso, não o percurso.
+    /// </summary>
+    public double PlungeLimit { get; init; }
+
     /// <summary>CAM-NIVELZ-01: no acabamento, voltas em altura fixa em vez da varredura em X. Campo opcional do arquivo; ausente = varredura.</summary>
     public bool ZLevels { get; init; }
 
@@ -82,6 +88,8 @@ public enum BoundaryContainment
 /// <summary>CAM-3D-01: geração das operações 3D do Trabalho sobre a malha da peça (<see cref="CamJob.PartMesh"/>).</summary>
 public static class CamSurface3D
 {
+    public const string PlungeLimitName = "Limite de descida a prumo";
+
     public const string NoMesh = "Operação 3D: abra a peça 3D (STEP ou STL) do Trabalho; sem a malha da peça não há superfície para cortar.";
 
     /// <summary>CAM-RESTO3D-01: o resto 3D só gera em ordem, com o bruto por operação.</summary>

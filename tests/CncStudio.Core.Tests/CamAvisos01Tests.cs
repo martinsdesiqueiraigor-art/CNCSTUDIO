@@ -42,19 +42,19 @@ public class CamAvisos01PartTests(Xunit.Abstractions.ITestOutputHelper output)
     private static string[] Rows(IReadOnlyList<CamWarning> list, CamWarningLevel level) => [.. list.Where(w => w.Level == level).Select(w => $"{w.Tag} | {w.Text}")];
 
     [Fact]
-    public void F1_tem_4_para_conferir_1_nao_conferido_e_17_lembretes()
+    public void F1_tem_4_para_conferir_1_nao_conferido_e_20_lembretes()
     {
         IReadOnlyList<CamWarning> list = F1();
         Assert.Empty(Rows(list, CamWarningLevel.Missing));
         Assert.Empty(Rows(list, CamWarningLevel.Grave));
         Assert.Equal(
-            ["Op. 7 | Sobram 24 mm³, até 1 mm de altura", "Op. 10 | Sobram 552 mm³, até 10 mm de altura",
+            ["Op. 7 | O desbaste não alcançou 1,9 cm³ por falta de espaço, até 4,8 mm de altura", "Op. 10 | Sobram 158 mm³, até 2,2 mm de altura",
              "Op. 12 | A broca passa 3,7 mm abaixo do fundo: confira a mesa e o calço",
              "Máquina | Rotação não conferida: a máquina não tem limite do fuso"],
             Rows(list, CamWarningLevel.Check));
         Assert.Equal(["Armário | Porta não conferido: falta Ø do porta e balanço (F1 a F6)"], Rows(list, CamWarningLevel.NotChecked));
-        Assert.Equal(17, CamWarnings.Count(list, CamWarningLevel.Reminder));
-        Assert.Equal(2, CamWarnings.Count(list, CamWarningLevel.Reminder, 9));
+        Assert.Equal(20, CamWarnings.Count(list, CamWarningLevel.Reminder));
+        Assert.Equal(4, CamWarnings.Count(list, CamWarningLevel.Reminder, 9));
         Assert.Equal("4 para conferir · 1 não conferido", CamWarnings.Summary(list));
     }
 
@@ -97,8 +97,10 @@ public class CamAvisos01PartTests(Xunit.Abstractions.ITestOutputHelper output)
         IReadOnlyList<CamWarning> list = List(Path.Combine(Path.GetDirectoryName(F1Part.Folder)!, "F2", "F2.casillas-job"),
             StlReader.Read(File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(F1Part.Folder)!, "F2", "F2.stl"))).Mesh!);
         Assert.DoesNotContain(list, w => w.Level is CamWarningLevel.Missing or CamWarningLevel.Grave);
-        Assert.StartsWith("Op. 3 | Sobram 1", Rows(list, CamWarningLevel.Check)[0], StringComparison.Ordinal);
-        Assert.All(list.Where(w => w.Level == CamWarningLevel.Check).Skip(1), w => Assert.Null(w.Operation));
+        // CAM-DESBASTE-ENTRADAS-01: o desbaste diz o que não alcançou (Igor autorizou mudar este teste em 27/12)
+        Assert.StartsWith("Op. 2 | O desbaste não alcançou 2,3 cm³ por falta de espaço", Rows(list, CamWarningLevel.Check)[0], StringComparison.Ordinal);
+        Assert.StartsWith("Op. 3 | Sobram 1", Rows(list, CamWarningLevel.Check)[1], StringComparison.Ordinal);
+        Assert.All(list.Where(w => w.Level == CamWarningLevel.Check).Skip(2), w => Assert.Null(w.Operation));
     }
 }
 

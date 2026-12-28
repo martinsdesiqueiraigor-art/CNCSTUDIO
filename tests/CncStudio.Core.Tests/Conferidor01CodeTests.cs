@@ -88,7 +88,7 @@ public class Conferidor01CodeTests
     }
 
     [Theory]
-    [InlineData("F1/F1.nc", 1)]
+    [InlineData("F1/F1.nc", 0)] // CAM-DESBASTE-ENTRADAS-01: o acabamento da calota não desce mais a prumo (era 1)
     [InlineData("T1/T1.nc", null)]
     public void Pecas_de_teste_sem_erro_e_com_as_descidas_que_o_CAM_ja_mostra(string file, int? plunges)
     {

@@ -219,7 +219,7 @@ public class CamDesbasteEntradas01Tests
     {
         CamJob job = F1();
         CamOperationSpec s = CamSurface3D.WithEntry(CamSurface3D.WithLoops(job.Operations[Desbaste], loops), RoughEntryKind.Helix);
-        s = s with { Surface3D = s.Surface3D! with { HelixDiameter = 24, LoopRampAngle = 2.5 }, MissingFields = [] };
+        s = s with { Surface3D = s.Surface3D! with { HelixDiameter = 7, LoopRampAngle = 2.5 }, MissingFields = [] };
         job.Operations.Clear();
         job.Operations.Add(s);
         job.Dialect = dialect;
@@ -239,5 +239,70 @@ public class CamDesbasteEntradas01Tests
         CamJob job = CamJobJson.FromJson(F1Part.Read(F1Part.MainName + ".casillas-job")).Job!;
         job.PartMesh = F1Part.Mesh;
         return job;
+    }
+
+    // ---------------------------------------------------------------- alcance e limite de descida a prumo
+
+    private const int Acabamento = 9;
+
+    /// <summary>O que as mensagens da fresa dizem das operações 3D da F1, com a mudança pedida nelas.</summary>
+    private static IReadOnlyList<CamWarning> Avisos(Func<int, Surface3DParams, Surface3DParams> change)
+    {
+        CamJob job = F1();
+        foreach (int i in new[] { Desbaste, Acabamento })
+        {
+            job.Operations[i] = job.Operations[i] with { Surface3D = change(i, job.Operations[i].Surface3D!) };
+        }
+
+        ToolBank bank = F1Part.Bank();
+        JobBuild build = CamJobBuilder.Build(job, null, bank);
+        Assert.True(build.Ok, string.Join("; ", build.Errors));
+        CamStockTimeline timeline = CamStockTimeline.Compute(job, null, bank);
+        CamLeftover leftover = CamLeftover.Create(timeline, job, CamStockCompare.Create(timeline, job, F1Part.Mesh, out _)!);
+        return CamWarnings.List(new CamWarningInput(job, build)
+        {
+            Bank = bank, States = timeline.States, Leftover = new CamLeftoverCheck(leftover.End()), Path = PathCheck.Run(job, build, null, bank, timeline, F1Part.Mesh),
+        });
+    }
+
+    private static bool Tem(IReadOnlyList<CamWarning> list, int op, CamWarningLevel level, string start) =>
+        list.Any(w => w.Level == level && w.Operations.Contains(op) && w.Text.StartsWith(start, StringComparison.Ordinal));
+
+    [Fact]
+    public void F1_avisa_o_que_o_desbaste_nao_alcancou_e_nao_desce_a_prumo()
+    {
+        IReadOnlyList<CamWarning> list = Avisos((_, p) => p);
+        CamWarning reach = Assert.Single(list, w => w.Text.StartsWith("O desbaste não alcançou ", StringComparison.Ordinal));
+        Assert.Equal((CamWarningLevel.Check, Desbaste), (reach.Level, reach.Operation));
+        // a T2 Ø6 para em Z−5,2 e o fundo do rebaixo é Z−10
+        Assert.Contains("até 4,8 mm de altura", reach.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(list, w => w.Level == CamWarningLevel.Grave);
+        Assert.DoesNotContain(list, w => w.Text.Contains(PathCheck.PlungeWords, StringComparison.Ordinal) && (w.Operations.Contains(Desbaste) || w.Operations.Contains(Acabamento)));
+    }
+
+    [Fact]
+    public void Descida_ate_o_limite_sai_do_conferir_e_acima_sugere_outro_desbaste()
+    {
+        // a prumo de propósito, camadas de 2,4 mm: sem limite avisa; com 3 não; com 1 avisa e diz o que fazer
+        IReadOnlyList<CamWarning> At(double limit) => Avisos((i, p) => i == Desbaste ? p with { Entry = RoughEntryKind.Plunge, PlungeLimit = limit } : p);
+        IReadOnlyList<CamWarning> none = At(0), within = At(3), over = At(1);
+        Assert.True(Tem(none, Desbaste, CamWarningLevel.Check, "Desce 2,4 mm a prumo em material cheio"));
+        Assert.True(Tem(none, Desbaste, CamWarningLevel.Check, "Entrada a prumo em "));
+        Assert.DoesNotContain(within, w => w.Operations.Contains(Desbaste) && w.Text.StartsWith("Desce ", StringComparison.Ordinal));
+        Assert.True(Tem(within, Desbaste, CamWarningLevel.Reminder, "Entrada a prumo em "));
+        Assert.True(Tem(over, Desbaste, CamWarningLevel.Check, "Entrada a prumo em "));
+        Assert.Equal("passa do limite de 1 mm da operação: faça outro desbaste antes", over.Single(w => w.Operations.Contains(Desbaste) && w.Text.StartsWith("Desce ", StringComparison.Ordinal)).Detail);
+    }
+
+    [Fact]
+    public void Limite_de_descida_vai_no_arquivo_e_nao_muda_o_percurso()
+    {
+        CamJob job = F1();
+        CamOperationSpec s = job.Operations[Acabamento];
+        CamOperation before = CamSurface3D.Build(job, s).Operation!;
+        job.Operations[Acabamento] = s with { Surface3D = s.Surface3D! with { PlungeLimit = 1.5 } };
+        Assert.Equal(before.Moves, CamSurface3D.Build(job, job.Operations[Acabamento]).Operation!.Moves);
+        Assert.DoesNotContain("limitePrumo", F1Part.Read(F1Part.MainName + ".casillas-job"), StringComparison.Ordinal);
+        Assert.Equal(1.5, CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!.Operations[Acabamento].Surface3D!.PlungeLimit);
     }
 }
