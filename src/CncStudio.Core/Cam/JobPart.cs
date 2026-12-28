@@ -50,6 +50,18 @@ public static class CamJobPart
         return topAtZero ? mesh.PlacedTopAtZero() : mesh;
     }
 
+    /// <summary>
+    /// STEP-PRECISAO-01: outra leitura do mesmo arquivo, posta como a <paramref name="usual"/>: mesmos giros e mesmo deslocamento. A caixa
+    /// muda um pouco com a precisão da malha; medir o deslocamento por ela tiraria as duas leituras do mesmo lugar.
+    /// </summary>
+    public static TriangleMesh PlaceLike(TriangleMesh raw, TriangleMesh usual, IReadOnlyList<ModelTurn> turns, bool topAtZero)
+    {
+        TriangleMesh mesh = Place(raw, turns, false);
+        TriangleMesh reference = Place(usual, turns, false);
+        return !topAtZero || reference.TriangleCount == 0 ? mesh
+            : mesh.Translated(-reference.Bounds.Min.X, -reference.Bounds.Min.Y, -reference.Bounds.Max.Z);
+    }
+
     /// <summary>Peça nova (ou girada de novo) a partir do modelo lido do arquivo: o resumo é o da peça já na posição.</summary>
     public static JobPartStep Import(string path, TriangleMesh raw, IReadOnlyList<ModelTurn> turns, bool topAtZero) =>
         new(path, StepStockSummary.From(Place(raw, turns, topAtZero))) { Turns = [.. turns], TopAtZero = topAtZero };
