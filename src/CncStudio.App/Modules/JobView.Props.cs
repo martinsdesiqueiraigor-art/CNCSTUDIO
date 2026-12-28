@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using CncStudio.App.Settings;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App.Modules;
@@ -27,7 +28,7 @@ public partial class JobView
     private OpTabs? _opTabs;
     private string _opTab = "ferramenta";
     private string _curTab = "ferramenta";
-    private readonly Dictionary<string, (string Tab, TextBox Box)> _fieldBoxes = [];
+    private readonly Dictionary<string, (string Tab, Control Box)> _fieldBoxes = [];
 
     /// <summary>O painel do que está escolhido na árvore; quem chama é o <see cref="BuildProps"/>.</summary>
     private void BuildPanel()
@@ -364,7 +365,7 @@ public partial class JobView
                     Pick(i, "Percurso", ["Linhas em X", "Voltas no contorno"], sf.ContourLoops ? 1 : 0, (x, n) => CamSurface3D.WithLoops(x, n == 1), rebuild: true);
                 }
 
-                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada nível, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada camada, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 string? StepError(double v) => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null;
                 if (zLevels)
                 {
@@ -383,12 +384,9 @@ public partial class JobView
                         check: v => v <= 0 ? "A descida máxima por camada precisa ser maior que zero." : null, caption: "Descida máx. por camada");
                     PropsPanel.Children.Add(_layersLine = new TextBlock { Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = i });
                     FillLayers();
+                    RoughEntryFields(i, s, sf);
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
-                    if (sf.ContourLoops)
-                    {
-                        Num(i, CamJobInfo.RampAngleField, "°", sf.LoopRampAngle, (x, v) => x with { Surface3D = x.Surface3D! with { LoopRampAngle = v } }, check: v => v is <= 0 or >= 90 ? "O ângulo da rampa precisa ser maior que zero e menor que 90°." : null);
-                    }
 
                     // CAM-SUPERF-01: passada que segue a superfície depois dos níveis
                     Section("Passada na superfície");
@@ -541,7 +539,7 @@ public partial class JobView
         }
 
         CamOperationSpec spec = Shown(op);
-        KeyValuePair<string, (string Tab, TextBox Box)> hit = _fieldBoxes
+        KeyValuePair<string, (string Tab, Control Box)> hit = _fieldBoxes
             .Where(f => (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key)) && CamJobInfo.Counts(spec, f.Key))
             .OrderBy(f => Array.IndexOf(TabOrder, f.Value.Tab))
             .FirstOrDefault();
@@ -552,7 +550,7 @@ public partial class JobView
     }
 
     /// <summary>Abre a aba do campo e põe o cursor nele depois que a tela terminar de montar.</summary>
-    private void FocusField(string tab, TextBox box)
+    private void FocusField(string tab, Control box)
     {
         _opTabs?.Select(tab);
         Dispatcher.UIThread.Post(() =>
@@ -808,6 +806,65 @@ public partial class JobView
         PropsPanel.Children.Add(Row(label, box, "", out TextBlock side));
         Track(label, () => (box.Text ?? "").Trim(), SideMark(box, side, ""));
         WatchTyping(box, () => (box.Text ?? "") != value, Commit);
+    }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: a entrada do desbaste 3D e só os campos que ela usa. Nasce sem escolha.</summary>
+    private void RoughEntryFields(int i, CamOperationSpec s, Surface3DParams sf)
+    {
+        RoughEntryKind[] kinds = [RoughEntryKind.Ramp, RoughEntryKind.Helix, RoughEntryKind.Plunge];
+        string[] names = ["Rampa", "Hélice", "A prumo"];
+        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolha a entrada…", ItemsSource = names };
+        bool missing = s.MissingFields.Contains(CamJobInfo.RoughEntryField) || sf.Entry is null;
+        combo.SelectedIndex = missing ? -1 : Array.IndexOf(kinds, sf.Entry!.Value);
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0)
+            {
+                RoughEntryKind kind = kinds[combo.SelectedIndex];
+                Edit(i, x => CamSurface3D.WithEntry(x, kind), rebuild: true);
+            }
+        };
+        (Grid field, Action<string?> mark) = CamShell.DashedField(combo);
+        mark(missing ? "Falta Entrada: escolha como a fresa desce no material." : null);
+        var caption = new TextBlock { Text = CamJobInfo.RoughEntryField, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 };
+        var stack = new StackPanel { Spacing = 2 };
+        stack.Children.Add(caption);
+        stack.Children.Add(field);
+        PropsPanel.Children.Add(stack);
+        TrackCombo(CamJobInfo.RoughEntryField, combo, n => names[n], caption);
+        if (_opTabs is not null)
+        {
+            _fieldBoxes[CamJobInfo.RoughEntryField] = (_curTab, combo);
+        }
+
+        if (missing)
+        {
+            return;
+        }
+
+        if (sf.Entry == RoughEntryKind.Helix)
+        {
+            Num(i, CamJobInfo.HelixDiameterField, "mm", sf.HelixDiameter, (x, v) => x with { Surface3D = x.Surface3D! with { HelixDiameter = v } },
+                check: v => v <= s.Tool.Diameter ? "O Ø da hélice precisa ser maior que o diâmetro da ferramenta." : null, caption: "Diâmetro da hélice");
+        }
+
+        if (sf.Entry is RoughEntryKind.Ramp or RoughEntryKind.Helix)
+        {
+            Num(i, CamJobInfo.RampAngleField, "°", sf.LoopRampAngle, (x, v) => x with { Surface3D = x.Surface3D! with { LoopRampAngle = v } },
+                check: v => v is <= 0 or >= 90 ? "O ângulo da rampa precisa ser maior que zero e menor que 90°." : null);
+        }
+
+        string along = sf.ContourLoops ? "volta" : "linha";
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = sf.Entry switch
+            {
+                RoughEntryKind.Helix => $"Onde a hélice não couber, entra em rampa na {along}, com o mesmo ângulo. Com lado aberto, entra por fora do bruto.",
+                RoughEntryKind.Ramp => $"Desce em rampa ao longo da {along}. Com lado aberto, entra por fora do bruto.",
+                _ => "Desce reto no material: a fresa precisa cortar no centro.",
+            },
+            Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
     }
 
     private void Pick(int i, string label, string[] options, int selected, Func<CamOperationSpec, int, CamOperationSpec> apply, bool rebuild = false)
