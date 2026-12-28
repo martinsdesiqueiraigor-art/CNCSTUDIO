@@ -514,7 +514,7 @@ public static partial class CamWarnings
 
                 yield return s is { Kind: JobOpKind.Drilling, Drill: { TipThrough: true } d } && w == CamJobInfo.DrillThroughNote(d, s.Tool.Diameter)
                     ? Op(CamWarningLevel.Check, r.Index, $"A broca passa {d.BelowBottom(s.Tool.Diameter).ToString("0.##", Br)} mm abaixo do fundo: confira a mesa e o calço")
-                    : Op(Classify(w, left == false), r.Index, w);
+                    : Op(WithinPlungeLimit(input, r.Index, s, w) ? CamWarningLevel.Reminder : Classify(w, left == false), r.Index, w);
             }
         }
 
@@ -536,12 +536,20 @@ public static partial class CamWarnings
         }
     }
 
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: o aviso de entrada a prumo vira lembrete quando a operação tem limite e a simulação não achou descida acima dele.
+    /// </summary>
+    private static bool WithinPlungeLimit(CamWarningInput input, int index, CamOperationSpec s, string text) =>
+        s.Surface3D is { PlungeLimit: > 0, Rest: null }
+        && (text.StartsWith("Entrada a prumo em ", StringComparison.Ordinal) || text.StartsWith("Passada na superfície depois dos níveis", StringComparison.Ordinal))
+        && input.Path?[PathQuestion.Plunge] is { Unchecked: null } plunge && plunge.Findings.All(f => f.Operation != index);
+
     /// <summary>Começo dos textos que só explicam a operação (L1 a L9 e L14 da ficha).</summary>
     private static readonly string[] ReminderStarts =
     [
         "Desbaste adaptativo: simule antes de rodar", "Bolsão sem ilhas:", "Bolsão com ilhas:", "Bolsão em zigue-zague:",
         "Desbaste por níveis com fresa", "Área em XY = ", "Bruto = prisma do tamanho do modelo", "A descida de cada trecho é vertical sobre material já retirado",
-        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ", Cam3D.SurfaceRest.Prefix, Cam3D.SurfaceZLevels.Note,
+        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Entrada em hélice ", "Chanfro: considera ponta afiada", "Desbaste de resto: ", Cam3D.SurfaceRest.Prefix, Cam3D.SurfaceZLevels.Note,
         "A ferramenta é mais larga que a peça",
     ];
 

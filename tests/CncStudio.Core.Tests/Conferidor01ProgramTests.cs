@@ -122,13 +122,18 @@ public class Conferidor01ProgramTests
     }
 
     [Fact]
-    public void F1_desce_a_prumo_so_no_acabamento_3D()
+    public void F1_nao_desce_a_prumo_e_com_o_acabamento_em_varredura_desce_so_nele()
     {
         (CamJob job, TriangleMesh mesh) = Conferidor01PartTests.Load("F1");
         PathReport report = Conferidor01PartTests.Run(job, mesh, Conferidor01PartTests.BankOf("F1"));
-        PathFinding f = Assert.Single(report[PathQuestion.Plunge]!.Findings);
-        Assert.Equal((9, false, "Desce 8,2 mm a prumo em material cheio"), (f.Operation, f.Grave, f.Text));
+        Assert.Empty(report[PathQuestion.Plunge]!.Findings);
         Assert.Equal(PathState.Clear, report[PathQuestion.Program]!.State);
+
+        // CAM-DESBASTE-ENTRADAS-01: a F1 de antes acabava em varredura e descia a prumo (8,2 mm; com o desbaste de hoje, 3 mm)
+        CamOperationSpec s = job.Operations[9];
+        job.Operations[9] = s with { Surface3D = s.Surface3D! with { ZLevels = false } };
+        PathFinding f = Assert.Single(Conferidor01PartTests.Run(job, mesh, Conferidor01PartTests.BankOf("F1"))[PathQuestion.Plunge]!.Findings);
+        Assert.Equal((9, false, "Desce 3 mm a prumo em material cheio"), (f.Operation, f.Grave, f.Text));
     }
 
     private static PathAnswer Plunge(CamJob job)

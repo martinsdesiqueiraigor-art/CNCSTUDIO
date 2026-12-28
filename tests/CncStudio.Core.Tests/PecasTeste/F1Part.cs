@@ -208,11 +208,12 @@ internal static class F1Part
         });
 
         // 7. desbaste 3D da calota com fresa de topo (topo no bruto, Z2: com topo 0 o Core recusa, a malha tem Z máx. 2,8e−14; achado).
-        // Sem limite (CAM-LIMITE3D-01): a Ø16 não cabe entre a calota e a parede do rebaixo (3,75 mm); na peça inteira ela desbasta o
-        // bolsão e alimenta o resto da operação 8
-        ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Rough3D, ContourSide.Outside, -1), 1, Levels(2, -10, 2.5), "DESBASTE 3D CALOTA") with
+        // CAM-DESBASTE-ENTRADAS-01: T2 Ø6 só no rebaixo Ø40, em voltas com rampa de 3°. A Ø16 de antes não cabia entre a calota e a parede
+        // (3,75 mm), e o acabamento descia no bruto cheio
+        ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Rough3D, ContourSide.Outside, -1), 2, Levels(2, -10, 2.5), "DESBASTE 3D CALOTA") with
         {
-            Surface3D = new Surface3DParams(8, 0, 0.3, 0.3) { ToolType = "topo" },
+            ContourIndex = calota,
+            Surface3D = new Surface3DParams(3, 0, 0.3, 0.3) { ToolType = "topo", ContourLoops = true, Entry = RoughEntryKind.Ramp, LoopRampAngle = 3 },
         });
 
         // 8. resto nos cantos R3 e em volta da ilha com T2 Ø6 (mesma face do bolsão)
@@ -229,11 +230,12 @@ internal static class F1Part
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Contour, ContourSide.Inside, slot), 2, Levels(0, -6, 2), "CANAL 8")
             with { ContourParams = new ContourParams(ContourSide.Inside, true, false, 0, 0.5) { RampAngle = 3 } });
 
-        // 10. acabamento 3D com esférica Ø6, só dentro do rebaixo Ø40 (ferramenta inteira dentro)
+        // 10. acabamento 3D com esférica Ø6, só dentro do rebaixo Ø40 (ferramenta inteira dentro). CAM-DESBASTE-ENTRADAS-01: em nível Z, de
+        // cima para baixo, porque a Ø6 do desbaste não chega ao fundo entre a calota e a parede
         ops.Add(Ready(CamJobInfo.NewOperation(JobOpKind.Finish3D, ContourSide.Outside, -1), 6, Levels(0, -10, 10), "ACABAMENTO 3D CALOTA") with
         {
             ContourIndex = calota,
-            Surface3D = new Surface3DParams(1.5, 0.02, 0, 0) { ToolType = "esferica" },
+            Surface3D = new Surface3DParams(1.5, 0.02, 0, 0) { ToolType = "esferica", ZLevels = true, ZLevelStep = 0.5, ZLevelStepOver = 0.5 },
         });
 
         // 11. chanfro 1 × 45° na borda do furo Ø20 (no fundo do bolsão, Z−12). A borda fica a 2 mm da parede do bolsão: ponta 3 mm

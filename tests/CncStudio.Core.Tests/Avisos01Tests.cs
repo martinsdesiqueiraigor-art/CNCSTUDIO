@@ -91,7 +91,7 @@ public class Avisos01Tests
 
         Assert.Equal(0, a.ErrorCount);
         Assert.Equal(0, a.WarningCount);
-        Assert.Equal(9, a.InfoCount); // os G91 G28 Z0 das trocas de ferramenta
+        Assert.Equal(7, a.InfoCount); // CAM-DESBASTE-ENTRADAS-01: a op. 7 usa a mesma T2 da 6 e da 8 (eram 9); os G91 G28 Z0 das trocas de ferramenta
     }
 
     // ── S4: a simulação do torno pega do cabeçalho os T que o setup não tem (igual no .exe e na web) ──

@@ -31,21 +31,21 @@ public class F1EditTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void Trocar_o_diametro_da_T2_refaz_as_3_operacoes_dela_e_so_elas()
+    public void Trocar_o_diametro_da_T2_refaz_as_4_operacoes_dela_e_so_elas()
     {
         CamJob job = Load();
         ToolBank bank = F1Part.Bank();
         JobBuild before = CamJobBuilder.Build(job, null, bank);
         Assert.True(before.Ok, string.Join("; ", before.Errors));
         int[] t2 = [.. job.Operations.Select((o, i) => (o, i)).Where(x => x.o.Tool.Number == 2).Select(x => x.i)];
-        Assert.Equal(3, t2.Length);
+        Assert.Equal(4, t2.Length); // CAM-DESBASTE-ENTRADAS-01: o desbaste da calota também é com ela
 
         // como a tela: o Ø muda numa operação e vale para todo o mesmo T; o banco passa a ter a T2 com Ø5
         BankTool five = bank.Tools.Single(t => t.Number == 2) with { Diameter = 5, Name = "Topo D5" };
         bank = bank.With(five);
         CamOperationSpec first = job.Operations[t2[0]];
         job.Operations[t2[0]] = first with { Tool = first.Tool with { Diameter = 5, Name = "Topo D5" } };
-        Assert.Equal(2, job.ApplyToolGeometry(2, 5, "Topo D5"));
+        Assert.Equal(3, job.ApplyToolGeometry(2, 5, "Topo D5"));
         Assert.All(t2, i => Assert.Equal(5, job.Operations[i].Tool.Diameter));
 
         JobBuild after = CamJobBuilder.Build(job, null, bank);

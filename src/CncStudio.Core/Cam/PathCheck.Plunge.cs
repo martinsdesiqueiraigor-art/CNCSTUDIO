@@ -65,7 +65,8 @@ public static partial class PathCheck
 
             cancel.ThrowIfCancellationRequested();
             parts.Simulation.RunToMove(k); // o material como está antes desta descida
-            if (FullBelow(map, m, profile) is { } depth)
+            // CAM-DESBASTE-ENTRADAS-01: até o limite digitado na operação, descer a prumo é uma escolha
+            if (FullBelow(map, m, profile) is { } depth && !(PlungeLimit(job, op) is { } limit && depth <= limit + 0.01))
             {
                 worst[op] = worst.TryGetValue(op, out (double Depth, int Count, Move Move) w)
                     ? (Math.Max(depth, w.Depth), w.Count + 1, depth > w.Depth ? m : w.Move) : (depth, 1, m);
@@ -75,10 +76,15 @@ public static partial class PathCheck
         parts.Simulation.RunToEnd();
         return (CamJobValidation.RapidLines(parts.Simulation), plunge with
         {
-            Findings = [.. worst.OrderBy(w => w.Key).Select(w => FoundAt(PlungeText(w.Value.Depth, w.Value.Count), w.Key, w.Value.Move, w.Value.Move.End) with { Grave = false })],
+            Findings = [.. worst.OrderBy(w => w.Key).Select(w => FoundAt(PlungeText(w.Value.Depth, w.Value.Count), w.Key, w.Value.Move, w.Value.Move.End) with { Grave = false, Detail = OverLimit(job, w.Key) })],
             Unchecked = open.Count == 0 ? null : $"Descida a prumo: não conferida ({Ops(open)}: o armário não diz a forma da ferramenta)",
         });
     }
+
+    private static double? PlungeLimit(CamJob job, int operation) => job.Operations[operation].Surface3D is { PlungeLimit: > 0 and var limit, Rest: null } ? limit : null;
+
+    private static string? OverLimit(CamJob job, int operation) =>
+        PlungeLimit(job, operation) is { } limit ? $"passa do limite de {Mm(limit)} mm da operação: faça outro desbaste antes" : null;
 
     /// <summary>Altura de material que a ponta atravessa nesta descida quando quase todo o disco dela está cheio; null = há por onde descer.</summary>
     private static double? FullBelow(HeightMap map, Move move, ToolProfile profile)

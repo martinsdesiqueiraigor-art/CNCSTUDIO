@@ -13,6 +13,9 @@ public sealed record RoughParams(double StepOver, double AxialStock = 0.3, doubl
 {
     /// <summary>CAM-DESBASTE-VOLTAS-01: voltas no contorno em vez de linhas em X; null = linhas.</summary>
     public RoughLoops? Loops { get; init; }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: rampa ou hélice nas linhas em X; null = a prumo em cada trecho. Com <see cref="Loops"/>, não conta.</summary>
+    public RoughEntry? LineEntry { get; init; }
 }
 
 /// <summary>
@@ -68,9 +71,15 @@ public static class SurfaceRoughing
             return new OperationResult(null, "O passo lateral da passada na superfície precisa ser maior que zero e no máximo o diâmetro da ferramenta.");
         }
 
-        if (p.Loops is { RampAngle: var ramp } && !(ramp > 0 && ramp < 90))
+        RoughEntry? entry = p.Loops ?? p.LineEntry;
+        if (entry is { Kind: not RoughEntryKind.Plunge, RampAngle: var ramp } && !(ramp > 0 && ramp < 90))
         {
             return new OperationResult(null, "O ângulo da rampa precisa ser maior que zero e menor que 90°.");
+        }
+
+        if (entry is { Kind: RoughEntryKind.Helix } helix && !(helix.HelixDiameter > tool.Diameter))
+        {
+            return new OperationResult(null, "O Ø da hélice precisa ser maior que o diâmetro da ferramenta.");
         }
 
         if (p.SampleStep <= 0)
@@ -106,15 +115,16 @@ public static class SurfaceRoughing
         List<ToolMove> moves;
         int levelCount;
         List<string> entries;
-        if (p.Loops is null)
+        LineRows? rows = p.Loops is null ? new LineRows(cutter, region, levels.BottomZ, p, (x0b, y0b, x1b, y1b)) : null;
+        if (rows is not null && entry is null or { Kind: RoughEntryKind.Plunge })
         {
-            (moves, levelCount) = Lines(cutter, region, tool, levels, p, (x0b, y0b, x1b, y1b));
+            (moves, levelCount) = Lines(rows, tool, levels);
             entries = ["A descida de cada trecho é vertical sobre material já retirado nos níveis acima; mantenha o avanço de descida baixo."];
         }
         else
         {
             var profile = new ToolProfile(shape switch { CutterShape.Flat => ToolTipShape.Flat, CutterShape.Ball => ToolTipShape.Ball, _ => ToolTipShape.BullNose }, tool.Radius, corner);
-            (moves, levelCount, entries) = SurfaceRoughLoops.Run(cutter, profile, tool, levels, p, (x0b, y0b, x1b, y1b), region);
+            (moves, levelCount, entries) = SurfaceRoughLoops.Run(cutter, profile, tool, levels, p, (x0b, y0b, x1b, y1b), region, rows is null ? null : rows.At);
         }
 
         if (p.SurfaceStepOver is { } surfaceStep)
@@ -137,82 +147,99 @@ public static class SurfaceRoughing
         return new OperationResult(new CamOperation($"DESBASTE 3D {name} D{tool.Diameter:0.##}", tool, moves, null, warnings), null);
     }
 
-    /// <summary>Linhas ao longo de X em cada nível, em zigue-zague.</summary>
-    private static (List<ToolMove> Moves, int Levels) Lines(ITipCutter cutter, IReadOnlyList<Point2>? region, CamTool tool, CamLevels levels, RoughParams p,
-        (double MinX, double MinY, double MaxX, double MaxY) area)
+    /// <summary>As linhas ao longo de X: a altura mais baixa que a ponta pode ter em cada amostra (∞ = fora do limite).</summary>
+    private sealed class LineRows
     {
-        (double x0b, double y0b, double x1b, double y1b) = area;
-        double floor = levels.BottomZ;
-        int lines = (int)Math.Ceiling(((y1b - y0b) / p.StepOver) - 1e-9) + 1;
-        int samples = (int)Math.Ceiling(((x1b - x0b) / p.SampleStep) - 1e-9) + 1;
-        var xs = new double[samples];
-        for (int i = 0; i < samples; i++)
-        {
-            xs[i] = samples == 1 ? x0b : x0b + ((x1b - x0b) * i / (samples - 1));
-        }
+        private readonly double[] _xs, _ys;
+        private readonly double[][] _height;
 
-        var ys = new double[lines];
-        var height = new double[lines][];
-        Cores.Each(lines, line =>
+        public LineRows(ITipCutter cutter, IReadOnlyList<Point2>? region, double floor, RoughParams p, (double MinX, double MinY, double MaxX, double MaxY) area)
         {
-            ys[line] = lines == 1 ? y0b : y0b + ((y1b - y0b) * line / (lines - 1));
-            height[line] = new double[samples];
+            (double x0b, double y0b, double x1b, double y1b) = area;
+            int lines = (int)Math.Ceiling(((y1b - y0b) / p.StepOver) - 1e-9) + 1;
+            int samples = (int)Math.Ceiling(((x1b - x0b) / p.SampleStep) - 1e-9) + 1;
+            _xs = new double[samples];
             for (int i = 0; i < samples; i++)
             {
-                if (region is not null && !CamOperations.PointInside(region, new Point2(xs[i], ys[line])))
+                _xs[i] = samples == 1 ? x0b : x0b + ((x1b - x0b) * i / (samples - 1));
+            }
+
+            _ys = new double[lines];
+            _height = new double[lines][];
+            Cores.Each(lines, line =>
+            {
+                _ys[line] = lines == 1 ? y0b : y0b + ((y1b - y0b) * line / (lines - 1));
+                _height[line] = new double[samples];
+                for (int i = 0; i < samples; i++)
                 {
-                    height[line][i] = double.PositiveInfinity; // fora do limite: nunca corta
+                    if (region is not null && !CamOperations.PointInside(region, new Point2(_xs[i], _ys[line])))
+                    {
+                        _height[line][i] = double.PositiveInfinity; // fora do limite: nunca corta
+                        continue;
+                    }
+
+                    double? z = cutter.TipHeight(_xs[i], _ys[line]);
+                    _height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
+                }
+            });
+        }
+
+        public int Count => _ys.Length;
+
+        /// <summary>Trechos contínuos da linha onde a ponta pode estar neste nível (modelo + sobra abaixo dele), no sentido pedido.</summary>
+        public IEnumerable<(Point2 A, Point2 B)> Pieces(int line, double level, bool leftToRight)
+        {
+            double[] height = _height[line];
+            int At(int k) => leftToRight ? k : height.Length - 1 - k;
+            for (int pos = 0; pos < height.Length; pos++)
+            {
+                if (height[At(pos)] > level + 1e-9)
+                {
                     continue;
                 }
 
-                double? z = cutter.TipHeight(xs[i], ys[line]);
-                height[line][i] = z is { } v ? Math.Max(v + p.AxialStock, floor) : floor;
-            }
-        });
+                int end = pos;
+                while (end + 1 < height.Length && height[At(end + 1)] <= level + 1e-9)
+                {
+                    end++;
+                }
 
+                yield return (new Point2(_xs[At(pos)], _ys[line]), new Point2(_xs[At(end)], _ys[line]));
+                pos = end;
+            }
+        }
+
+        public IEnumerable<(Point2 A, Point2 B)> At(double level) => Enumerable.Range(0, Count).SelectMany(line => Pieces(line, level, leftToRight: true));
+    }
+
+    /// <summary>Linhas ao longo de X em cada nível, em zigue-zague, com a descida a prumo em cada trecho.</summary>
+    private static (List<ToolMove> Moves, int Levels) Lines(LineRows rows, CamTool tool, CamLevels levels)
+    {
         var moves = new List<ToolMove>();
-        bool first = true;
         bool leftToRight = true;
         int levelCount = 0;
         foreach (double level in levels.Depths())
         {
             bool any = false;
-            for (int line = 0; line < lines; line++)
+            for (int line = 0; line < rows.Count; line++)
             {
-                int[] order = leftToRight ? Enumerable.Range(0, samples).ToArray() : Enumerable.Range(0, samples).Reverse().ToArray();
-                int pos = 0;
-                while (pos < order.Length)
+                foreach ((Point2 a, Point2 b) in rows.Pieces(line, level, leftToRight))
                 {
-                    // Trecho contínuo onde a ponta pode estar neste nível (modelo + sobra abaixo do nível)
-                    if (height[line][order[pos]] > level + 1e-9)
-                    {
-                        pos++;
-                        continue;
-                    }
-
-                    int end = pos;
-                    while (end + 1 < order.Length && height[line][order[end + 1]] <= level + 1e-9)
-                    {
-                        end++;
-                    }
-
-                    double x0 = xs[order[pos]], x1 = xs[order[end]], y = ys[line];
+                    bool first = moves.Count == 0;
                     if (!first)
                     {
                         moves.Add(new ToolMove(MoveKind.Rapid, moves[^1].X, moves[^1].Y, levels.ClearanceZ));
                     }
 
-                    moves.Add(new ToolMove(MoveKind.Rapid, x0, y, first ? levels.SafeZ : levels.ClearanceZ));
-                    moves.Add(new ToolMove(MoveKind.Rapid, x0, y, levels.ClearanceZ));
-                    moves.Add(new ToolMove(MoveKind.Feed, x0, y, level, Feed: tool.FeedZ));
-                    if (end > pos)
+                    moves.Add(new ToolMove(MoveKind.Rapid, a.X, a.Y, first ? levels.SafeZ : levels.ClearanceZ));
+                    moves.Add(new ToolMove(MoveKind.Rapid, a.X, a.Y, levels.ClearanceZ));
+                    moves.Add(new ToolMove(MoveKind.Feed, a.X, a.Y, level, Feed: tool.FeedZ));
+                    if (a.X != b.X)
                     {
-                        moves.Add(new ToolMove(MoveKind.Feed, x1, y, level, Feed: tool.FeedXY));
+                        moves.Add(new ToolMove(MoveKind.Feed, b.X, b.Y, level, Feed: tool.FeedXY));
                     }
 
-                    first = false;
                     any = true;
-                    pos = end + 1;
                 }
 
                 leftToRight = !leftToRight;

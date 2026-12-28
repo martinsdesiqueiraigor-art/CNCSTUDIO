@@ -4,16 +4,42 @@ using CncStudio.Core.Simulation;
 
 namespace CncStudio.Core.Cam3D;
 
+/// <summary>CAM-DESBASTE-ENTRADAS-01: como a fresa do desbaste 3D desce no material.</summary>
+public enum RoughEntryKind
+{
+    /// <summary>Reto para baixo.</summary>
+    Plunge,
+
+    /// <summary>Em rampa, ao longo do percurso.</summary>
+    Ramp,
+
+    /// <summary>Em hélice; onde ela não cabe, em rampa.</summary>
+    Helix,
+}
+
+/// <summary>
+/// CAM-DESBASTE-ENTRADAS-01: a entrada do desbaste. <paramref name="RampAngle"/>: maior ângulo da rampa e da hélice (graus);
+/// <paramref name="Stock"/>: o bruto em XY, <paramref name="HasMaterial"/>: onde há material nele (null = na caixa toda).
+/// </summary>
+public record RoughEntry(double RampAngle, (double MinX, double MinY, double MaxX, double MaxY)? Stock = null, Func<double, double, bool>? HasMaterial = null)
+{
+    public RoughEntryKind Kind { get; init; } = RoughEntryKind.Ramp;
+
+    /// <summary>Ø do furo que a hélice abre (mm), maior que o da ferramenta.</summary>
+    public double HelixDiameter { get; init; }
+}
+
 /// <summary>
 /// CAM-DESBASTE-VOLTAS-01: desbaste em voltas no contorno. <paramref name="RampAngle"/>: maior ângulo da entrada em rampa (graus);
 /// <paramref name="Stock"/>: o bruto em XY, <paramref name="HasMaterial"/>: onde há material nele (null = na caixa toda).
 /// </summary>
-public sealed record RoughLoops(double RampAngle, (double MinX, double MinY, double MaxX, double MaxY)? Stock = null, Func<double, double, bool>? HasMaterial = null);
+public sealed record RoughLoops(double RampAngle, (double MinX, double MinY, double MaxX, double MaxY)? Stock = null, Func<double, double, bool>? HasMaterial = null)
+    : RoughEntry(RampAngle, Stock, HasMaterial);
 
 /// <summary>
 /// CAM-DESBASTE-VOLTAS-01: em cada nível, voltas paralelas ao contorno da peça (com a sobra), da mais afastada até a parede. Lado aberto: a
 /// ferramenta entra por fora do bruto. Área fechada: entra em rampa na volta de dentro e abre até a parede. O material é acompanhado numa
-/// grade, e o que ficar em pé entre as voltas ganha volta extra.
+/// grade, e o que ficar em pé entre as voltas ganha volta extra. CAM-DESBASTE-ENTRADAS-01: também as linhas em X que entram em rampa ou hélice.
 /// </summary>
 internal static class SurfaceRoughLoops
 {
@@ -21,23 +47,28 @@ internal static class SurfaceRoughLoops
     private const int Rounds = 3;
 
     public static (List<ToolMove> Moves, int Levels, List<string> Warnings) Run(ITipCutter cutter, ToolProfile profile, CamTool tool, CamLevels levels, RoughParams p,
-        (double MinX, double MinY, double MaxX, double MaxY) box, IReadOnlyList<Point2>? region)
+        (double MinX, double MinY, double MaxX, double MaxY) box, IReadOnlyList<Point2>? region, Func<double, IEnumerable<(Point2 A, Point2 B)>>? lines = null)
     {
-        RoughLoops loops = p.Loops!;
-        (double x0, double y0, double x1, double y1) = loops.Stock ?? box;
+        RoughEntry entry = p.Loops ?? p.LineEntry!;
+        (double x0, double y0, double x1, double y1) = entry.Stock ?? box;
         var map = HeightMap.CreateForStock(Stock.Block(x0, x1, y0, y1, Math.Min(levels.BottomZ, levels.TopZ) - 1, levels.TopZ));
-        if (loops.HasMaterial is { } has)
+        if (entry.HasMaterial is { } has)
         {
             map.SetMaterialShape(has);
         }
 
-        var field = new Field(cutter, profile, tool.Radius, levels, p, map, region);
-        var path = new LoopPath(field, map, tool, levels, p.StepOver) { RampLimit = loops.RampAngle };
+        var field = new Field(cutter, profile, tool.Radius, levels, p, map, region, grid: lines is null);
+        var path = new LoopPath(field, map, tool, levels, p.StepOver)
+        {
+            Straight = entry.Kind == RoughEntryKind.Plunge,
+            RampLimit = entry.Kind == RoughEntryKind.Plunge ? null : entry.RampAngle,
+            HelixDiameter = entry.Kind == RoughEntryKind.Helix ? entry.HelixDiameter : null,
+        };
         int passes = 0;
         foreach (double level in levels.Depths())
         {
-            bool cut = false;
-            for (int round = 0; round < Rounds; round++)
+            bool cut = lines is not null && path.CutLines(lines(level), level);
+            for (int round = 0; lines is null && round < Rounds; round++)
             {
                 field.Extra = round > 0;
                 bool[] mask = field.Mask(level);
@@ -52,15 +83,32 @@ internal static class SurfaceRoughLoops
             passes += cut ? 1 : 0;
         }
 
+        string where = lines is null ? "volta" : "linha";
+        static string Points(int n) => $"{n} {(n == 1 ? "ponto" : "pontos")}";
         var warnings = new List<string>();
+        if (path.Helices > 0)
+        {
+            warnings.Add($"Entrada em hélice de Ø{entry.HelixDiameter:0.##} mm em {Points(path.Helices)}, com rampa de até {path.HelixAngle:0.#}°.");
+        }
+
+        if (path.HelixMisses > 0)
+        {
+            warnings.Add($"Entrada em hélice não coube em {Points(path.HelixMisses)}: ali entra em rampa ao longo da {where}, com o mesmo ângulo.");
+        }
+
         if (path.RampAngle > 0)
         {
-            warnings.Add($"Entrada em rampa de até {path.RampAngle:0.#}° ao longo da volta.");
+            warnings.Add($"Entrada em rampa de até {path.RampAngle:0.#}° ao longo da {where}.");
+        }
+
+        if (path.Straights > 0)
+        {
+            warnings.Add($"Entrada a prumo em {Points(path.Straights)}, escolhida na operação. Confira se a fresa corta no centro.");
         }
 
         if (path.Plunges > 0)
         {
-            warnings.Add($"Entrada a prumo em {path.Plunges} {(path.Plunges == 1 ? "ponto" : "pontos")}: a volta é curta demais para rampa. Confira se a fresa corta no centro.");
+            warnings.Add($"Entrada a prumo em {Points(path.Plunges)}: a {where} é curta demais para rampa. Confira se a fresa corta no centro.");
         }
 
         return (path.Moves, passes, warnings);
@@ -77,7 +125,7 @@ internal static class SurfaceRoughLoops
         private readonly double[] _height;
         private readonly double _radius, _stepOver, _stock, _floor;
 
-        public Field(ITipCutter cutter, ToolProfile profile, double radius, CamLevels levels, RoughParams p, HeightMap map, IReadOnlyList<Point2>? region)
+        public Field(ITipCutter cutter, ToolProfile profile, double radius, CamLevels levels, RoughParams p, HeightMap map, IReadOnlyList<Point2>? region, bool grid)
         {
             (_cutter, _map, _region, Profile, _radius) = (cutter, map, region, profile, radius);
             (_stepOver, _stock, _floor) = (p.StepOver, p.AxialStock, levels.BottomZ);
@@ -93,7 +141,12 @@ internal static class SurfaceRoughLoops
             // a grade passa uma linha da borda para toda volta fechar
             (X0, Y0) = (x0 - (1.5 * Step), y0 - (1.5 * Step));
             (Columns, Rows) = ((int)Math.Ceiling(width / Step) + 4, (int)Math.Ceiling(length / Step) + 4);
-            _height = new double[Columns * Rows];
+            _height = new double[grid ? Columns * Rows : 0];
+            if (!grid)
+            {
+                return; // as linhas têm as posições delas
+            }
+
             Cores.Each(Rows, row =>
             {
                 for (int k = row * Columns; k < (row + 1) * Columns; k++)

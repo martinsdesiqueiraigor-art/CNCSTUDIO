@@ -22,12 +22,15 @@ public class CamDesbasteVoltas01Tests
         job.PartMesh = Peca;
         CamOperationSpec s = job.Operations[Desbaste];
         s = s with { Surface3D = s.Surface3D! with { StepOver = step ?? s.Surface3D.StepOver } };
-        job.Operations[Desbaste] = ramp is { } angle ? Digita(CamSurface3D.WithLoops(s, true), angle) : s;
+        job.Operations[Desbaste] = ramp is { } angle ? Voltas(s, angle) : s;
         return job;
     }
 
     private static CamOperationSpec Digita(CamOperationSpec s, double angle) =>
         CamJobInfo.SetMissing(s with { Surface3D = s.Surface3D! with { LoopRampAngle = angle } }, CamJobInfo.RampAngleField, false);
+
+    // CAM-DESBASTE-ENTRADAS-01: a rampa deixou de vir com as voltas, agora é a entrada escolhida
+    private static CamOperationSpec Voltas(CamOperationSpec s, double angle) => Digita(CamSurface3D.WithEntry(CamSurface3D.WithLoops(s, true), RoughEntryKind.Ramp), angle);
 
     private static string Programa(CamJob job)
     {
@@ -171,14 +174,14 @@ public class CamDesbasteVoltas01Tests
     // ------------------------------------------------------------- operação no trabalho
 
     [Fact]
-    public void Angulo_vazio_deixa_incompleta_e_so_conta_nas_voltas()
+    public void Angulo_vazio_deixa_incompleta_e_so_conta_na_rampa()
     {
         CamJob job = F2(null);
-        CamOperationSpec on = CamSurface3D.WithLoops(job.Operations[Desbaste], true);
+        CamOperationSpec on = CamSurface3D.WithEntry(CamSurface3D.WithLoops(job.Operations[Desbaste], true), RoughEntryKind.Ramp);
         Assert.Equal([CamJobInfo.RampAngleField], CamJobInfo.MissingFields(on));
         job.Operations[Desbaste] = on;
         Assert.False(CamJobBuilder.Build(job, null).Ok);
-        Assert.Empty(CamJobInfo.MissingFields(CamSurface3D.WithLoops(on, false)));
+        Assert.Empty(CamJobInfo.MissingFields(CamSurface3D.WithEntry(on, RoughEntryKind.Plunge)));
         job.Operations[Desbaste] = Digita(on, 95);
         Assert.Contains("ângulo da rampa", CamSurface3D.Build(job, job.Operations[Desbaste]).Error!, StringComparison.Ordinal);
     }
@@ -188,7 +191,7 @@ public class CamDesbasteVoltas01Tests
     {
         CamJob job = F2(null);
         string before = Programa(job), file = CamJobJson.ToJson(job);
-        job.Operations[Desbaste] = Digita(CamSurface3D.WithLoops(job.Operations[Desbaste], true), 3);
+        job.Operations[Desbaste] = CamSurface3D.WithLoops(job.Operations[Desbaste], true);
         Assert.NotEqual(before, Programa(job));
         job.Operations[Desbaste] = CamSurface3D.WithLoops(job.Operations[Desbaste], false);
         Assert.Equal(before, Programa(job));
@@ -221,10 +224,10 @@ public class CamDesbasteVoltas01Tests
     }
 
     /// <summary>Bolsão quadrado de <paramref name="side"/> mm no meio do bloco.</summary>
-    private static TriangleMesh Bolsao(double side) => Degrau(side / 2, 0, -6);
+    internal static TriangleMesh Bolsao(double side) => Degrau(side / 2, 0, -6);
 
     /// <summary>Ilha de 20 × 20 no meio do bloco.</summary>
-    private static TriangleMesh Ilha() => Degrau(10, -6, 0);
+    internal static TriangleMesh Ilha() => Degrau(10, -6, 0);
 
     /// <summary>Topo do bloco em <paramref name="outside"/>, e em <paramref name="inside"/> dentro do quadrado do meio, com as paredes entre os dois.</summary>
     private static TriangleMesh Degrau(double half, double outside, double inside)

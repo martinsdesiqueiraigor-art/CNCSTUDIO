@@ -43,8 +43,8 @@ internal static class Surface3DMemory
     /// <summary>O percurso guardado destas entradas, ou o de <paramref name="make"/>, que passa a ficar guardado. Vale em qualquer thread.</summary>
     public static OperationResult Get(TriangleMesh mesh, Inputs inputs, Func<OperationResult> make)
     {
-        // número da origem e o próprio resto não entram na conta (a sobra já vem em Inputs.Rest)
-        Inputs key = inputs with { Params = inputs.Params with { Rest = null, RestKey = null } };
+        // número da origem, o próprio resto e o limite de descida a prumo (só do aviso) não entram na conta (a sobra já vem em Inputs.Rest)
+        Inputs key = inputs with { Params = inputs.Params with { Rest = null, RestKey = null, PlungeLimit = 0 } };
         List<Entry> entries = Known.GetValue(mesh, _ => []);
         lock (entries)
         {

@@ -314,9 +314,9 @@ public partial class JobView
     /// <summary>Põe o cursor no primeiro destes campos que a operação tem.</summary>
     private void FocusNamed(params string[] fields)
     {
-        if (fields.FirstOrDefault(_fieldBoxes.ContainsKey) is { } name)
+        if (fields.FirstOrDefault(FieldControls.ContainsKey) is { } name)
         {
-            FocusField(_fieldBoxes[name].Tab, _fieldBoxes[name].Box);
+            FocusField(FieldControls[name].Tab, FieldControls[name].Box);
         }
     }
 
