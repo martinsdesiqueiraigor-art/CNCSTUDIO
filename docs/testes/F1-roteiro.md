@@ -36,9 +36,9 @@ Para o Claude rodar pela tela do Igor (computer use) a cada PR que mexe no CAM o
 
 ## F. Limite nas operações 3D (desde a CAM-LIMITE3D-01)
 1. No `F1.casillas-job`, clicar em "10 · ACABAMENTO 3D CALOTA" → aba Estratégia: Limite = o círculo Ø40 da calota; Contenção "Ferramenta dentro"; Folga 0. Na árvore, selo "limite".
-2. Código NC: igual ao `F1.nc` (a operação 10 tem ≈750 linhas, antes ≈3600); no 3D a varredura fica só dentro do Ø40.
+2. Código NC: igual ao `F1.nc` (a operação 10 tem ≈2560 linhas, em Nível Z de 0,5 mm desde a CAM-DESBASTE-ENTRADAS-01); no 3D o corte fica só dentro do Ø40.
 3. Trocar o Limite para "Peça inteira": a operação volta a varrer a peça toda (como antes da ficha). Não salvar.
-4. A operação 7 (desbaste 3D) fica sem limite: a Ø16 não cabe entre a calota e a parede do rebaixo.
+4. A operação 7 (desbaste 3D) usa o mesmo limite, com a T2 Ø6 (desde a CAM-DESBASTE-ENTRADAS-01; a Ø16 não cabia entre a calota e a parede). Percurso "Voltas no contorno", Entrada "Rampa" de 3°, "De Z2 a Z-10: 5 camadas de 2,4 mm". Trocar a Descida máx. por camada para 1: 12 camadas de 1 mm.
 
 ## G. Rampa no contorno (desde a CAM-RAMPA-CONT-01)
 1. No `F1.casillas-job`, clicar em "9 · CANAL 8" → aba Estratégia: Entrada = "Rampa no contorno", Ângulo da rampa do contorno 3°. Sem o aviso "desce na vertical".

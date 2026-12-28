@@ -28,7 +28,13 @@ public partial class JobView
     private OpTabs? _opTabs;
     private string _opTab = "ferramenta";
     private string _curTab = "ferramenta";
-    private readonly Dictionary<string, (string Tab, Control Box)> _fieldBoxes = [];
+    private readonly Dictionary<string, (string Tab, TextBox Box)> _fieldBoxes = [];
+    private readonly Dictionary<string, (string Tab, Control Box)> _fieldLists = [];
+
+    /// <summary>Todos os campos da operação no painel: os de digitar e as listas que podem ficar sem escolha.</summary>
+    private Dictionary<string, (string Tab, Control Box)> FieldControls => _fieldBoxes
+        .Select(f => KeyValuePair.Create(f.Key, (f.Value.Tab, (Control)f.Value.Box)))
+        .Concat(_fieldLists).ToDictionary();
 
     /// <summary>O painel do que está escolhido na árvore; quem chama é o <see cref="BuildProps"/>.</summary>
     private void BuildPanel()
@@ -46,6 +52,7 @@ public partial class JobView
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
+        _fieldLists.Clear();
         _fixtureKind = null;
         _bankCombo = null;
         AvisosBox.ShownElsewhere(_validarOpen);
@@ -541,7 +548,7 @@ public partial class JobView
         }
 
         CamOperationSpec spec = Shown(op);
-        KeyValuePair<string, (string Tab, Control Box)> hit = _fieldBoxes
+        KeyValuePair<string, (string Tab, Control Box)> hit = FieldControls
             .Where(f => (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key)) && CamJobInfo.Counts(spec, f.Key))
             .OrderBy(f => Array.IndexOf(TabOrder, f.Value.Tab))
             .FirstOrDefault();
@@ -589,7 +596,7 @@ public partial class JobView
         HashSet<string> changed = [.. _fields.Where(f => _original.TryGetValue(f.Label, out string? o) && o != f.Now()).Select(f => f.Tab)];
         foreach (string tab in _fields.Select(f => f.Tab).Distinct())
         {
-            List<string> bad = [.. _fieldBoxes.Where(f => f.Value.Tab == tab
+            List<string> bad = [.. FieldControls.Where(f => f.Value.Tab == tab
                 && (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key))
                 && CamJobInfo.Counts(spec, f.Key)).Select(f => f.Key)];
             string? why = bad.Count == 0 ? null : "falta: " + string.Join(", ", bad);
@@ -836,7 +843,7 @@ public partial class JobView
         TrackCombo(CamJobInfo.RoughEntryField, combo, n => names[n], caption);
         if (_opTabs is not null)
         {
-            _fieldBoxes[CamJobInfo.RoughEntryField] = (_curTab, combo);
+            _fieldLists[CamJobInfo.RoughEntryField] = (_curTab, combo);
         }
 
         if (missing)
