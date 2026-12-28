@@ -7,6 +7,12 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
+  <!-- STEP-PRECISAO-01: a F1 e uma peça de superfície livre, para medir o acabamento 3D -->
+  <ItemGroup>
+    <None Include="..\pecas-teste\F1\F1.step;..\pecas-teste\F1\F1.casillas-job;..\pecas-teste\F1\F1.casillas-ferramentas" Link="F1\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Dados\peca-livre.step" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -19,12 +25,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CncStudio.Step\CncStudio.Step.csproj" />
-  </ItemGroup>
-
-  <!-- STEP-PRECISAO-01: a F1 e uma peça de superfície livre, para medir o acabamento 3D -->
-  <ItemGroup>
-    <None Include="..\pecas-teste\F1\F1.step;..\pecas-teste\F1\F1.casillas-job;..\pecas-teste\F1\F1.casillas-ferramentas" Link="F1\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Dados\peca-livre.step" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
