@@ -34,7 +34,7 @@ Conferidor único de percurso no Core e no CAM da fresa. Ficha e imagens: `docs/
 
 **Limitações e pendências:**
 - Não testado: `.exe` do Windows, máquina real, STEP e o tempo no PC do Igor. O projeto Web não foi compilado aqui.
-- **Decidir:** a ficha trava só o botão Gerar. Na aba Código NC, Copiar e "Salvar programa…" continuam livres com aviso grave; o título da aba fica vermelho e diz "1 aviso grave não liberado".
+- **Decidido pelo Igor em 27/12 ("Pode deixar assim"):** só o botão Gerar trava. Na aba Código NC, Copiar e "Salvar programa…" continuam livres com aviso grave; o título da aba fica vermelho e diz "1 aviso grave não liberado".
 - Invasão lateral abaixo de 0,05 mm não aparece. Morsa, giro do 4º eixo e torno continuam sem conferência.
 - Descidas a prumo na F1 (op. 10, 8,2 mm) e na F2 (op. 2 e 3) são reais e só avisam. Corrigir o percurso é outra ficha.
 - O passe em Z do adaptativo maior que o corte da fresa continua impedindo de gerar, sem opção de liberar, como antes.
