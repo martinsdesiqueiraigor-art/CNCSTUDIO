@@ -36,14 +36,14 @@ O conferidor de percurso do PR 392 agora também no Code do desktop e no Assist.
 **Limitações e pendências:**
 - Não testado: `.exe` do Windows, máquina real e STEP aberto direto (a peça foi a F1 em STL). O projeto Web não foi compilado aqui; a Prévia do `dev` compila depois do merge.
 - Peça girada (4º eixo) não é conferida no Code. Peça, porta e fixação ficam sempre "não conferido" lá: o programa não traz essas medidas.
-- O primeiro movimento do programa não é acusado quando a posição de partida não é conhecida, como antes.
+- O primeiro G00 só é conferido no ponto de chegada, e só quando o programa já deu todos os eixos: de onde a ferramenta vem não se sabe.
 - No Assist, a F1 mostra Bolsão 1 e Bolsão 3 descendo 2 mm a prumo. É real e só avisa; corrigir o percurso é outra ficha.
 - Diferença da imagem: na aprovada, a descida a prumo aparece ✓ num programa sem a posição do bruto; aqui sai "não conferido".
 
 **Como validar no `.exe`:**
-1. No Code, abrir `tests/CncStudio.Core.Tests/Optimizer/fixtures/gerais/raster-with-comments.nc`. Sem apertar play, aparece Erros (2).
+1. No Code, abrir `tests/CncStudio.Core.Tests/Optimizer/fixtures/gerais/raster-with-comments.nc`. Sem apertar play, aparece Erros (3).
 2. Abrir a lista: as linhas GRAVE vêm primeiro e o clique leva à linha. Embaixo, a linha PERCURSO.
-3. Trocar os dois G00 por G01 com avanço: os erros somem.
+3. Trocar os três G00 por G01 com F100: os erros do percurso somem.
 4. No CAM, abrir a peça F1 sem operações. No Assist, sugerir pelo STEP e completar o Revisar: o cartão aparece sem ✕.
 5. Aumentar o Degrau de 10 para 12: aparece "✕ Degrau · Corta 2 mm abaixo da peça". Aplicar: o CAM trava o Gerar.
 

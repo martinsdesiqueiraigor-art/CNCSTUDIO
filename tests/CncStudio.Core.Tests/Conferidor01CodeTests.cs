@@ -11,9 +11,9 @@ namespace CncStudio.Core.Tests;
 /// <summary>CONFERIDOR-01, PR 2: o conferidor num programa aberto no Code.</summary>
 public class Conferidor01CodeTests
 {
-    private static (ProgramAnalysis Analysis, PathReport Report) Check(string program, Dialect dialect = Dialect.Fanuc)
+    private static (ProgramAnalysis Analysis, PathReport Report) Check(string program, Dialect dialect = Dialect.Fanuc) // partida desconhecida, como no app
     {
-        ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect, MachineSettings.Default);
+        ProgramAnalysis analysis = ProgramAnalyzer.Analyze(program, dialect, MachineSettings.Default with { StartUnknown = true });
         MachiningSetup setup = ProgramTools.ForSimulation(null, analysis.ToolPath.Machine, program, analysis.ToolPath.CuttingBounds);
         MaterialSimulationParts? parts = SimulationFactory.UsesVoxels(analysis.ToolPath, setup) ? null : SimulationFactory.Create(analysis, setup, program);
         return (analysis, PathCheck.Program(analysis.ToolPath, parts, PathCheck.ToolsOf(setup, program), PathCheck.StockGiven(null, analysis.ToolPath.Machine, program)));
