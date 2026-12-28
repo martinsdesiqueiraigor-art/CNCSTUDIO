@@ -183,8 +183,8 @@ public partial class GraphicsPanel : UserControl
     /// <summary>UX-04h D5: o T vem do pacote do CAM (mesma regra das Estatísticas)? Então a linha "Ferr." ganha "· do CAM".</summary>
     public Func<int, bool> FromCam { get; set; } = _ => false;
 
-    /// <summary>Bruto informado (null = automático). Vale na próxima trajetória carregada.</summary>
-    public Stock? Stock { get; set; }
+    /// <summary>Bruto que a simulação usa (null = automático); sai da montagem.</summary>
+    public Stock? Stock { get; private set; }
 
     public event EventHandler? ToolSettingsRequested;
 
@@ -368,20 +368,6 @@ public partial class GraphicsPanel : UserControl
         Enqueue(s => s.RunToMove(at));
     }
 
-    /// <summary>O bruto da fresa e a simulação dele: a mesma montagem para a tela e para a conferência do percurso.</summary>
-    private static (HeightMap Map, MaterialSimulator Simulation) MillMaterial(Stock? stock, ToolPath path, MachiningSetup? setup, Func<int, ToolProfile> profileOf, int cells)
-    {
-        HeightMap map = SimulationFactory.MillStock(stock, path, profileOf, cells);
-        // CAM-CIL-01: bruto redondo, tubo ou sextavado em pé (do setup ou do comentário BRUTO D…, que o setup da simulação já traz)
-        // com a forma, como na web; antes o desktop desenhava só o bloco que o envolve
-        if (stock is not null && SimulationFactory.MillShapeOf(setup) is { } shape)
-        {
-            SimulationFactory.ApplyRoundShape(map, shape);
-        }
-
-        return (map, new MaterialSimulator(map, path.Moves, profileOf, SimulationFactory.RotatedMoveSkipper(path)));
-    }
-
     /// <summary>
     /// CONFERIDOR-01: a mesma simulação da tela, separada, para conferir o programa inteiro sem esperar o play. Os dados são lidos aqui, na
     /// tela; a função devolvida monta o material e pode rodar em outra linha de execução. Null com a peça girada (voxels não acusam o G00).
@@ -393,30 +379,17 @@ public partial class GraphicsPanel : UserControl
             return null;
         }
 
-        Stock? stock = Stock;
-        MachiningSetup? setup = Setup;
+        MachiningSetup? setup = Setup?.Clone();
+        string text = ProgramText;
         Dictionary<int, double> diameters = path.Moves.Select(m => m.Tool).Concat(path.Tools).Append(0).Distinct().ToDictionary(t => t, DiameterOf);
-        if (path.Machine == MachineKind.Lathe)
-        {
-            return () =>
-            {
-                TurningStock bar = SimulationFactory.LatheStock(stock, path);
-                return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, t => diameters[t], t => LatheToolShape.CutOf(setup?.ToolOf(t)),
-                    t => LatheToolShape.CuttingInsert(setup?.ToolOf(t))), null, bar, stock);
-            };
-        }
-
-        if (SimulationFactory.UsesVoxels(path, setup))
+        if (path.Machine != MachineKind.Lathe && SimulationFactory.UsesVoxels(path, setup))
         {
             return null;
         }
 
-        Dictionary<int, ToolProfile> profiles = diameters.ToDictionary(d => d.Key, d => ProfileOf?.Invoke(d.Key) ?? ToolProfile.Flat(d.Value));
-        return () =>
-        {
-            (HeightMap map, MaterialSimulator simulation) = MillMaterial(stock, path, setup, t => profiles[t], SimulationFactory.DesktopCells);
-            return new MaterialSimulationParts(simulation, map, null, stock) { Profiles = t => profiles[t] };
-        };
+        Dictionary<int, ToolProfile> profiles = path.Machine == MachineKind.Lathe ? []
+            : diameters.ToDictionary(d => d.Key, d => ProfileOf?.Invoke(d.Key) ?? ToolProfile.Flat(d.Value));
+        return () => SimulationFactory.Create(path, setup, text, SimulationFactory.DesktopCells, t => profiles[t], t => diameters[t]);
     }
 
     private void Rebuild()
@@ -427,46 +400,39 @@ public partial class GraphicsPanel : UserControl
             return;
         }
 
+        // SIM-UNICA-01: a mesma montagem da conferência, do CAM e da web
         Func<int, double> diameterOf = DiameterOf;
-        if (IsLatheProgram)
+        Func<int, ToolProfile> profileOf = ProfileOf ?? (tool => ToolProfile.Flat(diameterOf(tool)));
+        MaterialSimulationParts parts = SimulationFactory.Create(_path, Setup, ProgramText,
+            HighDetailCheck.IsChecked == true ? HighDetailCells : SimulationFactory.DesktopCells, profileOf, diameterOf);
+        Stock = parts.Stock;
+        _simulation = parts.Simulation;
+        _map = parts.Map;
+        _turning = parts.Bar;
+        _turningChecks = TurningCheckResult.Empty;
+        _sceneCollisions = 0;
+        if (parts.Bar is { } bar)
         {
-            _map = null;
-            _turning = SimulationFactory.LatheStock(Stock, _path);
-            _simulation = new TurningSimulator(_turning, _path.Moves, diameterOf, tool => LatheToolShape.CutOf(Setup?.ToolOf(tool)),
-                tool => LatheToolShape.CuttingInsert(Setup?.ToolOf(tool))); // CODE-TORNO-01: corte pela pastilha
-            _scene = SimulationScene.ForLathe(_turning, _path, Setup);
-            _sceneCollisions = 0;
+            _scene = SimulationScene.ForLathe(bar, _path, Setup);
             // CODE-TORNO-01: aresta de trás e suporte, conferidos no programa inteiro (duas simulações de fundo, uma vez por montagem)
             ToolPath checkedPath = _path;
             MachiningSetup? checkedSetup = Setup;
-            Stock? checkedStock = Stock;
-            _turningChecks = TurningChecks.Run(checkedPath.Moves, () => SimulationFactory.LatheStock(checkedStock, checkedPath), diameterOf, t => checkedSetup?.ToolOf(t));
-            _stockBounds = Bounds3.Empty.Include(new Point3(0, 0, _turning.MinZ)).Include(new Point3(_turning.Radius, 0, _turning.MaxZ));
+            _turningChecks = TurningChecks.Run(checkedPath.Moves, () => SimulationFactory.LatheStock(parts.Stock, checkedPath), diameterOf, t => checkedSetup?.ToolOf(t));
+            _stockBounds = Bounds3.Empty.Include(new Point3(0, 0, bar.MinZ)).Include(new Point3(bar.Radius, 0, bar.MaxZ));
+        }
+        else if (parts.Voxels is { } voxels)
+        {
+            // Eixo rotativo com a peça girada: material em voxels (o corte vem de lado ou inclinado)
+            _scene = SimulationScene.ForVoxels(voxels, _path, profileOf, Setup);
+            _stockBounds = voxels.Bounds;
         }
         else
         {
-            _turning = null;
-            _turningChecks = TurningCheckResult.Empty;
-            Func<int, ToolProfile> profileOf = ProfileOf ?? (tool => ToolProfile.Flat(diameterOf(tool)));
-            if (SimulationFactory.UsesVoxels(_path, Setup))
-            {
-                // Eixo rotativo com a peça girada: material em voxels (o corte vem de lado ou inclinado)
-                _map = null;
-                VoxelStock voxels = SimulationFactory.VoxelStockFor(Stock, _path, profileOf, Setup);
-                _simulation = new VoxelSimulator(voxels, _path, profileOf);
-                _scene = SimulationScene.ForVoxels(voxels, _path, profileOf, Setup);
-                _stockBounds = voxels.Bounds;
-            }
-            else
-            {
-                (_map, _simulation) = MillMaterial(Stock, _path, Setup, profileOf, HighDetailCheck.IsChecked == true ? HighDetailCells : SimulationFactory.DesktopCells);
-                _scene = SimulationScene.ForMill(_map, _path, profileOf, Setup);
-                _stockBounds = Bounds3.Empty
-                    .Include(new Point3(_map.OriginX, _map.OriginY, _map.BottomZ))
-                    .Include(new Point3(_map.OriginX + _map.Width, _map.OriginY + _map.Height, _map.TopZ));
-            }
-
-            _sceneCollisions = 0;
+            HeightMap map = parts.Map!;
+            _scene = SimulationScene.ForMill(map, _path, profileOf, Setup);
+            _stockBounds = Bounds3.Empty
+                .Include(new Point3(map.OriginX, map.OriginY, map.BottomZ))
+                .Include(new Point3(map.OriginX + map.Width, map.OriginY + map.Height, map.TopZ));
         }
 
         _generation++;

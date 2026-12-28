@@ -732,7 +732,6 @@ public partial class MainWindow : Window
     {
         Graphics.PanelDialect = CurrentDialect;
         _figures = figures;
-        Graphics.Stock = EffectiveStock(analysis);
         Graphics.Setup = _settings.WithToolKinds(SimSetup(analysis), _active.Text.Text);
 
         // Troca de fresa para torno (ou o contrário): reenquadra (a área gráfica escolhe a vista)

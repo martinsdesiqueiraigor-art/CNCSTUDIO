@@ -44,6 +44,7 @@ public static partial class CamJobValidation
             return null;
         }
 
-        return SimulationFactory.Create(analysis, setup, program);
+        // SIM-UNICA-01: a forma de cada ferramenta é a do cabeçalho, como o Code lê (antes tudo cortava como fresa de topo)
+        return SimulationFactory.Create(analysis, setup, program, fromPackage: CamHandoffCode.PackageProfiles(CamHandoffProgram.Read(program)));
     }
 }
