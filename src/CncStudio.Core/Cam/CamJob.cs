@@ -555,6 +555,12 @@ public static class CamJobBuilder
             ToolNotes = [.. CamHandoff.Create(job, "", machine, bank).Tools.Select(CamHandoffProgram.ToolNote)],
         };
         string program = CamPost.Generate(placed, options);
+        // SIM-UNICA-01: o centro de cada eixo que gira a peça vai no programa, para o Code simular sem depender do perfil ativo
+        foreach (string note in Scene.RotaryProgramHeader.Notes(placed, machine).Reverse())
+        {
+            program = Scene.RotaryProgramHeader.Insert(program, note, job.Dialect == CamDialect.Fanuc);
+        }
+
         return new JobBuild(program, ops, items, errors, warnings);
     }
 

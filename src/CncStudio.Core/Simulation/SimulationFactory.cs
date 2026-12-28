@@ -139,33 +139,39 @@ public static class SimulationFactory
         stock is { Machine: MachineKind.Lathe } bar ? TurningStock.CreateForStock(bar) : TurningStock.CreateForToolPath(path);
 
     /// <summary>
-    /// Simulação completa para o programa analisado. "Map" ou "Bar" vem preenchido conforme a
-    /// máquina (fresa ou torno); a simulação começa no bruto inteiro.
+    /// Simulação completa para o programa analisado. "Map", "Voxels" ou "Bar" vem preenchido conforme a máquina e a peça;
+    /// a simulação começa no bruto inteiro. <paramref name="fromPackage"/>: forma das ferramentas que vieram do CAM (<see cref="MillProfiles"/>).
     /// </summary>
-    public static MaterialSimulationParts Create(ProgramAnalysis analysis, MachiningSetup? setup, string programText, int maxCellsPerSide = DesktopCells)
+    public static MaterialSimulationParts Create(ProgramAnalysis analysis, MachiningSetup? setup, string programText, int maxCellsPerSide = DesktopCells,
+        Func<int, double, ToolProfile?>? fromPackage = null)
     {
-        ToolPath path = analysis.ToolPath;
-        EffectiveStockResult effective = SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds);
-        Stock? stock = effective.Stock;
-        // CAM-CIL-01: sem bruto no setup (o comentário "D…" não vira bloco no leitor antigo), o comentário redondo, tubo ou sextavado em pé (BRUTO D120 X 28) também tem a forma, como na web
-        // (antes só o bloco que o envolve: o Code desenhava o bruto Ø120 do BOLTED_FLANGE como bloco 120 × 120)
-        SetupStock? commentShape = null;
-        if (path.Machine == MachineKind.Mill && effective.Source != StockSource.Setup
-            && ProgramStock.Read(programText, MachineKind.Mill, path.CuttingBounds) is { } read
-            && MillShapeOf(new MachiningSetup { Stock = read }) is not null && read.ToStock(MachineKind.Mill) is { } readStock)
+        ArgumentNullException.ThrowIfNull(analysis);
+        return Create(analysis.ToolPath, setup, programText, maxCellsPerSide, MillProfiles(setup, analysis.ToolDiameterOf, fromPackage), analysis.ToolDiameterOf);
+    }
+
+    /// <summary>
+    /// SIM-UNICA-01: a montagem única (Code, conferência do percurso, CAM e web), com o Ø e a forma das ferramentas já escolhidos.
+    /// Na fresa, sem bruto que sirva no setup vale o do comentário, com a posição e a forma escritas nele.
+    /// </summary>
+    public static MaterialSimulationParts Create(ToolPath path, MachiningSetup? setup, string programText, int maxCellsPerSide,
+        Func<int, ToolProfile> profiles, Func<int, double> diameterOf)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.Machine == MachineKind.Mill && setup?.Stock?.ToStock(MachineKind.Mill) is null
+            && ProgramStock.Read(programText, MachineKind.Mill, path.CuttingBounds) is { } read && read.ToStock(MachineKind.Mill) is not null)
         {
-            stock = readStock;
-            commentShape = read;
+            setup = setup?.Clone() ?? MachiningSetup.CreateDefault("");
+            setup.Stock = read;
         }
 
+        Stock? stock = SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds).Stock;
         if (path.Machine == MachineKind.Lathe)
         {
             TurningStock bar = LatheStock(stock, path);
-            return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, analysis.ToolDiameterOf, tool => LatheToolShape.CutOf(setup?.ToolOf(tool)),
+            return new MaterialSimulationParts(new TurningSimulator(bar, path.Moves, diameterOf, tool => LatheToolShape.CutOf(setup?.ToolOf(tool)),
                 tool => LatheToolShape.CuttingInsert(setup?.ToolOf(tool))), null, bar, stock);
         }
 
-        Func<int, ToolProfile> profiles = MillProfiles(setup, analysis.ToolDiameterOf);
         if (UsesVoxels(path, setup))
         {
             VoxelStock voxels = VoxelStockFor(stock, path, profiles, setup, maxCellsPerSide);
@@ -173,14 +179,9 @@ public static class SimulationFactory
         }
 
         HeightMap map = MillStock(stock, path, profiles, maxCellsPerSide);
-        if (setup?.Stock is { } round && (round.IsRound || round.Kind == SetupStockKind.Hexagon) && stock is not null && round.ToStock(MachineKind.Mill) is not null
-            && SetupBinding.EffectiveStock(setup, path.Machine, programText, path.CuttingBounds).Source == StockSource.Setup)
+        if (stock is not null && MillShapeOf(setup) is { } shape)
         {
-            ApplyRoundShape(map, round);
-        }
-        else if (commentShape is not null)
-        {
-            ApplyRoundShape(map, commentShape);
+            ApplyRoundShape(map, shape);
         }
 
         return new MaterialSimulationParts(new MaterialSimulator(map, path.Moves, profiles, RotatedMoveSkipper(path)), map, null, stock) { Profiles = profiles };

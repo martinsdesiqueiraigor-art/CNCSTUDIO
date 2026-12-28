@@ -40,6 +40,9 @@ public sealed record ProgramAnalysis(
     /// </summary>
     public IReadOnlyList<int> ToolsWithoutDiameter { get; init; } = [];
 
+    /// <summary>SIM-UNICA-01: o centro do 4º eixo usado e o que há de dúvida nele (<see cref="ProgramAnalyzer.AnalyzeTurned"/>).</summary>
+    public Scene.RotaryCenter Rotary { get; init; } = new(Scene.RotaryCenterSource.NotTurned, null);
+
     public int ErrorCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
     public int WarningCount => Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Warning);
 
@@ -55,6 +58,26 @@ public static class ProgramAnalyzer
 {
     public static ProgramAnalysis Analyze(string text, Dialect dialect, CancellationToken cancellationToken = default) =>
         Analyze(text, dialect, MachineSettings.Default, cancellationToken);
+
+    /// <summary>
+    /// SIM-UNICA-01: como <see cref="Analyze(string, Dialect, MachineSettings, CancellationToken)"/>, com o centro do 4º eixo escolhido por
+    /// <see cref="Scene.RotaryCenter.Resolve"/> (linha do programa, <paramref name="profile"/> ativo ou suposto) e o aviso dele na lista.
+    /// </summary>
+    public static ProgramAnalysis AnalyzeTurned(string text, Dialect dialect, MachineSettings settings, Cam.MachineProfile? profile, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        Scene.RotaryPartFrame? first = Scene.RotaryProgramHeader.Read(text) ?? Scene.RotaryPartFrame.From(profile);
+        ProgramAnalysis analysis = Analyze(text, dialect, settings with { PartFrame = first }, cancellationToken);
+        Scene.RotaryCenter center = Scene.RotaryCenter.Resolve(text, profile, analysis.ToolPath);
+        if (center.Frame != first)
+        {
+            analysis = Analyze(text, dialect, settings with { PartFrame = center.Frame }, cancellationToken);
+        }
+
+        IReadOnlyList<ParseDiagnostic> diagnostics = center.Warning is { } warning
+            ? [.. analysis.Diagnostics.Append(Scene.RotaryProgramHeader.Warning(analysis.ToolPath, warning)).OrderBy(d => d.LineNumber)] : analysis.Diagnostics;
+        return analysis with { Rotary = center, Diagnostics = diagnostics };
+    }
 
     public static ProgramAnalysis Analyze(string text, Dialect dialect, MachineSettings settings, CancellationToken cancellationToken = default)
     {

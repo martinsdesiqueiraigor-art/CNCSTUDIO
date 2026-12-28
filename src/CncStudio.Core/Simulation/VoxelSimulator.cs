@@ -9,13 +9,16 @@ namespace CncStudio.Core.Simulation;
 /// Remoção de material em voxels para programas com eixo rotativo: a ferramenta anda em coordenadas
 /// da máquina e cada ponto é levado para a peça parada (A/B desfeitos por <see cref="RotaryPartFrame"/>),
 /// onde o <see cref="VoxelStock"/> é cortado com o eixo da ferramenta na direção certa.
-/// Só movimentos de corte (G01/G02/G03) removem material; rápidos não (sem aviso de colisão).
+/// SIM-UNICA-01: vale a regra do <see cref="MaterialSimulator"/>: G00 que tira material é batida, também quando só a mesa gira.
 /// Mesma interface e mesmo andar por distância/linha/movimento do <see cref="MaterialSimulator"/>.
 /// </summary>
 public sealed class VoxelSimulator : IMaterialSimulation
 {
-    /// <summary>Comprimento da parte da ferramenta que corta o material (mm).</summary>
-    public const double CutLength = 25;
+    /// <summary>
+    /// A ferramenta tira material no comprimento todo (mm; maior que qualquer bruto), como na grade de alturas. Com só a ponta cortando,
+    /// num furo fundo sobrava material em volta do cabo e a volta em G00 parecia bater.
+    /// </summary>
+    private const double ToolLength = 10_000;
 
     private readonly VoxelStock _stock;
     private readonly ToolPath _path;
@@ -41,7 +44,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
 
     public VoxelStock Stock => _stock;
 
-    private sealed record Checkpoint(ulong[] Material, double Travelled, Point3 ToolPosition);
+    private sealed record Checkpoint(ulong[] Material, double Travelled, int[] RapidCollisions, Point3 ToolPosition);
 
     // SIM-FLUIDO-01: quantos pontos de retorno cabem em {CheckpointBudgetBytes} (pelo menos 12, como antes; até 128
     // quando cada cópia é pequena). Mais pontos = voltar e saltar refazem menos movimentos.
@@ -60,7 +63,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
     {
         if (_moveIndex > 0 && (_moveIndex % CheckpointStride == 0 || _moveIndex == _moves.Count) && !_checkpoints.ContainsKey(_moveIndex))
         {
-            _checkpoints[_moveIndex] = new Checkpoint(_stock.TakeSnapshot(), Travelled, ToolPosition);
+            _checkpoints[_moveIndex] = new Checkpoint(_stock.TakeSnapshot(), Travelled, [.. _rapidCollisions], ToolPosition);
         }
     }
 
@@ -89,6 +92,8 @@ public sealed class VoxelSimulator : IMaterialSimulation
         _stock.Restore(best.Material);
         _moveIndex = bestIndex;
         Travelled = best.Travelled;
+        _rapidCollisions.Clear();
+        _rapidCollisions.AddRange(best.RapidCollisions);
         ToolPosition = best.ToolPosition;
         LoadCurrentMove();
     }
@@ -115,6 +120,8 @@ public sealed class VoxelSimulator : IMaterialSimulation
         _stock.Restore(best.Material);
         _moveIndex = bestIndex;
         Travelled = best.Travelled;
+        _rapidCollisions.Clear();
+        _rapidCollisions.AddRange(best.RapidCollisions);
         ToolPosition = best.ToolPosition;
         LoadCurrentMove();
     }
@@ -127,15 +134,21 @@ public sealed class VoxelSimulator : IMaterialSimulation
     public double CurrentToolDiameter => _profile.Diameter;
     public int CurrentLineNumber => CurrentMove?.LineNumber ?? 0;
     public double Travelled { get; private set; }
-    public IReadOnlyList<int> RapidCollisions { get; } = [];
+    private readonly List<int> _rapidCollisions = [];
+
+    // Descidas que chegaram dentro do material. Não é limpa ao voltar: o mesmo programa no mesmo bruto bate sempre no mesmo lugar
+    private readonly HashSet<int> _arrivalHits = [];
+
+    public IReadOnlyList<int> RapidCollisions => _rapidCollisions;
 
     /// <inheritdoc/>
-    public int RapidCollisionLine(int move) => _moves[move].LineNumber;
+    public int RapidCollisionLine(int move) => _arrivalHits.Contains(move) ? _moves[move].ArrivalLine : _moves[move].LineNumber;
     public int Version => _stock.Version;
 
     public void Reset()
     {
         _stock.Reset();
+        _rapidCollisions.Clear();
         _moveIndex = 0;
         Travelled = 0;
         ToolPosition = _moves.Count > 0 ? _moves[0].Start : Point3.Origin;
@@ -220,12 +233,21 @@ public sealed class VoxelSimulator : IMaterialSimulation
         Point3 to = pieceDone ? b : Point3.Lerp(a, b, _distanceInPiece / length);
 
         Move move = _moves[_moveIndex];
-        if (!move.IsRapid)
+        // chegada em rápido de uma altura desconhecida: confere o ponto, com a peça no ângulo do começo, antes de andar o movimento
+        bool arrivalHit = move.ArrivalLine > 0 && _pieceIndex == 0 && from <= 0 && !Skipped() && Arrives(move);
+        if (arrivalHit)
         {
-            CutPiece(move, a, b, length, from, pieceDone ? length : _distanceInPiece);
+            _arrivalHits.Add(_moveIndex);
         }
 
+        // girar a mesa com a ferramenta numa altura que o programa não diz (depois do G28) não tira nem acusa nada
+        bool removed = !move.PositionUnknown && !Skipped() && CutPiece(move, a, b, length, from, pieceDone ? length : _distanceInPiece);
         ToolPosition = to;
+        if ((arrivalHit || (removed && (_moveIndex > 0 || move.ArrivalLine > 0) && move.IsRapid)) && (_rapidCollisions.Count == 0 || _rapidCollisions[^1] != _moveIndex))
+        {
+            _rapidCollisions.Add(_moveIndex);
+        }
+
         if (pieceDone)
         {
             _pieceIndex++;
@@ -267,7 +289,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
 
     // Carimba a ferramenta em pontos do trecho espaçados de meio voxel (e de no máximo 1° do eixo rotativo);
     // só os pontos entre "from" e "to", para andar por fatias dar o mesmo material que andar de uma vez
-    private void CutPiece(Move move, Point3 a, Point3 b, double length, double from, double to)
+    private bool CutPiece(Move move, Point3 a, Point3 b, double length, double from, double to)
     {
         RotaryAngles start = _path.RotaryAtStart(_moveIndex), end = _path.RotaryAt(_moveIndex);
         double turn = Math.Max(Math.Abs(end.A - start.A), Math.Max(Math.Abs(end.B - start.B), Math.Abs(end.C - start.C)));
@@ -275,7 +297,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
         double pieceStart = _cumulative[_pieceIndex];
         if (total <= 1e-12 && turn <= 1e-9)
         {
-            return; // movimento parado e sem giro: nada a cortar
+            return false; // movimento parado e sem giro: nada a cortar
         }
 
         int count = Math.Max(1, (int)Math.Ceiling(length / (_stock.VoxelSize * 0.5)));
@@ -289,49 +311,58 @@ public sealed class VoxelSimulator : IMaterialSimulation
         }
 
         Point3 offset = _path.Modals[move.ModalId].Offset;
-        if (turn <= 1e-9 && to > from && TrySweep(a, b, length, from, to, offset, start))
+        if (turn <= 1e-9 && to > from && TrySweep(a, b, length, from, to, offset, start, out bool swept))
         {
-            return; // VOXEL-LEVE-01: a mesa parada no trecho: o volume varrido sai de uma vez
+            return swept; // VOXEL-LEVE-01: a mesa parada no trecho: o volume varrido sai de uma vez
         }
 
         (int first, int last) = MaterialSimulator.StampRange(count, length, from, to);
+        bool removed = false;
         for (int k = first; k <= last; k++)
         {
             Point3 p = Point3.Lerp(a, b, (double)k / count);
             double fraction = total <= 1e-12 ? (double)k / count : Math.Clamp((pieceStart + (length * k / count)) / total, 0, 1);
             RotaryAngles angles = RotaryAngles.Lerp(start, end, fraction);
-            Point3 tip = p, up = new(p.X, p.Y, p.Z + 1);
-            if (_frame is not null && angles.IsRotated)
-            {
-                tip = _frame.ToPart(p, offset, angles);
-                up = _frame.ToPart(up, offset, angles);
-            }
-
-            Point3 dir = new(up.X - tip.X, up.Y - tip.Y, up.Z - tip.Z);
-            double len = Math.Sqrt((dir.X * dir.X) + (dir.Y * dir.Y) + (dir.Z * dir.Z));
-            dir = new Point3(dir.X / len, dir.Y / len, dir.Z / len);
-            _stock.Carve(tip, dir, _profile, CutLength, move.Tool);
+            removed |= Stamp(move, p, offset, angles);
         }
+
+        return removed;
+    }
+
+    /// <summary>Tira o material da ferramenta parada em <paramref name="p"/> com a mesa em <paramref name="angles"/>.</summary>
+    private bool Stamp(Move move, Point3 p, Point3 offset, RotaryAngles angles)
+    {
+        (Point3 tip, Point3 dir) = InPart(p, offset, angles);
+        return _stock.Carve(tip, dir, _profile, ToolLength, move.Tool);
+    }
+
+    /// <summary>Peça girada sem ninguém dizer onde ela gira: não corta nem acusa, como na grade de alturas.</summary>
+    private bool Skipped() => _frame is null && (_path.RotaryAt(_moveIndex).IsRotated || _path.RotaryAtStart(_moveIndex).IsRotated);
+
+    private bool Arrives(Move move) => Stamp(move, move.Start, _path.Modals[move.ModalId].Offset, _path.RotaryAtStart(_moveIndex));
+
+    /// <summary>A ponta e a direção do cabo (unitária) na peça parada.</summary>
+    private (Point3 Tip, Point3 Dir) InPart(Point3 p, Point3 offset, RotaryAngles angles)
+    {
+        if (_frame is null || !angles.IsRotated)
+        {
+            return (p, new Point3(0, 0, 1));
+        }
+
+        Point3 tip = _frame.ToPart(p, offset, angles), up = _frame.ToPart(new Point3(p.X, p.Y, p.Z + 1), offset, angles);
+        Point3 dir = up - tip;
+        double len = Math.Sqrt((dir.X * dir.X) + (dir.Y * dir.Y) + (dir.Z * dir.Z));
+        return (tip, new Point3(dir.X / len, dir.Y / len, dir.Z / len));
     }
 
     /// <summary>
     /// VOXEL-LEVE-01: corta o pedaço [from, to] do trecho a → b pelo volume varrido (mesa parada em "angles").
     /// False quando a conta não é exata para a ponta e a direção (aí quem chamou carimba).
     /// </summary>
-    private bool TrySweep(Point3 a, Point3 b, double length, double from, double to, Point3 offset, RotaryAngles angles)
+    private bool TrySweep(Point3 a, Point3 b, double length, double from, double to, Point3 offset, RotaryAngles angles, out bool removed)
     {
-        Point3 p0 = Point3.Lerp(a, b, from / length), p1 = Point3.Lerp(a, b, to / length);
-        Point3 tip0 = p0, tip1 = p1, up = new(p0.X, p0.Y, p0.Z + 1);
-        if (_frame is not null && angles.IsRotated)
-        {
-            tip0 = _frame.ToPart(p0, offset, angles);
-            tip1 = _frame.ToPart(p1, offset, angles);
-            up = _frame.ToPart(up, offset, angles);
-        }
-
-        Point3 dir = new(up.X - tip0.X, up.Y - tip0.Y, up.Z - tip0.Z);
-        double len = Math.Sqrt((dir.X * dir.X) + (dir.Y * dir.Y) + (dir.Z * dir.Z));
-        dir = new Point3(dir.X / len, dir.Y / len, dir.Z / len);
-        return _stock.TrySweep(tip0, tip1, dir, _profile, CutLength, _moves[_moveIndex].Tool, out _);
+        (Point3 start, Point3 dir) = InPart(Point3.Lerp(a, b, from / length), offset, angles);
+        (Point3 end, _) = InPart(Point3.Lerp(a, b, to / length), offset, angles);
+        return _stock.TrySweep(start, end, dir, _profile, ToolLength, _moves[_moveIndex].Tool, out removed);
     }
 }

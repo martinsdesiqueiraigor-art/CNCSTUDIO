@@ -38,7 +38,7 @@ internal sealed partial class PathProgram
     {
         Dialect dialect = job.Dialect == CamDialect.Siemens ? Dialect.Siemens : Dialect.Fanuc;
         MachineSettings settings = MachineSettings.Default with { Machine = MachineKind.Mill, StartUnknown = true };
-        var program = new PathProgram { Analysis = ProgramAnalyzer.Analyze(build.Program, dialect, CamHandoffCode.ApplyDiameters(settings, handoff)) };
+        var program = new PathProgram { Analysis = ProgramAnalyzer.AnalyzeTurned(build.Program, dialect, CamHandoffCode.ApplyDiameters(settings, handoff), null) };
         bool comp = build.Operations.Any(o => o.Moves.Any(m => m.Comp is not null));
         // com G41/G42 a trajetória calculada é o contorno programado: lê de novo sem compensar, com as mesmas linhas
         ToolPath path = comp ? ProgramAnalyzer.Analyze(CompWord().Replace(build.Program, "G40"), dialect, settings).ToolPath : program.Analysis.ToolPath;
