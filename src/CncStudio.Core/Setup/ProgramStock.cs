@@ -95,6 +95,21 @@ public static partial class ProgramStock
     public static bool GivesLatheFace(string programText) =>
         (programText ?? "").Split('\n').FirstOrDefault(l => Shape(l) is not null) is { } line && FaceOf(line) is not null;
 
+    /// <summary>
+    /// CONFERIDOR-01: o programa escreve onde o bruto está ("EM X... Y... Z..." ou a linha "ZERO G54: ..., Z0 NO TOPO")? Falso = sem bruto
+    /// no programa, ou com a altura dele deduzida do corte.
+    /// </summary>
+    public static bool GivesPosition(string programText, MachineKind machine)
+    {
+        if (machine == MachineKind.Lathe)
+        {
+            return GivesLatheFace(programText);
+        }
+
+        string[] lines = (programText ?? "").Split('\n');
+        return lines.FirstOrDefault(l => Shape(l) is not null) is { } line && (Cam.CamHandoffProgram.StockAt(line) is not null || ZeroOf(lines).Base is not null);
+    }
+
     private static double Clean(double v) => Math.Abs(v) < 1e-9 ? 0 : v;
 
     // fração do zero ao longo do eixo: 0 = canto menor, 0,5 = centro, 1 = canto maior

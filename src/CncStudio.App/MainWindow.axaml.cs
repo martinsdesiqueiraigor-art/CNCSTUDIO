@@ -10,6 +10,7 @@ using CncStudio.App.Dialogs;
 using CncStudio.App.Highlighting;
 using CncStudio.App.Settings;
 using CncStudio.Core;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Editing;
 using CncStudio.Core.Execution;
@@ -760,25 +761,34 @@ public partial class MainWindow : Window
             FollowCaret();
         }
 
+        StartPathCheck(analysis);
         RefreshDiagnostics();
+        RefreshAnalysisStatus(analysis);
+    }
 
-        string extra = analysis.Diagnostics.Count > MaxDiagnosticsShown
+    private void RefreshAnalysisStatus(ProgramAnalysis analysis)
+    {
+        IReadOnlyList<ParseDiagnostic> problems = AllProblems();
+        string extra = problems.Count > MaxDiagnosticsShown
             ? $" (mostrando {MaxDiagnosticsShown})"
             : "";
         string tools = analysis.ToolPath.Tools.Count == 0
             ? ""
             : " · ferramentas " + string.Join(", ", analysis.ToolPath.Tools.Select(t => $"T{t}"));
-        string machineName = lathe ? "Torno" : "Fresa";
+        string machineName = analysis.ToolPath.Machine == MachineKind.Lathe ? "Torno" : "Fresa";
         if (_settings.Machine == "Auto")
         {
             machineName += " (automático)";
         }
 
+        string Count(DiagnosticSeverity severity, string name) =>
+            problems.Count(d => d.Severity == severity) is var n && n == 1 ? $"1 {name}" : $"{n} {name}s";
+
         MachineChipText.Text = machineName;
         AnalysisStatus.Text =
             $"{machineName} · {analysis.BlockCount} blocos · {analysis.ToolPath.Moves.Count} movimentos{tools} · " +
             $"tempo estimado {DurationFormat.Format(analysis.Statistics.TotalTime)} · " +
-            $"{analysis.ErrorCount} erros · {analysis.WarningCount} avisos{extra} · " +
+            $"{Count(DiagnosticSeverity.Error, "erro")} · {Count(DiagnosticSeverity.Warning, "aviso")}{extra} · " +
             $"análise em {analysis.Elapsed.TotalMilliseconds:0} ms";
 
         // DESK-01: "Outro bruto" com comentário BRUTO no programa: aviso fixo, como no Code web
@@ -791,7 +801,7 @@ public partial class MainWindow : Window
     /// <summary>Lista de avisos/erros conforme o filtro, com a contagem nos botões.</summary>
     private void RefreshDiagnostics()
     {
-        IReadOnlyList<ParseDiagnostic> all = CurrentAnalysis?.Diagnostics ?? [];
+        IReadOnlyList<ParseDiagnostic> all = AllProblems();
         _problemMarks?.Update(all); // DESK-MARCAS-01
         int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
         int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning); // AVISOS-01: informação não conta
@@ -800,14 +810,15 @@ public partial class MainWindow : Window
 
         bool showErrors = ShowErrorsToggle.IsChecked == true;
         bool showWarnings = ShowWarningsToggle.IsChecked == true;
-        var filtered = all
+        var filtered = OrderedProblems() // o grave primeiro
             .Where(d => d.Severity == DiagnosticSeverity.Error ? showErrors : showWarnings)
             .ToList();
 
         DiagnosticsList.ItemsSource = filtered.Take(MaxDiagnosticsShown).Select(d => new DiagnosticItem(d)).ToList();
         DiagnosticsHint.Text = filtered.Count > MaxDiagnosticsShown
             ? $"mostrando {MaxDiagnosticsShown} de {filtered.Count}"
-            : all.Count == 0 ? "nenhum problema encontrado" : "clique para ir à linha";
+            : all.Count == 0 ? (_pathChecking ? "conferindo o percurso…" : "nenhum problema encontrado") : "clique para ir à linha";
+        ShowPathBrief();
     }
 
     // ───────────────────────── Navegação ─────────────────────────
@@ -1343,7 +1354,7 @@ public partial class MainWindow : Window
     {
         public override string ToString()
         {
-            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
+            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => PathProblems.IsPath(Diagnostic) ? "GRAVE" : "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
         }
     }

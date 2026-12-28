@@ -238,6 +238,7 @@ public partial class MainWindow
     {
         DiagnosticsList.IsVisible = open;
         DiagnosticsSplitter.IsVisible = open;
+        ShowPathBrief();
         EditorPane.RowDefinitions[3].Height = new GridLength(open ? 4 : 0);
         EditorPane.RowDefinitions[4].Height = open ? new GridLength(140) : GridLength.Auto;
         DiagnosticsExpand.Content = open ? "▾ fechar" : "▸ abrir";

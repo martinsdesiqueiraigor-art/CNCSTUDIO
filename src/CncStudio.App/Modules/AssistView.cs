@@ -90,6 +90,7 @@ public sealed partial class AssistView : UserControl
         if (step == 2 && !lathe)
         {
             FillVises();
+            StartPathCheck();
         }
 
         if (step <= 2 && !wasPlan && !lathe)

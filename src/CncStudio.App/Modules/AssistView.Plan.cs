@@ -204,6 +204,7 @@ public sealed partial class AssistView
         _secReview.Children.Add(_planMissing);
         _secReview.Children.Add(_planToolsPanel);
         _secReview.Children.Add(_planDepthsPanel);
+        _secReview.Children.Add(_pathCard);
         _secReview.Children.Add(WithBack(1, _planApply));
         form.Children.Add(_secPrepare);
         form.Children.Add(_secSuggest);
@@ -352,6 +353,8 @@ public sealed partial class AssistView
         {
             _planMissing.Children.Add(new TextBlock { Text = "Ainda não há plano sugerido.", FontSize = 12, Opacity = 0.7 });
         }
+
+        StartPathCheck();
 
         UpdateSteps();
     }

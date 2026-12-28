@@ -256,9 +256,13 @@ public sealed partial class AssistView
     /// <summary>Cria o banco da peça e o deixa ativo. Null = gravou (ou não há onde gravar, nos testes); senão, o motivo.</summary>
     private string? CreatePartBank(PlanResult plan, out ToolBank bank)
     {
-        bank = PartBank.Create(PlanPartName?.Invoke() ?? "", plan, PlanCabinet?.Invoke() ?? [], JobToolNumbers(), _extraTools, PlanBanks?.Invoke() ?? []);
+        bank = NewPartBank(plan);
         return SavePartBank?.Invoke(bank);
     }
+
+    /// <summary>O banco da peça como ele será gravado, ainda só na memória.</summary>
+    private ToolBank NewPartBank(PlanResult plan) =>
+        PartBank.Create(PlanPartName?.Invoke() ?? "", plan, PlanCabinet?.Invoke() ?? [], JobToolNumbers(), _extraTools, PlanBanks?.Invoke() ?? []);
 
     private StackPanel PositionBox(PlannedTool t)
     {

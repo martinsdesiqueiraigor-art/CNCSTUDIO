@@ -99,13 +99,7 @@ public partial class CamView : UserControl
     /// <summary>Põe as operações sugeridas no Trabalho de fresa e mostra essa aba.</summary>
     public void ApplyPlan(IEnumerable<CamOperationSpec> operations)
     {
-        // o plano numerou só os contornos de desenho: volta para o índice deles no trabalho
-        IReadOnlyList<int> map = JobPanel.PlanContourMap;
-        JobPanel.AddOperations(operations.Select(o => o with
-        {
-            ContourIndex = o.ContourIndex >= 0 && o.ContourIndex < map.Count ? map[o.ContourIndex] : o.ContourIndex,
-            ContourIndices = o.ContourIndices?.Select(c => c >= 0 && c < map.Count ? map[c] : c).ToList(),
-        }));
+        JobPanel.AddOperations(JobPanel.FromPlan(operations));
         ShowMachine(job: true);
     }
 

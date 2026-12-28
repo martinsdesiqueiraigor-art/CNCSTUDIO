@@ -355,6 +355,39 @@ public partial class JobView : UserControl
         }
     }
 
+    /// <summary>O plano numerou só os contornos de desenho: volta para o índice deles no trabalho.</summary>
+    public IEnumerable<CamOperationSpec> FromPlan(IEnumerable<CamOperationSpec> operations)
+    {
+        IReadOnlyList<int> map = PlanContourMap;
+        return operations.Select(o => o with
+        {
+            ContourIndex = o.ContourIndex >= 0 && o.ContourIndex < map.Count ? map[o.ContourIndex] : o.ContourIndex,
+            ContourIndices = o.ContourIndices?.Select(c => c >= 0 && c < map.Count ? map[c] : c).ToList(),
+        });
+    }
+
+    /// <summary>
+    /// CONFERIDOR-01: cópia do trabalho como ele ficaria com o plano do Assist, para conferir antes de aplicar. O trabalho não muda.
+    /// <paramref name="contours"/>: os lidos do STEP; null = plano pelo desenho.
+    /// </summary>
+    public PlanPreview PreviewPlan(IReadOnlyList<Contour>? contours, IReadOnlyList<CamOperationSpec> operations, JobFixture? fixture, string? material, double thickness)
+    {
+        CamJob copy = CopyJob();
+        copy.Fixture ??= fixture;
+        CamJobStock.FillFromPlan(copy, material, thickness);
+        int first = copy.Operations.Count;
+        if (contours is null)
+        {
+            copy.Operations.AddRange(FromPlan(operations));
+        }
+        else
+        {
+            AddStepPlan(copy, contours, operations);
+        }
+
+        return new PlanPreview(copy, first, MachineSource?.Invoke(), PlacedPart);
+    }
+
     /// <summary>Contornos para o Assist por desenho, na ordem de <see cref="PlanContourMap"/>.</summary>
     public IReadOnlyList<Contour> PlanContours => [.. PlanContourMap.Select(i => _job.Contours[i])];
 

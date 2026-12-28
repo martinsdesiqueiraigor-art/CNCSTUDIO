@@ -245,6 +245,7 @@ public partial class MainWindow
         };
         Assist.PlanFixture = () => Cam.JobFixtureInfo;
         Assist.PlanStock = () => Cam.JobStockSolid;
+        Assist.PreviewPlan = Cam.MillJob.PreviewPlan; // CONFERIDOR-01
         Assist.SetPlanFixture = Cam.SetJobFixtureIfEmpty;
         Assist.SetPlanStock = Cam.FillJobFromPlan;
         Assist.PlanMaxRpm = () => _settings.MachineProfiles.FirstOrDefault(p => p.Name == _settings.ActiveMachineProfile)?.MaxSpindleRpm;
