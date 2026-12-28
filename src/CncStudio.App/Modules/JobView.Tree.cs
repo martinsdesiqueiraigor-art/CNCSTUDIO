@@ -605,13 +605,13 @@ public partial class JobView
 
     /// <summary>Linha "Trajetória": refeita quando o bruto por operação termina, porque o desbaste de resto só sai depois dele.</summary>
     private DockPanel PathRow(int i) => CamTree.InfoRow("contorno-linha", "Trajetória:", !_job.Operations[i].Enabled ? "fora do programa"
-        : WaitsStock(i) ? "calculando o material…" : i < _build.Items.Count && _build.Items[i].Ok ? "gerada" : "não gerada");
+        : WaitsStock(i) ? CamJobBuilder.WaitsFine(_build.Items[i]) ? "lendo a peça…" : "calculando o material…" : i < _build.Items.Count && _build.Items[i].Ok ? "gerada" : "não gerada");
 
     private string OpTip(int i, MachineProfile? machine)
     {
         CamOperationSpec spec = _job.Operations[i];
         (string Kind, string Text) st = TreeState(CamJobInfo.OpState(i < _build.Items.Count ? _build.Items[i] : null, spec, machine?.MaxSpindleRpm));
-        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (WaitsStock(i) ? "Calculando o material das operações anteriores"
+        string tip = CamJobInfo.OpTitle(i, spec) + "\n" + (WaitsStock(i) ? CamJobBuilder.WaitsFine(_build.Items[i]) ? "Lendo a peça na precisão do acabamento 3D" : "Calculando o material das operações anteriores"
             : OpIncomplete(i) && st.Kind == "ok" ? "Incompleta: falta preencher campo" : st.Text);
         return OpOrigin.Describe(spec.Origin) is { } origin ? tip + "\n" + origin.Text : tip;
     }

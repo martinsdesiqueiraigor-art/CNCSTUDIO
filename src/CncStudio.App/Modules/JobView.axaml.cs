@@ -969,6 +969,7 @@ public partial class JobView : UserControl
         ShowBuildOutput();
         StartTimes();
         StartStock();
+        ReadFinePart();
         UpdateStatus();
         if (props && _tab == 0)
         {
@@ -1015,11 +1016,11 @@ public partial class JobView : UserControl
 
         bool deep = DepthBlocked;
         bool blocked = deep || CabinetErrors().Count > 0;
-        bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
-        Output.Text = gcode ? _build.Program : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
+        bool gcode = !ProgramPending && !blocked && _build.Ok && _build.Program.Length > 0;
+        Output.Text = gcode ? _build.Program : FinePending ? "(lendo a peça na precisão do acabamento 3D: o programa sai em seguida)" : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
-        CodeTitle.Text = _codeTitle = _startPending ? StartPendingTitle
+        CodeTitle.Text = _codeTitle = ProgramPending ? PendingTitle
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
@@ -1107,11 +1108,11 @@ public partial class JobView : UserControl
             return true;
         }
 
-        if (_startPending)
+        if (ProgramPending)
         {
             // CAM-AR-01b: programa ainda sem o material das operações anteriores: não sai
             CopyButton.IsEnabled = false;
-            CodeTitle.Text = StartPendingTitle;
+            CodeTitle.Text = PendingTitle;
             return true;
         }
 

@@ -250,6 +250,12 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// </summary>
     public Cam3D.TriangleMesh? PartMesh { get; set; }
 
+    /// <summary>
+    /// STEP-PRECISAO-01: leituras mais finas da mesma peça, para o acabamento 3D. Null = só a <see cref="PartMesh"/> (peça em STL ou sem o
+    /// arquivo STEP à mão): o acabamento usa ela, com a tolerância inteira no percurso. Não vai para o arquivo.
+    /// </summary>
+    public CamFinePart? FinePart { get; set; }
+
     /// <summary>Fixação informada pelo usuário; null = "não definida" (arquivos antigos abrem assim). Fonte única: o Assist lê daqui.</summary>
     public JobFixture? Fixture { get; set; }
 
@@ -269,7 +275,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         var copy = new CamJob
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
-            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, Fixture = Fixture,
+            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
             Material = Material, NewOpValues = NewOpValues,
         };
         copy.Contours.AddRange(Contours);
@@ -586,6 +592,13 @@ public static class CamJobBuilder
     {
         ArgumentNullException.ThrowIfNull(item);
         return item.Error is { } e && (e.StartsWith(CamOperations.RestUnavailable, StringComparison.Ordinal) || e.StartsWith(CamSurface3D.RestUnavailable, StringComparison.Ordinal));
+    }
+
+    /// <summary>STEP-PRECISAO-01: acabamento 3D sem trajetória só porque a peça ainda está sendo lida ou calculada na precisão pedida.</summary>
+    public static bool WaitsFine(JobOpResult item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Error == CamSurface3D.WaitsFine;
     }
 
     /// <param name="index">Posição da operação no trabalho: <paramref name="s"/> pode ser uma cópia ajustada. Null = a posição dela na lista.</param>

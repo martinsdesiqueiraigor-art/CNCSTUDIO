@@ -37,7 +37,7 @@ public partial class JobView
         ShowBar();
     }
 
-    private bool Calculating => _stockBusy || _startPending || _checksRunning is not null;
+    private bool Calculating => _stockBusy || ProgramPending || _checksRunning is not null;
 
     private IReadOnlyList<CamWarning> ListWarnings()
     {
@@ -53,6 +53,7 @@ public partial class JobView
             Reminders = [.. ScreenReminders()],
             Calculating = Calculating,
             StockPending = _stockBusy || _startPending,
+            StlPrecision = true,
         });
     }
 
@@ -93,7 +94,7 @@ public partial class JobView
     private void StartChecks()
     {
         ChecksKey now = ChecksNow();
-        if (_stockBusy || _startPending || (now.Program.Length == 0 && now.Timeline is null) || (_checks is { } done && done.Key.Same(now)))
+        if (_stockBusy || ProgramPending || (now.Program.Length == 0 && now.Timeline is null) || (_checks is { } done && done.Key.Same(now)))
         {
             _checksRunning = null;
         }
@@ -154,10 +155,10 @@ public partial class JobView
             return;
         }
 
-        bool gcode = !_startPending && !DepthBlocked && CabinetErrors().Count == 0 && _build.Ok && _build.Program.Length > 0;
+        bool gcode = !ProgramPending && !DepthBlocked && CabinetErrors().Count == 0 && _build.Ok && _build.Program.Length > 0;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CamGate? gate = gcode ? CamGate.Of(_warnings, Checking, Released(), ready) : null;
-        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending, gate: gate);
+        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: ProgramPending, gate: gate);
         if (gcode)
         {
             // o programa aparece na aba Código NC antes do Gerar: o aviso grave vai no título dela

@@ -75,6 +75,19 @@ public static partial class PathCheck
         Dictionary<int, HandoffTool> tools = handoff.Tools.GroupBy(t => t.Number).ToDictionary(g => g.Key, g => g.First());
         Point3 zero = CamJobZero.Position(job) ?? default;
         TriangleMesh? placed = part?.Translated(-zero.X, -zero.Y, -zero.Z);
+        // STEP-PRECISAO-01: o acabamento 3D é conferido contra a mesma malha em que foi calculado; peça de outro lugar vale para todas
+        var fine = new Dictionary<TriangleMesh, TriangleMesh>(ReferenceEqualityComparer.Instance);
+        TriangleMesh? PlacedFor(CamOperationSpec s)
+        {
+            if (part is null || !ReferenceEquals(part, job.PartMesh) || job.FinePart is null || !CamFinePart.Applies(s)
+                || CamSurface3D.ModelOf(job, s, part) is not { Error: null } model || ReferenceEquals(model.Mesh, part))
+            {
+                return placed;
+            }
+
+            return fine.TryGetValue(model.Mesh, out TriangleMesh? known) ? known : fine[model.Mesh] = model.Mesh.Translated(-zero.X, -zero.Y, -zero.Z);
+        }
+
         var found = new List<PathFinding>();
         var open = new List<(int Operation, string Why)>();
         for (int i = 0; i < job.Operations.Count; i++)
@@ -100,7 +113,7 @@ public static partial class PathCheck
             }
             else
             {
-                (PathFinding? finding, string? why) = placed is null ? AgainstContour(job, i, moves, tool, zero, cancel) : AgainstPart(s, i, moves, tool, placed, cancel);
+                (PathFinding? finding, string? why) = PlacedFor(s) is { } mesh ? AgainstPart(s, i, moves, tool, mesh, cancel) : AgainstContour(job, i, moves, tool, zero, cancel);
                 if (finding is not null)
                 {
                     found.Add(finding);

@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\pecas-teste\F1\F1.casillas-*" Link="pecas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\pecas-teste\F1\F1.casillas-*;..\pecas-teste\F1\F1.step" Link="pecas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\pecas-teste\T1\T1.casillas-*" Link="pecas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

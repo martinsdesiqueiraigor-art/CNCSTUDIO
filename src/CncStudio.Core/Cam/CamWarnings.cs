@@ -103,6 +103,9 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 
     /// <summary>O bruto por operação ainda não voltou: o desbaste de resto sem trajetória espera por ele, não é falta.</summary>
     public bool StockPending { get; init; }
+
+    /// <summary>STEP-PRECISAO-01: dizer que o acabamento 3D de peça em STL tem a precisão do arquivo.</summary>
+    public bool StlPrecision { get; init; }
 }
 
 /// <summary>
@@ -262,9 +265,9 @@ public static partial class CamWarnings
         field is CamJobInfo.ToolNumberField or CamJobInfo.DiameterField or CamJobInfo.SpindleField or CamJobInfo.TipAngleField or ToolBankPick.FeedZField
         || field == ToolBankPick.FeedXYField(s);
 
-    /// <summary>Desbaste de resto esperando o material das operações anteriores: não é falta, a trajetória ainda vai sair.</summary>
+    /// <summary>Desbaste de resto esperando o material das operações anteriores, ou acabamento 3D esperando a leitura fina da peça: não é falta, a trajetória ainda vai sair.</summary>
     private static bool WaitsStock(CamWarningInput input, JobOpResult r) =>
-        input.StockPending && CamJobBuilder.WaitsRest(r);
+        CamJobBuilder.WaitsFine(r) || (input.StockPending && CamJobBuilder.WaitsRest(r));
 
     /// <summary>Operações ligadas sem trajetória: a simulação para na primeira delas.</summary>
     private static IEnumerable<int> NotGenerated(CamWarningInput input) =>
@@ -500,6 +503,14 @@ public static partial class CamWarnings
     /// <param name="stop">Primeira operação sem trajetória: daí em diante não há material simulado.</param>
     private static IEnumerable<CamWarning> OperationNotes(CamWarningInput input, int stop)
     {
+        if (input.Job.PartStep is { } file && CamJobPart.IsStl(file.Path) && input.StlPrecision)
+        {
+            foreach (int i in Enumerable.Range(0, input.Job.Operations.Count).Where(i => input.Job.Operations[i].Enabled && CamFinePart.Applies(input.Job.Operations[i])))
+            {
+                yield return Op(CamWarningLevel.Check, i, CamSurface3D.StlPrecision);
+            }
+        }
+
         CamLeftoverResult? end = input.Leftover is { TopOnly: false, End: { } done } ? done : null;
         foreach (JobOpResult r in input.Build.Items.Where(r => !r.Skipped && r.Result?.Operation is not null))
         {

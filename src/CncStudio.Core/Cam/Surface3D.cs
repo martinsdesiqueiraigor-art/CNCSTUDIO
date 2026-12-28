@@ -95,6 +95,21 @@ public static class CamSurface3D
     /// <summary>CAM-RESTO3D-01: o resto 3D só gera em ordem, com o bruto por operação.</summary>
     public const string RestUnavailable = SurfaceRest.Prefix + "resto indisponível. Ele vem do bruto por operação (grade de alturas): ligue o bruto por operação e defina o bruto (bloco, cilindro ou tubo; não STEP).";
 
+    /// <summary>STEP-PRECISAO-01: não é erro nem falta; a trajetória sai quando a leitura fina voltar.</summary>
+    public const string WaitsFine = "Acabamento 3D: lendo a peça na precisão pedida.";
+
+    /// <summary>STEP-PRECISAO-01: a peça não abriu na precisão pedida (Conferir).</summary>
+    public const string FineNotRead = "A peça não pôde ser lida na precisão pedida: o acabamento usa a malha de 0,05 mm";
+
+    /// <summary>STEP-PRECISAO-01: face escolhida que não existe na malha fina (Conferir).</summary>
+    public const string FineWithoutFace = "Face escolhida não foi achada na malha mais fina da peça: o acabamento usa a malha de 0,05 mm";
+
+    /// <summary>STEP-PRECISAO-01: tolerância menor que a que a malha acompanha (Conferir).</summary>
+    public const string FineLimit = "Tolerância abaixo de 0,01 mm: a malha da peça para em 0,005 mm";
+
+    /// <summary>STEP-PRECISAO-01: peça em STL (Conferir).</summary>
+    public const string StlPrecision = "Peça em STL: a precisão do acabamento é a do arquivo, não só a tolerância digitada";
+
     /// <summary>Distância entre amostras ao longo de cada passada (mm).</summary>
     public const double SampleStep = 0.5;
 
@@ -199,14 +214,26 @@ public static class CamSurface3D
         OperationResult result;
         if (s.Kind == JobOpKind.Finish3D)
         {
-            (bool[]? faces, string? why) = FacesOnly(s) ? ChosenTriangles(mesh, s.Geometry!) : (null, null);
-            if (why is not null)
+            FinishModel model = ModelOf(job, s, mesh);
+            if (model.Error is { } why)
             {
                 return new OperationResult(null, why);
             }
 
-            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, null) { Region = region, Faces = faces },
-                () => CamSurfaceFinishAdapter.Run(mesh, s, p, region, faces));
+            bool[]? faces = model.Faces;
+            Surface3DParams cutting = p with { Tolerance = model.PathTolerance };
+            var inputs = new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, cutting, null) { Region = region, Faces = faces };
+            if (job.FinePart is { Deferred: true } && !Surface3DMemory.Has(model.Mesh, inputs))
+            {
+                return new OperationResult(null, WaitsFine);
+            }
+
+            result = Surface3DMemory.Get(model.Mesh, inputs, () => CamSurfaceFinishAdapter.Run(model.Mesh, s, cutting, region, faces));
+            if (model.Notes.Count > 0 && result.Operation is { } fine)
+            {
+                result = result with { Operation = fine with { Warnings = [.. fine.Warnings, .. model.Notes] } };
+            }
+
             if (faces is not null && result.Operation is { } cut)
             {
                 int n = s.Geometry!.Refs.Count;
@@ -277,6 +304,66 @@ public static class CamSurface3D
 
     /// <summary>Faces reconhecidas de cada malha: a análise é a mesma da tela e só é feita uma vez por peça.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TriangleMesh, MeshFeatures> Analyzed = [];
+
+    /// <summary>STEP-PRECISAO-01: a malha e a tolerância do percurso de um acabamento 3D, com os avisos dessa escolha.</summary>
+    internal sealed record FinishModel(TriangleMesh Mesh, double PathTolerance)
+    {
+        public bool[]? Faces { get; init; }
+
+        public string? Error { get; init; }
+
+        public IReadOnlyList<string> Notes { get; init; } = [];
+    }
+
+    /// <summary>
+    /// STEP-PRECISAO-01: em peça STEP, a malha leva metade da tolerância e o percurso a outra metade, para a soma caber no que foi digitado.
+    /// Sem a leitura fina, ou com face que ela não tem, vale a malha de sempre, com aviso.
+    /// </summary>
+    internal static FinishModel ModelOf(CamJob job, CamOperationSpec s, TriangleMesh mesh)
+    {
+        double tolerance = s.Surface3D!.Tolerance;
+        if (job.FinePart is not { } fine || !CamFinePart.Applies(s))
+        {
+            return WithFaces(new FinishModel(mesh, tolerance), s);
+        }
+
+        double deflection = CamFinePart.DeflectionFor(tolerance);
+        string[] limit = tolerance / 2 < CamFinePart.FinestDeflection - 1e-9 ? [FineLimit] : [];
+        var usual = new FinishModel(mesh, tolerance / 2) { Notes = limit };
+        if (deflection >= CamFinePart.BaseDeflection)
+        {
+            return WithFaces(usual, s);
+        }
+
+        if (!fine.Knows(deflection))
+        {
+            return usual with { Error = WaitsFine };
+        }
+
+        if (fine.Find(deflection) is not { } read)
+        {
+            return WithFaces(usual with { Notes = [FineNotRead] }, s);
+        }
+
+        if (fine.Deferred && FacesOnly(s) && !Analyzed.TryGetValue(read, out _))
+        {
+            return usual with { Error = WaitsFine };
+        }
+
+        FinishModel chosen = WithFaces(new FinishModel(read, tolerance / 2) { Notes = limit }, s);
+        return chosen.Error is null ? chosen : WithFaces(usual with { Notes = [FineWithoutFace] }, s);
+    }
+
+    private static FinishModel WithFaces(FinishModel model, CamOperationSpec s)
+    {
+        if (!FacesOnly(s))
+        {
+            return model;
+        }
+
+        (bool[]? faces, string? why) = ChosenTriangles(model.Mesh, s.Geometry!);
+        return model with { Faces = faces, Error = why };
+    }
 
     /// <summary>Um marcador por triângulo da malha: os das faces guardadas na operação; com o motivo, se alguma não é achada.</summary>
     internal static (bool[]? Faces, string? Error) ChosenTriangles(TriangleMesh mesh, GeoSource source)
