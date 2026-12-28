@@ -1,0 +1,82 @@
+# STEP-PONTE-01 (teste): compila no Windows a ponte que lê as faces do STEP, roda os testes dela e anexa o ponte-teste.exe.
+# Só roda no ramo do teste. Não publica nada e não usa segredo nenhum.
+name: Ponte STEP
+
+on:
+  push:
+    branches: ['ajuste-STEP-PONTE-01']
+
+concurrency:
+  group: ponte-step
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # OpenCASCADE 7.9.3 do conda-forge (LGPL 2.1): só cabeçalhos e .lib, a mesma versão das DLLs do pacote OcctNet.Wrapper
+  OCCT_URL: https://conda.anaconda.org/conda-forge/win-64/occt-7.9.3-novtk_h1b358ef_103.conda
+  OCCT_SHA256: 8ea162476f44a6aa1396f1a446e79bece507de6e88d477e9437dfd0d8f59cd7a
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
+      - name: Cabeçalhos e bibliotecas de ligação do OpenCASCADE
+        run: |
+          mkdir -p occt/pacote
+          curl -sSfL "$OCCT_URL" -o occt/occt.zip
+          echo "$OCCT_SHA256  occt/occt.zip" | sha256sum -c -
+          7z x -y -bso0 -oocct/pacote occt/occt.zip
+          zstd -dq occt/pacote/pkg-*.tar.zst -o occt/occt.tar
+          tar -xf occt/occt.tar -C occt Library/include/opencascade Library/lib
+
+      - name: Compilar a ponte
+        run: |
+          cmake -S src/CncStudio.Step.Native -B occt/build -A x64 \
+            -DOCCT_INCLUDE="$(cygpath -m "$PWD/occt/Library/include/opencascade")" -DOCCT_LIB="$(cygpath -m "$PWD/occt/Library/lib")"
+          cmake --build occt/build --config Release
+          ls -l occt/build/Release/CasillasStep.dll
+
+      # Critério 5: até 1 MB e nenhuma DLL que o Casillas já não leve
+      - name: Tamanho e dependências
+        shell: pwsh
+        run: |
+          $dll = "occt/build/Release/CasillasStep.dll"
+          $tamanho = (Get-Item $dll).Length
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1).FullName
+          $precisa = & $dumpbin /dependents $dll | Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1] }
+          "Tamanho: $tamanho bytes"
+          "Precisa de: $($precisa -join ', ')"
+          $novas = $precisa | Where-Object { $_ -notmatch '^(TK(DESTEP|XSBase|Mesh|TopAlgo|BRep|GeomBase|G3d|Math|ernel)|KERNEL32|MSVCP140|VCRUNTIME140(_1)?|api-ms-win-crt-.*)\.dll$' }
+          if ($novas) { throw "DLL nova: $($novas -join ', ')" }
+          if ($tamanho -gt 1MB) { throw "Passou de 1 MB" }
+
+      - name: Testes da leitura de STEP e da ponte
+        env:
+          PONTE_OBRIGATORIA: '1'
+        run: dotnet test tests/CncStudio.Step.Tests -c Release -p:PonteNativa="$(cygpath -m "$PWD/occt/build/Release/CasillasStep.dll")"
+
+      - name: ponte-teste.exe, num arquivo só, como o Casillas
+        run: |
+          dotnet publish tools/CncStudio.PonteTeste -c Release -r win-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none \
+            -p:PonteNativa="$(cygpath -m "$PWD/occt/build/Release/CasillasStep.dll")" -o publish/ponte
+          ls -l publish/ponte
+          mkdir so-o-exe && cp publish/ponte/ponte-teste.exe so-o-exe/
+          ./so-o-exe/ponte-teste.exe --sem-pausa
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ponte-teste
+          path: so-o-exe/ponte-teste.exe
+          retention-days: 7
