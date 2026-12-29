@@ -109,7 +109,7 @@ Exceção do Igor às regras de push e PR do `CLAUDE.md`. Vale para tudo o que u
 - **Sem o GitHub, quem confere é o PC.** Compilar a DLL, a suíte do Core, o teste mestre e o `CncStudio.Step.Tests` com `PONTE_OBRIGATORIA=1`, para nenhum teste da ponte ser pulado calado.
 - **Compilar a DLL** pede o CMake e o Visual C++ no PC, além do pacote do OpenCASCADE com a versão e o hash que estão no `ponte-step.yml`. Se faltar algo, dizer o que é e esperar o OK antes de instalar.
 - **A Etapa 1 pode não precisar compilar:** a DLL do teste de 28/12 já entrega as faces e os triângulos. Ela vai dentro do `ponte-teste.exe`, que o Windows desempacota numa pasta temporária ao abrir. O download no GitHub vence em 03/01.
-- **Cópia de segurança:** o ramo só existe nesse PC. No fim de cada fatia, `git bundle create` do ramo, conferido com `git bundle verify`, em `C:\Projetos\_backup-local`. Essa pasta não protege se o disco falhar: o Igor escolhe um pendrive ou outro disco para a segunda cópia.
+- **Cópia de segurança:** o ramo só existe nesse PC. No fim de cada fatia, `git bundle create` do ramo, conferido com `git bundle verify`, em `C:\Projetos\_backup-local`. Só essa cópia: o Igor dispensou uma segunda em outro disco (29/12).
 - **Não apagar** a pasta de trabalho nem o ramo local sem ordem do Igor.
 - **O `dev` anda, o ramo local fica para trás:** juntar o `dev` nele no começo de cada etapa.
 
