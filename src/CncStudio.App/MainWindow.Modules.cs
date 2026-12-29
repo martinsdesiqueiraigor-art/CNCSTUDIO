@@ -41,27 +41,11 @@ public partial class MainWindow
 
         Home.ModuleChosen += module => ShowModule(module.Id);
         Optimizer.GetProgram = () => (Editor.Text, _active.DisplayName);
-        Optimizer.OpenInEditor = (text, name) =>
-        {
-            LoadText(text, null, name);
-            ShowModule("code");
-        };
-        Macro.OpenInEditor = (text, name) =>
-        {
-            LoadText(text, null, name);
-            ShowModule("code");
-        };
-        Cam.OpenInEditor = (text, name) =>
-        {
-            LoadText(text, null, name);
-            ShowModule("code");
-        };
+        Optimizer.OpenInEditor = (text, name) => ShowSentProgram(text, name);
+        Macro.OpenInEditor = (text, name) => ShowSentProgram(text, name);
+        Cam.OpenInEditor = (text, name) => ShowSentProgram(text, name);
         // CAM-13: o Trabalho fresa envia com o pacote do CAM (aba sem arquivo; o pacote fica na memória até salvar)
-        Cam.OpenWithPackage = (text, name, package) =>
-        {
-            LoadText(text, null, name, package: package);
-            ShowModule("code");
-        };
+        Cam.OpenWithPackage = (text, name, package) => ShowSentProgram(text, name, package);
         // CODE-CAM-01b: o CAM salva o programa e, ao lado, o pacote (o mesmo do "Enviar ao Code"), na última pasta usada
         Cam.SaveProgram = async (suggested, program, package) =>
         {
@@ -501,6 +485,16 @@ public partial class MainWindow
         }
 
         ModuleRail.Children.Add(item);
+    }
+
+    /// <summary>Programa enviado por outro módulo: abre no Code com o programa à vista, sem a página Arquivo, Config. ou Ajuda por cima.</summary>
+    private void ShowSentProgram(string text, string name, CncStudio.Core.Cam.CamHandoff? package = null)
+    {
+        LoadText(text, null, name, package: package);
+        ConfigHost.IsVisible = false;
+        ShowHelpPage(false);
+        ShowFilePage(false);
+        ShowModule("code");
     }
 
     /// <summary>Mostra o módulo escolhido: o Início cobre o Code; o Code volta intacto (abas, editor e simulação continuam).</summary>
