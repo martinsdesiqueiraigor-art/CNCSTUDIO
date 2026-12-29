@@ -533,7 +533,7 @@ public static class AssistPlanner
                 string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "") + (region is null ? "" : $":{same.Key.Region}")
                     + same.Key.Done switch { PartDoneState.Done => ":pronto", PartDoneState.Doubt => ":conferir", PartDoneState.Partial => ":parte", _ => "" };
                 bool allThrough = g.All(c => IsThrough(DepthOf(c, input.Thickness), input));
-                CardHead cardTitle = region is not null ? CardHead.Of(input, same.Key.Region, (g.Count() < region.Count ? $"{g.Count()} de {region.Count}, " : "") + PartRegions.MeasuresText(input.Regions!, region))
+                CardHead cardTitle = region is not null ? CardHead.Of(input, same.Key.Region, (g.Count() < region.Count ? OnlyText([.. g], region) + ", " : "") + PartRegions.MeasuresText(input.Regions!, g.Count() == 1 ? region with { Count = 1 } : region))
                     : (g.Count() > 1 ? $"{g.Count()} furos" : "Furo") + $" Ø{N(g.Key)}" + (allThrough ? g.Count() > 1 ? " passantes" : " passante" : "") + (inPocket ? " no bolsão" : "");
                 if (near.FirstOrDefault(DrillReady) is not { } bankDrill)
                 {
@@ -633,6 +633,24 @@ public static class AssistPlanner
                     : (Math.Abs(bankDrill.Diameter!.Value - g.Key) < 0.005 ? $"a F{bankDrill.Number} tem o mesmo Ø do furo" : $"a F{bankDrill.Number}, Ø{N(bankDrill.Diameter.Value)}, é a broca do armário mais perto do Ø do furo")
                         + $" e corta {N(bankDrill.CuttingLength!.Value)} mm; {(tipCounts ? "com a ponta, o passante pede" : "o furo pede")} {N(pulls)} mm."));
             }
+        }
+
+        // PECA-INTEIRA-01: a região tem mais furos que o cartão; diz quais são pela região em que cada um cai ou, sem ela, pela posição
+        string OnlyText(IReadOnlyList<Contour> some, PartRegion region)
+        {
+            string? Beside(Contour hole)
+            {
+                Point2 c = hole.Segments[0].Center;
+                PartRegion? into = input.Regions!.Where(r => r != region && r.Kind is (RegionKind.Recess or RegionKind.Pocket or RegionKind.Window)
+                        && c.X > r.Box.Min.X && c.X < r.Box.Max.X && c.Y > r.Box.Min.Y && c.Y < r.Box.Max.Y)
+                    .OrderBy(r => r.Kind != RegionKind.Recess).ThenBy(r => (r.Box.Max.X - r.Box.Min.X) * (r.Box.Max.Y - r.Box.Min.Y)).FirstOrDefault();
+                return into is null || into.Count > 1 ? null : (into.Kind == RegionKind.Window ? "da " : "do ") + into.Name;
+            }
+
+            string[] beside = [.. some.Select(Beside).OfType<string>().Distinct()];
+            string places = beside.Length > 0 && some.All(c => Beside(c) is not null) ? string.Join(" e ", beside)
+                : string.Join(" e ", some.Select(c => $"de X{N(c.Segments[0].Center.X)} Y{N(c.Segments[0].Center.Y)}"));
+            return (some.Count > 1 ? "só os " : "só o ") + places;
         }
 
         // raio lido da malha: 5,01 é o R5 do desenho

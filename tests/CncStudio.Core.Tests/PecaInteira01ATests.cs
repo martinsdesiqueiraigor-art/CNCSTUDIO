@@ -220,4 +220,26 @@ public class PecaInteira01ATests
         Assert.Equal(PlanOptionIds.Face, plan.Strategies[0].Chosen);
         Assert.Equal(JobOpKind.Facing, plan.Operations[0].Kind);
     }
+
+    // ---- fatia 3
+
+    [Fact]
+    public void Contorno_em_duas_metades_a_terceira_fixacao_recebe_a_medida_certa()
+    {
+        CamJob job = Next(Planned(Block(), contourBottom: -13), ModelTurn.Flip);
+        PlanInput input = Input(WithLeftover(job)) with { Done = PlanDone.Read(job, Drawing(job), null, null, Raw), DoneKey = PlanDone.KeyOf(job) };
+        PlanResult plan = AssistPlanner.Plan(input);
+        job.Contours.AddRange(plan.WithStock(input.Contours));
+        job.Operations.AddRange(plan.Operations.Select(o => o.Kind == JobOpKind.Contour ? o with { Levels = o.Levels with { BottomZ = -8 } } : o));
+        StockSolid stock = CamJobStock.Check(WithLeftover(Next(job, ModelTurn.YPlus90))).Solid!;
+        Assert.Equal((20, 60, 100), (Math.Round(stock.SizeX, 3), Math.Round(stock.SizeY, 3), Math.Round(stock.SizeZ, 3)));
+    }
+
+    [Fact]
+    public void Contorno_so_numa_metade_a_sobra_continua_com_a_medida_de_fora()
+    {
+        CamJob job = Next(Planned(Block(), contourBottom: -13), ModelTurn.Flip);
+        StockSolid stock = CamJobStock.Check(WithLeftover(Next(job, ModelTurn.Flip))).Solid!;
+        Assert.Equal((104, 64), (Math.Round(stock.SizeX, 3), Math.Round(stock.SizeY, 3)));
+    }
 }

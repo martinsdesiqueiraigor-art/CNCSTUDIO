@@ -98,4 +98,22 @@ public class PecaInteira01AF3Tests
         Assert.Equal(["Faceamento", "Rebaixo Ø16 nº 1"], plan.Operations.Select(o => o.Label).Distinct());
         Assert.DoesNotContain(plan.OtherRegions!, r => r.State == PlanRegionState.Check);
     }
+
+    [Fact]
+    public void Os_dois_furos_iguais_dizem_de_qual_rebaixo_e_cada_um()
+    {
+        string[] holes = [.. AssistPlanner.Plan(Input(First())).Strategies.Where(s => s.Name?.StartsWith("Furos Ø8", StringComparison.Ordinal) == true).Select(s => s.Measures!)];
+        Assert.Equal(["só o do Rebaixo Ø16 nº 1, passante", "só o do Rebaixo Ø16 nº 2, passante"], holes.Order());
+    }
+
+    [Fact]
+    public void Contorno_em_duas_metades_a_terceira_fixacao_recebe_30_x_90_x_140()
+    {
+        CamJob job = First();
+        Apply(job, contourDepth: 23);
+        job = Next(job, ModelTurn.Flip);
+        Apply(job, contourDepth: 8);
+        StockSolid stock = CamJobStock.Check(Open(Next(job, ModelTurn.YPlus90))).Solid!;
+        Assert.Equal((30, 90, 140), (Math.Round(stock.SizeX, 2), Math.Round(stock.SizeY, 2), Math.Round(stock.SizeZ, 2)));
+    }
 }

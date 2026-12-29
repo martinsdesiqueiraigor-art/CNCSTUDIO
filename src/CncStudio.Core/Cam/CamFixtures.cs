@@ -401,7 +401,7 @@ public static class CamFixtures
                     for (int c = 0; c < map.Columns; c++)
                     {
                         double h = map[c, r];
-                        if (map.IsEmptyCell(c, r) || h <= map.BottomZ + 1e-3)
+                        if (map.IsEmptyCell(c, r) || h <= map.BottomZ + 1e-3 || !Solid(map, c, r, h, zero))
                         {
                             continue;
                         }
@@ -426,6 +426,26 @@ public static class CamFixtures
         }
 
         return (new Point3(low[0], low[1], low[2]), new Point3(high[0], high[1], high[2]));
+
+        // N23: a grade só guarda a altura; o que uma fixação anterior já tirou por baixo do corte só aparece na forma da sobra que chegou
+        bool Solid(HeightMap map, int c, int r, double h, Point3 zero)
+        {
+            if (job.Carried is not { } carried)
+            {
+                return true;
+            }
+
+            double x = map.CellCenterX(c) + zero.X, y = map.CellCenterY(r) + zero.Y, bottom = map.BottomZ + zero.Z;
+            for (double z = h + zero.Z - 1e-3; z > bottom; z -= map.CellSize)
+            {
+                if (carried.Has(x, y, z))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
         static double Snap(double v, double near, double stock, double part, bool high)
