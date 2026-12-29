@@ -104,6 +104,21 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             drawing.Append('#').Append(index.ToString(Inv)).Append(':').Append(N(depth));
         }
 
+        foreach (int recess in (input.Recesses ?? new HashSet<int>()).Order())
+        {
+            drawing.Append("=rebaixo").Append(recess.ToString(Inv));
+        }
+
+        foreach (int window in (input.Windows ?? new HashSet<int>()).Order())
+        {
+            drawing.Append("=janela").Append(window.ToString(Inv));
+        }
+
+        if (input.OutlineProblem is not null)
+        {
+            drawing.Append("=sem contorno");
+        }
+
         // furo passante ou cego depende da espessura da peça no modelo
         if (input.PartThickness is { } part)
         {

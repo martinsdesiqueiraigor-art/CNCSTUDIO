@@ -138,7 +138,7 @@ public static class FaceMenuRules
 
     private static bool IsTop(MeshFace f, double topZ) => f.Normal.Z >= 0.99 && f.Center.Z >= topZ - TopTolerance;
 
-    private static bool IsVerticalHole(MeshFace f) => f.Kind == FaceKind.Hole && f.Axis is { } a && Math.Abs(a.Z) >= 0.99;
+    private static bool IsVerticalHole(MeshFace f) => HoleRecognizer.IsVertical(f);
 
     /// <summary>Cabeçalho do menu: tipo da região e a cota que a malha mostra.</summary>
     public static string Header(MeshFace f, double modelTopZ) => f.Kind switch

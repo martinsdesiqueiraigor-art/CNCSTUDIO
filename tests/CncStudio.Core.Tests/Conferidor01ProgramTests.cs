@@ -71,6 +71,22 @@ public class Conferidor01ProgramTests
         Accuses(2, l => l.StartsWith("X65", StringComparison.Ordinal), _ => null); // furo perdido
     }
 
+    /// <summary>Broca e depois fresa no mesmo furo: o primeiro rápido depois da troca não vira movimento, e o segundo, na mesma altura, não pode ser pulado.</summary>
+    [Theory]
+    [InlineData(CamDialect.Fanuc)]
+    [InlineData(CamDialect.Siemens)]
+    public void Dois_rapidos_na_mesma_altura_depois_da_troca_nao_sao_diferenca(CamDialect dialect)
+    {
+        CamJob job = Conferidor01Jobs.Pocket(dialect);
+        CamOperationSpec pocket = job.Operations[0];
+        (double x0, double y0, double x1, double y1) = job.Contours[pocket.ContourIndex].BoundsXY();
+        var middle = new Point2((x0 + x1) / 2, (y0 + y1) / 2);
+        job.Contours.Add(Contour.Circle(middle, 5));
+        job.Operations.Insert(0, Conferidor01Jobs.Spec(JobOpKind.Drilling) with { ContourIndices = [job.Contours.Count - 1], Drill = new DrillSpec(DrillCycleKind.Peck, 2) { TipAngle = 118, TipThrough = true }, Tool = pocket.Tool with { Number = pocket.Tool.Number + 1, Diameter = 12 } });
+        job.Operations[1] = pocket with { PocketParams = pocket.PocketParams! with { Entry = PocketEntry.PreDrill, PreDrillPoint = middle } };
+        Assert.Equal(PathState.Clear, Program(job).State);
+    }
+
     /// <summary>Os trabalhos de referência, com face girada e texto no cilindro: nenhum alarme falso na leitura de volta.</summary>
     [Theory]
     [MemberData(nameof(CamJobGoldenTests.MillJobs), MemberType = typeof(CamJobGoldenTests))]

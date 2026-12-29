@@ -204,7 +204,7 @@ public static class CamJobFromGeometry
                     return "Selecione no 3D os furos (Ctrl soma).";
                 }
 
-                return faces.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99) ? "Só furos verticais saem em furação a partir do 3D." : ClosedHoles(features, faces);
+                return NotVertical(features, faces) ?? ClosedHoles(features, faces) ?? Recess(features, faces);
             default:
                 return CamPalette.SoonMessage;
         }
@@ -548,6 +548,11 @@ public static class CamJobFromGeometry
         return (contours, islands, PocketBorder.Closed);
     }
 
+    /// <summary>Alguma face escolhida não é furo em pé (a regra é a do <see cref="HoleRecognizer"/>); null = todas são.</summary>
+    private static string? NotVertical(MeshFeatures features, IReadOnlyList<MeshFace> holes) =>
+        holes.FirstOrDefault(h => !HoleRecognizer.IsVertical(h)) is not { } h ? null
+            : "Só furos verticais saem em furação a partir do 3D." + (h.Kind == FaceKind.Hole ? " " + HoleRecognizer.NotVertical(features.Mesh, h) : "");
+
     /// <summary>CAM-CRITICOS-02 (C2): furo escolhido que não abre por cima; null = todos abrem.</summary>
     private static string? ClosedHoles(MeshFeatures features, IReadOnlyList<MeshFace> holes)
     {
@@ -557,6 +562,10 @@ public static class CamJobFromGeometry
             : $"{closed.Count} dos {holes.Count} furos escolhidos ({string.Join(", ", closed.Select(h => $"Ø{h.Diameter:0.##}").Distinct())}): " + HoleRecognizer.ClosedAbove;
     }
 
+    /// <summary>PECA-EXATA-01B: rebaixo entre os furos escolhidos; null = nenhum.</summary>
+    private static string? Recess(MeshFeatures features, IReadOnlyList<MeshFace> holes) =>
+        holes.Select(h => HoleRecognizer.Recess(features, h)).FirstOrDefault(w => w is not null);
+
     private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures features)
     {
         if (holes.Count == 0)
@@ -564,14 +573,19 @@ public static class CamJobFromGeometry
             return (-1, "Escolha furos verticais (Ctrl soma).");
         }
 
-        if (holes.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99))
+        if (NotVertical(features, holes) is { } slanted)
         {
-            return (-1, "Só furos verticais saem em furação a partir do 3D.");
+            return (-1, slanted);
         }
 
         if (ClosedHoles(features, holes) is { } closed)
         {
             return (-1, closed);
+        }
+
+        if (Recess(features, holes) is { } recess)
+        {
+            return (-1, recess);
         }
 
         List<int> owned = AppendOwned(job, [], holes.Select(CircleOf).ToList());
@@ -584,12 +598,13 @@ public static class CamJobFromGeometry
             Levels = CamJobPart.AboveTop(spec.Levels, top),
             Geometry = new GeoSource([.. holes.Select(JobGeometry.Of)], LoopFilter.All, owned),
         };
-        double low = holes.Min(h => h.Box.Min.Z), high = holes.Max(h => h.Box.Min.Z);
+        double[] ends = [.. holes.Select(h => HoleRecognizer.Bottom(features.Mesh, h))];
+        double low = ends.Min(), high = ends.Max();
         spec = high - low <= 0.01
             ? spec with { Levels = spec.Levels with { BottomZ = Math.Round(low, 3) } }
             : CamJobInfo.SetMissing(spec, CamJobPart.BottomField, true);
         // CAM-FURO-02: furo passante (fundo do furo no fundo da peça, a regra do HoleRecognizer) nasce com "ponta passa", saída vazia
-        if (holes.All(h => h.Box.Min.Z <= features.Mesh.Bounds.Min.Z + 0.01))
+        if (high <= features.Mesh.Bounds.Min.Z + 0.01)
         {
             spec = CamJobInfo.WithTipThrough(spec, true);
         }
@@ -725,14 +740,24 @@ public static class CamJobFromGeometry
                 };
                 return null;
             case JobOpKind.Drilling:
-                if (faces.Count == 0 || faces.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99))
+                if (faces.Count == 0)
                 {
-                    return faces.Count == 0 ? "Escolha furos verticais (Ctrl soma)." : "Só furos verticais saem em furação a partir do 3D.";
+                    return "Escolha furos verticais (Ctrl soma).";
+                }
+
+                if (NotVertical(features, faces) is { } slanted)
+                {
+                    return slanted;
                 }
 
                 if (ClosedHoles(features, faces) is { } closed)
                 {
                     return closed;
+                }
+
+                if (Recess(features, faces) is { } recess)
+                {
+                    return recess;
                 }
 
                 List<int> ownedHoles = AppendOwned(job, old.Owned, faces.Select(CircleOf).ToList(), index);

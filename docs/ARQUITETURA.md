@@ -55,7 +55,7 @@ flowchart TB
 | Trava do Gerar | Na fresa | Decidir se vale no torno | Decisão do Igor |
 | 4º eixo no CAM | O programa leva o centro do eixo; o Code gira a peça | O 3D do CAM também gira | Ficha em duas etapas, sem ordem ainda |
 | Material entre operações | Entra no cálculo só no resto 2D, no resto 3D e em "começar no material" | Toda operação pode receber o que sobrou | Ficha grande |
-| Reconhecimento da peça | CAM e Assist leem furos e bolsões cada um do seu jeito; só a regra do lado do furo é comum | Um reconhecimento só | Achados C7 e C8 |
+| Reconhecimento da peça | Furos, rebaixos e regiões com nome fixo numa regra só (`HoleRecognizer`, `PartRegions`), com a malha. A tela do CAM ainda não usa os nomes | Um reconhecimento só, com o mesmo nome nas duas telas | 2º PR da PECA-EXATA-01B (C8) |
 | Superfície do CAD | Triângulos, mais finos no acabamento 3D de STEP (PR 396) | Faces exatas junto dos triângulos | A ponte em C++ passou no teste (PR 395), mas nada no produto a usa |
 | Banco no Core | O bloqueio de ferramenta fora do banco está só na tela | O Core também recusa | Achado A16 |
 | Configuração do usuário | Um arquivo só, gravado por troca (`GuardedTextFile`), com cópia da última abertura boa e aviso se estragar (PR 399) | Continua assim | Nada |

@@ -18,7 +18,7 @@ public class AssistRepete01Tests
 
     private static Point3 Ci(double cx, double cy, double r, int i, double z) => new(cx + (r * Math.Cos(2 * Math.PI * i / N)), cy + (r * Math.Sin(2 * Math.PI * i / N)), z);
 
-    /// <summary>200 × 40 × 20, uma célula de 40 mm para cada: furo Ø10 passante, furo Ø30 passante, furo cego Ø10 × 8, janela 20 × 20 e rebaixo Ø30 × 8 com furo Ø10.</summary>
+    /// <summary>200 × 40 × 20, uma célula de 40 mm para cada: furo Ø10 passante, furo Ø30 passante, furo cego Ø10 × 8, célula cheia (a janela tem teste próprio, na PECA-EXATA-01B1) e rebaixo Ø30 × 8 com furo Ø10.</summary>
     private static TriangleMesh Part()
     {
         var t = new List<(Point3, Point3, Point3)>();
@@ -55,12 +55,17 @@ public class AssistRepete01Tests
             });
             void Disc(Func<int, double, Point3> e, double z, bool up) => Around((k, m) => t.Add(up ? (new Point3(cx, cy, z), e(k, z), e(m, z)) : (new Point3(cx, cy, z), e(m, z), e(k, z))));
             void Wall(Func<int, double, Point3> p, double z0, double z1) => Around((k, m) => Quad(p(m, z0), p(k, z0), p(k, z1), p(m, z1)));
-            if (f is 0 or 1 or 3)
+            if (f is 0 or 1)
             {
-                Func<int, double, Point3> hole = f == 0 ? Round(5) : f == 1 ? Round(15) : (i, z) => Sq(cx, cy, 10, i, z);
+                Func<int, double, Point3> hole = f == 0 ? Round(5) : Round(15);
                 Ring(square, hole, 20, true);
                 Ring(square, hole, 0, false);
                 Wall(hole, 0, 20);
+            }
+            else if (f == 3)
+            {
+                Disc(square, 20, true);
+                Disc(square, 0, false);
             }
             else if (f == 2)
             {

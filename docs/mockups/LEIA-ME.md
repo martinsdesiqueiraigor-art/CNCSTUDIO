@@ -13,3 +13,5 @@ O texto e os números nas imagens são exemplo e **estão desatualizados** em al
 `CODE-M00.png` e `CODE-M00b.png` são o guia da troca de fixação no Code (CAM-FIXACOES-02): parada no M00, peça virada, faixa da fixação, barra do tempo e a linha que o CAM grava. O Igor aprovou em 29/12/2026. Vale sobre a imagem: a etiqueta M00 fica em cima da barra do tempo, entre os dois trechos, e não embaixo.
 
 `FIXACOES.png` e `FIXACOESb.png` são o guia de "uma morsa, várias fixações" (CAM-FIXACOES-01). O Igor aprovou em 29/12/2026. Vale sobre a imagem: nesta etapa a sobra entra só pelas medidas, como bloco.
+
+`PECA-EXATA-01B-1-sugerir.png`, `-2-virada.png` e `-3-cam.png` são o guia dos nomes por região, do "por onde abre" e do porquê (PECA-EXATA-01B). Aprovadas pelo Igor em 29/12/2026. As operações e os textos são exemplo; vale a ficha.
