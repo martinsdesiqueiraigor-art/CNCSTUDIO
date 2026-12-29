@@ -11,10 +11,10 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
 | **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas; a sobra passa de uma para a outra com a forma que ficou. Na fresa, aviso grave trava o Gerar | Duas morsas ao mesmo tempo. Zeros G505 a G599 do Siemens. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas; a sobra passa de uma para a outra com a forma que ficou. Na fresa, aviso grave trava o Gerar | Duas morsas ao mesmo tempo. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
 | **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
-- **Defeitos da auditoria (27/12):** 73 achados, 26 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 14 (N1 a N14). Corrigidos: N1, N2, N9, N10, N11 e N12.
+- **Defeitos da auditoria (27/12):** 73 achados, 26 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 14 (N1 a N14). Corrigidos: N1, N2, N9 a N12 e N14.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
 - **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 405 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
@@ -31,8 +31,8 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - Uma morsa, várias fixações com M00: Z no limite, mesa na posição de parada do perfil (`G0 G53 Y0`), e cada fixação começa com o que sobrou da anterior. Imagem aprovada em 29/12 (`docs/mockups/FIXACOES.png` e `FIXACOESb.png`). **Feito (CAM-FIXACOES-01, PR 404), com teste no `.exe` em 29/12.**
    - Sobra com a forma real entre as fixações, no CAM: o bolsão da fixação 1 aparece de lado na 2. **Feito (CAM-FIXACOES-02, PR 405).**
    - Peça girando no Code a cada M00, pela linha de comentário que o CAM grava no programa. Imagem aprovada em 29/12 (`docs/mockups/CODE-M00.png` e `CODE-M00b.png`). **Feito no mesmo PR (CAM-FIXACOES-02).** Teste no `.exe` feito em 29/12.
-   - Achados do teste de 29/12: 2ª fixação travada numa peça já com o topo em Z 0 (N11) e G58 que ficava no programa ao trocar para Siemens (N12). **Corrigidos (CAM-FIXACOES-03), em PR de rascunho.** Falta o teste no `.exe`.
-   - Siemens com mais zeros: depois do G57 vem o G505, até o G599 (Igor, 29/12), no CAM e no Code juntos.
+   - Achados do teste de 29/12: 2ª fixação travada numa peça já com o topo em Z 0 (N11) e G58 que ficava no programa ao trocar para Siemens (N12). **Corrigidos (CAM-FIXACOES-03, PR 406), em rascunho.** Falta o teste no `.exe`.
+   - Siemens com mais zeros: depois do G57 vem o G505, até o G599 (Igor, 29/12), no CAM e no Code juntos. **Feito (CAM-FIXACOES-03), no mesmo PR.** Falta conferir numa máquina Siemens.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
 4. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.

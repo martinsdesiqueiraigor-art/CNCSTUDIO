@@ -141,7 +141,7 @@ public class CamJobProgramTests
     public void Lista_do_G5x_depende_do_controle()
     {
         Assert.Equal([54, 55, 56, 57, 58, 59], CamJobProgram.WorkOffsets(CamDialect.Fanuc));
-        Assert.Equal([54, 55, 56, 57], CamJobProgram.WorkOffsets(CamDialect.Siemens));
+        Assert.Equal([54, 55, 56, 57, .. Enumerable.Range(505, 95)], CamJobProgram.WorkOffsets(CamDialect.Siemens)); // autorizado pelo Igor em 29/12/2026
         Assert.NotNull(CamJobProgram.WorkOffsetError(58, CamDialect.Siemens));
         Assert.Null(CamJobProgram.WorkOffsetError(58, CamDialect.Fanuc));
         Assert.NotNull(CamJobProgram.WorkOffsetError(60, CamDialect.Fanuc));
@@ -152,12 +152,12 @@ public class CamJobProgramTests
         JobBuild build = CamJobBuilder.Build(job, null);
         Assert.False(build.Ok);
         Assert.Empty(build.Program);
-        Assert.Contains("G58 não serve no Siemens: escolha de G54 a G57.", build.Errors);
+        Assert.Contains("G58 não serve no Siemens: escolha de G54 a G57 ou G505 a G599.", build.Errors);
         Assert.All(CamJobProgram.Problems(job), p => Assert.True(CamJobProgram.IsProgramProblem(p)));
     }
 
     [Fact]
-    public void Arquivo_Siemens_com_G58_trava_ate_escolher_de_G54_a_G57()
+    public void Arquivo_Siemens_com_G58_trava_ate_escolher_outro()
     {
         string json = File.ReadAllText(RefPath("fresa-bloco-siemens.casillas-job")).Replace("\r\n", "\n");
         string expected = File.ReadAllText(RefPath("fresa-bloco-siemens.nc")).Replace("\r\n", "\n");

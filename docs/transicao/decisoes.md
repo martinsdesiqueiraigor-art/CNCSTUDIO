@@ -67,7 +67,7 @@
 - 4º eixo: o Z sobe ao limite da máquina antes de cada giro, depois gira, posiciona X e Y e desce. No texto no cilindro, só antes do primeiro giro e no fim (29/12).
 - O centro do giro é guardado e confirmado em cada trabalho, porque o zero muda; o perfil só sugere (29/12).
 - Programas de teste e de referência podem ser trocados sem perguntar; a Volta diz quais e por quê. Código de teste (.cs) segue a regra de antes (24/12).
-- Zero que o controle não tem (G58 e G59 no Siemens) trava o Gerar na fresa, em qualquer trabalho, até escolher outro (29/12).
+- Zero que o controle não tem (G58 e G59 no Siemens) trava o Gerar, em qualquer trabalho de fresa ou torno, até escolher outro (29/12).
 - No Siemens, o zero seguinte ao G57 é o G505, até o G599 (29/12).
 
 ## Interface
