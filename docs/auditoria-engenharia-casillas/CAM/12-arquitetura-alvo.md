@@ -1,5 +1,7 @@
 # CAM 12: Arquitetura-alvo (AS-IS e TO-BE)
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](11-diagnostico-tecnico.md#situação-dos-achados-em-28122026). O alvo com o que já saiu está em [ARQUITETURA](../../ARQUITETURA.md).
+
 Commit auditado: 0d5765b
 
 **Isto é recomendação, não decisão.** O AS-IS resume os outros documentos; o TO-BE é proposta do coordenador da auditoria.

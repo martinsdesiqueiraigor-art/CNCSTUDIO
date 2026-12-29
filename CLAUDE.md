@@ -5,7 +5,7 @@ Curto de propósito: é lido em toda sessão. Detalhe técnico fica em `docs/`, 
 ## Produto
 Editor, simulador e CAM CNC (Fanuc e Siemens, fresa e torno). Nome interno `CncStudio`. Dono: Igor.
 Respostas em português, curtas. Repositório público: nada de preço, estratégia ou margem.
-Produtos: um arquivo por produto em `docs/produtos/`; ler só o da tarefa. Estado geral em `docs/ESTADO.md`.
+Produtos: um arquivo por produto em `docs/produtos/`; ler só o da tarefa. Ler primeiro `docs/PLANO-MESTRE.md`; como o programa é feito, `docs/ARQUITETURA.md`.
 
 ## Código
 | Pasta | O que é |
@@ -29,7 +29,7 @@ Produtos: um arquivo por produto em `docs/produtos/`; ler só o da tarefa. Estad
 - Testes: `/testar rapido` durante a missão. A suíte completa roda na Prévia (só ramos `ajuste-*`, `fase-*`, `ext-*` e o `dev`; em ramo `claude/*` não há Prévia: rodar a suíte do Core uma vez antes do PR). `/testar completo` só em tarefa G, CI vermelho ou quando a ficha ou o Igor pedir.
 - Teste existente e os 8 G-codes de referência só mudam se a ficha autorizar expressamente; o relatório diz por quê.
 - Entrega: relatório em `docs/tarefas/<ID>-volta.md` (formato do modelo do PR) e `gh pr create --draft --base dev --body-file` desse arquivo.
-- `docs/ESTADO.md`: atualizar só se a ficha pedir.
+- PR que muda um produto atualiza no mesmo PR o `docs/PLANO-MESTRE.md` e a situação dos defeitos (`docs/auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md`), mesmo que a ficha não peça.
 
 ## Como trabalhar (regras de fluxo; toda ficha repete estas linhas na seção "Como trabalhar")
 - Durante a fatia: compilar só o projeto mexido e rodar só a classe de teste da área (filtro). No portão de cada fatia: a suíte do Core **uma vez** e o teste mestre (`CamJobGoldenTests`, 8 G-codes). Nunca a suíte inteira para conferir ajuste de uma linha.

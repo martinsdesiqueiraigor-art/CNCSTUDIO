@@ -32,7 +32,8 @@ Os comandos que o simulador entende estão em [code-web.md](docs/produtos/code-w
 
 | Arquivo | Para quê |
 |---|---|
-| [docs/ESTADO.md](docs/ESTADO.md) | versão, o que entrou por último e o que falta |
+| [docs/PLANO-MESTRE.md](docs/PLANO-MESTRE.md) | objetivo, onde estamos e próximos passos (ler primeiro) |
+| [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | como o programa é feito e para onde vai |
 | [docs/produtos/](docs/produtos/README.md) | um arquivo por produto |
 | [docs/transicao/decisoes.md](docs/transicao/decisoes.md) | decisões que valem |
 | [docs/tarefas/](docs/tarefas/) | fichas e relatórios de cada entrega |

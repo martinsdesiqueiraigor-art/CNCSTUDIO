@@ -27,4 +27,4 @@ O detalhe de cada entrega está na Volta dela, em `docs/tarefas/<ID>-volta.md`.
 Este repositório é público: preço, estratégia, dados de cliente e o SQL de licença não entram aqui.
 
 ## Regra
-Ficha que muda um produto atualiza o arquivo dele no mesmo PR, se a ficha pedir. Produto novo ganha arquivo novo com as mesmas partes.
+PR que muda um produto atualiza, no mesmo PR, o arquivo dele, o [PLANO-MESTRE](../PLANO-MESTRE.md) e a [lista de defeitos](../auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026). Produto novo ganha arquivo novo com as mesmas partes.
