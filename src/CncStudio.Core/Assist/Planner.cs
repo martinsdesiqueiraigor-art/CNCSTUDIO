@@ -45,6 +45,14 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     /// com escolha que não dá para fazer, usa a recomendada que der. Null = sem escolha de estratégia: não sugere furo de centro.
     /// </summary>
     public IReadOnlyDictionary<string, string>? Choices { get; init; }
+
+    /// <summary>ASSIST-REPETE-01: o que as operações desta fixação e das anteriores já deixaram pronto; null = nada a considerar.</summary>
+    public PlanDone? Done { get; init; }
+
+    /// <summary>De qual trabalho usinado é o <see cref="Done"/> (<see cref="PlanDone.KeyOf"/>): mudou, o plano não vale mais.</summary>
+    public string DoneKey { get; init; } = "";
+
+    internal PartDone? DoneAt(int contour) => Done?.Parts.GetValueOrDefault(contour);
 }
 
 /// <summary>Sugestão de plano: operações para o Trabalho e avisos. É só uma sugestão: o usinador revisa, simula e roda no ar.</summary>
@@ -63,6 +71,9 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
 
     /// <summary>Fresas que alcançam o fundo, mas são finas demais para a profundidade (F).</summary>
     public IReadOnlyList<int> TooThin { get; init; } = [];
+
+    /// <summary>ASSIST-REPETE-01: as partes já usinadas que ficaram fora do plano, com quem fez cada uma.</summary>
+    public IReadOnlyList<string> AlreadyDone { get; init; } = [];
 
     /// <summary>Dados em que o plano se baseou. Serve para recusar a aplicação se algo mudou depois (<see cref="PlanValidity"/>).</summary>
     public PlanStamp? Stamp { get; init; }
@@ -124,10 +135,21 @@ public static class AssistPlanner
     /// Quanto do furo já está aberto pelas operações antes da posição <paramref name="before"/>: a profundidade (mm abaixo do topo) do bolsão
     /// mais fundo que contém o furo; 0 = a broca começa no topo da peça. Só no STEP: no desenho não há furo dentro de bolsão.
     /// </summary>
-    internal static double StartDepth(IReadOnlyList<CamOperationSpec> ops, int before, PlanInput input, Contour hole) => input.Pockets is null ? 0
-        : ops.Take(before).Where(o => o.Kind == JobOpKind.Pocket && o.ContourIndex >= 0 && o.ContourIndex < input.Contours.Count
-                && HoleInPocket(hole, input.Contours[o.ContourIndex], (o.Geometry?.Owned ?? []).Skip(1).Where(i => i < input.Contours.Count).Select(i => input.Contours[i])))
-            .Select(o => o.Levels.TopZ - o.Levels.BottomZ).DefaultIfEmpty(0).Max();
+    internal static double StartDepth(IReadOnlyList<CamOperationSpec> ops, int before, PlanInput input, Contour hole)
+    {
+        if (input.Pockets is null)
+        {
+            return 0;
+        }
+
+        bool Holds(int pocket, IReadOnlyList<int> owned) =>
+            HoleInPocket(hole, input.Contours[pocket], owned.Skip(1).Where(i => i < input.Contours.Count).Select(i => input.Contours[i]));
+        // ASSIST-REPETE-01: o bolsão que já estava pronto também abriu o furo até o fundo dele
+        IEnumerable<double> ready = input.Pockets.Where(p => p.Key < input.Contours.Count && input.Contours[p.Key] != hole && input.DoneAt(p.Key) is { State: PartDoneState.Done } && Holds(p.Key, p.Value.Owned))
+            .Select(p => input.Depths?.GetValueOrDefault(p.Key) ?? 0);
+        return ops.Take(before).Where(o => o.Kind == JobOpKind.Pocket && o.ContourIndex >= 0 && o.ContourIndex < input.Contours.Count && Holds(o.ContourIndex, o.Geometry?.Owned ?? []))
+            .Select(o => o.Levels.TopZ - o.Levels.BottomZ).Concat(ready).DefaultIfEmpty(0).Max();
+    }
 
     private static string NameOf(BankTool t) => $"F{t.Number}" + (string.IsNullOrWhiteSpace(t.Name) ? "" : " " + t.Name);
 
@@ -263,7 +285,42 @@ public static class AssistPlanner
         // a escolhida, se der para fazer; senão a recomendada; senão a primeira que der
         string? Pick(string key, IReadOnlyList<PlanOption> options) =>
             (options.FirstOrDefault(o => o.Available && input.Choices is { } c && c.TryGetValue(key, out string? id) && o.Id == id)
-                ?? options.FirstOrDefault(o => o.Available && o.Recommended) ?? options.FirstOrDefault(o => o.Available))?.Id;
+                ?? options.FirstOrDefault(o => o.Available && o.Recommended) ?? options.FirstOrDefault(o => o.Available && o.Id != PlanOptionIds.Skip))?.Id;
+
+        // ASSIST-REPETE-01: na parte já usinada a recomendada é não repetir; na dúvida, a escolha existe, mas o plano continua sugerindo
+        var alreadyDone = new List<string>();
+        List<PlanOption> WithSkip(IReadOnlyList<PlanOption> options, IReadOnlyList<PartDone> done, bool feminine = false)
+        {
+            if (done.Count == 0 || done[0].State == PartDoneState.Partial)
+            {
+                return [.. options];
+            }
+
+            return done[0].State == PartDoneState.Done
+                ? [new PlanOption(PlanOptionIds.Skip, "Não fazer de novo", $"{(feminine ? "Feita" : done.Count > 1 ? "Feitos" : "Feito")} na {input.Done!.Where(done)}".Replace("na op.", "pela op.", StringComparison.Ordinal),
+                    "Sem material aqui na simulação", Recommended: true), .. options.Select(o => o with { Recommended = false, Trade = "Repete o que já foi feito" })]
+                : [.. options, new PlanOption(PlanOptionIds.Skip, "Não fazer de novo", "Você conferiu e está pronto", "Fica fora do plano")];
+        }
+
+        // o cartão da parte, com quem já fez ou o que conferir
+        PlanChoice Card(string key, string title, IReadOnlyList<PlanOption> options, string? chosen, IReadOnlyList<PartDone> done)
+        {
+            var card = new PlanChoice(key, title, options, chosen)
+            {
+                DoneBy = done.Count > 0 && done[0].State == PartDoneState.Done ? input.Done!.Where(done) : null,
+                Check = done.Count > 0 && done[0].State != PartDoneState.Done ? CheckText([.. done.Select(d => d.Text).Distinct()]) : null,
+            };
+            if (card.Skipped)
+            {
+                alreadyDone.Add(card.DoneBy is { } by ? $"{title} ({by})" : $"{title} (conferido por você)");
+            }
+
+            return card;
+        }
+
+        static string CheckText(string[] texts) => texts[0] + (texts.Length == 1 ? "" : texts.Length == 2 ? " O outro furo também pede conferência." : $" Os outros {texts.Length - 1} furos também pedem conferência.");
+
+        IReadOnlyList<PartDone> DoneOf(params Contour[] some) => [.. some.Select(c => input.DoneAt(all.IndexOf(c))).OfType<PartDone>()];
 
         // O T é só a posição no magazine: sugerido, e o usuário troca na revisão. O F diz qual é a ferramenta do armário
         CamTool Use(BankTool t, Func<CamTool> create, string note)
@@ -373,24 +430,35 @@ public static class AssistPlanner
         bool anyThrough = false;
         void Drill(IEnumerable<Contour> some, bool inPocket)
         {
-            foreach (IGrouping<double, Contour> g in some.GroupBy(HoleSize).OrderBy(g => g.Key))
+            // os já prontos e os em dúvida têm cartão próprio: no mesmo Ø, o plano fura só os que faltam
+            foreach (IGrouping<(double Key, PartDoneState? Done), Contour> same in some.GroupBy(c => (HoleSize(c), input.DoneAt(all.IndexOf(c))?.State)).OrderBy(g => g.Key.Item1).ThenByDescending(g => g.Key.State))
             {
+                IGrouping<double, Contour> g = same.GroupBy(HoleSize).Single();
+                IReadOnlyList<PartDone> done = DoneOf([.. g]);
                 List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
                     .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(OwnCut).ThenBy(t => t.Number).ToList();
                 string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
                 string part = (g.Count() > 1 ? "Furos" : "Furo") + $" Ø{N(g.Key)}";
-                string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "");
+                string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "")
+                    + same.Key.Done switch { PartDoneState.Done => ":pronto", PartDoneState.Doubt => ":conferir", PartDoneState.Partial => ":parte", _ => "" };
                 bool allThrough = g.All(c => IsThrough(DepthOf(c, input.Thickness), input));
                 string cardTitle = (g.Count() > 1 ? $"{g.Count()} furos" : "Furo") + $" Ø{N(g.Key)}" + (allThrough ? g.Count() > 1 ? " passantes" : " passante" : "") + (inPocket ? " no bolsão" : "");
                 if (near.FirstOrDefault(DrillReady) is not { } bankDrill)
                 {
+                    string lack = near.Count > 0 && MissingData(near[0]).Count == 0 ? $"Falta {string.Join(" e ", MissingCut(near[0]))} de {NameOf(near[0])}"
+                        : near.Count > 0 ? $"Falta completar o cadastro de {NameOf(near[0])}" : $"Falta no armário: broca Ø{N(g.Key)}";
+                    List<PlanOption> none = WithSkip(HoleOptions(g.Key, lack, null), done);
+                    string? skip = Pick(key, none);
+                    strategies.Add(Card(key, cardTitle, none, skip, done));
+                    if (skip is not null)
+                    {
+                        continue;
+                    }
+
                     leftOut.Add(near.Count > 0 && MissingData(near[0]).Count == 0 ? $"{holeName}: {AskCut(near[0])}"
                         : near.Count > 0
                         ? $"{holeName}: {NameOf(near[0])} não tem {string.Join(" nem ", MissingData(near[0]))}. Complete o cadastro no armário e sugira de novo."
                         : $"{holeName}, sem ferramenta. Cadastre uma broca Ø{N(g.Key)} no armário e sugira de novo.");
-                    string lack = near.Count > 0 && MissingData(near[0]).Count == 0 ? $"Falta {string.Join(" e ", MissingCut(near[0]))} de {NameOf(near[0])}"
-                        : near.Count > 0 ? $"Falta completar o cadastro de {NameOf(near[0])}" : $"Falta no armário: broca Ø{N(g.Key)}";
-                    strategies.Add(new PlanChoice(key, cardTitle, HoleOptions(g.Key, lack, null), null));
                     continue;
                 }
 
@@ -399,9 +467,15 @@ public static class AssistPlanner
                 List<BankTool> marking = [.. input.Tools.Where(t => t.Active && t.Type == BankToolType.CenterDrill && MissingData(t).Count == 0 && Reaches(t, CenterMark(t, g.Key)))
                     .OrderBy(t => t.Diameter > g.Key + 1e-9).ThenBy(t => t.Diameter > g.Key + 1e-9 ? t.Diameter : -t.Diameter).ThenBy(t => t.Number)];
                 List<BankTool> centers = [.. marking.Where(DrillReady)];
-                IReadOnlyList<PlanOption> options = HoleOptions(g.Key, null, centers.FirstOrDefault(),
-                    centers.Count == 0 && marking.Count > 0 ? $"Falta {string.Join(" e ", MissingCut(marking[0]))} de {NameOf(marking[0])}" : null);
+                IReadOnlyList<PlanOption> options = WithSkip(HoleOptions(g.Key, null, centers.FirstOrDefault(),
+                    centers.Count == 0 && marking.Count > 0 ? $"Falta {string.Join(" e ", MissingCut(marking[0]))} de {NameOf(marking[0])}" : null), done);
                 string? chosen = Pick(key, options);
+                if (chosen == PlanOptionIds.Skip)
+                {
+                    strategies.Add(Card(key, cardTitle, options, chosen, done));
+                    continue;
+                }
+
                 BankTool? center = chosen == PlanOptionIds.CenterDrill ? centers[0] : null;
                 Serve(centers, part);
                 var marks = new List<CamOperationSpec>();
@@ -456,7 +530,7 @@ public static class AssistPlanner
 
                 ops.AddRange(marks);
                 ops.AddRange(drilled);
-                strategies.Add(new PlanChoice(key, cardTitle, options, drilled.Count > 0 ? chosen : null));
+                strategies.Add(Card(key, cardTitle, options, drilled.Count > 0 ? chosen : null, done));
             }
         }
 
@@ -520,6 +594,9 @@ public static class AssistPlanner
             string key = $"degrau:{i}";
             string? wanted = input.Choices?.GetValueOrDefault(key);
             CamOperationSpec? made = null;
+            Contour? wall = source.Owned.Count == 2 ? input.Contours[source.Owned[1]] : null;
+            string stepTitle = label + (wall is not null && IsCircle(wall) ? $" Ø{N(HoleSize(wall))}" : "") + $", {N(depth)} mm de altura";
+            IReadOnlyList<PartDone> done = DoneOf(input.Contours[i]);
             BankTool? best = stepMills.FirstOrDefault(t => (made = StepWith(t, adaptive: false)) is not null);
             if (best is not null)
             {
@@ -558,7 +635,14 @@ public static class AssistPlanner
                     options.Add(new PlanOption(id, StepTitle(withSame, same.Tool), "Usa a mesma fresa do contorno", "Uma troca de ferramenta a menos"));
                 }
 
+                options = WithSkip(options, done);
                 string chosen = Pick(key, options)!;
+                if (chosen == PlanOptionIds.Skip)
+                {
+                    strategies.Add(Card(key, stepTitle, options, chosen, done));
+                    continue;
+                }
+
                 (BankTool mill, CamOperationSpec stepSpec) = byOption[chosen];
                 made = stepSpec with { Tool = Use(mill, () => MillTool(mill), $"Fresa {NameOf(mill)} Ø{N(mill.Diameter!.Value)}: {(chosen == options[0].Id ? "a maior do armário que faz o degrau" : "escolhida por você para o degrau")}. Critério só de geometria: não avalia material, potência nem rigidez.") };
                 if (IsSlender(mill, depth))
@@ -571,8 +655,12 @@ public static class AssistPlanner
                     notes.Add($"{NameOf(mill)} corta {N(mill.CuttingLength!.Value)} mm e o {label.ToLower(Br)} tem {N(depth)} mm: desce em passes. Confira se o corpo da ferramenta não encosta na parede; o CAM também avisa.");
                 }
 
-                Contour? wall = source.Owned.Count == 2 ? input.Contours[source.Owned[1]] : null;
-                strategies.Add(new PlanChoice(key, label + (wall is not null && IsCircle(wall) ? $" Ø{N(HoleSize(wall))}" : "") + $", {N(depth)} mm de altura", options, chosen));
+                strategies.Add(Card(key, stepTitle, options, chosen, done));
+            }
+            else if (WithSkip([], done) is { Count: > 0 } only && Pick(key, only) == PlanOptionIds.Skip)
+            {
+                strategies.Add(Card(key, stepTitle, only, PlanOptionIds.Skip, done)); // pronto: a falta de fresa não importa
+                continue;
             }
 
             if (made is not null)
@@ -719,6 +807,8 @@ public static class AssistPlanner
             ServeMills(Fitting(reachingAll, isHole ? Math.Min(HoleSize(c) - 1, PlanPocket.MaxDiameter) : limit), depthPocket, part);
             var rings = RingsMill(reaching);
             var options = new List<PlanOption>();
+            IReadOnlyList<PartDone> done = DoneOf(c);
+            string cardTitle = isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}, {N(x1 - x0)} × {N(y1 - y0)}, {N(depthPocket)} mm de fundo";
             string? strategy;
             if (isHole)
             {
@@ -734,11 +824,18 @@ public static class AssistPlanner
                 options.Add(new PlanOption(PlanOptionIds.Mill, "Só fresa, entrada em hélice", milled is { } d ? $"Fresa Ø{N(d)} no material cheio" : "Fresa no material cheio", "Não precisa de broca; mais lento",
                     milled is null && pair is not null ? "Nenhuma fresa do armário faz sozinha" : null));
                 options.Add(new PlanOption(PlanOptionIds.Bore, "Broca e depois mandrilhar", $"Cabeçote de mandrilhar Ø{N(size)}", "", "Ainda não existe no CAM da fresa"));
+                options = WithSkip(options, done);
                 strategy = Pick(key, options);
+                if (strategy == PlanOptionIds.Skip)
+                {
+                    strategies.Add(Card(key, cardTitle, options, strategy, done));
+                    continue;
+                }
+
                 if (strategy == PlanOptionIds.DrillMill)
                 {
                     ops.AddRange(DrillThenMill(c, depthPocket, pair!.Value, baseSpec));
-                    strategies.Add(new PlanChoice(key, part + (IsThrough(depthPocket, input) ? " passante" : ""), options, strategy));
+                    strategies.Add(Card(key, cardTitle, options, strategy, done));
                     continue;
                 }
 
@@ -758,7 +855,14 @@ public static class AssistPlanner
                 }
 
                 options.Add(new PlanOption(adaptive, "Desbaste adaptativo", "Largura de corte pequena, entrada em hélice", "Menos esforço; mais voltas", Recommended: rings is null));
+                options = WithSkip(options, done);
                 strategy = Pick(key, options);
+                if (strategy == PlanOptionIds.Skip)
+                {
+                    strategies.Add(Card(key, cardTitle, options, strategy, done));
+                    continue;
+                }
+
                 if (strategy == PlanOptionIds.Rings)
                 {
                     Rings(rings);
@@ -779,7 +883,8 @@ public static class AssistPlanner
                 {
                     // escolhido por você e o CAM não gera: volta para os anéis, com aviso
                     notes.Add($"{part}: o desbaste adaptativo não sai com as fresas do armário. O plano usa os anéis.");
-                    options[^1] = options[^1] with { Missing = "O CAM não gera nesta peça com as fresas do armário" };
+                    int last = options.FindIndex(o => o.Id == PlanOptionIds.Adaptive);
+                    options[last] = options[last] with { Missing = "O CAM não gera nesta peça com as fresas do armário" };
                     strategy = PlanOptionIds.Rings;
                     Rings(rings);
                 }
@@ -824,8 +929,8 @@ public static class AssistPlanner
                 ops.AddRange(chosen);
             }
 
-            string cardTitle = isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}, {N(x1 - x0)} × {N(y1 - y0)}, {N(depthPocket)} mm de fundo";
-            strategies.Add(new PlanChoice(key, cardTitle, chosen.Count > 0 ? options : [.. options.Select(o => o with { Missing = o.Missing ?? "Nenhuma fresa do armário serve" })], chosen.Count > 0 ? strategy : null));
+            // sem fresa que faça, só resta dizer que já está pronto
+            strategies.Add(Card(key, cardTitle, chosen.Count > 0 ? options : [.. options.Select(o => o.Id == PlanOptionIds.Skip ? o : o with { Missing = o.Missing ?? "Nenhuma fresa do armário serve" })], chosen.Count > 0 ? strategy : null, done));
         }
 
         Drill(holesInPockets, inPocket: true);
@@ -833,7 +938,21 @@ public static class AssistPlanner
         // 3. Contorno da peça por último
         ServeMills(longMills, input.Thickness, "Contorno");
         (double ox0, double oy0, double ox1, double oy1) = outer.BoundsXY();
-        if (contour is { } last)
+        IReadOnlyList<PartDone> doneOutline = DoneOf(outer);
+        string? around = null;
+        if (doneOutline.Count > 0)
+        {
+            List<PlanOption> options = WithSkip([new PlanOption(PlanOptionIds.Contour, contour is { } c ? $"Contorno, fresa Ø{N(c.Tool.Diameter!.Value)}" : "Contorno", "Uma volta por fora da peça",
+                doneOutline[0].State == PartDoneState.Done ? "Repete o que já foi feito" : "Por último: a peça solta no fim", contour is null ? "Nenhuma fresa do armário serve" : null, Recommended: true)], doneOutline);
+            around = Pick("contorno", options);
+            strategies.Add(Card("contorno", "Contorno da peça", options, around, doneOutline));
+        }
+
+        if (around == PlanOptionIds.Skip)
+        {
+            // já cortado: fica fora do plano, com o cartão dizendo por quê
+        }
+        else if (contour is { } last)
         {
             ops.Add(new CamOperationSpec(JobOpKind.Contour, Use(last.Tool, () => last.Cut, MillNote(last.Tool, contourLimit)), last.Levels) { ContourIndex = all.IndexOf(outer), ContourParams = last.Params, Label = "Contorno da peça" });
             if (IsSlender(last.Tool, input.Thickness))
@@ -859,7 +978,21 @@ public static class AssistPlanner
             notes.Add("Furo passante: a ponta da broca desce além do fundo, para o Ø cheio sair do outro lado. Digite a saída na revisão e confira a mesa e o calço por baixo.");
         }
 
-        notes.Add("Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar.");
+        if (around != PlanOptionIds.Skip)
+        {
+            notes.Add("Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar.");
+        }
+
+        if (input.Done?.NotChecked is { } reason)
+        {
+            notes.Add($"Atenção: não conferi o que já foi usinado ({reason}). O plano sugere tudo, mesmo o que uma operação anterior já fez.");
+        }
+
+        if (ops.Count == 0 && alreadyDone.Count > 0)
+        {
+            notes.Insert(0, "Nada a sugerir nesta posição: o que o Assist leu já foi usinado. Para repetir uma parte, escolha a estratégia no cartão dela.");
+        }
+
         if (input.Material is { Draft: true } mat)
         {
             notes.Add($"Dados de corte de \"{mat.Name}\" ainda são rascunho: confira no catálogo da ferramenta.");
@@ -867,7 +1000,7 @@ public static class AssistPlanner
 
         return new PlanResult(ops, notes)
         {
-            LeftOut = leftOut, Strategies = strategies, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
+            LeftOut = leftOut, Strategies = strategies, AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
         };
 
         (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? ContourMill()

@@ -63,21 +63,41 @@ public sealed partial class AssistView
         for (int i = 0; i < plan.Strategies.Count; i++)
         {
             PlanChoice part = plan.Strategies[i];
-            var options = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*") };
+            var options = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*"), RowSpacing = 12 };
             for (int k = 0; k < part.Options.Count; k++)
             {
                 Control option = OptionButton(part, part.Options[k]);
-                Grid.SetColumn(option, k * 2);
+                if (k % 3 == 0)
+                {
+                    options.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); // três por linha; com "Não fazer de novo" pode haver quatro
+                }
+
+                Grid.SetColumn(option, k % 3 * 2);
+                Grid.SetRow(option, k / 3);
                 options.Children.Add(option);
             }
 
             var title = new TextBlock { Text = $"{i + 1}. {part.Title}", FontSize = 14, FontWeight = FontWeight.SemiBold };
-            _planSuggested.Children.Add(Card(new StackPanel
+            var card = new StackPanel { Spacing = 10, Children = { CardHeader(title, PartState(part)) } };
+            if (part is { Check: { } check, Skipped: false })
             {
-                Spacing = 10, Children = { CardHeader(title, part.Chosen is null ? State("fora do plano", "pending") : State("✓ escolhida", "ok")), options },
-            }));
+                card.Children.Add(State(check, "pending"));
+            }
+
+            card.Children.Add(options);
+            _planSuggested.Children.Add(Card(card));
         }
     }
+
+    /// <summary>ASSIST-REPETE-01: à direita do título, se a parte entra no plano ou se já foi usinada, e onde.</summary>
+    private static TextBlock PartState(PlanChoice part) => part switch
+    {
+        { Chosen: null } => State("fora do plano", "pending"),
+        { Skipped: true, DoneBy: null } => State("✓ conferido por você, fora do plano", "ok"),
+        { Skipped: true, DoneBy: { } by } => State("✓ já usinado " + (by.Contains(';', StringComparison.Ordinal) ? "antes" : by.StartsWith("fixação", StringComparison.Ordinal) ? "na " + by.Split(',')[0] : "nesta fixação"), "ok"),
+        { DoneBy: not null } => State("repete o que já foi feito", "pending"),
+        _ => State("✓ escolhida", "ok"),
+    };
 
     private Button OptionButton(PlanChoice part, PlanOption option)
     {
@@ -124,10 +144,10 @@ public sealed partial class AssistView
         return button;
     }
 
-    /// <summary>As escolhas valem para o desenho em que foram feitas: outra peça começa pelas recomendadas.</summary>
+    /// <summary>As escolhas valem para o desenho e o usinado em que foram feitas: outra peça, ou operação nova no Trabalho, começa pelas recomendadas.</summary>
     private void ForgetChoicesOfOtherDrawing(PlanInput input)
     {
-        string drawing = PlanStamp.Of(input).Drawing;
+        string drawing = PlanStamp.Of(input).Drawing + "|" + input.DoneKey;
         if (_choicesDrawing is not null && _choicesDrawing != drawing)
         {
             _choices.Clear();
