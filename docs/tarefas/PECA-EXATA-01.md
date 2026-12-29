@@ -36,9 +36,9 @@ flowchart LR
 |---|---|---|
 | 1. Ligar cada triângulo da malha de hoje à face exata do mesmo lugar e direção, e medir | Um relatório que diz se dá para seguir | Opus 5.6 |
 
-**Peças:** F1 em STEP; a F1 virada como na F2, porque a F2 só existe em STL e é a mesma peça; e a peça livre (`peca-livre.step`).
+**Peças:** F1 em STEP, na posição normal e virada de lado; e a peça livre (`peca-livre.step`). A F2 usa o mesmo STL da F1, na mesma posição, e não tem STEP: a medida da F1 vale para ela.
 
-**Dá para seguir se, nas três:**
+**Dá para seguir se, nos três casos:**
 1. Todo triângulo tem uma face, e os vértices dele ficam a até 0,001 mm dela. Em superfície livre, a conferência é pela malha da própria ponte.
 2. Na F1, a calota aparece como esfera R16,25 e filete R3, e os 10 furos caem nos cilindros certos, também com a peça virada.
 3. As faces guardadas nas operações continuam sendo achadas.
