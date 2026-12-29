@@ -96,6 +96,11 @@ public sealed partial class SetupLineMarker : IBackgroundRenderer
         }
     }
 
+    /// <summary>Zeros de peça que o programa chama, fora dos comentários.</summary>
+    public static IReadOnlyList<int> Offsets(string program) =>
+        [.. (program ?? "").Split('\n').SelectMany(l => ZeroRegex().Matches(CommentRegex().Replace(l.TrimEnd('\r'), "")))
+            .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).Distinct()];
+
     [GeneratedRegex(@"^\s*N?\d*\s*[(;]\s*BRUTO\b", RegexOptions.IgnoreCase)]
     private static partial Regex StockRegex();
 
@@ -105,6 +110,6 @@ public sealed partial class SetupLineMarker : IBackgroundRenderer
     [GeneratedRegex(@"\([^)]*\)|;.*$")]
     private static partial Regex CommentRegex();
 
-    [GeneratedRegex(@"(?<![A-Z0-9.])G0*(5[4-9])(?![0-9.])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Z0-9.])G0*(5(?:[4-9]|0[5-9]|[1-9][0-9]))(?![0-9.])", RegexOptions.IgnoreCase)]
     private static partial Regex ZeroRegex();
 }

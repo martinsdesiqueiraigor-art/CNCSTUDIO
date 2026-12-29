@@ -7,19 +7,21 @@ namespace CncStudio.App.Setup;
 
 /// <summary>
 /// DESK-CODE-01: zeros de peça G54–G59 no passo 03 Posição (antes na Configuração da máquina). Edita uma cópia: Cancelar não
-/// muda nada. Valem para todos os programas (ficam no config.json).
+/// muda nada. No Siemens, os G505–G599 que o programa chama ganham linha também. Valem para todos os programas (ficam no config.json).
 /// </summary>
 public sealed class OffsetsBlock
 {
     private readonly List<WorkOffsetEntry> _offsets;
     private bool _edited;
 
-    public OffsetsBlock(IReadOnlyList<WorkOffsetEntry> offsets)
+    public OffsetsBlock(IReadOnlyList<WorkOffsetEntry> offsets, IReadOnlyList<int> called)
     {
         _offsets = [.. offsets.Select(o => new WorkOffsetEntry { Code = o.Code, X = o.X, Y = o.Y, Z = o.Z })];
+        _offsets.AddRange(called.Where(c => !_offsets.Exists(o => o.Code == c)).Select(c => new WorkOffsetEntry { Code = c }));
+        _offsets.Sort((a, b) => a.Code.CompareTo(b.Code));
 
         var view = new StackPanel { Spacing = 4 };
-        view.Children.Add(StockStep.Heading("ZEROS DE PEÇA G54–G59", top: 6));
+        view.Children.Add(StockStep.Heading(_offsets.Exists(o => o.Code > 59) ? "ZEROS DE PEÇA G54–G59 E G505–G599" : "ZEROS DE PEÇA G54–G59", top: 6));
         view.Children.Add(new TextBlock
         {
             Text = "Deslocamento de cada zero em relação ao desenho. Vale para todos os programas.",
@@ -28,7 +30,7 @@ public sealed class OffsetsBlock
             Opacity = 0.75,
         });
 
-        Grid Row() => new() { ColumnDefinitions = new ColumnDefinitions("34,*,*,*") };
+        Grid Row() => new() { ColumnDefinitions = new ColumnDefinitions("42,*,*,*") };
         Grid head = Row();
         for (int i = 0; i < 3; i++)
         {

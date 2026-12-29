@@ -57,8 +57,7 @@ public static class LatheJobProgram
 
         if (workOffset is { } g && CamJobProgram.WorkOffsetError(g, dialect) is not null)
         {
-            IReadOnlyList<int> offsets = CamJobProgram.WorkOffsets(dialect);
-            list.Add($"G{g} veio do arquivo e não está na lista do {(dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} (G{offsets[0]} a G{offsets[^1]}): o programa sai como antes; confira no controle.");
+            list.Add($"G{g} veio do arquivo e não está na lista do {(dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} ({CamJobProgram.WorkOffsetRange(dialect)}): o programa sai como antes; confira no controle.");
         }
 
         return list;

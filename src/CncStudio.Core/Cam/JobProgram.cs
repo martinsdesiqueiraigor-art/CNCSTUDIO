@@ -29,11 +29,17 @@ public static class CamJobProgram
     public const string WorkOffsetMissing = "Falta o G5x";
 
     /// <summary>
-    /// G5x que a tela oferece por controle: Fanuc G54 a G59; Siemens G54 a G57 (no Siemens, G58 e G59 são deslocamentos
-    /// programáveis, não zeros ajustáveis). G54.1 P não é oferecido.
+    /// G5x que a tela oferece por controle: Fanuc G54 a G59; Siemens G54 a G57 e, em seguida, G505 a G599 (no Siemens, G58 e G59 são
+    /// deslocamentos programáveis, não zeros ajustáveis; quantos G5xx existem depende da máquina). G54.1 P não é oferecido.
     /// </summary>
     public static IReadOnlyList<int> WorkOffsets(CamDialect dialect) =>
-        dialect == CamDialect.Siemens ? [54, 55, 56, 57] : [54, 55, 56, 57, 58, 59];
+        dialect == CamDialect.Siemens ? SiemensOffsets : FanucOffsets;
+
+    private static readonly int[] FanucOffsets = [54, 55, 56, 57, 58, 59];
+    private static readonly int[] SiemensOffsets = [54, 55, 56, 57, .. Enumerable.Range(505, 95)];
+
+    /// <summary>A lista escrita: "G54 a G59" ou "G54 a G57 ou G505 a G599".</summary>
+    public static string WorkOffsetRange(CamDialect dialect) => dialect == CamDialect.Siemens ? "G54 a G57 ou G505 a G599" : "G54 a G59";
 
     /// <summary>O controle exige o número do programa? Só o Fanuc (o Siemens não escreve o número).</summary>
     public static bool NeedsProgramNumber(CamDialect dialect) => dialect == CamDialect.Fanuc;
@@ -43,12 +49,8 @@ public static class CamJobProgram
         number is >= MinProgramNumber and <= MaxProgramNumber ? null : $"Programa nº {number} inválido: use um inteiro de {MinProgramNumber} a {MaxProgramNumber}.";
 
     /// <summary>Motivo do G5x não valer no controle; null se vale.</summary>
-    public static string? WorkOffsetError(int code, CamDialect dialect)
-    {
-        IReadOnlyList<int> list = WorkOffsets(dialect);
-        return list.Contains(code) ? null
-            : $"G{code} não serve no {(dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}: escolha de G{list[0]} a G{list[^1]}.";
-    }
+    public static string? WorkOffsetError(int code, CamDialect dialect) => WorkOffsets(dialect).Contains(code) ? null
+        : $"G{code} não serve no {(dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}: escolha de {WorkOffsetRange(dialect)}.";
 
     /// <summary>
     /// Troca o controle do trabalho inteiro. G5x fora da lista do novo controle (ex.: G58 no Siemens) fica vazio, para escolher de novo: na

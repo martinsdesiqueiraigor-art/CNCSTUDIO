@@ -434,7 +434,7 @@ public partial class JobView
             PropsPanel.Children.Add(Caps("PROGRAMA"));
             PropsPanel.Children.Add(Choices(
                 Choice("Um programa só", OneProgram, () => SetSplit(false), "Todas as fixações em sequência, com M00 para trocar a posição da peça."),
-                Choice("Um por fixação", !OneProgram, () => SetSplit(true), "Cada fixação sai num programa. Serve quando faltam zeros (G54 a G59) ou para fazer em lotes.")));
+                Choice("Um por fixação", !OneProgram, () => SetSplit(true), $"Cada fixação sai num programa. Serve quando faltam zeros ({CamJobProgram.WorkOffsetRange(_job.Dialect)}) ou para fazer em lotes.")));
         }
 
         if (k > 0)

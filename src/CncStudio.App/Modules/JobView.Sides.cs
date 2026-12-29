@@ -70,7 +70,7 @@ public partial class JobView
     private string LimitText()
     {
         IReadOnlyList<int> codes = CamJobProgram.WorkOffsets(_job.Dialect);
-        return $"Limite: {codes.Count} lados no {(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} (G{codes[0]} a G{codes[^1]}).";
+        return $"Limite: {codes.Count} lados no {(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} ({CamJobProgram.WorkOffsetRange(_job.Dialect)}).";
     }
 
     /// <summary>Título do lado acima das operações dele, na ordem do programa. Só mostra.</summary>
