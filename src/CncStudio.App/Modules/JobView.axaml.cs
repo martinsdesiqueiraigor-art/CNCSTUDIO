@@ -132,6 +132,10 @@ public partial class JobView : UserControl
                 BuildProps();
                 UpdatePreview();
                 UpdatePalette();
+                if (_job.SideZeros && View3DButton.IsChecked == true)
+                {
+                    ShowRotaryAxis(); // a face do lado escolhido
+                }
             }
         };
         Preview.ContourPicked += (_, index) =>
@@ -659,6 +663,9 @@ public partial class JobView : UserControl
         _job.Zero = j.Zero;
         _job.AsksCenter = j.AsksCenter;
         _job.Centers = j.Centers;
+        _job.SideZeros = j.SideZeros;
+        _job.Sides = j.Sides;
+        _sideNoted.Clear();
         _programTypedError = null;
         _job.Coolant = j.Coolant;
         _job.SetStock(j.Stock, j.StockShape);
@@ -942,7 +949,8 @@ public partial class JobView : UserControl
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
-            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
+            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or "side" or NewOpsKind } kt ? kt.Kind : null;
+            int keepSide = Rows.SelectedItem?.Tag is TreeTag { Kind: "side" } st ? st.Index : 0;
             bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
             if (keepChoice && FirstChosen() is { } chosen)
@@ -952,7 +960,7 @@ public partial class JobView : UserControl
 
             if (keepItem is not null)
             {
-                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
+                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem && (t.Kind != "side" || t.Index == keepSide));
             }
         }
         finally

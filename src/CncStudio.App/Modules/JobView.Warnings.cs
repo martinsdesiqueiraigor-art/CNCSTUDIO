@@ -158,6 +158,11 @@ public partial class JobView
         bool gcode = !ProgramPending && !DepthBlocked && CabinetErrors().Count == 0 && _build.Ok && _build.Program.Length > 0;
         int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
         CamGate? gate = gcode ? CamGate.Of(_warnings, Checking, Released(), ready) : null;
+        if (gate is { CanGenerate: true, NeedsRelease: false } && CamJobSides.ProgramText(_job) is { } zeros)
+        {
+            gate = gate with { Title = gate.Title + " · " + zeros }; // CAM-ZEROS-01
+        }
+
         Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: ProgramPending, gate: gate);
         if (gcode)
         {

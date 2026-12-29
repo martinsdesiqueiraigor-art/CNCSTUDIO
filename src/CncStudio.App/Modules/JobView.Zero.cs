@@ -38,6 +38,7 @@ public partial class JobView
             PropsPanel.Children.Add(note);
         }
 
+        SideMode();
         ZeroPlace();
         if (_job.Zero?.Center is { } center && !CamRotaryCenter.Tilted(_job))
         {
@@ -98,7 +99,7 @@ public partial class JobView
             });
         }
 
-        PropsPanel.Children.Add(UiKit.StatusNote("Origem " + CamJobInfo.OriginState().Text + ": confira na máquina. Um zero por fixação vem em breve.", "pending"));
+        PropsPanel.Children.Add(UiKit.StatusNote("Origem " + CamJobInfo.OriginState().Text + ": confira na máquina.", "pending"));
     }
 
     /// <summary>Grade dos 9 pontos, "Origem do desenho" e Z0 topo/base (G3 estados 1 a 3).</summary>
@@ -108,28 +109,7 @@ public partial class JobView
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,8,*"), Margin = new Thickness(0, 6, 0, 0) };
         var left = new StackPanel();
         left.Children.Add(Caps("X E Y"));
-        var cells = new UniformGrid { Rows = 3, Columns = 3, Width = 92, Height = 96 };
-        foreach (ZeroPoint p in CamJobZero.Grid)
-        {
-            bool on = zero.Point == p;
-            var dot = new Button
-            {
-                Width = 20, Height = 20, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(10),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1.5),
-                Background = on ? Accent : Brushes.Transparent, BorderBrush = on ? Accent : Brush.Parse("#5a6675"),
-            };
-            string name = CamJobZero.PointName(p);
-            ToolTip.SetTip(dot, char.ToUpperInvariant(name[0]) + name[1..] + " da peça pronta");
-            ZeroPoint pick = p;
-            dot.Click += (_, _) => SetZero(zero with { Point = pick });
-            cells.Children.Add(dot);
-        }
-
-        var box = new Border
-        {
-            BorderBrush = CamColors.BorderStrongBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(4), Child = cells, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
-        };
+        Border box = PointGrid(zero.Point, " da peça pronta", p => SetZero(zero with { Point = p }));
         (Grid boxField, Action<string?> boxMark) = CamShell.DashedField(box);
         boxMark(zero.Point is null ? "Falta o X e Y do zero. Sem ele, Gerar e Enviar ficam travados." : null);
         left.Children.Add(boxField);
@@ -165,6 +145,32 @@ public partial class JobView
                 })));
             }
         }
+    }
+
+    /// <summary>Grade dos 9 pontos: da peça pronta (Lado 1) ou da face de um lado.</summary>
+    private static Border PointGrid(ZeroPoint? chosen, string where, Action<ZeroPoint> pick)
+    {
+        var cells = new UniformGrid { Rows = 3, Columns = 3, Width = 92, Height = 96 };
+        foreach (ZeroPoint p in CamJobZero.Grid)
+        {
+            bool on = chosen == p;
+            var dot = new Button
+            {
+                Width = 20, Height = 20, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(10),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1.5),
+                Background = on ? Accent : Brushes.Transparent, BorderBrush = on ? Accent : Brush.Parse("#5a6675"),
+            };
+            string name = CamJobZero.PointName(p);
+            ToolTip.SetTip(dot, char.ToUpperInvariant(name[0]) + name[1..] + where);
+            dot.Click += (_, _) => pick(p);
+            cells.Children.Add(dot);
+        }
+
+        return new Border
+        {
+            BorderBrush = CamColors.BorderStrongBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4), Child = cells, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
+        };
     }
 
     /// <summary>Troca o zero da peça (escolha do usuário) e refaz o programa e as setas do 3D.</summary>

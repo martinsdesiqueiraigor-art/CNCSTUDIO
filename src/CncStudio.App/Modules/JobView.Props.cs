@@ -94,6 +94,12 @@ public partial class JobView
             return;
         }
 
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "side" } side && side.Index <= _job.Sides.Count)
+        {
+            SideProps(side.Index);
+            return;
+        }
+
         if (ShowsNewOps)
         {
             NewOpsProps(); // CAM-OK-01
