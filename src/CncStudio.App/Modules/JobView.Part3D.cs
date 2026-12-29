@@ -345,6 +345,11 @@ public partial class JobView
         {
             Errors.Text = $"• {pending} operação(ões) do 3D não acharam a face neste STEP e ficaram Incompletas: selecione a face no 3D e use Trocar seleção em Geometria (Reselecionar).";
         }
+
+        if (NamedRegions.Lost is { Count: > 0 } lost)
+        {
+            Errors.Text = (Errors.Text?.Length > 0 ? Errors.Text + "\n" : "") + $"• {RegionNameLine.LostText(lost)}. Confira em Peça › Regiões a usinar.";
+        }
     }
 
     /// <summary>Peça e seleção no 3D do Trabalho.</summary>

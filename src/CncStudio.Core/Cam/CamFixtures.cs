@@ -85,7 +85,7 @@ public static class CamFixtures
 
             CamJob copy = Alone(other);
             (copy.Name, copy.Dialect, copy.ProgramNumber, copy.Coolant) = (job.Name, job.Dialect, job.ProgramNumber, job.Coolant);
-            (copy.Material, copy.NewOpValues, copy.LeftoverMin) = (job.Material, job.NewOpValues, job.LeftoverMin);
+            (copy.Material, copy.NewOpValues, copy.LeftoverMin, copy.RegionNames) = (job.Material, job.NewOpValues, job.LeftoverMin, job.RegionNames);
             if (copy.PartStep is { } part && job.PartStep is { } now)
             {
                 copy.PartStep = part with { Path = now.Path, FileProblem = now.FileProblem };
@@ -141,7 +141,7 @@ public static class CamFixtures
         var next = new CamJob
         {
             Name = last.Name, Dialect = last.Dialect, ProgramNumber = last.ProgramNumber, Coolant = last.Coolant, Material = last.Material,
-            NewOpValues = last.NewOpValues, LeftoverMin = last.LeftoverMin, Fixture = last.Fixture, AsksCenter = true, PartMesh = moved ? null : last.PartMesh,
+            NewOpValues = last.NewOpValues, LeftoverMin = last.LeftoverMin, RegionNames = last.RegionNames, Fixture = last.Fixture, AsksCenter = true, PartMesh = moved ? null : last.PartMesh,
             PartStep = part, PartHeight = Math.Round(part.Summary.SizeZ, 3),
         };
         IReadOnlyList<FixturePlace> places = [.. job.Fixtures?.Places ?? [FixturePlace.First], new FixturePlace([], false)];

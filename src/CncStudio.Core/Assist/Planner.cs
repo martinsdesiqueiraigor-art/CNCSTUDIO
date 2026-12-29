@@ -1,5 +1,6 @@
 using System.Globalization;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.Core.Assist;
 
@@ -96,6 +97,9 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
     /// <summary>ASSIST-REPETE-01: as partes já usinadas que ficaram fora do plano, com quem fez cada uma.</summary>
     public IReadOnlyList<string> AlreadyDone { get; init; } = [];
 
+    /// <summary>PECA-EXATA-01B: contornos dos degraus (o nome da operação pode ser o digitado); null = pelo nome da operação.</summary>
+    internal IReadOnlySet<int>? StepContours { get; init; }
+
     /// <summary>PECA-EXATA-01B: as regiões da peça que nenhum cartão mostra nesta posição, com a situação de cada uma. Null = plano pelo desenho.</summary>
     public IReadOnlyList<PlanRegionRow>? OtherRegions { get; init; }
 
@@ -104,6 +108,14 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
 
     /// <summary>Impressão digital das operações no momento da sugestão (<see cref="PlanStamp.OfOperations"/>).</summary>
     public string? OperationsStamp { get; init; }
+}
+
+/// <summary>O alto do cartão: o título inteiro e, na peça STEP, a região e as medidas dela.</summary>
+internal readonly record struct CardHead(string Title, int Region = -1, string? Measures = null)
+{
+    public static implicit operator CardHead(string title) => new(title);
+
+    public static CardHead Of(PlanInput input, int region, string measures) => new($"{input.Regions![region].Name}, {measures}", region, measures);
 }
 
 /// <summary>
@@ -244,6 +256,24 @@ public static class AssistPlanner
 
         List<Contour> all = input.Contours.ToList();
 
+        // PECA-EXATA-01B: a região do contorno dá o nome, as medidas e por onde abre
+        int RegionIndex(Contour c) => input.Regions is not null && input.RegionOf is { } of && of.TryGetValue(all.IndexOf(c), out int at) ? at : -1;
+        PartRegion? RegionAt(Contour c) => RegionIndex(c) is >= 0 and int at ? input.Regions![at] : null;
+        var labels = new Dictionary<string, double>();
+
+        // a revisão junta as operações de mesmo nome numa profundidade só: alturas diferentes na mesma região não podem ter o mesmo nome
+        string LabelOf(string name, double depth)
+        {
+            for (int n = 1; ; n++)
+            {
+                string label = n == 1 ? name : $"{name} · parte {n}";
+                if (labels.TryAdd(label, depth) || Math.Abs(labels[label] - depth) < 1e-6)
+                {
+                    return label;
+                }
+            }
+        }
+
         // Ilhas de um contorno: no STEP, as que o modelo mostra; no desenho, todo contorno que cai dentro
         IReadOnlyList<Contour> IslandsOf(Contour c) => input.Pockets is not { } model ? CamOperations.FindIslands(c, inside)
             : model.TryGetValue(all.IndexOf(c), out GeoSource? geo) ? [.. geo.Owned.Skip(1).Where(i => i >= 0 && i < all.Count).Select(i => all[i])] : [];
@@ -335,10 +365,14 @@ public static class AssistPlanner
         }
 
         // o cartão da parte, com quem já fez ou o que conferir
-        PlanChoice Card(string key, string title, IReadOnlyList<PlanOption> options, string? chosen, IReadOnlyList<PartDone> done)
+        PlanChoice Card(string key, CardHead head, IReadOnlyList<PlanOption> options, string? chosen, IReadOnlyList<PartDone> done, string? reason = null)
         {
+            string title = head.Title;
             var card = new PlanChoice(key, title, options, chosen)
             {
+                Region = head.Region is >= 0 and int at ? at : null, Name = head.Region >= 0 ? input.Regions![head.Region].Name : null, Measures = head.Measures,
+                Opens = head.Region >= 0 ? "Abre " + PartRegions.OpensText(input.Regions!, input.Regions![head.Region]) : null,
+                Why = input.Regions is null || chosen is null or PlanOptionIds.Skip ? null : reason,
                 DoneBy = done.Count > 0 && done[0].State == PartDoneState.Done ? input.Done!.Where(done) : null,
                 Check = done.Count > 0 && done[0].State != PartDoneState.Done ? CheckText([.. done.Select(d => d.Text).Distinct()]) : null,
             };
@@ -463,18 +497,20 @@ public static class AssistPlanner
         void Drill(IEnumerable<Contour> some, bool inPocket)
         {
             // os já prontos e os em dúvida têm cartão próprio: no mesmo Ø, o plano fura só os que faltam
-            foreach (IGrouping<(double Key, PartDoneState? Done), Contour> same in some.GroupBy(c => (HoleSize(c), input.DoneAt(all.IndexOf(c))?.State)).OrderBy(g => g.Key.Item1).ThenByDescending(g => g.Key.State))
+            foreach (IGrouping<(double Key, PartDoneState? Done, int Region), Contour> same in some.GroupBy(c => (HoleSize(c), input.DoneAt(all.IndexOf(c))?.State, RegionIndex(c))).OrderBy(g => g.Key.Item1).ThenBy(g => g.Key.Item3).ThenByDescending(g => g.Key.State))
             {
                 IGrouping<double, Contour> g = same.GroupBy(HoleSize).Single();
                 IReadOnlyList<PartDone> done = DoneOf([.. g]);
                 List<BankTool> near = input.Tools.Where(t => t.Active && t.Type == BankToolType.Drill && t.Diameter is { } d && Math.Abs(d - g.Key) < 0.05 - 1e-9)
                     .OrderBy(t => Math.Abs(t.Diameter!.Value - g.Key)).ThenBy(OwnCut).ThenBy(t => t.Number).ToList();
-                string holeName = $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
-                string part = (g.Count() > 1 ? "Furos" : "Furo") + $" Ø{N(g.Key)}";
-                string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "")
+                PartRegion? region = RegionAt(g.First());
+                string holeName = region?.Name ?? $"Furo Ø{N(g.Key)}" + (g.Count() > 1 ? $" ({g.Count()} furos)" : "");
+                string part = region?.Name ?? (g.Count() > 1 ? "Furos" : "Furo") + $" Ø{N(g.Key)}";
+                string key = $"furos:{g.Key.ToString("0.##", CultureInfo.InvariantCulture)}" + (inPocket ? ":bolsao" : "") + (region is null ? "" : $":{same.Key.Region}")
                     + same.Key.Done switch { PartDoneState.Done => ":pronto", PartDoneState.Doubt => ":conferir", PartDoneState.Partial => ":parte", _ => "" };
                 bool allThrough = g.All(c => IsThrough(DepthOf(c, input.Thickness), input));
-                string cardTitle = (g.Count() > 1 ? $"{g.Count()} furos" : "Furo") + $" Ø{N(g.Key)}" + (allThrough ? g.Count() > 1 ? " passantes" : " passante" : "") + (inPocket ? " no bolsão" : "");
+                CardHead cardTitle = region is not null ? CardHead.Of(input, same.Key.Region, (g.Count() < region.Count ? $"{g.Count()} de {region.Count}, " : "") + PartRegions.MeasuresText(input.Regions!, region))
+                    : (g.Count() > 1 ? $"{g.Count()} furos" : "Furo") + $" Ø{N(g.Key)}" + (allThrough ? g.Count() > 1 ? " passantes" : " passante" : "") + (inPocket ? " no bolsão" : "");
                 if (near.FirstOrDefault(DrillReady) is not { } bankDrill)
                 {
                     string lack = near.Count > 0 && MissingData(near[0]).Count == 0 ? $"Falta {string.Join(" e ", MissingCut(near[0]))} de {NameOf(near[0])}"
@@ -513,6 +549,8 @@ public static class AssistPlanner
                 var marks = new List<CamOperationSpec>();
                 var drilled = new List<CamOperationSpec>();
 
+                double pulls = 0;
+                bool tipCounts = false;
                 foreach (Contour c in g)
                 {
                     double depthHole = DepthOf(c, input.Thickness);
@@ -523,7 +561,7 @@ public static class AssistPlanner
                     if (near.Where(DrillReady).ToList() is var ready && ready.FirstOrDefault(t => Reaches(t, Need(t))) is not { } reaching)
                     {
                         BankTool longest = ready.OrderByDescending(t => t.CuttingLength).ThenBy(t => t.Number).First();
-                        string text = $"Furo Ø{N(g.Key)}: {ShortBy(ready, Need(longest), "uma broca")}{(through ? " A conta soma a ponta da broca, porque o furo é passante." : "")}";
+                        string text = $"{region?.Name ?? $"Furo Ø{N(g.Key)}"}: {ShortBy(ready, Need(longest), "uma broca")}{(through ? " A conta soma a ponta da broca, porque o furo é passante." : "")}";
                         if (!leftOut.Contains(text))
                         {
                             leftOut.Add(text);
@@ -533,6 +571,11 @@ public static class AssistPlanner
                     }
 
                     bankDrill = reaching;
+                    if (Need(reaching) > pulls)
+                    {
+                        (pulls, tipCounts) = (Need(reaching), through);
+                    }
+
                     Serve(ready.Where(t => Reaches(t, Need(t))), part);
                     if (center is not null)
                     {
@@ -542,13 +585,13 @@ public static class AssistPlanner
                         marks.Add(new CamOperationSpec(JobOpKind.Drilling, mark, new CamLevels(50, 2, 0, -Math.Round(start + CenterMark(center, g.Key), 2), 5))
                         {
                             Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) { TipAngle = center.TipAngle!.Value }, ContourIndex = all.IndexOf(c),
-                            Label = $"{CenterLabel} {(g.Count() > 1 ? "dos furos" : "do furo")} Ø{N(g.Key)}" + (inPocket ? " no bolsão" : "") + (starts.Length > 1 ? $" (a partir de {N(start)})" : ""),
+                            Label = region is not null ? $"{CenterLabel}: {HoleName(region, depthHole)}" : $"{CenterLabel} {(g.Count() > 1 ? "dos furos" : "do furo")} Ø{N(g.Key)}" + (inPocket ? " no bolsão" : "") + (starts.Length > 1 ? $" (a partir de {N(start)})" : ""),
                         });
                     }
 
                     WarnFastDrill(bankDrill);
                     CamTool drill = Use(bankDrill, () => DrillTool(reaching), DrillNote(bankDrill, g.Key));
-                    CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = all.IndexOf(c), Label = HoleLabel(g.Key, depthHole) };
+                    CamOperationSpec spec = new(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depthHole, 5)) { Drill = new DrillSpec(DrillCycleKind.Peck, depthHole > 3 * g.Key ? Math.Round(g.Key, 1) : 0, 0), ContourIndex = all.IndexOf(c), Label = region is not null ? HoleName(region, depthHole) : HoleLabel(g.Key, depthHole) };
                     if (spec.Drill!.Peck == 0)
                     {
                         spec = spec with { Drill = new DrillSpec(DrillCycleKind.Drill, 0, 0) };
@@ -562,9 +605,17 @@ public static class AssistPlanner
 
                 ops.AddRange(marks);
                 ops.AddRange(drilled);
-                strategies.Add(Card(key, cardTitle, options, drilled.Count > 0 ? chosen : null, done));
+                strategies.Add(Card(key, cardTitle, options, drilled.Count > 0 ? chosen : null, done, drilled.Count == 0 ? null
+                    : (Math.Abs(bankDrill.Diameter!.Value - g.Key) < 0.005 ? $"a F{bankDrill.Number} tem o mesmo Ø do furo" : $"a F{bankDrill.Number}, Ø{N(bankDrill.Diameter.Value)}, é a broca do armário mais perto do Ø do furo")
+                        + $" e corta {N(bankDrill.CuttingLength!.Value)} mm; {(tipCounts ? "com a ponta, o passante pede" : "o furo pede")} {N(pulls)} mm."));
             }
         }
+
+        // raio lido da malha: 5,01 é o R5 do desenho
+        static string C(double radius) => radius.ToString("0.#", Br);
+
+        // furos da mesma região em alturas diferentes: a profundidade entra no nome da operação
+        string HoleName(PartRegion region, double depth) => LabelOf(region.Name, depth);
 
         IReadOnlyList<PlanOption> HoleOptions(double diameter, string? lack, BankTool? center, string? centerLack = null) =>
         [
@@ -587,7 +638,7 @@ public static class AssistPlanner
         foreach (int i in stepFloors.OrderBy(i => DepthOf(input.Contours[i], 0)))
         {
             stepNo++;
-            MillOpen(i, stepFloors.Count > 1 ? $"{StepLabel} {stepNo}" : StepLabel, isStep: true);
+            MillOpen(i, RegionAt(input.Contours[i])?.Name ?? (stepFloors.Count > 1 ? $"{StepLabel} {stepNo}" : StepLabel), isStep: true);
         }
 
         // O degrau, ou o bolsão aberto de um lado (PECA-EXATA-01B): a fresa entra por fora do bruto, onde não há parede
@@ -598,6 +649,8 @@ public static class AssistPlanner
             // a parede do degrau é aberta em volta: fresa de corte curto serve se o balanço passa da altura, descendo em passes
             bool ReachesStep(BankTool t) => Reaches(t, depth) || (isStep && t.StickOut >= depth);
             string what = isStep ? "degrau" : "bolsão";
+            int region = RegionIndex(input.Contours[i]);
+            string opLabel = region >= 0 ? LabelOf(label, depth) : label;
             string? why = null;
 
             // O degrau com uma fresa: bolsão aberto (ou uma volta por fora, no degrau estreito) ou adaptativo; null = o CAM não gera
@@ -608,19 +661,39 @@ public static class AssistPlanner
                 levels = levels with { StepDown = adaptive ? depth : Math.Min(levels.StepDown, t.CuttingLength!.Value) };
                 var spec = new CamOperationSpec(JobOpKind.Pocket, tool with { Number = 1 }, levels)
                 {
-                    ContourIndex = i, Islands = true, Geometry = source, Label = label,
+                    ContourIndex = i, Islands = true, Geometry = source, Label = opLabel,
                     PocketParams = adaptive ? PlanPocket.Params(tool.Diameter, rest: false) : new PocketParams(60, 0.1, Math.Min(2, tool.Radius)),
                 };
                 OperationResult r = BuildOpen(input, box, spec);
                 if (!r.Ok && !adaptive && AroundStep(input, box, source, tool, levels) is { } around)
                 {
                     // degrau estreito: a fresa cobre a largura toda numa volta por fora da parede
-                    spec = around with { Label = label };
+                    spec = around with { Label = opLabel };
                     r = BuildOpen(input, box, spec);
                 }
 
                 why = r.Error ?? why;
                 return r.Ok ? spec : null;
+            }
+
+            // só o que decidiu a fresa: o canto, o alcance e o que o CAM aceita
+            string OpenReason(string chosen, BankTool mill, bool biggest)
+            {
+                string size = $"a Ø{N(mill.Diameter!.Value)}";
+                string reach = Reaches(mill, depth) ? $"alcança os {N(depth)} mm" : $"passa da altura de {N(depth)} mm, descendo em passes";
+                if (PlanOptionIds.Kind(chosen) == PlanOptionIds.Adaptive)
+                {
+                    return $"{size} {(mill.Number == contour?.Tool.Number ? "é a fresa do contorno e " : "")}{reach} de uma vez, como o adaptativo pede.";
+                }
+
+                if (!biggest)
+                {
+                    return $"{size} é a mesma fresa do contorno e {reach}.";
+                }
+
+                return !isStep && PlanPocket.CornerRadius(input.Contours[i], []) is { } r
+                    ? $"os cantos R{C(r)} pedem fresa até Ø{C(r * 2)}, e a maior do armário que cabe e {reach} é {size}."
+                    : $"{size} é a maior do armário que {reach} e que o CAM aceita neste {what}.";
             }
 
             static string StepTitle(CamOperationSpec spec, BankTool t) => (spec.Kind == JobOpKind.Contour ? "Uma volta por fora" : "Bolsão aberto") + $", fresa Ø{N(t.Diameter!.Value)}";
@@ -634,7 +707,7 @@ public static class AssistPlanner
             CamOperationSpec? made = null;
             Contour? wall = source.Owned.Count == 2 ? input.Contours[source.Owned[1]] : null;
             (double bx0, double by0, double bx1, double by1) = input.Contours[i].BoundsXY();
-            string stepTitle = !isStep ? $"{label}, {N(bx1 - bx0)} × {N(by1 - by0)}, {N(depth)} mm de fundo, aberto" : label + (wall is not null && IsCircle(wall) ? $" Ø{N(HoleSize(wall))}" : "") + $", {N(depth)} mm de altura";
+            CardHead stepTitle = region >= 0 ? CardHead.Of(input, region, PartRegions.MeasuresText(input.Regions!, input.Regions![region])) : !isStep ? $"{label}, {N(bx1 - bx0)} × {N(by1 - by0)}, {N(depth)} mm de fundo, aberto" : label + (wall is not null && IsCircle(wall) ? $" Ø{N(HoleSize(wall))}" : "") + $", {N(depth)} mm de altura";
             IReadOnlyList<PartDone> done = DoneOf(input.Contours[i]);
             BankTool? best = stepMills.FirstOrDefault(t => (made = StepWith(t, adaptive: false)) is not null);
             if (best is not null)
@@ -692,10 +765,10 @@ public static class AssistPlanner
 
                 if (!Reaches(mill, depth))
                 {
-                    notes.Add($"{NameOf(mill)} corta {N(mill.CuttingLength!.Value)} mm e o {label.ToLower(Br)} tem {N(depth)} mm: desce em passes. Confira se o corpo da ferramenta não encosta na parede; o CAM também avisa.");
+                    notes.Add($"{NameOf(mill)} corta {N(mill.CuttingLength!.Value)} mm e o {(region >= 0 ? label : label.ToLower(Br))} tem {N(depth)} mm: desce em passes. Confira se o corpo da ferramenta não encosta na parede; o CAM também avisa.");
                 }
 
-                strategies.Add(Card(key, stepTitle, options, chosen, done));
+                strategies.Add(Card(key, stepTitle, options, chosen, done, OpenReason(chosen, mill, mill.Number == best.Number)));
             }
             else if (WithSkip([], done) is { Count: > 0 } only && Pick(key, only) == PlanOptionIds.Skip)
             {
@@ -769,6 +842,8 @@ public static class AssistPlanner
             }
         }
 
+        string HoleOp(CamOperationSpec pocket) => RegionAt(all[pocket.ContourIndex]) is null ? $"Furo Ø{N(HoleSize(all[pocket.ContourIndex]))}" : pocket.Label;
+
         List<CamOperationSpec> DrillThenMill(Contour c, double depth, (BankTool Drill, BankTool Mill, CamLevels Levels, PocketParams Params) pair, CamOperationSpec pocket)
         {
             double size = HoleSize(c);
@@ -788,9 +863,9 @@ public static class AssistPlanner
             [
                 new CamOperationSpec(JobOpKind.Drilling, drill, new CamLevels(50, 2, 0, -depth, 5))
                 {
-                    Drill = new DrillSpec(peck > 0 ? DrillCycleKind.Peck : DrillCycleKind.Drill, peck, 0) { TipAngle = d.TipAngle!.Value, TipThrough = IsThrough(depth, input) }, ContourIndex = all.IndexOf(c), Label = $"Furo Ø{N(size)}: broca Ø{N(d.Diameter.Value)}",
+                    Drill = new DrillSpec(peck > 0 ? DrillCycleKind.Peck : DrillCycleKind.Drill, peck, 0) { TipAngle = d.TipAngle!.Value, TipThrough = IsThrough(depth, input) }, ContourIndex = all.IndexOf(c), Label = $"{HoleOp(pocket)}: broca Ø{N(d.Diameter.Value)}",
                 },
-                pocket with { Tool = tool, Levels = levels, PocketParams = p, Label = $"Furo Ø{N(size)}: interpolar" },
+                pocket with { Tool = tool, Levels = levels, PocketParams = p, Label = $"{HoleOp(pocket)}: interpolar" },
             ];
         }
 
@@ -810,12 +885,13 @@ public static class AssistPlanner
             pocketNo += recess || window ? 0 : 1;
             if (openPockets.Contains(all.IndexOf(c)))
             {
-                MillOpen(all.IndexOf(c), $"Bolsão {pocketNo}", isStep: false);
+                MillOpen(all.IndexOf(c), RegionAt(c)?.Name ?? $"Bolsão {pocketNo}", isStep: false);
                 continue;
             }
 
             windowNo += window ? 1 : 0;
-            string name = recess ? $"Rebaixo Ø{N(HoleSize(c))}" : window ? input.Windows!.Count > 1 ? $"Janela {windowNo}" : "Janela" : $"Bolsão {pocketNo}";
+            int region = RegionIndex(c);
+            string name = region >= 0 ? input.Regions![region].Name : recess ? $"Rebaixo Ø{N(HoleSize(c))}" : window ? input.Windows!.Count > 1 ? $"Janela {windowNo}" : "Janela" : $"Bolsão {pocketNo}";
             double depthPocket = DepthOf(c, Math.Round(input.Thickness / 2, 2));
             IReadOnlyList<Contour> islands = IslandsOf(c);
             GeoSource? source = input.Pockets?.GetValueOrDefault(all.IndexOf(c));
@@ -825,7 +901,7 @@ public static class AssistPlanner
             var chosen = new List<CamOperationSpec>();
             var baseSpec = new CamOperationSpec(JobOpKind.Pocket, new CamTool(0, 1, 1, 1, 1), new CamLevels(50, 2, 0, -depthPocket, depthPocket))
             {
-                ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = name,
+                ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = region >= 0 ? LabelOf(name, depthPocket) : name,
             };
             string? failure = null;
             List<BankTool> reachingAll = mills.Where(t => Reaches(t, depthPocket)).ToList();
@@ -859,13 +935,15 @@ public static class AssistPlanner
             }
 
             bool isHole = IsCircle(c) && islands.Count == 0 && !recess;
-            string part = isHole ? $"Furo Ø{N(HoleSize(c))}" : name;
+            string part = isHole && region < 0 ? $"Furo Ø{N(HoleSize(c))}" : name;
             string key = $"bolsao:{all.IndexOf(c)}";
             ServeMills(Fitting(reachingAll, isHole ? Math.Min(HoleSize(c) - 1, PlanPocket.MaxDiameter) : limit), depthPocket, part);
             var rings = RingsMill(reaching);
             var options = new List<PlanOption>();
             IReadOnlyList<PartDone> done = DoneOf(c);
-            string cardTitle = isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}{(recess ? "" : $", {N(x1 - x0)} × {N(y1 - y0)}")}, {N(depthPocket)} mm de fundo{(window ? ", passante" : "")}";
+            CardHead cardTitle = region >= 0 ? CardHead.Of(input, region, PartRegions.MeasuresText(input.Regions!, input.Regions![region])
+                    + (islands.Count == 0 ? "" : islands.Count == 1 ? ", 1 ilha" : $", {islands.Count} ilhas"))
+                : isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}{(recess ? "" : $", {N(x1 - x0)} × {N(y1 - y0)}")}, {N(depthPocket)} mm de fundo{(window ? ", passante" : "")}";
             string? strategy;
             if (isHole)
             {
@@ -892,7 +970,8 @@ public static class AssistPlanner
                 if (strategy == PlanOptionIds.DrillMill)
                 {
                     ops.AddRange(DrillThenMill(c, depthPocket, pair!.Value, baseSpec));
-                    strategies.Add(Card(key, cardTitle, options, strategy, done));
+                    strategies.Add(Card(key, cardTitle, options, strategy, done,
+                        $"a broca Ø{N(pair.Value.Drill.Diameter!.Value)} é a maior do armário que deixa material na parede, e a Ø{N(pair.Value.Mill.Diameter!.Value)} é a maior fresa que desce dentro do furo dela."));
                     continue;
                 }
 
@@ -972,7 +1051,7 @@ public static class AssistPlanner
                 failure = failure?.TrimEnd('.');
                 if (failure is not null && PlanPocket.CornerRadius(c, islands) is { } r && reaching.All(t => t.Diameter / 2 > r + PlanPocket.CornerSlack))
                 {
-                    failure = $"os cantos R{N(r)} pedem fresa até Ø{N(Math.Floor(r * 20) / 10)}";
+                    failure = $"os cantos R{C(r)} pedem fresa até Ø{N(Math.Floor(r * 20) / 10)}";
                 }
 
                 leftOut.Add(failure is null && Fitting(mills, limit).ToList() is { Count: > 0 } tooShort
@@ -992,8 +1071,35 @@ public static class AssistPlanner
                 }
             }
 
+            // só a regra que decidiu: o canto, a largura para os anéis, o alcance ou a fresa que sobrou
+            string PocketReason()
+            {
+                double width = Math.Min(x1 - x0, y1 - y0);
+                double? r = IsCircle(c) ? null : PlanPocket.CornerRadius(c, islands);
+                string size = $"a Ø{N(chosen[0].Tool.Diameter)}", reach = $"alcança os {N(depthPocket)} mm";
+                if (chosen.Count > 1)
+                {
+                    return $"{size} tira a maior parte{(r is { } tight && chosen[0].Tool.Radius > tight + PlanPocket.CornerSlack ? $" e não entra nos cantos R{C(tight)}" : "")}; a Ø{N(chosen[^1].Tool.Diameter)} limpa só o resto.";
+                }
+
+                if (mills.FirstOrDefault(t => t.Number == chosen[0].Tool.F) is { } only && IsSlender(only, depthPocket))
+                {
+                    return $"nenhuma fresa mais grossa do armário cabe e {reach}; {size} é fina para esta profundidade.";
+                }
+
+                if (chosen[0].PocketParams!.Strategy == PocketStrategy.Adaptive)
+                {
+                    return (rings is null ? $"os passes em anéis não cabem aqui com as fresas do armário, então {size} desbasta no adaptativo" : $"escolha sua: {size} desbasta no adaptativo e {reach}")
+                        + (r is { } corner ? $" e entra nos cantos R{C(corner)}." : ".");
+                }
+
+                return r is { } round && round * 2 <= limit + 0.1 ? $"os cantos R{C(round)} pedem fresa até Ø{C(round * 2)}, e a maior do armário que cabe e {reach} é {size}."
+                    : limit < 20 ? $"com {N(width)} mm de largura, os anéis pedem fresa até Ø{N(limit)}, e a maior do armário que cabe e {reach} é {size}."
+                    : $"{size} é a maior do armário até Ø{N(limit)} que cabe e {reach}.";
+            }
+
             // sem fresa que faça, só resta dizer que já está pronto
-            strategies.Add(Card(key, cardTitle, chosen.Count > 0 ? options : [.. options.Select(o => o.Id == PlanOptionIds.Skip ? o : o with { Missing = o.Missing ?? "Nenhuma fresa do armário serve" })], chosen.Count > 0 ? strategy : null, done) is var card && corners is not null ? card with { Check = card.Check is { } more ? more + " " + corners : corners } : card);
+            strategies.Add(Card(key, cardTitle, chosen.Count > 0 ? options : [.. options.Select(o => o.Id == PlanOptionIds.Skip ? o : o with { Missing = o.Missing ?? "Nenhuma fresa do armário serve" })], chosen.Count > 0 ? strategy : null, done, chosen.Count > 0 ? PocketReason() : null) is var card && corners is not null ? card with { Check = card.Check is { } more ? more + " " + corners : corners } : card);
         }
 
         Drill(holesInPockets, inPocket: true);
@@ -1012,7 +1118,8 @@ public static class AssistPlanner
             List<PlanOption> options = WithSkip([new PlanOption(PlanOptionIds.Contour, contour is { } c ? $"Contorno, fresa Ø{N(c.Tool.Diameter!.Value)}" : "Contorno", "Uma volta por fora da peça",
                 doneOutline[0].State == PartDoneState.Done ? "Repete o que já foi feito" : "Por último: a peça solta no fim", contour is null ? "Nenhuma fresa do armário serve" : null, Recommended: true)], doneOutline);
             around = Pick("contorno", options);
-            strategies.Add(Card("contorno", "Contorno da peça", options, around, doneOutline));
+            strategies.Add(Card("contorno", "Contorno da peça", options, around, doneOutline, contour is { } mill
+                ? $"a Ø{N(mill.Tool.Diameter!.Value)} é a {(mill.Tool.Diameter <= contourLimit + 1e-9 ? $"maior do armário até Ø{N(contourLimit)}" : "menor do armário")} que alcança os {N(input.Thickness)} mm." : null));
         }
 
         if (around == PlanOptionIds.Skip)
@@ -1071,7 +1178,7 @@ public static class AssistPlanner
 
         return new PlanResult(ops, notes)
         {
-            LeftOut = leftOut, Strategies = strategies, OtherRegions = input.Regions is null ? null : PlanRegions.Rows(input), AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
+            LeftOut = leftOut, Strategies = strategies, StepContours = input.Regions is null ? null : stepFloors.SelectMany(i => input.Pockets![i].Owned).Concat(stepFloors).ToHashSet(), OtherRegions = input.Regions is null ? null : PlanRegions.Rows(input), AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
         };
 
         (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? ContourMill()
@@ -1113,13 +1220,16 @@ public static class AssistPlanner
     public const string CenterLabel = "Centro";
 
     /// <summary>A operação só marca o furo: a profundidade não é a do modelo, precisa ser digitada.</summary>
-    public static bool IsCenter(CamOperationSpec o) => o.Kind == JobOpKind.Drilling && o.Label.StartsWith(CenterLabel, StringComparison.Ordinal);
+    public static bool IsCenter(CamOperationSpec o) => o.Kind == JobOpKind.Drilling && CenterStarts.Any(s => o.Label.StartsWith(s, StringComparison.Ordinal));
+
+    /// <summary>Com o Ø (desenho) ou dois-pontos (região): um nome digitado não começa assim, porque não aceita dois-pontos.</summary>
+    private static readonly string[] CenterStarts = [CenterLabel + ": ", CenterLabel + " do furo Ø", CenterLabel + " dos furos Ø"];
 
     /// <summary>Nome das operações de degrau (com número quando há mais de um).</summary>
     public const string StepLabel = "Degrau";
 
     /// <summary>A operação é de degrau: pode ser contorno por fora, mas não é o contorno que solta a peça.</summary>
-    internal static bool IsStep(CamOperationSpec o) => o.Label.StartsWith(StepLabel, StringComparison.Ordinal);
+    internal static bool IsStep(CamOperationSpec o, PlanResult plan) => plan.StepContours?.Contains(o.ContourIndex) ?? o.Label.StartsWith(StepLabel, StringComparison.Ordinal);
 
     /// <summary>Acima disto (profundidade ÷ Ø) a fresa é fina e comprida demais: só entra se nenhuma outra faz, com aviso.</summary>
     public const double SlenderRatio = 5;

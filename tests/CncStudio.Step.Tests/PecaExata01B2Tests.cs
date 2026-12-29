@@ -131,4 +131,78 @@ public class PecaExata01B2Tests
         StepPlanDrawing d = Drawing(job);
         Assert.Null(AssistPlanner.Plan(Input(job, d) with { Regions = null, RegionOf = null }).OtherRegions);
     }
+
+    // ---- fatia 5
+
+    private static PlanResult Renamed(CamJob job, params (string From, string To)[] names)
+    {
+        StepPlanDrawing d = Drawing(job);
+        foreach ((string from, string to) in names)
+        {
+            job.RegionNames = RegionNames.Rename(job.RegionNames, d.Regions, d.Regions.ToList().FindIndex(r => r.Name == from), to);
+        }
+
+        return AssistPlanner.Plan(Input(job, d) with { Regions = RegionNames.Apply(d.Regions, job.RegionNames).Regions });
+    }
+
+    [Fact]
+    public void O_cartao_a_operacao_e_o_CAM_usam_o_mesmo_nome_e_todo_cartao_escolhido_diz_por_que()
+    {
+        CamJob job = First();
+        StepPlanDrawing d = Drawing(job);
+        PlanResult plan = AssistPlanner.Plan(Input(job, d));
+        Assert.All(plan.Strategies, c =>
+        {
+            Assert.Equal(d.Regions[c.Region!.Value].Name, c.Name);
+            Assert.StartsWith($"{c.Name}, ", c.Title, StringComparison.Ordinal);
+            Assert.Contains(plan.Operations, o => o.Label.StartsWith(c.Name!, StringComparison.Ordinal));
+            Assert.StartsWith("Abre por cima", c.Opens, StringComparison.Ordinal);
+            Assert.NotNull(c.Chosen);
+            Assert.EndsWith(".", c.Why, StringComparison.Ordinal);
+        });
+        string Why(string name) => plan.Strategies.First(c => c.Name == name).Why!;
+        Assert.Equal("os cantos R5 pedem fresa até Ø10, e a maior do armário que cabe e alcança os 10 mm é a Ø8.", Why("Bolsão 2"));
+        Assert.Equal("com 16 mm de largura, os anéis pedem fresa até Ø8, e a maior do armário que cabe e alcança os 5 mm é a Ø6.", Why("Rebaixo Ø16 nº 2"));
+        Assert.Equal("a F4 tem o mesmo Ø do furo e corta 60 mm; com a ponta, o passante pede 32,4 mm.", Why("Furo Ø8, 30 mm"));
+        Assert.Equal("25 × 20, 8 mm de fundo", plan.Strategies.First(c => c.Name == "Bolsão 1").Measures);
+    }
+
+    [Fact]
+    public void Nome_digitado_vai_para_o_plano_e_so_o_nome_muda()
+    {
+        PlanResult before = AssistPlanner.Plan(Input(First(), Drawing(First())));
+        PlanResult after = Renamed(First(), ("Bolsão 2", "Alojamento"), ("Degrau 1", "Encosto"), ("Furo Ø24", "Furo Ø8, guia"));
+        string Swap(string label) => label.Replace("Bolsão 2", "Alojamento", StringComparison.Ordinal).Replace("Degrau 1", "Encosto", StringComparison.Ordinal).Replace("Furo Ø24", "Furo Ø8, guia", StringComparison.Ordinal);
+        Assert.Equal(before.Operations.Select(o => o with { Label = Swap(o.Label) }).Select(o => (o.Label, o.Kind, o.ContourIndex, o.Levels, o.Tool.F)), after.Operations.Select(o => (o.Label, o.Kind, o.ContourIndex, o.Levels, o.Tool.F)));
+        Assert.Equal("Ø24, 30 mm, passante", after.Strategies.First(c => c.Name == "Furo Ø8, guia").Measures); // o Ø saiu do nome
+        Assert.Equal(PlanReview.ReleaseOperationIndex(before), PlanReview.ReleaseOperationIndex(after)); // o degrau continua degrau
+        Assert.Equal(PlanReview.DepthsOf(before).Select(x => (x.Key, x.Presumed)), PlanReview.DepthsOf(after).Select(x => (x.Key, x.Presumed)));
+    }
+
+    [Theory]
+    [InlineData(ModelTurn.Flip)]
+    [InlineData(ModelTurn.YMinus90)]
+    public void Nome_digitado_acompanha_a_peca_girada(ModelTurn turn)
+    {
+        CamJob job = Planned();
+        Renamed(job, ("Bolsão 2", "Alojamento"), ("Furo Ø24", "Guia"));
+        CamJob next = Next(job, turn);
+        (IReadOnlyList<PartRegion> regions, IReadOnlyList<RegionName> lost) = RegionNames.Apply(Drawing(next).Regions, next.RegionNames);
+        Assert.Empty(lost);
+        Assert.Equal([("Alojamento", "Bolsão 2"), ("Guia", "Furo Ø24")], regions.Where(r => r.AutoName is not null).Select(r => (r.Name, r.AutoName!)));
+    }
+
+    [Fact]
+    public void A_regiao_na_arvore_escolhe_o_fundo_e_diz_por_onde_abre()
+    {
+        MeshFeatures f = MeshFeatures.Analyze(CamJobPart.Place(Raw, [], true));
+        IReadOnlyList<PartRegion> regions = PartRegions.Read(f);
+        Assert.Equal(["por cima e 3 lados · 8", "por cima e 3 lados · 14", "por cima e X+ · 8", "por cima · 10", "por cima · 12", "passante", "por baixo · 5", "por cima · 5", "lado X− · 15", "passantes", "passante", "inclinado", "inclinado", "passante"],
+            regions.Select(r => PartRegions.ShortText(regions, r)));
+        PartRegion pocket = regions.Single(r => r.Name == "Bolsão 3");
+        MeshFace floor = f.Faces[Assert.Single(PartRegions.PickFaces(f, pocket))]; // com as paredes juntas não haveria "Bolsão" no painel
+        Assert.Equal((FaceKind.Plane, -12.0), (floor.Kind, Math.Round(floor.Box.Max.Z, 3)));
+        Assert.Null(CamJobFromGeometry.Unavailable(JobOpKind.Pocket, f, [floor], [], 0, default));
+        Assert.All(PartRegions.PickFaces(f, regions.Single(r => r.Name == "Janela")), i => Assert.True(Math.Abs(f.Faces[i].Normal.Z) < 0.01));
+    }
 }

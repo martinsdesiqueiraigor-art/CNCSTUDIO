@@ -24,7 +24,7 @@ public partial class JobView
     private PartGeometryList? _partList;
 
     /// <summary>Grupos abertos da peça (só tela).</summary>
-    private readonly HashSet<string> _openSections = [];
+    private readonly HashSet<string> _openSections = [RegionSection];
 
     private readonly Dictionary<string, (TreeViewItem Item, Action Fill)> _sections = [];
     private readonly Dictionary<TreeViewItem, (CamGeoRow Row, IReadOnlyList<PartItem> Items)> _pickRows = [];
@@ -70,6 +70,11 @@ public partial class JobView
 
         if (_partList is { } list)
         {
+            if (_partFeatures is { } features)
+            {
+                FillRegions(part, list, features);
+            }
+
             AddSection(part, "faces", "Faces", Count(list, PartGroup.FloorsAndTops, PartGroup.HolesAndBosses, PartGroup.CurvesAndChamfers, PartGroup.Walls),
                 node => FillGroups(node, list, PartGroup.FloorsAndTops, PartGroup.HolesAndBosses, PartGroup.CurvesAndChamfers, PartGroup.Walls));
             AddSection(part, "arestas", "Arestas", Count(list, PartGroup.ClosedEdges, PartGroup.OpenEdges),
@@ -237,6 +242,12 @@ public partial class JobView
             return null;
         }
 
+        if (RevealRegion() is { } region)
+        {
+            Dispatcher.UIThread.Post(() => region.BringIntoView(), DispatcherPriority.Background);
+            return region;
+        }
+
         _partOpen = true;
         if (SetupTree.Items.Count > 0 && SetupTree.Items[0] is TreeViewItem part)
         {
@@ -315,15 +326,16 @@ public partial class JobView
             }
         }
 
-        bool add = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        if (!AskFirst(() => Choose(row.Items, add)))
+        bool add = e.KeyModifiers.HasFlag(KeyModifiers.Control), region = IsRegionRow(item);
+        if (!AskFirst(() => Choose(row.Items, add, region)))
         {
-            Choose(row.Items, add);
+            Choose(row.Items, add, region);
         }
     }
 
-    private void Choose(IReadOnlyList<PartItem> items, bool add)
+    private void Choose(IReadOnlyList<PartItem> items, bool add, bool region = false)
     {
+        _regionRow = region;
         bool remove = add && items.All(IsChosen);
         if (!add)
         {
@@ -352,6 +364,7 @@ public partial class JobView
     {
         if (Rows.SelectedItem is { } item && _pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) && !row.Items.All(IsChosen))
         {
+            _regionRow = IsRegionRow(item);
             _partSelection.Clear();
             _partEdges.Clear();
             foreach (PartItem i in row.Items)
@@ -370,6 +383,7 @@ public partial class JobView
     private void ChoiceChanged(PartItem? last, bool fromPart)
     {
         // com mudança à espera, escolher na peça nunca tira a operação do painel
+        _regionRow &= !fromPart;
         bool keepOp = Pending || fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not JobOpKind.Rough3D } or { Kind: JobOpKind.Finish3D };
         if (!keepOp && _partList is not null)
         {
@@ -552,7 +566,10 @@ public partial class JobView
         string title = same ? (chosen.Count > 1 ? $"{chosen.Count} × " : "") + first.Name
             : string.Join(" e ", new[] { Many(faces, "face", "faces"), Many(edges, "aresta", "arestas") }.Where(t => t.Length > 0));
         PropsPanel.Children.Add(new TextBlock { Text = "Geometria", FontSize = 18, FontWeight = FontWeight.Bold });
-        PropsPanel.Children.Add(new TextBlock { Text = title, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        if (!RegionTitle())
+        {
+            PropsPanel.Children.Add(new TextBlock { Text = title, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        }
 
         if (chosen.All(i => i.Side) && chosen.Select(i => PartGeometryList.Number(i.CenterZ)).Distinct().Count() == 1)
         {

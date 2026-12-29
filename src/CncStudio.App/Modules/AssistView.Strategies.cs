@@ -1,11 +1,13 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
@@ -60,6 +62,16 @@ public sealed partial class AssistView
     /// <summary>Um cartão por parte da peça, com as estratégias lado a lado; clicar escolhe e refaz o plano.</summary>
     private void ShowStrategies(PlanResult plan)
     {
+        if (_useStep && PlanRegionNames?.Invoke().Lost is { Count: > 0 } lost)
+        {
+            DockPanel? row = null;
+            _planSuggested.Children.Add(row = CardHeader(State(RegionNameLine.LostText(lost) + ". O arquivo da peça mudou: dê o nome de novo na região certa.", "pending"), RegionNameLine.Link("Descartar", () =>
+            {
+                DropLostNames?.Invoke();
+                _planSuggested.Children.Remove(row!);
+            })));
+        }
+
         for (int i = 0; i < plan.Strategies.Count; i++)
         {
             PlanChoice part = plan.Strategies[i];
@@ -77,15 +89,64 @@ public sealed partial class AssistView
                 options.Children.Add(option);
             }
 
-            var title = new TextBlock { Text = $"{i + 1}. {part.Title}", FontSize = 14, FontWeight = FontWeight.SemiBold };
+            var title = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0) };
+            if (part.Name is { } name)
+            {
+                title.Inlines = [new Run($"{i + 1}. "), new Run(name) { FontWeight = FontWeight.SemiBold }, new Run(" · " + part.Measures)];
+            }
+            else
+            {
+                (title.Text, title.FontWeight) = ($"{i + 1}. {part.Title}", FontWeight.SemiBold);
+            }
+
             var card = new StackPanel { Spacing = 10, Children = { CardHeader(title, PartState(part)) } };
+            if (part is { Opens: { } opens, Region: { } region })
+            {
+                card.Children.Add(RegionNameLine.Create(opens, part.Name!, PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.AutoName, RenameRegion is null ? null : typed => RenameFromCard(region, typed)));
+            }
+
             if (part is { Check: { } check, Skipped: false })
             {
                 card.Children.Add(State(check, "pending"));
             }
 
             card.Children.Add(options);
+            if (part.Why is { } why)
+            {
+                card.Children.Add(new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Inlines = [new Run("Por quê: ") { FontWeight = FontWeight.SemiBold }, new Run(why)] });
+            }
+
             _planSuggested.Children.Add(Card(card));
+        }
+    }
+
+    /// <summary>O nome vai para o trabalho e o plano é refeito com ele, com as mesmas escolhas.</summary>
+    private string? RenameFromCard(int region, string typed)
+    {
+        string? before = PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.Name;
+        if (RenameRegion!(region, typed) is { } problem)
+        {
+            return problem;
+        }
+
+        if (PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.Name != before)
+        {
+            _ = SuggestAgain();
+        }
+
+        return null;
+    }
+
+    private async Task SuggestAgain()
+    {
+        _planSuggested.IsEnabled = false;
+        try
+        {
+            await SuggestPlan();
+        }
+        finally
+        {
+            _planSuggested.IsEnabled = true;
         }
     }
 
@@ -147,15 +208,7 @@ public sealed partial class AssistView
             }
 
             _choices[part.Key] = option.Id;
-            _planSuggested.IsEnabled = false;
-            try
-            {
-                await SuggestPlan();
-            }
-            finally
-            {
-                _planSuggested.IsEnabled = true;
-            }
+            await SuggestAgain();
         };
         return button;
     }
@@ -205,7 +258,7 @@ public sealed partial class AssistView
         // o que ficou fora por falta de ferramenta: aparece aqui para cadastrar ou trocar a estratégia
         foreach (string left in plan.LeftOut)
         {
-            int cut = new[] { left.IndexOf(": ", StringComparison.Ordinal), left.IndexOf(", ", StringComparison.Ordinal) }.Where(i => i > 0).DefaultIfEmpty(-1).Min();
+            int cut = new[] { left.IndexOf(": ", StringComparison.Ordinal), left.IndexOf(", sem ferramenta", StringComparison.Ordinal) }.Where(i => i > 0).DefaultIfEmpty(-1).Min();
             rows.Add([Cell("—"), Cell("—"), Cell(cut > 0 ? left[..cut] : left), Cell("—"), State(cut > 0 ? left[(cut + 2)..] : "fora do plano", "pending")]);
         }
 

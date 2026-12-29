@@ -57,6 +57,9 @@ public sealed record PartRegion(RegionKind Kind, string Name, IReadOnlyList<int>
 
     /// <summary>Onde a região está na peça como veio no arquivo, a partir do meio da caixa dela: não muda ao virar.</summary>
     public Point3 Place { get; init; }
+
+    /// <summary>O nome que o programa deu, quando <see cref="Name"/> é o digitado (<see cref="RegionNames"/>); null = ninguém digitou.</summary>
+    public string? AutoName { get; init; }
 }
 
 /// <summary>
@@ -231,6 +234,81 @@ public static class PartRegions
         }
 
         return And(parts) + (region.Kind == RegionKind.Pocket && region.Opens == PartSides.ZPlus ? ", fechado em volta" : "");
+    }
+
+    private static string N(double v) => v.ToString("0.##", Br);
+
+    /// <summary>As medidas, sem o nome: "20 × 15, 8 mm de fundo", "8 mm de altura", "27 mm até o Bolsão 3".</summary>
+    public static string MeasuresText(IReadOnlyList<PartRegion> all, PartRegion region)
+    {
+        // com nome digitado, o Ø que estava no nome vai para as medidas
+        string size = region.AutoName is not null && region.Diameter > 0 ? $"Ø{N(region.Diameter)}, " : "", deep = $"{N(region.Depth)} mm";
+        return size + region.Kind switch
+        {
+            RegionKind.Step => deep + " de altura",
+            RegionKind.Recess => deep + " de fundo",
+            RegionKind.Pocket => $"{Sides(region)}, {deep} de fundo",
+            RegionKind.Window => $"{Sides(region)}, {deep}, passante",
+            RegionKind.Hole when region.Opens == PartSides.None => deep + ", fora dos eixos",
+            RegionKind.Hole when region.Into.Count > 0 && region.Into.Values.First() is var into => $"{deep} até {(all[into].Kind == RegionKind.Window ? "a" : "o")} {all[into].Name}",
+            RegionKind.Hole when Through(region) => (region.Name.EndsWith(deep, StringComparison.Ordinal) ? "" : deep + ", ") + (region.Count > 1 ? "passantes" : "passante"),
+            RegionKind.Hole => deep + " de fundo",
+            _ => Sides(region),
+        };
+    }
+
+    /// <summary>Por onde abre e a profundidade, para a linha da árvore: "por cima e Y+ · 8", "passantes", "no Bolsão 3".</summary>
+    public static string ShortText(IReadOnlyList<PartRegion> all, PartRegion region)
+    {
+        if (region.Kind is RegionKind.Hole or RegionKind.Window)
+        {
+            if (region.Into.Count > 0)
+            {
+                PartRegion into = all[region.Into.Values.First()];
+                return (into.Kind == RegionKind.Window ? "na " : "no ") + into.Name;
+            }
+
+            if (Through(region))
+            {
+                return region.Count > 1 ? "passantes" : "passante";
+            }
+        }
+
+        if (region.Opens == PartSides.None)
+        {
+            return region.Kind == RegionKind.Hole ? "inclinado" : "sem lado reto";
+        }
+
+        List<string> parts = [.. ((PartSides[])[PartSides.ZPlus, PartSides.ZMinus]).Where(s => region.Opens.HasFlag(s)).Select(Text)];
+        PartSides[] sides = [.. Ways.Select(w => w.Side).Where(s => s is not (PartSides.ZPlus or PartSides.ZMinus) && region.Opens.HasFlag(s))];
+        if (sides.Length > 0)
+        {
+            parts.Add(sides.Length > 1 ? $"{sides.Length} lados" : (parts.Count == 0 ? "lado " : "") + Text(sides[0]));
+        }
+
+        return $"{And(parts)} · {N(region.Depth)}";
+    }
+
+    /// <summary>
+    /// As faces que servem para criar a operação da região: o fundo, visto de frente pelo lado por onde ela abre; no furo e na janela, as
+    /// paredes. Com fundo e paredes juntos, o bolsão não teria uma operação só.
+    /// </summary>
+    public static IReadOnlyList<int> PickFaces(MeshFeatures features, PartRegion region)
+    {
+        Point3 way = Ways.FirstOrDefault(w => w.Side == region.Way).Way;
+        List<int> floor = region.Kind is RegionKind.Hole ? [.. region.Faces.Where(f => features.Faces[f].Kind == FaceKind.Hole)]
+            : region.Kind is RegionKind.Window ? [] : [.. region.Faces.Where(f => features.Faces[f].Kind == FaceKind.Plane && features.Faces[f].Normal.Dot(way) >= CosFacing)];
+        return floor.Count > 0 ? floor : region.Faces;
+    }
+
+    /// <summary>O furo ou a janela sai dos dois lados.</summary>
+    private static bool Through(PartRegion region) => System.Numerics.BitOperations.PopCount((uint)region.Opens) > 1;
+
+    /// <summary>Comprimento e largura vistos de frente: os dois eixos que não são o da profundidade.</summary>
+    private static string Sides(PartRegion region)
+    {
+        double x = region.Box.Max.X - region.Box.Min.X, y = region.Box.Max.Y - region.Box.Min.Y, z = region.Box.Max.Z - region.Box.Min.Z;
+        return region.Way is PartSides.XPlus or PartSides.XMinus ? $"{N(y)} × {N(z)}" : region.Way is PartSides.YPlus or PartSides.YMinus ? $"{N(x)} × {N(z)}" : $"{N(x)} × {N(y)}";
     }
 
     private static string By(PartRegion region) => (region.Kind == RegionKind.Window ? "pela " : "pelo ") + region.Name;

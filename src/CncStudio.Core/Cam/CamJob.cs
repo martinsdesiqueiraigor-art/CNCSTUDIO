@@ -284,6 +284,9 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>CAM-OK-01: valores com que a operação nova começa; nascem vazios (nada suposto). Não entram no G-code.</summary>
     public CamNewOpValues NewOpValues { get; set; } = CamNewOpValues.Empty;
 
+    /// <summary>PECA-EXATA-01B: nomes digitados para as regiões da peça, iguais em todas as fixações. Vazio = os do programa. Não entram no G-code.</summary>
+    public IReadOnlyList<Cam3D.RegionName> RegionNames { get; set; } = [];
+
     /// <summary>CAM-FIXACOES-01: as fixações do trabalho e qual delas é esta (<see cref="CamFixtures"/>). Null = uma fixação só, como sempre.</summary>
     public JobFixturePlan? Fixtures { get; set; }
 
@@ -301,7 +304,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, Carried = Carried, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
-            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides, Fixtures = Fixtures,
+            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides, RegionNames = RegionNames, Fixtures = Fixtures,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);

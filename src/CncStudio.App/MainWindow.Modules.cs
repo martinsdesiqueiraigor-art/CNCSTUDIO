@@ -222,6 +222,7 @@ public partial class MainWindow
         Assist.PlanDrawing = () => (Cam.JobPlanContours, Cam.JobStockInfo?.Thickness);
         Assist.PlanJobOperations = () => Cam.JobPlanOperations;
         Assist.PlanStepDrawing = () => Cam.JobStepPlan;
+        (Assist.PlanRegionNames, Assist.RenameRegion, Assist.DropLostNames) = (() => Cam.MillJob.NamedRegions, Cam.MillJob.RenameRegion, Cam.MillJob.DropLostNames); // PECA-EXATA-01B
         Assist.PlanDoneKey = () => Cam.MillJob.PlanDoneKey; // ASSIST-REPETE-01
         Assist.ReadPlanDone = Cam.MillJob.ReadPlanDone;
         Assist.ApplyStepPlan = (contours, operations) =>

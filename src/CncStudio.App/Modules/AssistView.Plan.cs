@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
@@ -39,6 +40,15 @@ public sealed partial class AssistView
 
     /// <summary>STEP-OPS S4: a peça STEP do Trabalho fresa lida como desenho (contornos, profundidades reais, avisos); null = sem peça STEP lida.</summary>
     public Func<StepPlanDrawing?>? PlanStepDrawing { get; set; }
+
+    /// <summary>PECA-EXATA-01B: as regiões da peça com os nomes digitados no trabalho, e os nomes que não acharam região.</summary>
+    public Func<(IReadOnlyList<PartRegion> Regions, IReadOnlyList<RegionName> Lost)>? PlanRegionNames { get; set; }
+
+    /// <summary>Grava o nome digitado de uma região no trabalho; devolve por que não serve.</summary>
+    public Func<int, string, string?>? RenameRegion { get; set; }
+
+    /// <summary>Tira do trabalho os nomes que não acharam região.</summary>
+    public Action? DropLostNames { get; set; }
 
     /// <summary>Põe no Trabalho fresa os contornos lidos do STEP e as operações sugeridas (os índices dos contornos acompanham).</summary>
     public Action<IReadOnlyList<Contour>, IReadOnlyList<CamOperationSpec>>? ApplyStepPlan { get; set; }
@@ -646,7 +656,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Recesses = step?.Recesses, Steps = step?.Steps, Windows = step?.Windows, Regions = step?.Regions, RegionOf = step?.RegionOf, PartMesh = step?.Mesh, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
+        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Recesses = step?.Recesses, Steps = step?.Steps, Windows = step?.Windows, Regions = step is null ? null : PlanRegionNames?.Invoke().Regions is { Count: > 0 } named ? named : step.Regions, RegionOf = step?.RegionOf, PartMesh = step?.Mesh, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
     }
 
     private void LoadPlan()
