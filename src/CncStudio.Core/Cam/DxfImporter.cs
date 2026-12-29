@@ -43,6 +43,8 @@ public sealed record DxfImportResult(IReadOnlyList<Contour> Contours, IReadOnlyL
 /// <summary>
 /// Lê DXF em texto (ASCII) e monta contornos fechados em 2D. Entende LINE, ARC, CIRCLE, LWPOLYLINE e POLYLINE (com bulge);
 /// junta retas e arcos soltos que se encontram nas pontas. O resto (SPLINE, ELLIPSE, texto…) é ignorado com aviso.
+/// Lote A (A8): respeita o plano da entidade (210/220/230). Normal +Z ou −Z (espelhado) entra no lugar certo; plano inclinado fica
+/// de fora, com aviso.
 /// </summary>
 public static class DxfImporter
 {
@@ -91,9 +93,18 @@ public static class DxfImporter
         var closed = new List<Contour>();
         var loose = new List<Segment2>();
         var ignored = new SortedDictionary<string, int>();
+        var tilted = new SortedDictionary<string, int>();
 
         foreach (Entity e in entities)
         {
+            EntityPlane plane = PlaneOf(e);
+            if (plane == EntityPlane.Tilted)
+            {
+                tilted[e.Type] = tilted.GetValueOrDefault(e.Type) + 1;
+                continue;
+            }
+
+            bool mirror = plane == EntityPlane.Down;
             switch (e.Type)
             {
                 case "LINE":
@@ -116,7 +127,8 @@ public static class DxfImporter
                         double a1 = Num(e, 51) * Math.PI / 180;
                         if (r > 1e-9)
                         {
-                            loose.Add(Segment2.Arc(OnCircle(c, r, a0), OnCircle(c, r, a1), c, ccw: true));
+                            Segment2 arc = Segment2.Arc(OnCircle(c, r, a0), OnCircle(c, r, a1), c, ccw: true);
+                            loose.Add(mirror ? MirrorX(arc) : arc);
                         }
 
                         break;
@@ -127,18 +139,18 @@ public static class DxfImporter
                         double r = Num(e, 40);
                         if (r > 1e-9)
                         {
-                            closed.Add(Contour.Circle(new Point2(Num(e, 10), Num(e, 20)), r));
+                            closed.Add(Contour.Circle(new Point2(mirror ? -Num(e, 10) : Num(e, 10), Num(e, 20)), r));
                         }
 
                         break;
                     }
 
                 case "LWPOLYLINE":
-                    AddPolyline(LightVertices(e), (IntVal(e, 70) & 1) == 1, closed, loose);
+                    AddPolyline(LightVertices(e), (IntVal(e, 70) & 1) == 1, mirror, closed, loose);
                     break;
 
                 case "POLYLINE":
-                    AddPolyline(e.Pairs.Count == 0 ? [] : PolyVertices(e), (IntVal(e, 70) & 1) == 1, closed, loose);
+                    AddPolyline(e.Pairs.Count == 0 ? [] : PolyVertices(e), (IntVal(e, 70) & 1) == 1, mirror, closed, loose);
                     break;
 
                 case "VERTEX":
@@ -154,6 +166,11 @@ public static class DxfImporter
         foreach (KeyValuePair<string, int> kv in ignored)
         {
             warnings.Add($"{kv.Value} × {kv.Key} ignorado(s): tipo não suportado.");
+        }
+
+        foreach (KeyValuePair<string, int> kv in tilted)
+        {
+            warnings.Add($"{kv.Value} × {kv.Key} fora do plano XY do desenho: não entrou (no CAD, desenhe na vista de cima).");
         }
 
         var open = new List<IReadOnlyList<Segment2>>();
@@ -243,6 +260,31 @@ public static class DxfImporter
 
         return DxfUnits.Unspecified;
     }
+
+    private enum EntityPlane { Up, Down, Tilted }
+
+    /// <summary>
+    /// Para onde aponta a normal da entidade (210/220/230). CIRCLE, ARC, LWPOLYLINE e POLYLINE 2D vêm nas coordenadas desse plano: com a
+    /// normal −Z o X fica trocado de sinal. LINE e POLYLINE 3D já vêm nas coordenadas do desenho.
+    /// </summary>
+    private static EntityPlane PlaneOf(Entity e)
+    {
+        bool local = e.Type is "CIRCLE" or "ARC" or "LWPOLYLINE" || (e.Type == "POLYLINE" && (IntVal(e, 70) & 8) == 0);
+        double x = Num(e, 210), y = Num(e, 220), z = Num(e, 230);
+        double length = Math.Sqrt((x * x) + (y * y) + (z * z));
+        if (!local || length < 1e-9)
+        {
+            return EntityPlane.Up; // sem normal no arquivo: +Z, como manda o formato
+        }
+
+        const double flat = 1e-6; // 0,001 mm em 1 m
+        return Math.Abs(x) > flat * length || Math.Abs(y) > flat * length ? EntityPlane.Tilted : z > 0 ? EntityPlane.Up : EntityPlane.Down;
+    }
+
+    /// <summary>Do plano com normal −Z para o desenho: X troca de sinal, e o arco passa a girar para o outro lado.</summary>
+    private static Segment2 MirrorX(Segment2 s) => s.IsArc
+        ? Segment2.Arc(new Point2(-s.Start.X, s.Start.Y), new Point2(-s.End.X, s.End.Y), new Point2(-s.Center.X, s.Center.Y), !s.Ccw)
+        : Segment2.Line(new Point2(-s.Start.X, s.Start.Y), new Point2(-s.End.X, s.End.Y));
 
     private static Point2 OnCircle(Point2 c, double r, double angle) =>
         new(c.X + (r * Math.Cos(angle)), c.Y + (r * Math.Sin(angle)));
@@ -367,7 +409,7 @@ public static class DxfImporter
         return first < 0 ? [] : LightVertices(new Entity(e.Type, e.Pairs.GetRange(first, e.Pairs.Count - first)));
     }
 
-    private static void AddPolyline(List<Vertex> v, bool isClosed, List<Contour> closed, List<Segment2> loose)
+    private static void AddPolyline(List<Vertex> v, bool isClosed, bool mirror, List<Contour> closed, List<Segment2> loose)
     {
         if (v.Count < 2)
         {
@@ -385,7 +427,8 @@ public static class DxfImporter
                 continue;
             }
 
-            segs.Add(BulgeSegment(a.P, b.P, a.Bulge));
+            Segment2 seg = BulgeSegment(a.P, b.P, a.Bulge);
+            segs.Add(mirror ? MirrorX(seg) : seg);
         }
 
         if (segs.Count == 0)
