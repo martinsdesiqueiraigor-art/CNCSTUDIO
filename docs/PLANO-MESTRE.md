@@ -1,6 +1,6 @@
 # Plano mestre do Casillas
 
-**Primeiro documento a ler.** Atualizado em 28/12/2026, com o `dev` até o PR 397. Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
+**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 397. Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
 
 ## Objetivo
 Casillas para Windows pronto para distribuir: **Code**, **CAM** e **Assist** num programa só, com o que ele mostra conferido por simulação e provado em peça real.
@@ -20,19 +20,27 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
 
 ## Próximos passos
-**A ordem é proposta do Claude e vale quando o Igor aprovar o PR deste plano. Cada passo ainda pede a ordem dele para começar.**
+**Ordem aprovada pelo Igor em 29/12/2026. Cada passo ainda pede a ordem dele para começar.**
 
-1. **Corrigir N1 e N2:** Assist com material trocado e Code que não acusa a colisão ao abrir pelo arquivo.
-2. **Fechar os defeitos altos abertos:** primeiro D2 (configuração do usuário que se perde) e D3 (web publica sem testes); depois A8, B5 e B6.
-3. **Publicar:** levar o `dev` para a `main` e completar o texto de novidades para o usuário.
-4. **Primeira peça em máquina real:** fresa e depois torno, primeiro no ar, com as peças F1 e T1.
-5. **CAM com a peça girada no 3D, etapa 1:** trajetória na face certa e peça girando ao escolher a operação (N3). A etapa 2, com play e ferramenta, vem depois.
+1. **Corrigir o que dá programa ou conferência errada,** em dois lotes, um PR cada:
+   - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2).
+   - **Lote B:** altura do giro do 4º eixo pela quina da peça (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo menor que a fresa (B6) e, na morsa, trocar a resposta errada do Assist por "não conferido" (C5).
+2. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
+3. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.
+4. **Validar em máquina:** F1 e T1 no ar, depois em alumínio, medindo as peças. Siemens só conta como validado depois de rodar numa máquina Siemens.
+5. **Melhorar o produto:** simulação dentro do CAM (com a peça girada, N3), contorno aberto, segunda fixação e acabamento 3D completo.
+6. **Preparar a distribuição:** a lista abaixo.
+
+**Em paralelo, desde já:** assinatura, termos, documentos da empresa e parecer sobre a licença do OpenCASCADE, que dependem de terceiros. O parecer vem antes de levar as faces exatas do STEP para o produto.
+**Aberto, fora dos passos:** a web publica sem depender dos testes (D3, alto).
 
 ## Para distribuir
-- [ ] Passos 1 a 4 feitos, com a primeira peça de fresa e a de torno medidas.
+- [ ] Passos 1 a 4 feitos, com a F1 e a T1 medidas.
 - [ ] Conta e licença: entrar já funciona no PC. Falta conferir criar conta, código de ativação e uso sem internet.
-- [ ] Instalador: pronto, mas sem assinatura digital, e o Windows mostra aviso. Decidir se assina antes.
-- [ ] Licenças de terceiros: fechar as pendências de [LIC-01](transicao/LIC-01-licencas.md).
+- [ ] Instalador: pronto, mas sem assinatura digital, e o Windows mostra aviso. Falta assinar.
+- [ ] Aviso de versão nova dentro do programa. A atualização automática continua parada.
+- [ ] Termos de uso revisados.
+- [ ] Licenças de terceiros: fechar as pendências de [LIC-01](transicao/LIC-01-licencas.md) e o parecer do OpenCASCADE.
 - [ ] Assist: Igor revisar os dados de corte e das morsas, hoje rascunho.
 - [ ] Manual do CAM fresa: Igor revisar.
 - [ ] DNC: testar com cabo e máquina, ou avisar que não foi testado.
@@ -43,7 +51,7 @@ Só volta quando ele pedir.
 
 | O quê | Desde |
 |---|---|
-| Conferir batida na morsa e no porta-ferramenta (C5, B17). Até lá o programa diz "não conferido" | 28/12 |
+| Conferir batida na morsa e no porta-ferramenta (C5, B17). No lote B entra só a resposta "não conferido" | 28/12 |
 | Code web: não recebe trabalho novo | 27/12 |
 | Atualização automática dentro do programa | 23/12 |
 | Code avisar que o suporte bate quando o Setup salvo difere do programa | 23/12 |

@@ -63,6 +63,7 @@
 - Aviso grave trava o Gerar na fresa, com liberação consciente; Copiar e Salvar ficam livres (27/12).
 - Uma simulação só para Code e CAM; na dúvida, "não conferido" (28/12).
 - Conferir batida na morsa e no porta-ferramenta pode esperar (28/12).
+- Ordem do trabalho: lote A, lote B, validar na tela, publicar, validar em máquina, melhorar, distribuir; papelada em paralelo. Está no plano (29/12).
 - Programas de teste e de referência podem ser trocados sem perguntar; a Volta diz quais e por quê. Código de teste (.cs) segue a regra de antes (24/12).
 
 ## Interface
