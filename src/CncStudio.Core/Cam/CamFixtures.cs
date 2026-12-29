@@ -23,8 +23,8 @@ public sealed record FixturePlace(IReadOnlyList<ModelTurn> Turns, bool Confirmed
 public sealed record JobFixturePlan(int Index, IReadOnlyList<CamJob> Jobs, IReadOnlyList<FixturePlace> Places, bool Split);
 
 /// <summary>
-/// CAM-FIXACOES-01: soltar a peça, girar e prender de novo. Cada fixação começa com o que sobrou da anterior; nesta etapa a sobra entra só
-/// pelas medidas, como bloco (<see cref="ShapeNote"/>). Nada é suposto: a posição nasce igual à da anterior e pede confirmação.
+/// CAM-FIXACOES-01: soltar a peça, girar e prender de novo. Cada fixação começa com o que sobrou da anterior: as medidas
+/// (<see cref="Leftover(CamJob, CamStockTimeline?, IReadOnlyList{ModelTurn})"/>) e, quando não é um bloco, a forma (<see cref="CarriedStock"/>). Nada é suposto: a posição nasce igual à da anterior e pede confirmação.
 /// </summary>
 public static class CamFixtures
 {
@@ -35,8 +35,8 @@ public static class CamFixtures
         ModelTurn.XMinus90, ModelTurn.XPlus90, ModelTurn.YMinus90, ModelTurn.YPlus90, ModelTurn.ZMinus90, ModelTurn.ZPlus90, ModelTurn.Flip, ModelTurn.FlipY,
     ];
 
-    /// <summary>O que esta etapa não mostra: a forma do que sobrou.</summary>
-    public const string ShapeNote = "A sobra entra como bloco, só pelas medidas: bolsões e furos feitos antes não aparecem nela.";
+    /// <summary>CAM-FIXACOES-02: o que a sobra mostra e para que serve.</summary>
+    public const string ShapeNote = "A sobra entra com a forma que ficou, com os bolsões e furos feitos antes. No 3D ela serve para conferir, não para medir.";
 
     public const string PlaceMissing = "Confirme a posição da peça nesta fixação";
 
@@ -319,6 +319,24 @@ public static class CamFixtures
         return $"FIXACAO {index + 1} - {where}";
     }
 
+    /// <summary>
+    /// CODE-FIXACOES-01: a linha que diz ao Code como a peça foi virada e onde o zero novo fica nela, medido do zero da fixação de antes.
+    /// Null = falta o zero ou a peça de uma das duas.
+    /// </summary>
+    internal static string? StepNote(CamJob before, CamJob now, int number, IReadOnlyList<ModelTurn> turns)
+    {
+        if (before.PartStep?.Summary is not { } a || now.PartStep?.Summary is not { } b || CamJobZero.Position(before) is not { } from
+            || CamJobZero.Position(now) is not { } to || before.WorkOffset is not { } old || now.WorkOffset is not { } code)
+        {
+            return null;
+        }
+
+        // o meio da peça pronta é o mesmo ponto nas duas posições
+        static Point3 Middle(StepStockSummary s) => new((s.MinX + s.MaxX) / 2, (s.MinY + s.MaxY) / 2, (s.MinZ + s.MaxZ) / 2);
+        var pose = Trajectory.PartPose.Step(p => Turned(p, turns), Middle(a), Middle(b), null);
+        return Trajectory.FixtureHeader.Note(new Trajectory.FixtureStep(number, turns, code, pose.ToFirst(to) - from, old), now.Dialect == CamDialect.Fanuc);
+    }
+
     /// <summary>"girar X −90°", ou "mesma posição".</summary>
     public static string TurnText(IReadOnlyList<ModelTurn> turns) => turns.Count == 0 ? "mesma posição" : "girar " + string.Join(" e ", turns.Select(TurnName));
 
@@ -340,10 +358,13 @@ public static class CamFixtures
     /// Sobra da fixação como bloco, já virada para a seguinte: quanto há de material além da peça pronta em cada lado. As medidas saem do
     /// material simulado; um lado a menos de duas células da peça pronta ou do bruto fica exato nele. Null = sem bruto ou nada sobrou.
     /// </summary>
-    public static JobStockShape? Leftover(CamJob job, CamStockTimeline? timeline, IReadOnlyList<ModelTurn> turns)
+    public static JobStockShape? Leftover(CamJob job, CamStockTimeline? timeline, IReadOnlyList<ModelTurn> turns) =>
+        LeftoverBox(job, timeline) is { } box ? Leftover(job, box, turns) : null;
+
+    /// <summary>As medidas do que sobrou, nas coordenadas desta fixação; null = não foi calculado.</summary>
+    internal static (Point3 Low, Point3 High)? LeftoverBox(CamJob job, CamStockTimeline? timeline)
     {
         ArgumentNullException.ThrowIfNull(job);
-        ArgumentNullException.ThrowIfNull(turns);
         if (CamJobStock.Check(job).Solid is not { } stock || job.PartStep is not { Summary: { Valid: true } part })
         {
             return null;
@@ -392,6 +413,22 @@ public static class CamFixtures
             }
         }
 
+        return (new Point3(low[0], low[1], low[2]), new Point3(high[0], high[1], high[2]));
+
+        // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
+        static double Snap(double v, double near, double stock, double part, bool high)
+        {
+            double[] close = [.. new[] { stock, part }.Where(x => Math.Abs(x - v) <= near)];
+            double at = close.Length == 0 ? v : high ? close.Max() : close.Min();
+            return high ? Math.Min(at, stock) : Math.Max(at, stock);
+        }
+    }
+
+    internal static JobStockShape Leftover(CamJob job, (Point3 Low, Point3 High) box, IReadOnlyList<ModelTurn> turns)
+    {
+        ArgumentNullException.ThrowIfNull(turns);
+        StepStockSummary part = job.PartStep!.Summary;
+        double[] low = [box.Low.X, box.Low.Y, box.Low.Z], high = [box.High.X, box.High.Y, box.High.Z];
         // quanto sobra além da peça em cada direção; nunca menos que zero (cortar a peça já é aviso grave da própria fixação)
         double[] pl = [part.MinX, part.MinY, part.MaxZ - part.SizeZ], ph = [part.MaxX, part.MaxY, part.MaxZ];
         double Extra(Point3 direction)
@@ -417,14 +454,6 @@ public static class CamFixtures
             XMinus = Extra(new Point3(-1, 0, 0)), XPlus = Extra(new Point3(1, 0, 0)), YMinus = Extra(new Point3(0, -1, 0)), YPlus = Extra(Jaw),
             ZBottom = Extra(Down), ZTop = Extra(Up),
         };
-
-        // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
-        static double Snap(double v, double near, double stock, double part, bool high)
-        {
-            double[] close = [.. new[] { stock, part }.Where(x => Math.Abs(x - v) <= near)];
-            double at = close.Length == 0 ? v : high ? close.Max() : close.Min();
-            return high ? Math.Min(at, stock) : Math.Max(at, stock);
-        }
     }
 
     // ---------------------------------------------------------------- travas e avisos

@@ -687,6 +687,7 @@ public partial class JobView : UserControl
         _programTypedError = null;
         _job.Coolant = j.Coolant;
         _job.SetStock(j.Stock, j.StockShape);
+        _job.Carried = j.Carried;
         // STEP do bruto: só confere se o arquivo ainda está no lugar (nunca lê ao abrir)
         _stepMesh = null;
         CamJobStock.VerifyStepFile(_job, File.Exists);

@@ -10,4 +10,6 @@ O texto e os números nas imagens são exemplo e **estão desatualizados** em al
 
 `ZEROS.png` e `ZEROSb.png` são o guia de "um G5x por lado" no 4º eixo (CAM-ZEROS-01). O Igor aprovou em 29/12/2026. Vale sobre a imagem: quando o centro do giro muda, o G55 pode mudar também em Y, não só em Z (centro de Z-25 para Z-25,2: Y0 Z15 vira Y0,2 Z14,8). M00 e duas morsas são das próximas etapas.
 
+`CODE-M00.png` e `CODE-M00b.png` são o guia da troca de fixação no Code (CAM-FIXACOES-02): parada no M00, peça virada, faixa da fixação, barra do tempo e a linha que o CAM grava. O Igor aprovou em 29/12/2026. Vale sobre a imagem: a etiqueta M00 fica em cima da barra do tempo, entre os dois trechos, e não embaixo.
+
 `FIXACOES.png` e `FIXACOESb.png` são o guia de "uma morsa, várias fixações" (CAM-FIXACOES-01). O Igor aprovou em 29/12/2026. Vale sobre a imagem: nesta etapa a sobra entra só pelas medidas, como bloco.

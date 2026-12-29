@@ -56,6 +56,9 @@ public sealed record MachineSettings
     /// </summary>
     public IReadOnlyDictionary<int, WorkOffsetShift> SideOffsets { get; init; } = new Dictionary<int, WorkOffsetShift>();
 
+    /// <summary>CODE-FIXACOES-01: o que está escrito nos M00 do programa (linha → texto e troca de fixação, <see cref="Trajectory.FixtureHeader"/>).</summary>
+    public IReadOnlyDictionary<int, Trajectory.FixtureNote> FixtureNotes { get; init; } = new Dictionary<int, Trajectory.FixtureNote>();
+
     /// <summary>Números sem ponto decimal no Fanuc (eixos, centros, R, Q).</summary>
     public FanucIntegerMode FanucIntegers { get; init; } = FanucIntegerMode.Millimeters;
 

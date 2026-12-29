@@ -50,7 +50,8 @@
 - Chanfro com ponta plana sai menor que o digitado.
 - Canal e sangramento não compensam o raio de canto do bedame.
 - O perfil do torno pelo 3D avisa o trecho que não é de revolução (rasgo, furo transversal) e o deixa de fora.
-- Não existem ainda: 2ª fixação, macho e mandrilhar próprios, ranhura, rosca fresada. Lista em `docs/transicao/CAM-operacoes-faltam.md`.
+- Várias fixações: o Code gira a peça no M00 quando abre o programa inteiro (o CAM grava a linha `FIXACAO 2: GIRO X-90, ...` depois do M00); "Enviar ao Code" manda só a fixação aberta.
+- Não existem ainda: macho e mandrilhar próprios, ranhura, rosca fresada. Lista em `docs/transicao/CAM-operacoes-faltam.md`.
 
 ## Falta conferir
 - Roteiros no `.exe`: `docs/testes/F1-roteiro.md` e `docs/testes/T1-roteiro.md` (partes H, J e K nunca vistas no Windows).

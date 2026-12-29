@@ -109,8 +109,8 @@ public class CamFixacoesTests
         string text = CamFixtureChain.Compute(Four(count: 2), Machine(), Bank, Raw).Whole.Program;
         List<string> lines = [.. text.Split('\n').Select(l => l.Trim())];
         int stop = lines.FindIndex(l => l.StartsWith("M00", StringComparison.Ordinal));
-        Assert.Equal(["M5", "G91 G28 Z0", "G90", "G0 G53 Y0.", "M00 (FIXACAO 2 - FACE 1 NO MORDENTE FIXO)", "G55"], lines.GetRange(stop - 4, 6));
-        List<string> after = lines.GetRange(stop + 2, lines.Count - stop - 2);
+        Assert.Equal(["M5", "G91 G28 Z0", "G90", "G0 G53 Y0.", "M00 (FIXACAO 2 - FACE 1 NO MORDENTE FIXO)", "(FIXACAO 2: GIRO X-90, G55 EM X0 Y-15. Z-25. DO G54)", "G55"], lines.GetRange(stop - 4, 7));
+        List<string> after = lines.GetRange(stop + 3, lines.Count - stop - 3);
         Assert.StartsWith("T1 M6", after[1]); // depois do nome da operação
         Assert.Contains(after, l => l.StartsWith("S2000 M3", StringComparison.Ordinal));
         Assert.Contains(after, l => l.Contains("G43", StringComparison.Ordinal));
@@ -126,7 +126,8 @@ public class CamFixacoesTests
         List<string> lines = [.. text.Split('\n').Select(l => l.Trim())];
         int stop = lines.FindIndex(l => l.StartsWith("M0 ;", StringComparison.Ordinal));
         Assert.Equal("M0 ; FIXACAO 2 - FACE 1 NO MORDENTE FIXO", lines[stop]);
-        Assert.Equal("G55", lines[stop + 1]);
+        Assert.Equal("; FIXACAO 2: GIRO X-90, G55 EM X0 Y-15 Z-25 DO G54", lines[stop + 1]);
+        Assert.Equal("G55", lines[stop + 2]);
         Assert.StartsWith("G0 G53 X-100", lines[stop - 1]);
         Assert.Contains("G0 G53 Z0 D0", lines.GetRange(stop - 4, 4));
     }

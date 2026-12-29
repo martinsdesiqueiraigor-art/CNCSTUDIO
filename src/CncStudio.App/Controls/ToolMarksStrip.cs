@@ -45,10 +45,85 @@ public sealed class ToolMarksStrip : Control
         _marks = marks;
         _positionOf = positionOf;
         _end = endPosition;
-        Height = endPosition is null ? 14 : 22;
+        Height = (endPosition is null ? 14 : 22) + (_fixtures.Count > 0 ? FixtureRow : 0);
         _hover = -1;
         ToolTip.SetTip(this, null);
         InvalidateVisual();
+    }
+
+    /// <summary>CODE-FIXACOES-01: um trecho entre dois M00, de 0 a 1 na barra.</summary>
+    public sealed record FixtureSpan(double From, double To, string Text, bool Doubt);
+
+    private const double FixtureRow = 16;
+    private IReadOnlyList<FixtureSpan> _fixtures = [];
+    private int _currentFixture = -1;
+
+    /// <summary>Linha a mais, em cima das ferramentas, com as fixações do programa e o M00 entre elas (vazio = sem ela).</summary>
+    public void SetFixtures(IReadOnlyList<FixtureSpan> fixtures)
+    {
+        if (fixtures.Count > 0 != _fixtures.Count > 0)
+        {
+            Height += fixtures.Count > 0 ? FixtureRow : -FixtureRow;
+        }
+
+        _fixtures = fixtures;
+        _currentFixture = -1;
+        InvalidateVisual();
+    }
+
+    /// <summary>A fixação em que a simulação está (índice).</summary>
+    public int CurrentFixture
+    {
+        get => _currentFixture;
+        set
+        {
+            if (value != _currentFixture)
+            {
+                _currentFixture = value;
+                InvalidateVisual();
+            }
+        }
+    }
+
+    private static readonly IBrush FixtureBack = new SolidColorBrush(Color.FromRgb(0x21, 0x26, 0x2d)), FixtureText = new SolidColorBrush(Color.FromRgb(0x8b, 0x98, 0xa5));
+    private static readonly IBrush CurrentBack = new SolidColorBrush(Color.FromRgb(0x2d, 0x1a, 0x0a)), CurrentText = new SolidColorBrush(Color.FromRgb(0xf5, 0xb2, 0x6b));
+    private static readonly IBrush DoubtText = new SolidColorBrush(Color.FromRgb(0xff, 0x7b, 0x72)), StopBrush = new SolidColorBrush(Color.FromRgb(0xe3, 0xb3, 0x41));
+    private static readonly IPen CurrentPen = new Pen(new SolidColorBrush(Color.FromRgb(0xf0, 0x8a, 0x24)), 1);
+
+    private static FormattedText Label(string text, IBrush brush, FontWeight weight = FontWeight.Normal) =>
+        new(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, weight), 10, brush);
+
+    private void DrawFixtures(DrawingContext context)
+    {
+        FormattedText stop = Label("M00", Brushes.Black, FontWeight.Bold);
+        double half = (stop.Width / 2) + 4;
+        for (int i = 0; i < _fixtures.Count; i++)
+        {
+            FixtureSpan f = _fixtures[i];
+            double x0 = XAt(f.From) + (i > 0 ? half + 2 : 0), x1 = XAt(f.To) - (i + 1 < _fixtures.Count ? half + 2 : 0);
+            if (x1 - x0 >= 4)
+            {
+                var box = new Rect(x0, 0.5, x1 - x0, FixtureRow - 3);
+                bool current = i == _currentFixture;
+                context.DrawRectangle(current ? CurrentBack : FixtureBack, current ? CurrentPen : null, box, 3, 3);
+                FormattedText label = Label(f.Text, f.Doubt ? DoubtText : current ? CurrentText : FixtureText);
+                label.MaxTextWidth = Math.Max(1, box.Width - 6);
+                label.MaxLineCount = 1;
+                label.Trimming = TextTrimming.CharacterEllipsis;
+                if (box.Width >= 24)
+                {
+                    context.DrawText(label, new Point(box.X + Math.Max(3, (box.Width - label.Width) / 2), 0.5));
+                }
+            }
+
+            if (i > 0)
+            {
+                double x = XAt(f.From);
+                context.FillRectangle(StopBrush, new Rect(x - 1, 0, 2, Bounds.Height));
+                context.DrawRectangle(StopBrush, null, new Rect(x - half, 0, half * 2, FixtureRow - 2), 3, 3);
+                context.DrawText(stop, new Point(x - (stop.Width / 2), 0.5));
+            }
+        }
     }
 
     private double XOf(ToolChange mark) => XAt(_positionOf(mark));
@@ -82,6 +157,8 @@ public sealed class ToolMarksStrip : Control
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        double row = _fixtures.Count > 0 ? FixtureRow : 0;
+        DrawFixtures(context);
         if (_end is { } end)
         {
             // Trecho de cada ferramenta: da sua troca até a próxima (o último vai até o fim do programa)
@@ -100,7 +177,7 @@ public sealed class ToolMarksStrip : Control
                     FlowDirection.LeftToRight, Typeface.Default, 10, segment);
                 if (x1 - x0 >= label.Width + 10)
                 {
-                    context.DrawText(label, new Point(x0 + 6, 1));
+                    context.DrawText(label, new Point(x0 + 6, row + 1));
                 }
             }
         }
@@ -110,7 +187,7 @@ public sealed class ToolMarksStrip : Control
             ToolChange mark = _marks[i];
             IBrush brush = BrushOf(mark.Tool);
             double x = XOf(mark);
-            double top = i == _hover ? 1 : 3;
+            double top = row + (i == _hover ? 1 : 3);
 
             // Triângulo apontando para baixo (para o ponto da barra) com a haste fina
             var triangle = new StreamGeometry();

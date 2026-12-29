@@ -54,6 +54,9 @@ public sealed record SceneSnapshot(IReadOnlyList<SceneObjectState> Objects, IRea
     /// <summary>Gira a peça (material, fixações e percurso) para a posição atual da mesa; a ferramenta não gira. Identidade sem eixo rotativo.</summary>
     public float[] PartMatrix { get; init; } = SimulationScene.IdentityMatrix;
 
+    /// <summary>CODE-FIXACOES-01: posição da peça na fixação mostrada (null = a da primeira).</summary>
+    public PartPose? Pose { get; init; }
+
     /// <summary>Papéis que giram junto com a mesa.</summary>
     public static bool RotatesWithTable(SceneRole role) => role is SceneRole.Material or SceneRole.Section or SceneRole.Fixture or SceneRole.FixtureJaw or SceneRole.Part
         or SceneRole.FeedPath or SceneRole.RapidPath or SceneRole.RapidInMaterial or SceneRole.CurrentPath or SceneRole.EntryPath or SceneRole.PaintedFace or SceneRole.RemovedVolume;
@@ -394,9 +397,18 @@ public sealed class SimulationScene
 
     public static readonly float[] IdentityMatrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
+    private ProgramFixture? _fixture;
+    private IReadOnlyCollection<int> _hits = [];
+
     private void SetPartRotation(int moveIndex, Point3 tip)
     {
-        float[] next = IdentityMatrix;
+        if (_path.FixtureAt(moveIndex) is { } fixture && fixture != _fixture)
+        {
+            _fixture = fixture; // o percurso desenhado é só o da fixação em que a simulação está
+            SetRapidCollisions(_hits);
+        }
+
+        float[] next = _fixture?.Pose is { } pose ? [.. pose.ToMachineMatrix().Select(v => (float)v)] : IdentityMatrix;
         if (PartFrame is { } frame)
         {
             // Movimento com giro e deslocamento juntos: o ângulo acompanha a ponta ao longo do trecho
@@ -411,7 +423,8 @@ public sealed class SimulationScene
 
             if (now.IsRotated)
             {
-                next = [.. frame.ToMachineMatrix(_path.Modals[m.ModalId].TurnOffset, now).Select(v => (float)v)];
+                double[] turned = frame.ToMachineMatrix(_path.Modals[m.ModalId].TurnOffset, now);
+                next = [.. (_fixture?.Pose is { } at ? RotaryPartFrame.Multiply(turned, at.ToMachineMatrix()) : turned).Select(v => (float)v)];
             }
         }
 
@@ -423,7 +436,9 @@ public sealed class SimulationScene
     /// As malhas não mudam depois de prontas, então vão por referência.
     /// </summary>
     public SceneSnapshot Snapshot() => new(
-        [.. _objects.Select(o => new SceneObjectState(o.Id, o.Role, o.Mesh, o.Version, o.Offset, o.Visible))],
+        [.. _objects.Select(o => new SceneObjectState(o.Id, o.Role, o.Mesh, o.Version, o.Offset,
+            // a morsa do Setup é a da primeira fixação: nas outras ela não gira com a peça, some
+            o.Visible && !(_fixture?.Pose is not null && o.Role is SceneRole.Fixture or SceneRole.FixtureJaw)))],
         [.. _lines.Select(l => new SceneLinesState(l.Role, l.PositionArray, _palette.Of(l.Role)) { Moves = l.MoveArray })],
         Bounds,
         _palette)
@@ -431,13 +446,15 @@ public sealed class SimulationScene
         IsLathe = IsLathe,
         ExecutedMoves = _currentMove,
         PartMatrix = PartMatrix,
+        Pose = _fixture?.Pose,
         MaterialOpacity = TransparentMaterial ? TransparentOpacity : 1f,
     };
 
     /// <summary>Refaz as linhas da trajetória com os G00 que encostaram no material destacados.</summary>
     public void SetRapidCollisions(IReadOnlyCollection<int> rapidMoves)
     {
-        (SceneLines feed, SceneLines rapid, SceneLines hit) = SceneLines.FromToolPath(_path, rapidMoves, partFrame: PartFrame);
+        (SceneLines feed, SceneLines rapid, SceneLines hit) = SceneLines.FromToolPath(_path, rapidMoves, partFrame: PartFrame, only: _fixture);
+        _hits = rapidMoves;
         if (_turning is not null)
         {
             // Torno: X do programa é o raio no plano da peça (Y = 0), girado para a cena
@@ -484,6 +501,11 @@ public sealed class SimulationScene
                 {
                     points[k] = frame.ToPart(points[k], offset, k == 0 ? startAngles : endAngles);
                 }
+            }
+
+            if (_path.PoseAt(move) is { } pose)
+            {
+                points = [.. points.Select(pose.ToFirst)];
             }
 
             for (int k = 0; k + 1 < points.Count; k++)

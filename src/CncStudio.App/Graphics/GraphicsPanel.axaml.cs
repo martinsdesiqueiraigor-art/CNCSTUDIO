@@ -275,7 +275,9 @@ public partial class GraphicsPanel : UserControl
         {
             try
             {
-                json = CncStudio.Web.StockDimensions.For(setup, path.Machine, ProgramText, path.CuttingBounds, SimulationFactory.UsesVoxels(path, setup));
+                // peça virada só no M00: na primeira fixação o bruto está na posição dele e as cotas valem
+                bool turning = SimulationFactory.UsesVoxels(path, setup) && (!path.HasPoses || SimulationFactory.TurnsPart(path));
+                json = CncStudio.Web.StockDimensions.For(setup, path.Machine, ProgramText, path.CuttingBounds, turning);
             }
             catch (Exception)
             {
@@ -287,10 +289,52 @@ public partial class GraphicsPanel : UserControl
         UpdateDimensions();
     }
 
+    private ProgramFixture? _shownFixture;
+
+    /// <summary>
+    /// CODE-FIXACOES-01: troca a faixa, o 2D, as cotas e a câmera para a fixação mostrada. As cotas são do bruto da primeira: nas outras a
+    /// medida que sobrou não está no programa, então somem.
+    /// </summary>
+    private void ShowFixture(ProgramFixture? fixture, ProgramFixture? stop)
+    {
+        StopNote.IsVisible = stop is not null;
+        if (stop is not null)
+        {
+            StopNoteText.Text = $"M00 · linha {stop.StopLine}   {FixtureTexts.Stop(stop)}";
+            StopNote.BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(stop.Doubt is null ? "#E3B341" : "#FF7B72"));
+            StopNote.Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(stop.Doubt is null ? "#F22A2412" : "#F52D1517"));
+        }
+
+        int count = _path?.Fixtures.Count ?? 0;
+        FixtureBar.IsVisible = count > 1 && fixture is not null;
+        if (fixture == _shownFixture)
+        {
+            return;
+        }
+
+        if (fixture?.Pose != _shownFixture?.Pose && _glFitted && !_stockBounds.IsEmpty)
+        {
+            Point3 At(ProgramFixture? f) => (f?.Pose?.FromFirst(_stockBounds) ?? _stockBounds) is var b ? Point3.Lerp(b.Min, b.Max, 0.5) : default;
+            Gl.Camera = Gl.Camera with { Target = Gl.Camera.Target + (At(fixture) - At(_shownFixture)) }; // a peça continua no meio da vista
+        }
+
+        _shownFixture = fixture;
+        if (fixture is not null && count > 1)
+        {
+            FixtureText.Text = FixtureTexts.Bar(fixture, count);
+            ToolTip.SetTip(FixtureBar, FixtureText.Text);
+            FixtureBar.BorderBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(fixture.Doubt is null ? "#F08A24" : "#FF7B72"));
+        }
+
+        ToolMarks.CurrentFixture = fixture is null ? -1 : fixture.Number - 1;
+        View.SetFixture(count > 1 ? fixture : null);
+        UpdateDimensions();
+    }
+
     private void UpdateDimensions()
     {
-        DimensionsToggle.IsVisible = _show3D && Dimensions.HasDimensions;
-        Dimensions.IsVisible = _show3D && Dimensions.HasDimensions && DimensionsToggle.IsChecked == true;
+        DimensionsToggle.IsVisible = _show3D && Dimensions.HasDimensions && _shownFixture?.Pose is null;
+        Dimensions.IsVisible = _show3D && Dimensions.HasDimensions && _shownFixture?.Pose is null && DimensionsToggle.IsChecked == true;
     }
 
     /// <summary>Setup do programa (fixações e ferramentas desenhadas no 3D). Vale na próxima trajetória.</summary>
@@ -325,6 +369,9 @@ public partial class GraphicsPanel : UserControl
         YLabel.IsVisible = !lathe;
         YBox.IsVisible = !lathe;
         double total = Math.Max(1e-9, TotalTime);
+        ToolMarks.SetFixtures(path.Fixtures.Count < 2 ? [] : [.. path.Fixtures.Select(f =>
+            new CncStudio.App.Controls.ToolMarksStrip.FixtureSpan(TimeAtMove(f.FirstMove) / total, TimeAtMove(f.EndMove) / total, FixtureTexts.Span(f), f.Doubt is not null))]);
+        ShowFixture(path.Fixtures.FirstOrDefault(), null);
         ToolMarks.SetMarks(path.ToolChanges, change => TimeAtMove(change.MoveIndex) / total, TimeAtMove(path.Moves.Count) / total);
         if (machineChanged)
         {
@@ -646,7 +693,17 @@ public partial class GraphicsPanel : UserControl
             return;
         }
 
+        double before = _playTime;
         _playTime += seconds * SpeedFactor;
+        // CODE-FIXACOES-01: o play para no M00, como a máquina; o próximo play continua dali
+        if (_path.Fixtures.Skip(1).FirstOrDefault(f => TimeAtMove(f.FirstMove) is var at && before < at && _playTime >= at) is { } stop)
+        {
+            _playTime = TimeAtMove(stop.FirstMove);
+            Enqueue(s => s.RunToMove(stop.FirstMove));
+            Pause();
+            return;
+        }
+
         if (_playTime >= _timing.Total)
         {
             _reportEnd = true;
@@ -756,7 +813,7 @@ public partial class GraphicsPanel : UserControl
                 GraphicsFrame frame = Capture(simulation, path, view, flat, generation, solid, section, map, turning, stockBounds);
                 if (scene is not null)
                 {
-                    frame = frame with { Scene = SceneOf(scene, simulation, section, palette, transparent, highDetail) };
+                    frame = frame with { Scene = SceneOf(scene, simulation, ShownMove(path, simulation), section, palette, transparent, highDetail) };
                 }
 
                 Dispatcher.UIThread.Post(() => ShowFrame(frame));
@@ -1022,8 +1079,12 @@ public partial class GraphicsPanel : UserControl
     }
 
 
+    /// <summary>O movimento que a tela mostra: parado no M00, ainda o último da fixação de antes (a peça não foi virada).</summary>
+    private static int ShownMove(ToolPath path, IMaterialSimulation s) =>
+        path.StopAt(s.CurrentMoveIndex, s.ToolPosition) is null ? s.CurrentMoveIndex : s.CurrentMoveIndex - 1;
+
     /// <summary>Atualiza a cena 3D com a simulação (na fila de segundo plano, dona da cena) e tira a foto.</summary>
-    private SceneSnapshot SceneOf(SimulationScene scene, IMaterialSimulation simulation, bool section, ScenePalette palette, bool transparent, bool highDetail = false)
+    private SceneSnapshot SceneOf(SimulationScene scene, IMaterialSimulation simulation, int move, bool section, ScenePalette palette, bool transparent, bool highDetail = false)
     {
         scene.QuarterSection = section;
         // DESK-3D-01 S4: HD como no web; sem HD, o desenho de sempre do desktop (tolerância 0 = perfil inteiro)
@@ -1032,8 +1093,8 @@ public partial class GraphicsPanel : UserControl
         scene.TransparentMaterial = transparent;
         scene.Palette = palette;
         scene.Refresh();
-        scene.SetTool(simulation.CurrentTool, simulation.ToolPosition, simulation.CurrentMoveIndex);
-        scene.SetCurrentMove(simulation.CurrentMoveIndex);
+        scene.SetTool(simulation.CurrentTool, simulation.ToolPosition, move);
+        scene.SetCurrentMove(move);
         if (simulation.RapidCollisions.Count != _sceneCollisions)
         {
             _sceneCollisions = simulation.RapidCollisions.Count;
@@ -1076,20 +1137,24 @@ public partial class GraphicsPanel : UserControl
         }
 
         IReadOnlyList<int> collisions = simulation.RapidCollisions;
+        ProgramFixture? stop = path.StopAt(simulation.CurrentMoveIndex, simulation.ToolPosition);
+        ProgramFixture? fixture = path.FixtureAt(ShownMove(path, simulation));
         return new GraphicsFrame
         {
             Generation = generation,
             View = view,
             Image = image,
             Profile = profile,
-            StockBounds = stockBounds,
+            StockBounds = fixture?.Pose?.FromFirst(stockBounds) ?? stockBounds,
+            Fixture = fixture,
+            Stop = stop,
             ToolPosition = simulation.ToolPosition,
             ToolDiameter = simulation.CurrentToolDiameter,
             Tool = simulation.CurrentTool,
             MoveIndex = simulation.CurrentMoveIndex,
             MoveCount = path.Moves.Count,
             CurrentMove = simulation.CurrentMove,
-            LineNumber = simulation.CurrentLineNumber,
+            LineNumber = stop?.StopLine ?? simulation.CurrentLineNumber,
             IsFinished = simulation.IsFinished,
             Travelled = simulation.Travelled,
             Message = path.MessageAt(simulation.CurrentMoveIndex),
@@ -1108,6 +1173,7 @@ public partial class GraphicsPanel : UserControl
         }
 
         _lastFrame = frame;
+        ShowFixture(frame.Fixture, frame.Stop);
         View.ShowFrame(frame, _fitOnNextFrame);
         if (frame.Scene is { } scene)
         {
@@ -1238,7 +1304,7 @@ public partial class GraphicsPanel : UserControl
         _updatingSlider = false;
         TimeText.Text = Clock(now) + " / " + Clock(TotalTime);
 
-        string state = frame.IsFinished ? "Peça pronta (⏮ volta ao bruto)" : $"Movimento {frame.MoveIndex + 1} de {frame.MoveCount}";
+        string state = frame.IsFinished ? "Peça pronta (⏮ volta ao bruto)" : frame.Stop is not null ? $"Parado no M00 · {frame.MoveIndex} de {frame.MoveCount} movimentos feitos" : $"Movimento {frame.MoveIndex + 1} de {frame.MoveCount}";
         if (frame.CollisionCount > 0)
         {
             state = $"⚠ G00 dentro do material: linha(s) {string.Join(", ", frame.CollisionLines)}" +

@@ -132,6 +132,7 @@ public sealed class GraphicsView : ZoomPanControl
     {
         _path = path;
         _figures = figures;
+        _fixture = null;
         _limit = null;
         _currentPass = null;
         _frame = null;
@@ -139,6 +140,23 @@ public sealed class GraphicsView : ZoomPanControl
         RebuildAll();
         InvalidateVisual();
     }
+
+    private ProgramFixture? _fixture;
+
+    /// <summary>CODE-FIXACOES-01: só o percurso desta fixação (null = todos).</summary>
+    public void SetFixture(ProgramFixture? fixture)
+    {
+        if (_fixture == fixture)
+        {
+            return;
+        }
+
+        _fixture = fixture;
+        RebuildAll();
+        InvalidateVisual();
+    }
+
+    private bool InFixture(PathPolyline figure) => _fixture is not { } f || (figure.FirstMove >= f.FirstMove && figure.FirstMove < f.EndMove);
 
     /// <summary>Quantos movimentos já foram executados (null = tudo colorido) e o passe atual.</summary>
     public void SetProgress(int? limit, (int Start, int End)? currentPass)
@@ -240,6 +258,10 @@ public sealed class GraphicsView : ZoomPanControl
             else if (_view == GraphicsViewKind.LatheZX && f.Profile is { } profile)
             {
                 DrawProfile(context, profile);
+            }
+            else if (_fixture is not null && !f.StockBounds.IsEmpty)
+            {
+                DrawStockOutline(context, f.StockBounds); // material em cubinhos: no 2D, só o contorno
             }
         }
         else if (_frame is { } stockFrame && !stockFrame.StockBounds.IsEmpty)
@@ -627,11 +649,23 @@ public sealed class GraphicsView : ZoomPanControl
         for (int i = 0; i < 4; i++)
         {
             var motion = (MotionMode)i;
-            _fullGeometry[i] = _figures.Count == 0 ? null : BuildGeometry(_figures.Where(f => f.Motion == motion).Select(f => (f, f.Points.Length)));
+            _fullGeometry[i] = _figures.Count == 0 ? null : BuildGeometry(_figures.Where(f => f.Motion == motion && InFixture(f)).Select(f => (f, f.Points.Length)));
         }
 
         // Enquadra a região de corte (rápidos de troca de ferramenta, ex.: X100 Z100, ficam de fora)
         Bounds3? area = _path is null || _figures.Count == 0 ? null : _path.CuttingBounds.IsEmpty ? _path.Bounds : _path.CuttingBounds;
+        if (_fixture is not null)
+        {
+            // cada fixação tem o seu zero: a caixa é a dos cortes dela
+            Bounds3 own = Bounds3.Empty;
+            foreach (Point3 p in _figures.Where(f => !f.IsRapid && InFixture(f)).SelectMany(f => f.Points))
+            {
+                own = own.Include(p);
+            }
+
+            area = own.IsEmpty ? null : own;
+        }
+
         _pathBounds = area is { } a ? _view.ProjectBounds(_view.IsLathe() ? LatheAware(a) : a) : null;
         RebuildProgress();
         RebuildHighlight();
@@ -652,6 +686,11 @@ public sealed class GraphicsView : ZoomPanControl
             if (figure.FirstMove >= limit)
             {
                 break;
+            }
+
+            if (!InFixture(figure))
+            {
+                continue;
             }
 
             int count = figure.PointCountThrough(Math.Min(limit - 1, figure.LastMove));

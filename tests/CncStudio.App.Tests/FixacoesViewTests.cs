@@ -158,4 +158,52 @@ public class FixacoesViewTests
         Assert.Equal(saved, CamJobJson.ToJson(back));
         w.Close();
     });
+
+    /// <summary>CAM-FIXACOES-02: o bolsão da face 1 aparece de lado na fixação 2, antes de ter zero ou operação e depois de cada uma.</summary>
+    [Fact]
+    public Task Bolsao_da_primeira_aparece_na_segunda() => RealWindow.Run(async () =>
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("fixacoes").FullName, "bloco.stl");
+        File.WriteAllText(path, Stl());
+        TriangleMesh raw = StlReader.Read(File.ReadAllBytes(path)).Mesh!;
+        var first = new CamJob
+        {
+            Name = "BLOCO", ProgramNumber = 1, WorkOffset = 54, AsksCenter = true, PartHeight = 50, Zero = new JobZero(ZeroPoint.Center, ZeroLevel.Top), Fixture = new JobFixture("morsa", ""),
+            PartStep = CamJobPart.Import(path, raw, [], true),
+            StockShape = new JobStockShape(StockShapeKind.Margins) { XMinus = 2.5, XPlus = 2.5, YMinus = 2.5, YPlus = 2.5, ZTop = 2.5, ZBottom = 2.5 },
+        };
+        Face(first);
+        first.Contours.Add(Contour.Rectangle(20, 5, 40, 20));
+        first.Operations.Add(new CamOperationSpec(JobOpKind.Pocket, new CamTool(2, 6, 5000, 800, 200) { F = 2 }, new CamLevels(30, 5, 0, -10, 2.5)) { ContourIndex = 1, PocketParams = new PocketParams(50, 0, 1) });
+        RealWindow w = await B2<Task<RealWindow>>("Open", first, new MachineProfile { Name = "CENTRO", ParkY = 0 });
+        CamJob job = w.Get<CamJob>("_job");
+        await RealWindow.Until(() => w.Peek("_partFeatures") is not null, "faces da peça");
+        await Calm(w);
+
+        w.Call("AddFixture");
+        await Calm(w);
+        CamFixtures.SetTurns(job, [ModelTurn.XPlus90]); // a face 1 fica virada para quem olha
+        w.Call("Refresh", null, true, true, null);
+        await Calm(w);
+        Assert.NotNull(job.Carried);
+        Assert.Contains("com os bolsões e furos feitos antes", Card(w), StringComparison.Ordinal);
+        await RealWindow.Until(() => w.Peek("_carriedMesh") is not null, "sobra no 3D");
+        Photo(w, "g1-sobra-de-lado");
+
+        CamFixtures.Confirm(job);
+        job.WorkOffset = 55;
+        job.Zero = new JobZero(ZeroPoint.Center, ZeroLevel.Top);
+        Face(job);
+        w.Call("Refresh", null, true, true, null);
+        await Calm(w);
+        await RealWindow.Until(() => w.Peek("_stockTimeline") is CamStockTimeline { Solid: not null }, "bruto por operação");
+        w.Call("Refresh", 0, false, true, null);
+        await Calm(w);
+        Photo(w, "g2-depois-de-facear");
+
+        w.Call("OpenFixture", 0, null);
+        await Calm(w);
+        Assert.Null(job.Carried);
+        w.Close();
+    });
 }

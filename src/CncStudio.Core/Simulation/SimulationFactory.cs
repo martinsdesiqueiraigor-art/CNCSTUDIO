@@ -87,8 +87,11 @@ public static class SimulationFactory
     public static Func<Move, bool> RotatedMoveSkipper(ToolPath path) =>
         move => move.ModalId >= 0 && move.ModalId < path.Modals.Count && path.Modals[move.ModalId].Rotary.IsRotated;
 
-    /// <summary>Fresa com eixo rotativo e o programa gira a peça (A/B ≠ 0 em algum ponto): o material é em voxels.</summary>
-    public static bool NeedsVoxels(ToolPath path) =>
+    /// <summary>O programa gira a peça (A/B ≠ 0 em algum ponto) ou ela muda de posição num M00: o material é em voxels.</summary>
+    public static bool NeedsVoxels(ToolPath path) => path.HasPoses || TurnsPart(path);
+
+    /// <summary>O eixo rotativo gira a peça em algum ponto do programa?</summary>
+    public static bool TurnsPart(ToolPath path) =>
         path.Machine == MachineKind.Mill && path.PartFrame is not null && path.Modals.Any(m => m.Rotary.IsRotated);
 
     /// <summary>Material em voxels: programa que gira a peça, ou bruto cilíndrico deitado do setup (a grade de alturas só vê de cima).</summary>
