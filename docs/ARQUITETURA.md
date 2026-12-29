@@ -58,7 +58,7 @@ flowchart TB
 | Reconhecimento da peça | CAM e Assist leem furos e bolsões cada um do seu jeito; só a regra do lado do furo é comum | Um reconhecimento só | Achados C7 e C8 |
 | Superfície do CAD | Triângulos, mais finos no acabamento 3D de STEP (PR 396) | Faces exatas junto dos triângulos | A ponte em C++ passou no teste (PR 395), mas nada no produto a usa |
 | Banco no Core | O bloqueio de ferramenta fora do banco está só na tela | O Core também recusa | Achado A16 |
-| Configuração do usuário | Um arquivo só, regravado sem cópia | Gravação segura e aviso se o arquivo estragar | Achado D2 |
+| Configuração do usuário | Um arquivo só, gravado por troca (`GuardedTextFile`), com cópia da última abertura boa e aviso se estragar (PR 399) | Continua assim | Nada |
 | Pós-processador | Fanuc e Siemens no código | Continua assim | Só separar em arquivo quando houver uma terceira máquina real |
 
 Os códigos (A16, C7...) estão na [lista de defeitos](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md).

@@ -1,6 +1,6 @@
 # Plano mestre do Casillas
 
-**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 397. Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
+**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 397 e o lote A (PR 399). Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
 
 ## Objetivo
 Casillas para Windows pronto para distribuir: **Code**, **CAM** e **Assist** num programa só, com o que ele mostra conferido por simulação e provado em peça real.
@@ -10,11 +10,11 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
-| **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | Acusar a colisão ao abrir direto pelo arquivo (N2). G41/G42 (B5, B6). DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo. Na fresa, aviso grave trava o Gerar | DXF espelhado (A8). Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
-| **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Material trocado em um caso (N1). Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
+| **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | G41/G42 (B5, B6). DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo. Na fresa, aviso grave trava o Gerar | Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
-- **Defeitos da auditoria (27/12):** 73 achados, 21 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 5 seguem abertos, 1 está em parte e 1 parado. Depois dela apareceram mais 8 (N1 a N8), 2 deles altos.
+- **Defeitos da auditoria (27/12):** 73 achados, 23 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 3 seguem abertos, 1 está em parte e 1 parado. Depois dela apareceram mais 8 (N1 a N8); os 2 altos estão corrigidos.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
 - **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 397 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
@@ -23,7 +23,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 **Ordem aprovada pelo Igor em 29/12/2026. Cada passo ainda pede a ordem dele para começar.**
 
 1. **Corrigir o que dá programa ou conferência errada,** em dois lotes, um PR cada:
-   - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2).
+   - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2). **Pronto no PR 399; falta o teste na tela.**
    - **Lote B:** altura do giro do 4º eixo pela quina da peça (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo menor que a fresa (B6) e, na morsa, trocar a resposta errada do Assist por "não conferido" (C5).
 2. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
 3. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.

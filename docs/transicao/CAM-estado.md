@@ -9,5 +9,5 @@ Este arquivo é só a porta de entrada:
 
 ## Em três linhas
 - `dev` até o PR 397 (28/12); `main` até o PR 389. Conferir os dois no GitHub antes de usar.
-- Os 8 defeitos críticos da auditoria estão corrigidos. Seguem abertos 5 altos dela e 2 achados em 28/12.
+- Os 8 defeitos críticos da auditoria estão corrigidos. Seguem abertos 3 altos dela (B5, B6 e D3).
 - Nada testado em máquina real.

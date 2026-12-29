@@ -11,14 +11,14 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Gravidade | Total | Corrigido | Em parte | Parado | Aberto |
 |---|---|---|---|---|---|
 | Crítica | 8 | 8 | 0 | 0 | 0 |
-| Alta | 16 | 9 | 1 | 1 | 5 |
+| Alta | 16 | 11 | 1 | 1 | 3 |
 | Média | 33 | 4 | 4 | 2 | 23 |
 | Baixa | 16 | 0 | 0 | 0 | 16 |
-| Soma | 73 | 21 | 5 | 3 | 44 |
+| Soma | 73 | 23 | 5 | 3 | 42 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`.
-- Altos ainda abertos: A8, B5, B6, D2 e D3. C5 está parado e A5 está em parte.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399.
+- Altos ainda abertos: B5, B6 e D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
 |---|---|
@@ -36,8 +36,8 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 
 | Id | Situação em 28/12 | Gravidade | Descrição | De onde veio |
 |---|---|---|---|---|
-| N1 | Aberto | Alta | Assist calcula com outro material quando a biblioteca do usuário tem ordem diferente da de fábrica e Bibliotecas não foi aberta antes. Até corrigir: abrir Bibliotecas antes de Preparar | Teste no Windows, 28/12 |
-| N2 | Aberto | Alta | Programa com colisão aberto direto pelo arquivo fica com Erros (0) até mexer no texto. Pelo botão Abrir, acusa | Teste no Windows, 28/12 |
+| N1 | Corrigido (PR 399) | Alta | Assist calcula com outro material quando a biblioteca do usuário tem ordem diferente da de fábrica e Bibliotecas não foi aberta antes. | Teste no Windows, 28/12 |
+| N2 | Corrigido (PR 399) | Alta | Programa com colisão aberto direto pelo arquivo fica com Erros (0) até mexer no texto. Pelo botão Abrir, acusa | Teste no Windows, 28/12 |
 | N3 | Aberto | Média | No 3D do CAM, a trajetória da face girada aparece fora do lugar e a peça não gira. Na simulação do Code a peça gira | Teste no Windows, 28/12 |
 | N4 | Aberto | Média | Bolsão (menos o adaptativo) recusa a fresa de raio igual ou maior que o canto: Ø10 em canto R5 | Rodado de novo em 28/12 |
 | N5 | Aberto | Baixa | Entrada em hélice nos anéis de fora para dentro e no zigue-zague vira rampa em bolsão grande de cantos redondos, com aviso | Rodado de novo em 28/12: 80 × 60, canto R6 |
@@ -114,7 +114,7 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | A5 | Em parte (PR 397) | Alta | **Giro do 4º eixo e 3+2 ignora a quina.** Altura = face + 10; `SafeRadius` nunca é preenchido. Barra 100×100: gira em Z60 com quina a 70,7. Só com Z seguro baixo; há aviso genérico de rodar no ar. | `src/CncStudio.Core/Cam/RotaryIndexing.cs:83,92,150,173`; `src/CncStudio.Core/Cam/CamJob.cs:648-649` | P3.txt, caso P4 | Programa: confirmado rodando. Choque: por conta geométrica, não simulado |
 | A6 | Corrigido (PR 391) | Alta | **Pré-furo não confere Ø nem profundidade.** Furo Ø3 com 1 mm aceito como entrada de fresa Ø10 até Z−10, sem aviso. | `src/CncStudio.Core/Cam/CamJob.cs:825-853` | Program.cs, caso P8 | Confirmado rodando |
 | A7 | Corrigido (PR 388) | Alta | **Desenho válido recusado**: "O deslocamento não cabe neste contorno" em cantos redondos girados 17° (4 e 6 casas) e 30° por fora. Mesma causa do A1. Não gera, então não corta errado. | `src/CncStudio.Core/Cam/Contour.cs:155,174-178` | Program.cs, caso P1b | Confirmado rodando |
-| A8 | Aberto | Alta | **DXF espelhado lido no lugar errado.** O plano da entidade (210/220/230) é ignorado. Círculo com extrusão −Z em X30 é lido em X−30, sem aviso: fura no lugar errado. | `src/CncStudio.Core/Cam/DxfImporter.cs:97-134` | P3.txt, caso P9 | Confirmado rodando |
+| A8 | Corrigido (PR 399) | Alta | **DXF espelhado lido no lugar errado.** O plano da entidade (210/220/230) é ignorado. Círculo com extrusão −Z em X30 é lido em X−30, sem aviso: fura no lugar errado. | `src/CncStudio.Core/Cam/DxfImporter.cs:97-134` | P3.txt, caso P9 | Confirmado rodando |
 | A9 | Corrigido (PR 394) | Média | **Desbaste 3D em linhas mergulha a prumo no material cheio** em cavidade fechada (Z2 → Z−5), com aviso que diz "sobre material já retirado", classificado como lembrete. | `src/CncStudio.Core/Cam3D/SurfaceRoughing.cs:205-207`; `src/CncStudio.Core/Cam/CamWarnings.cs:519` | P3.txt, caso P10 | Confirmado rodando |
 | A10 | Aberto | Média | Texto no cilindro: aviso diz que o zero de Z é o centro menos o raio; o código usa centro mais o raio. Seguir o texto põe o zero no lugar errado. | `src/CncStudio.Core/Cam/RotaryWrap.cs:48,109` | Leitura | Confirmado lendo |
 | A11 | Aberto | Média | Programa com eixo A cuja primeira operação é plana não escreve `A0`. Se a mesa ficou girada, corta a face errada. | `src/CncStudio.Core/Cam/CamPost.cs:457-478` | P3.txt, caso P6 | Confirmado rodando |
@@ -176,7 +176,7 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | Id | Situação em 28/12 | Gravidade | Descrição | Evidência | Como reproduzir | Confiança |
 |---|---|---|---|---|---|---|
 | D1 | Corrigido (PR 397) | Alta | Desktop sem perfil de máquina ativo: corte e rápido com a peça girada (A/B) são **pulados** na simulação. Nada é removido, nenhuma colisão sai, e o aviso afirma que o corte "é simulado em voxels". A web não tem esse caso: lê a linha `4O EIXO` ou supõe o centro, com aviso. Completa B4, que trata do caso com perfil. | `Core/Simulation/SimulationFactory.cs:87-92`; `App/MainWindow.axaml.cs:679-680`, `696`; `Core/Execution/MachineExecutor.cs:600`; `Web/MainView.axaml.cs:1665-1671` | `provas/D/rotary`: sem giro remove 35.160 e acusa 1 rápido; com `A90.` e sem `PartFrame`, 0 e 0 | Confirmado rodando no Core, com os mesmos ajustes do desktop; a tela não foi aberta |
-| D2 | Aberto | Alta | `config.json` ilegível vira configuração padrão sem aviso, e fechar o programa grava por cima. Perde zeros G54 a G59, setups, perfis de máquina e biblioteca do Assist. A gravação não usa arquivo temporário, o que facilita o arquivo cortado. | `App/Settings/AppSettings.cs:368-402`, `452`; `App/MainWindow.axaml.cs:535` | Cortar o arquivo no meio, abrir e fechar | Confirmado lendo |
+| D2 | Corrigido (PR 399) | Alta | `config.json` ilegível vira configuração padrão sem aviso, e fechar o programa grava por cima. Perde zeros G54 a G59, setups, perfis de máquina e biblioteca do Assist. A gravação não usa arquivo temporário, o que facilita o arquivo cortado. | `App/Settings/AppSettings.cs:368-402`, `452`; `App/MainWindow.axaml.cs:535` | Cortar o arquivo no meio, abrir e fechar | Confirmado lendo |
 | D3 | Aberto | Alta | No `main`, a versão web é publicada sem depender dos testes. | `.github/workflows/ci.yml:177` (sem `needs`) × `:99` | Ler | Confirmado lendo |
 | D4 | Corrigido (PR 388) | Alta | "Sem rápido no material" dos testes F1 usa o mesmo conferidor de B1/B2/B3: a primeira descida depois de cada retorno à referência não é conferida. A suíte verde não prova essa descida. | `tests/CncStudio.Core.Tests/PecasTeste/F1Tests.cs` (`Assert.Empty(timeline.RapidNotes)`); `Core/Cam/CamStockTimeline.cs:353`; `Core/Execution/MachineExecutor.cs:243-249`; `Core/Simulation/MaterialSimulator.cs:297` | Ler; efeito já provado em B1 | Confirmado lendo |
 | D5 | Em parte (PR 394) | Média | Sem G-code de referência em Siemens: 3D, chanfro, adaptativo, resto e torno comum. Sem referência em nenhum comando: nível Z e resto 3D. A peça F2 é usada em testes, mas não tem `.nc`. | `tests/CncStudio.Core.Tests/CamJobGoldenTests.cs:16-54`; `PecasTeste/F1Tests.cs`, `T1Tests.cs`; `tests/pecas-teste/F2` | Listar as operações dos trabalhos gravados | Confirmado lendo |
