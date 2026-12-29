@@ -187,7 +187,7 @@ public sealed partial class AssistView
 
                 if (_useStep && PlanStepDrawing?.Invoke() is { } stepDrawing)
                 {
-                    ApplyStepPlan!(stepDrawing.Contours, review.Operations!);
+                    ApplyStepPlan!(plan.WithStock(stepDrawing.Contours), review.Operations!);
                 }
                 else
                 {
@@ -461,7 +461,8 @@ public sealed partial class AssistView
     {
         _planDepthsPanel.Children.Add(new TextBlock { Text = "Alturas Z (mm)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
         _planDepthsPanel.Children.Add(Muted("Topo da peça, aproximação e Z seguro, na coordenada do seu zero-peça. Estas alturas não são conferidas contra morsa, grampos nem castanhas."));
-        CamLevels sample = plan.Operations[0].Levels;
+        // o topo do faceamento é o do bruto; aqui é o da peça, o fundo dele
+        CamLevels sample = plan.Operations.FirstOrDefault(o => o.Kind != JobOpKind.Facing)?.Levels ?? new CamLevels(50, 2, plan.Operations[0].Levels.BottomZ, plan.Operations[0].Levels.BottomZ - 1, 1);
         (string Name, double Presumed)[] fields = [("Z seguro", sample.SafeZ), ("Aproximação", sample.ClearanceZ), ("Topo da peça", sample.TopZ)];
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
@@ -545,7 +546,7 @@ public sealed partial class AssistView
     private void ShowPlanDepths(PlanResult plan, PlanInput input)
     {
         IReadOnlyList<PlanDepth> depths = PlanReview.DepthsOf(plan);
-        if (depths.Count == 0)
+        if (plan.Operations.Count == 0)
         {
             return;
         }
@@ -560,6 +561,16 @@ public sealed partial class AssistView
         }
 
         AddRpmFields(plan, input);
+        if (plan.Operations.FirstOrDefault(o => o.Kind == JobOpKind.Facing) is { } face)
+        {
+            _planDepthsPanel.Children.Add(Muted($"{face.Label}: tira os {(face.Levels.TopZ - face.Levels.BottomZ).ToString("0.##", Br)} mm do bruto que estão acima da peça. A medida é a do bruto no Trabalho; para mudar, mude o bruto."));
+        }
+
+        if (depths.Count == 0)
+        {
+            return;
+        }
+
         _planDepthsPanel.Children.Add(new TextBlock
         {
             Text = _useStep
@@ -656,7 +667,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Recesses = step?.Recesses, Steps = step?.Steps, Windows = step?.Windows, Regions = step is null ? null : PlanRegionNames?.Invoke().Regions is { Count: > 0 } named ? named : step.Regions, RegionOf = step?.RegionOf, PartMesh = step?.Mesh, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
+        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Recesses = step?.Recesses, Steps = step?.Steps, Windows = step?.Windows, Regions = step is null ? null : PlanRegionNames?.Invoke().Regions is { Count: > 0 } named ? named : step.Regions, RegionOf = step?.RegionOf, PartMesh = step?.Mesh, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, StockAbove = PlanStock?.Invoke()?.MaxZ, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
     }
 
     private void LoadPlan()

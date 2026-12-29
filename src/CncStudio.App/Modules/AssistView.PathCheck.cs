@@ -56,7 +56,7 @@ public sealed partial class AssistView
                 return;
             }
 
-            PlanPreview preview = PreviewPlan(_useStep ? PlanStepDrawing!.Invoke()!.Contours : null, operations, ViseFixture(), input.Material?.Name, input.Thickness);
+            PlanPreview preview = PreviewPlan(_useStep ? plan.WithStock(PlanStepDrawing!.Invoke()!.Contours) : null, operations, ViseFixture(), input.Material?.Name, input.Thickness);
             ToolBank bank = NewPartBank(plan);
             var now = (CamJobJson.ToJson(preview.Job), string.Join("\n", bank.Tools), DataStamp.OfMachine(preview.Machine), preview.Part);
             if (_pathDone is { } done && done.Job == now.Item1 && done.Bank == now.Item2 && ReferenceEquals(done.Part, now.Part) && DataStamp.StaleMessage(done.Machine, now.Item3) is null)

@@ -57,6 +57,21 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     public JobStock? Stock { get; init; }
 
     /// <summary>
+    /// PECA-INTEIRA-01: quanto o bruto sobe acima do topo da peça (mm). Com sobra, o plano da peça STEP começa pelo faceamento do bruto todo
+    /// (<see cref="Stock"/>). Null ou zero = nada a facear.
+    /// </summary>
+    public double? StockAbove { get; init; }
+
+    /// <summary>Menos que isto (mm) acima da peça é arredondamento das contas, não sobra.</summary>
+    internal const double MinAbove = 0.02;
+
+    /// <summary>Quanto (mm) o faceamento passa do bruto em cada lado: o bruto serrado não tem a medida exata, e na beirada não pode ficar um filete.</summary>
+    internal const double FaceOver = 1;
+
+    /// <summary>A sobra a facear; null = não há, o bruto não está definido ou o plano é pelo desenho.</summary>
+    internal double? ToFace => Pockets is not null && Stock is not null && StockAbove is > MinAbove and double above && double.IsFinite(above) ? above : null;
+
+    /// <summary>
     /// Operações que o Trabalho fresa já tem: dizem quais T do magazine estão ocupados (<see cref="PlanMagazine"/>). Não entram no registro
     /// do plano: mudar o trabalho não descarta a sugestão, e o T é conferido de novo na hora de aplicar.
     /// </summary>
@@ -103,6 +118,15 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
     /// <summary>PECA-EXATA-01B: as regiões da peça que nenhum cartão mostra nesta posição, com a situação de cada uma. Null = plano pelo desenho.</summary>
     public IReadOnlyList<PlanRegionRow>? OtherRegions { get; init; }
 
+    /// <summary>
+    /// PECA-INTEIRA-01: o retângulo do bruto que o faceamento cobre. Não é do desenho: entra logo depois dos contornos dele
+    /// (<see cref="WithStock"/>). Null = o plano não faceia.
+    /// </summary>
+    public Contour? StockOutline { get; init; }
+
+    /// <summary>Os contornos a que as operações do plano apontam: os do desenho e, no fim, o do bruto.</summary>
+    public IReadOnlyList<Contour> WithStock(IReadOnlyList<Contour> drawing) => StockOutline is null ? drawing : [.. drawing, StockOutline];
+
     /// <summary>Dados em que o plano se baseou. Serve para recusar a aplicação se algo mudou depois (<see cref="PlanValidity"/>).</summary>
     public PlanStamp? Stamp { get; init; }
 
@@ -148,7 +172,7 @@ public static class AssistPlanner
     internal static List<string> MissingData(BankTool t)
     {
         List<string> missing = [.. ToolBankPick.MissingForCode(t)];
-        if (t.Type == BankToolType.EndMill && t.Flutes is not > 0)
+        if (t.Type is BankToolType.EndMill or BankToolType.FaceMill && t.Flutes is not > 0)
         {
             missing.Add("número de dentes");
         }
@@ -631,6 +655,9 @@ public static class AssistPlanner
         const double contourLimit = 12;
         List<BankTool> longMills = mills.Where(t => Reaches(t, input.Thickness)).ToList();
         (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? contour = input.OutlineProblem is null ? ContourMill() : null;
+
+        // PECA-INTEIRA-01: com sobra em cima, o faceamento vem antes de tudo e cobre o bruto todo, não só a peça
+        Contour? stockOutline = input.ToFace is { } above ? Face(above, input.Stock!) : null;
 
         // 0. Degraus, do mais raso ao mais fundo: a maior fresa que o CAM aceita, entrando por fora do bruto
         JobStock box = input.Stock ?? BoxOf(outer, input.Thickness);
@@ -1178,8 +1205,47 @@ public static class AssistPlanner
 
         return new PlanResult(ops, notes)
         {
-            LeftOut = leftOut, Strategies = strategies, StepContours = input.Regions is null ? null : stepFloors.SelectMany(i => input.Pockets![i].Owned).Concat(stepFloors).ToHashSet(), OtherRegions = input.Regions is null ? null : PlanRegions.Rows(input), AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
+            StockOutline = stockOutline, LeftOut = leftOut, Strategies = strategies, StepContours = input.Regions is null ? null : stepFloors.SelectMany(i => input.Pockets![i].Owned).Concat(stepFloors).ToHashSet(), OtherRegions = input.Regions is null ? null : PlanRegions.Rows(input), AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
         };
+
+        Contour? Face(double above, JobStock stock)
+        {
+            const string key = "faceamento", title = "Faceamento";
+            foreach (BankTool t in input.Tools.Where(t => t.Active && t.Type == BankToolType.FaceMill && MissingData(t).Count > 0).OrderBy(t => t.Number))
+            {
+                notes.Add($"{NameOf(t)} ficou fora da escolha: falta {string.Join(" e ", MissingData(t))}. Complete o cadastro no armário e sugira de novo.");
+            }
+
+            // a maior; no mesmo Ø, a de facear antes da de topo
+            List<BankTool> able = [.. input.Tools.Where(t => t.Active && t.Type is BankToolType.FaceMill or BankToolType.EndMill && MissingData(t).Count == 0)
+                .OrderByDescending(t => t.Diameter).ThenBy(t => t.Type != BankToolType.FaceMill).ThenBy(t => t.Number)];
+            BankTool? tool = able.FirstOrDefault();
+            Serve(able, title);
+            List<PlanOption> options =
+            [
+                new(PlanOptionIds.Face, tool is null ? "Facear" : $"Facear, fresa Ø{N(tool.Diameter!.Value)}", "Passes lado a lado, no bruto todo", "Deixa a face da peça em Z0",
+                    tool is null ? "Falta no armário: fresa de facear ou de topo" : null, Recommended: true),
+                new(PlanOptionIds.NoFace, "Não facear", "O bruto já vem na medida por cima", "As outras operações entram pela sobra"),
+            ];
+            string? chosen = Pick(key, options);
+            strategies.Add(Card(key, title, options, tool is null && input.Choices?.GetValueOrDefault(key) != PlanOptionIds.NoFace ? null : chosen, [],
+                chosen == PlanOptionIds.Face ? $"o bruto tem {N(above)} mm acima da peça, e a Ø{N(tool!.Diameter!.Value)} é a maior fresa do armário." : null));
+            if (chosen != PlanOptionIds.Face)
+            {
+                if (tool is null)
+                {
+                    leftOut.Add("Faceamento, sem ferramenta. Cadastre uma fresa de facear ou de topo no armário e sugira de novo.");
+                }
+
+                notes.Add($"Atenção: o bruto tem {N(above)} mm acima da peça e o plano não faceia. As outras operações descem por essa sobra.");
+                return null;
+            }
+
+            CamTool cut = Use(tool!, () => MillTool(tool!), $"Fresa do faceamento: {NameOf(tool!)} Ø{N(tool!.Diameter!.Value)}, a maior do armário. Critério só de geometria: não avalia material, balanço nem rigidez.");
+            CamLevels levels = LevelsFor(above, cut);
+            ops.Add(new CamOperationSpec(JobOpKind.Facing, cut, new CamLevels(50 + above, 2 + above, above, 0, Math.Min(levels.StepDown, tool!.CuttingLength!.Value))) { ContourIndex = all.Count, Label = title });
+            return Contour.Rectangle(stock.X - PlanInput.FaceOver, stock.Y - PlanInput.FaceOver, stock.Width + (2 * PlanInput.FaceOver), stock.Length + (2 * PlanInput.FaceOver));
+        }
 
         (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? ContourMill()
         {

@@ -45,6 +45,9 @@ public static class PlanOptionIds
 {
     public const string Rings = "anel", Adaptive = "adaptativo", DrillMill = "broca-fresa", Mill = "fresa", Bore = "mandrilhar", CenterDrill = "centro-broca", Drill = "broca", Contour = "contorno";
 
+    /// <summary>PECA-INTEIRA-01: tirar a sobra de cima do bruto, ou deixar.</summary>
+    public const string Face = "facear", NoFace = "nao-facear";
+
     /// <summary>A estratégia sem o F da ferramenta.</summary>
     internal static string Kind(string id) => id.Split(':')[0];
 
