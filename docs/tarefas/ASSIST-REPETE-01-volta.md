@@ -14,7 +14,7 @@
 **Testes:**
 - Aprovados: suíte do Core, 3.945 aprovados e 2 ignorados (já eram), com o teste mestre (8 G-codes) e as peças F1 e T1. Novos: 21 em `AssistRepete01Tests` e 1 de tela em `AssistRepete01ViewTests`.
 - Peça F1 na tela, sem o Windows: na mesma fixação, 7 partes fora do plano (9 s, por causa do bolsão adaptativo); virada 180°, os 4 furos Ø9, o Ø20 e o contorno ficaram fora (3 s). Esse teste achou um caso que a primeira versão não conferia, a fixação recém-criada ainda sem zero. Corrigido, com teste.
-- Reprovados: 4 testes de tela antigos falham neste Linux, e falham igual no `dev` sem esta mudança: `LoteB2ViewTests.Trabalho_novo…` (pede o Windows), `ZerosPorLadoViewTests.Do_zero…`, `CodeFixacoesViewTests.Sem_a_linha…` e `LoteA01ViewTests.N2…` (este às vezes passa). Rodar no Windows.
+- Reprovados: 5 testes de tela antigos falham neste Linux, e falham igual no `dev` sem esta mudança: `LoteB2ViewTests.Trabalho_novo…` (pede o Windows), `ZerosPorLadoViewTests.Do_zero…`, `CodeFixacoesViewTests.Sem_a_linha…` e `LoteA01ViewTests.N2…` (este às vezes passa). Rodar no Windows. O quinto é `AssistEstrategia01ViewTests`: espera a broca e depois a fresa, e o plano escolhe só a fresa, também no `dev`. Pode ser o teste que ficou velho; não mudei, porque a ficha não autoriza.
 - Não executados: `.exe`, STEP pela tela (usei STL), peça T1 pela tela (o torno não mudou) e máquina.
 - Testes alterados: nenhum. G-codes de referência: nenhum mudou.
 

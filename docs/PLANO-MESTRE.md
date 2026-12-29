@@ -32,7 +32,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - Sobra com a forma real entre as fixações, no CAM: o bolsão da fixação 1 aparece de lado na 2. **Feito (CAM-FIXACOES-02, PR 405).**
    - Peça girando no Code a cada M00, pela linha de comentário que o CAM grava no programa. Imagem aprovada em 29/12 (`docs/mockups/CODE-M00.png` e `CODE-M00b.png`). **Feito no mesmo PR (CAM-FIXACOES-02).** Teste no `.exe` feito em 29/12.
    - Achados do teste de 29/12: 2ª fixação travada numa peça já com o topo em Z 0 (N11) e G58 que ficava no programa ao trocar para Siemens (N12). **Corrigidos (CAM-FIXACOES-03, PR 406), testados no `.exe` e no `dev`.**
-   - O Assist repetia na 2ª fixação o que a 1ª já tinha feito (N15). **Corrigido (ASSIST-REPETE-01), em rascunho.** Falta o teste no `.exe`.
+   - O Assist repetia na 2ª fixação o que a 1ª já tinha feito (N15). **Corrigido (ASSIST-REPETE-01, PR 407), em rascunho.** Falta o teste no `.exe`.
    - Siemens com mais zeros: depois do G57 vem o G505, até o G599 (Igor, 29/12), no CAM e no Code juntos. **Feito (CAM-FIXACOES-03), no mesmo PR.** Falta conferir numa máquina Siemens.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
