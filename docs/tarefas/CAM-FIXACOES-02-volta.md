@@ -30,9 +30,16 @@ A sobra de uma fixação chega na seguinte com a forma que ficou, no CAM, e o Co
 - **Testes antigos alterados (2), com autorização do Igor na conversa em 29/12/2026.** Em `CamFixacoesTests`, `Programa_unico_para_com_m00_na_posicao_de_parada_e_chama_tudo_de_novo` e `Siemens_para_com_m0_e_o_zero_da_maquina_sem_corretor` pediam o `G55` colado no `M00`; agora esperam a linha do giro entre os dois.
 - A versão Web compila; ela usa o mesmo Core, e a tela dela não mudou.
 
+**Teste no `.exe` (Windows, 29/12/2026):** passou.
+- Bloco 80×30×50 com faceamento e bolsão em duas faces: gerado no CAM, salvo e aberto do disco no Code. A linha do giro saiu certa.
+- O play a 50× parou no `M00` e continuou no ▶. A peça virou com o bolsão da face 1 de lado, sem batida acusada.
+- Voltar na barra desvirou a peça e trouxe as cotas. O 2D mostrou só o percurso da fixação 2.
+- Com a linha apagada: aviso, faixa vermelha e "não conferida" na barra.
+- O CAM travou o G-code por "cortou além da peça", porque o bloco de teste não tem os bolsões desenhados. Foi liberado só para simular.
+
 **Não conferido:**
 - Nada rodou em máquina.
-- Esta parte não foi testada no `.exe`: só na janela real do teste.
+- No `.exe`, só a fresa em Fanuc, com 2 fixações. Siemens e 4 fixações ficaram nos testes automáticos.
 - Peça em STEP com acabamento 3D em várias fixações.
 
 **Limitações:**
