@@ -1,6 +1,6 @@
 # Plano mestre do Casillas
 
-**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 399 e o lote B1 (PR 400). Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
+**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 400 (lote B1) e o lote B2, em PR próprio. Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
 
 ## Objetivo
 Casillas para Windows pronto para distribuir: **Code**, **CAM** e **Assist** num programa só, com o que ele mostra conferido por simulação e provado em peça real.
@@ -11,12 +11,12 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
 | **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo. Na fresa, aviso grave trava o Gerar | Centro do giro por trabalho. Vários zeros (G54, G55…). Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho. Na fresa, aviso grave trava o Gerar | Vários zeros (G54, G55…). Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
 | **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
 - **Defeitos da auditoria (27/12):** 73 achados, 26 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 8 (N1 a N8); os 2 altos estão corrigidos.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
-- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 399 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
+- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 400 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
 
 ## Próximos passos
@@ -24,8 +24,8 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 1. **Corrigir o que dá programa ou conferência errada,** um PR cada:
    - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2). **Pronto no PR 399, testado na tela e no `dev`.**
-   - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400 e testado na tela; falta o merge.**
-   - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). A tela já nasce pensada para vários lados e começa por uma imagem aprovada pelo Igor.
+   - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400, testado na tela e no `dev`.**
+   - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). Imagem aprovada em 29/12 (`docs/mockups/B2.png` e `B2b.png`). **Código pronto, em PR próprio; falta o merge.**
 2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
    - 4º eixo: um zero só com o giro calculado, ou um G5x por lado.
    - Virar a peça na morsa com M00: Z no limite, mesa na posição de parada cadastrada no perfil (`G0 G53 Y0`), e o lado 2 começa com o material que sobrou do lado 1.
