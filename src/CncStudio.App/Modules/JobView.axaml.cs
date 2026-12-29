@@ -95,6 +95,11 @@ public partial class JobView : UserControl
                 return;
             }
 
+            if (!_busy && FixtureRowClicked())
+            {
+                return;
+            }
+
             _holePanelOpen = false;
             if (!_busy)
             {
@@ -132,7 +137,7 @@ public partial class JobView : UserControl
                 BuildProps();
                 UpdatePreview();
                 UpdatePalette();
-                if (_job.SideZeros && View3DButton.IsChecked == true)
+                if ((_job.SideZeros || ManyFixtures) && View3DButton.IsChecked == true)
                 {
                     ShowRotaryAxis(); // a face do lado escolhido
                 }
@@ -156,7 +161,7 @@ public partial class JobView : UserControl
             if (!CheckFresh() && _build.Ok && _build.Program.Length > 0)
             {
                 // CAM-13: Siemens vai com .mpf (o Code abre como Siemens) e o pacote fica na memória da aba (nada no G-code)
-                string name = CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect);
+                string name = CamHandoffCode.ProgramFileName(AloneBase, _job.Dialect);
                 if (OpenWithPackage is { } open)
                 {
                     // UX-04h C: o banco ativo acrescenta tipo, raio, ângulo, corte e suporte do T achado sem conflito (nada mais muda)
@@ -174,8 +179,7 @@ public partial class JobView : UserControl
                 }
             }
         };
-        // um zero só no Core: o programa gerado é o da fixação 1
-        Bar.GenerateText = "Gerar G-code da fixação 1";
+        Bar.GenerateText = GenerateLabel;
         Bar.GenerateButton.Click += async (_, _) =>
         {
             if (!LicenseGate.Check("gerar o G-code"))
@@ -192,9 +196,9 @@ public partial class JobView : UserControl
                 return;
             }
 
-            if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && CopyText is not null)
+            if (!CheckFresh() && Out.Ok && Out.Program.Length > 0 && CopyText is not null)
             {
-                await CopyText(_build.Program);
+                await CopyText(Out.Program);
             }
         };
         // CODE-CAM-01b: salvar o programa com o pacote do CAM ao lado (o mesmo do "Enviar ao Code"); travado junto com o Copiar
@@ -212,10 +216,10 @@ public partial class JobView : UserControl
                 return;
             }
 
-            if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
+            if (!CheckFresh() && Out.Ok && Out.Program.Length > 0 && SaveProgram is { } save)
             {
-                string program = _build.Program;
-                string? saved = await save(CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect), program, CamHandoff.Create(_job, program, MachineSource?.Invoke(), ActiveBank));
+                string program = Out.Program;
+                string? saved = await save(CamHandoffCode.ProgramFileName(OneProgram ? FileBase() : AloneBase, _job.Dialect), program, HandoffOut(program));
                 if (saved is not null)
                 {
                     Errors.Text = "• " + SavedNote(saved);
@@ -656,6 +660,20 @@ public partial class JobView : UserControl
     private void LoadJob(CamJob j)
     {
         _jobId++;
+        Fill(j);
+        Refresh();
+        _saved.Mark(CamJobJson.ToJson(_job));
+        // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
+        if (_job.PartStep is { FileProblem: null })
+        {
+            _ = LoadPartMesh(open3D: true);
+        }
+    }
+
+    /// <summary>Passa tudo do trabalho dado para o da tela.</summary>
+    private void Fill(CamJob j)
+    {
+        _job.Fixtures = j.Fixtures;
         _job.Name = j.Name;
         _job.Dialect = j.Dialect;
         _job.ProgramNumber = j.ProgramNumber;
@@ -696,13 +714,6 @@ public partial class JobView : UserControl
         _undo.Clear();
         ShowUndo();
         _pinnedPaths = [];
-        Refresh();
-        _saved.Mark(CamJobJson.ToJson(_job));
-        // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
-        if (_job.PartStep is { FileProblem: null })
-        {
-            _ = LoadPartMesh(open3D: true);
-        }
     }
 
     /// <summary>Fixação do Trabalho aberto: o Assist lê daqui (fonte única).</summary>
@@ -736,7 +747,7 @@ public partial class JobView : UserControl
             return false;
         }
 
-        if (CamJobInfo.SaveBlockers(_job) is { Count: > 0 } blockers)
+        if (CamFixtures.All(_job).SelectMany(CamJobInfo.SaveBlockers).ToList() is { Count: > 0 } blockers)
         {
             // o arquivo guardaria o número antigo que não aparece na tela (CAM-12): só salva com todos os campos preenchidos
             Errors.Text = "• Não foi salvo. Preencha antes:\n" + string.Join("\n", blockers.Select(b => "• " + b));
@@ -946,6 +957,7 @@ public partial class JobView : UserControl
             NameBox.Text = _job.Name;
             DialectCombo.SelectedIndex = _job.Dialect == CamDialect.Siemens ? 1 : 0;
             MachineProfile? machine = MachineSource?.Invoke();
+            StartChain(); // antes do programa: a sobra da fixação anterior é o bruto desta
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
@@ -1026,9 +1038,9 @@ public partial class JobView : UserControl
 
         bool deep = DepthBlocked;
         bool blocked = deep || CabinetErrors().Count > 0;
-        bool gcode = !ProgramPending && !blocked && _build.Ok && _build.Program.Length > 0;
-        Output.Text = gcode ? _build.Program : FinePending ? "(lendo a peça na precisão do acabamento 3D: o programa sai em seguida)" : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
-        int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
+        bool gcode = !ProgramPending && !blocked && Out.Ok && Out.Program.Length > 0;
+        Output.Text = gcode ? Out.Program : _chainPending ? "(calculando as fixações: o programa sai em seguida)" : FinePending ? "(lendo a peça na precisão do acabamento 3D: o programa sai em seguida)" : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
+        int ready = ReadyCount;
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
         CodeTitle.Text = _codeTitle = ProgramPending ? PendingTitle
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
@@ -1075,6 +1087,7 @@ public partial class JobView : UserControl
         bool clean = incomplete == 0 && stockNote is null && programProblems == 0 && zeroProblems == 0;
         StatusIncomplete.Foreground = clean ? CamColors.MutedBrush : UiKit.Status("pending").Fg;
         // UX-04g: o número e o G5x digitados, ou "falta" (Siemens: só o G5x); nada inventado
+        StatusFixture.Text = $"Fixação {CamFixtures.Index(_job) + 1} de {CamFixtures.Count(_job)}";
         StatusProgram.Text = CamJobProgram.StatusText(_job);
         // UX-04f PR 2: selo da Máquina (✓, ✓ com fuso não verificado, aviso de controle diferente ou sem perfil)
         MachineProfile? machine = MachineSource?.Invoke();
@@ -1131,8 +1144,8 @@ public partial class JobView : UserControl
             return false;
         }
 
-        bool gcode = _build.Ok && _build.Program.Length > 0;
-        int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
+        bool gcode = Out.Ok && Out.Program.Length > 0;
+        int ready = ReadyCount;
         var items = new List<JobBarItem> { new("pending", stale + " Clique aqui para refazer o programa.", () => Refresh(keep: true)) };
         items.AddRange(BarItems());
         Bar.Update(items, ready, gcode && ready > 0, gcode);

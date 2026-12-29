@@ -193,7 +193,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// (<see cref="CamJobStock.NeedsVersion2"/>, <see cref="CamJobProgram.NeedsVersion3"/>). Versão 4 quando tem peça STEP ou furação
     /// com lista de contornos (M3D, <see cref="CamJobPart.NeedsVersion4"/>).
     /// </summary>
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
 
     public string Name { get; set; } = "TRABALHO";
 
@@ -277,6 +277,9 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// <summary>CAM-OK-01: valores com que a operação nova começa; nascem vazios (nada suposto). Não entram no G-code.</summary>
     public CamNewOpValues NewOpValues { get; set; } = CamNewOpValues.Empty;
 
+    /// <summary>CAM-FIXACOES-01: as fixações do trabalho e qual delas é esta (<see cref="CamFixtures"/>). Null = uma fixação só, como sempre.</summary>
+    public JobFixturePlan? Fixtures { get; set; }
+
     public List<Contour> Contours { get; } = [];
 
     public List<CamOperationSpec> Operations { get; } = [];
@@ -291,7 +294,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
-            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides,
+            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides, Fixtures = Fixtures,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);
@@ -510,8 +513,10 @@ public static class CamJobBuilder
     }
 
     /// <summary>BANCO-T-01: duas ferramentas diferentes do armário na mesma posição T não cabem no magazine.</summary>
-    private static IEnumerable<string> SharedPosition(CamJob job) =>
-        job.Operations.Where(o => o.Enabled && o.Tool.F is not null && !CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField))
+    private static IEnumerable<string> SharedPosition(CamJob job) => SharedPosition(job.Operations);
+
+    internal static IEnumerable<string> SharedPosition(IEnumerable<CamOperationSpec> operations) =>
+        operations.Where(o => o.Enabled && o.Tool.F is not null && !CamJobInfo.Unknown(o, CamJobInfo.ToolNumberField))
             .GroupBy(o => o.Tool.Number).OrderBy(g => g.Key)
             .Select(g => (g.Key, Fs: g.Select(o => o.Tool.F!.Value).Distinct().Order().ToArray()))
             .Where(x => x.Fs.Length > 1)
@@ -534,7 +539,7 @@ public static class CamJobBuilder
         }
 
         // Programa nº e G5x: só o digitado (UX-04g). Faltando, as operações continuam geradas (a árvore mostra o estado), mas não há programa
-        IReadOnlyList<string> program0 = [.. CamJobProgram.Problems(job), .. CamJobZero.Problems(job)];
+        IReadOnlyList<string> program0 = [.. CamJobProgram.Problems(job), .. CamJobZero.Problems(job), .. CamFixtures.OwnProblems(job)];
         if (program0.Count > 0)
         {
             return new JobBuild("", ops, items, program0, []);

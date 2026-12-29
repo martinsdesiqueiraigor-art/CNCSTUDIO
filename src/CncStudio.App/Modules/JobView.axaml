@@ -192,7 +192,7 @@
   <Border Grid.Row="3" Background="{x:Static modules:CamColors.ChromeBrush}" BorderBrush="{x:Static modules:CamColors.BorderBrush}" BorderThickness="0,1,0,0" Padding="12,2">
     <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="16">
       <TextBlock x:Name="StatusIncomplete" VerticalAlignment="Center" FontSize="12" />
-      <TextBlock Grid.Column="1" Text="Fixação 1 de 1" VerticalAlignment="Center" FontSize="12" Foreground="{x:Static modules:CamColors.MutedBrush}" />
+      <TextBlock Grid.Column="1" x:Name="StatusFixture" Text="Fixação 1 de 1" VerticalAlignment="Center" FontSize="12" Foreground="{x:Static modules:CamColors.MutedBrush}" />
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16">
         <TextBlock x:Name="StatusProgram" VerticalAlignment="Center" FontSize="12" Foreground="{x:Static modules:CamColors.MutedBrush}" />
         <TextBlock x:Name="StatusStock" VerticalAlignment="Center" FontSize="12" Foreground="{x:Static modules:CamColors.MutedBrush}" />

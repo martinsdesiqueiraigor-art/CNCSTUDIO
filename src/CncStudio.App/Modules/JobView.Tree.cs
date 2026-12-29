@@ -493,13 +493,13 @@ public partial class JobView
         SetupTree.Items.Add(tools);
         SetupTree.Items.Add(NewOpsNode());
 
-        // Fixação 1: o trabalho tem uma fixação e um zero só (Core); dentro, o bruto e a origem
+        // a fixação aberta; dentro, o bruto e a origem
         string fixtureName = FixtureText();
         IReadOnlyList<string> zeroProblems = CamJobZero.Problems(_job);
         // UX-04g: número ou G5x vazio ou inválido deixa a fixação pendente, com o motivo
         IReadOnlyList<string> programProblems = CamJobProgram.Problems(_job);
-        (string Kind, string Text) setupState = programProblems.Count > 0 ? ("pending", string.Join(" · ", programProblems)) : CamJobInfo.FixtureState(_job.Fixture);
-        DockPanel setupRow = CamTree.InfoRow("fixacao", $"Fixação 1 · {CamJobInfo.WorkOffsetName(_job)} · {fixtureName}", "", setupState.Kind == "pending" ? setupState.Text : null, setupState.Kind == "pending" ? null : setupState.Text);
+        (string Kind, string Text) setupState = programProblems.Count > 0 ? ("pending", string.Join(" · ", programProblems)) : CamFixtures.OwnProblems(_job) is [var place, ..] ? ("pending", place) : CamJobInfo.FixtureState(_job.Fixture);
+        DockPanel setupRow = CamTree.InfoRow("fixacao", ManyFixtures ? FixtureTitle(_job, CamFixtures.Index(_job)) : $"Fixação 1 · {CamJobInfo.WorkOffsetName(_job)} · {fixtureName}", "", setupState.Kind == "pending" ? setupState.Text : null, setupState.Kind == "pending" ? null : setupState.Text);
         setupRow.Children.OfType<TextBlock>().First().FontWeight = Avalonia.Media.FontWeight.SemiBold;
         TreeViewItem setup = UiKit.StateItem(setupRow, new TreeTag("fixture", 0));
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("bruto", "Bruto:", StockText(), hasPart ? partPending : null, "Clique para abrir na Preparação."), new TreeTag("stock", 0)));
@@ -529,13 +529,16 @@ public partial class JobView
         setup.IsExpanded = _setupOpen;
         setup.Expanded += (_, _) => _setupOpen = true;
         setup.Collapsed += (_, _) => _setupOpen = false;
+        OtherFixtureRows(after: false);
         SetupTree.Items.Add(setup);
+        OtherFixtureRows(after: true);
         _setupPending = string.Join("\n", new[] { partPending, setupState.Kind == "pending" ? setupState.Text : null, zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null }.OfType<string>());
         if (selectOp is { } wanted && wanted < _job.Operations.Count && _job.Operations[wanted].Group is { } home)
         {
             _closedGroups.Remove(home); // a operação escolhida (ou que acabou de entrar no grupo) fica à vista
         }
 
+        OtherOperationRows(after: false);
         int? headed = null;
         foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
         {
@@ -568,6 +571,7 @@ public partial class JobView
             }
         }
 
+        OtherOperationRows(after: true);
         ShowHeaders();
         Library.Update(ToolLibraryRows());
         if (select is not null)

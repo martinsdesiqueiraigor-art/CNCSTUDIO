@@ -1057,7 +1057,8 @@ public partial class JobView
     /// </summary>
     private void FixtureProps()
     {
-        PropsPanel.Children.Add(new TextBlock { Text = "Fixação", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        PropsPanel.Children.Add(new TextBlock { Text = ManyFixtures ? $"Fixação {CamFixtures.Index(_job) + 1}" : "Fixação", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        FixtureHead();
         JobFixture? fx = _job.Fixture;
         PropsPanel.Children.Add(UiKit.StatusNote(
             fx is null

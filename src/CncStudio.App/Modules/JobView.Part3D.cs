@@ -41,7 +41,7 @@ public partial class JobView
         ("X +90°", ModelTurn.XPlus90), ("X −90°", ModelTurn.XMinus90), ("Y +90°", ModelTurn.YPlus90), ("Y −90°", ModelTurn.YMinus90), ("Virar", ModelTurn.Flip),
     ];
 
-    private static string TurnName(ModelTurn t) => PartTurns.First(p => p.Turn == t).Label;
+    private static string TurnName(ModelTurn t) => CamFixtures.TurnName(t);
 
     /// <summary>Esquece a malha e a seleção (trabalho aberto ou peça trocada).</summary>
     private void ForgetPartMesh()
@@ -71,7 +71,7 @@ public partial class JobView
     /// <summary>Volta para DXF: só sem operações na peça STEP (senão, trabalho novo).</summary>
     private void UseDxfPart()
     {
-        if (CamJobPart.CannotSwitch(_job, toStep: false) is { } why)
+        if ((ManyFixtures ? "A peça tem várias fixações: para trocar por um desenho, comece um trabalho novo." : CamJobPart.CannotSwitch(_job, toStep: false)) is { } why)
         {
             Errors.Text = "• " + why;
             return;
@@ -88,7 +88,7 @@ public partial class JobView
     {
         JobPartStep part = _job.PartStep!;
         var file = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
-        var change = new Button { Content = "trocar", Padding = new Thickness(8, 2), FontSize = 11, IsEnabled = !_partReading };
+        var change = new Button { Content = "trocar", Padding = new Thickness(8, 2), FontSize = 11, IsEnabled = !_partReading && !ManyFixtures };
         change.Click += async (_, _) => await ImportPartStep();
         DockPanel.SetDock(change, Dock.Right);
         file.Children.Add(change);
@@ -109,7 +109,7 @@ public partial class JobView
 
         card.Children.Add(Caps("ORIENTAÇÃO"));
         card.Children.Add(Note(part.Turns.Count == 0 ? "Como veio no arquivo." : "Giros: " + string.Join(", ", part.Turns.Select(TurnName)) + "."));
-        bool canTurn = _partMesh is not null && !_partReading && _job.Contours.Count == 0;
+        bool canTurn = _partMesh is not null && !_partReading && _job.Contours.Count == 0 && !ManyFixtures;
         var turns = new List<Control>();
         foreach ((string label, ModelTurn turn) in PartTurns)
         {
@@ -121,7 +121,11 @@ public partial class JobView
         var top = new CheckBox { Content = "Topo da peça em Z 0 (como o DXF)", IsChecked = part.TopAtZero, IsEnabled = canTurn, FontSize = 12 };
         top.IsCheckedChanged += (_, _) => TurnPart(part.Turns, top.IsChecked == true);
         card.Children.Add(top);
-        if (_job.Contours.Count > 0)
+        if (ManyFixtures)
+        {
+            card.Children.Add(Note("Com várias fixações, a peça gira no cartão da fixação (a primeira fica como está)."));
+        }
+        else if (_job.Contours.Count > 0)
         {
             card.Children.Add(Note("Já há operações feitas nas faces: girar mudaria o lugar delas. Para girar, comece um trabalho novo."));
         }
@@ -158,7 +162,7 @@ public partial class JobView
     /// <summary>Gira a peça (só sem contornos ainda) e refaz o resumo com a malha já lida.</summary>
     private void TurnPart(IReadOnlyList<ModelTurn> turns, bool topAtZero)
     {
-        if (_partMesh is not { } m || _job.PartStep is not { } part || _job.Contours.Count > 0)
+        if (_partMesh is not { } m || _job.PartStep is not { } part || _job.Contours.Count > 0 || ManyFixtures)
         {
             return;
         }
@@ -220,7 +224,7 @@ public partial class JobView
         }
 
         JobPartStep? before = _job.PartStep;
-        if (before is not null && _job.Contours.Count > 0)
+        if (before is not null && (_job.Contours.Count > 0 || ManyFixtures))
         {
             // localizar de novo com operações feitas: mantém os giros; o arquivo tem de ser a mesma peça (mesma caixa)
             JobPartStep again = CamJobPart.Import(path, raw, before.Turns, before.TopAtZero);
@@ -331,6 +335,7 @@ public partial class JobView
         _partFeatures = features;
         _partList = list;
         ReadHoles(features, placed);
+        KeepPlaceFace(features);
         // STEP-OPS: operação cuja face não é achada neste STEP fica Incompleta até Reselecionar (salvar continua livre)
         int pending = CamJobFromGeometry.Reconcile(_job, features);
         Refresh(keep: true);
@@ -388,7 +393,7 @@ public partial class JobView
             return;
         }
 
-        if (Measure(face, edge, TouchPoint(features, e, edge), e.Shift))
+        if (Measure(face, edge, TouchPoint(features, e, edge), e.Shift) || PickPlaceFace(face))
         {
             return;
         }

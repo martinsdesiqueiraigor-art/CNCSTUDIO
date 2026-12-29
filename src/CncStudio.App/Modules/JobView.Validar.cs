@@ -254,7 +254,7 @@ public partial class JobView
             lines.Insert(0, new LatheCheckItem(LatheCheckState.Error, _release!.SheetNote + ". Quem liberou marcou que conferiu.")); // CONFERIDOR-01
         }
 
-        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(_job, ActiveBank, MachineSource?.Invoke(), times, lines, DateTime.Now), _job.Name);
+        Errors.Text = "• " + CamSheetFile.Open(CamSetupSheet.Mill(SheetJob(), ActiveBank, MachineSource?.Invoke(), times, lines, DateTime.Now), _job.Name);
     }
 
     /// <summary>
@@ -297,6 +297,8 @@ public partial class JobView
             BuildProps();
             _paletteButtons.FirstOrDefault(b => b.Button.IsEnabled && b.Item.Kind is not null).Button?.Focus(NavigationMethod.Tab);
         },
+        "place" => () => ShowInTree(t => t.Kind == "fixture"),
+        { } other when other.StartsWith(OpenTarget, StringComparison.Ordinal) => () => OpenFixture(int.Parse(other[OpenTarget.Length..], System.Globalization.CultureInfo.InvariantCulture)),
         { } target when item.Operation is { } op && op < _job.Operations.Count => () =>
         {
             ShowInTree(t => t.Kind == "op" && t.Index == op);

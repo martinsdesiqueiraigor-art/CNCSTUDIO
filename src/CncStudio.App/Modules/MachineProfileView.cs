@@ -38,6 +38,10 @@ public sealed class MachineProfileView : UserControl
     private readonly ComboBox _controller = new() { MinWidth = 160 };
     private readonly ComboBox _mode = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBox _maxRpm = new() { MinHeight = 28, Watermark = "não informado" };
+    private readonly TextBox _parkX = new() { MinHeight = 28, Watermark = "não se move" };
+    private readonly TextBox _parkY = new() { MinHeight = 28, Watermark = "não se move" };
+    private readonly CheckBox _parkStop = new() { Content = "No M00, entre as fixações", IsChecked = true };
+    private readonly CheckBox _parkEnd = new() { Content = "No fim do programa" };
     private readonly AxisEditor[] _axes;
     private readonly TextBlock _summary = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _messages = new() { TextWrapping = TextWrapping.Wrap };
@@ -102,6 +106,17 @@ public sealed class MachineProfileView : UserControl
         root.Children.Add(new TextBlock
         {
             Text = "Em rpm, do manual da sua máquina. Em branco = não informado: o Assist marca a rotação como não verificada e não inventa limite.",
+            Opacity = 0.7, FontSize = 11, TextWrapping = TextWrapping.Wrap,
+        });
+
+        root.Children.Add(Label("Posição de parada (trocar a peça)"));
+        root.Children.Add(Row("Mesa em X (G53)", _parkX));
+        root.Children.Add(Row("Mesa em Y (G53)", _parkY));
+        root.Children.Add(_parkStop);
+        root.Children.Add(_parkEnd);
+        root.Children.Add(new TextBlock
+        {
+            Text = "Em coordenada de máquina, em mm. Em branco = o eixo não se move. O Z vai antes ao limite da máquina. Confira o curso livre da mesa.",
             Opacity = 0.7, FontSize = 11, TextWrapping = TextWrapping.Wrap,
         });
 
@@ -262,6 +277,30 @@ public sealed class MachineProfileView : UserControl
             }
         }
 
+        foreach ((TextBox box, string axis) in new[] { (_parkX, "X"), (_parkY, "Y") })
+        {
+            if (string.IsNullOrWhiteSpace(box.Text))
+            {
+                continue;
+            }
+
+            double at = Parse(box);
+            if (double.IsNaN(at))
+            {
+                inputError = $"Posição de parada em {axis}: número inválido (ou deixe em branco).";
+            }
+            else if (axis == "X")
+            {
+                profile.ParkX = at;
+            }
+            else
+            {
+                profile.ParkY = at;
+            }
+        }
+
+        profile.ParkAtStop = _parkStop.IsChecked == true;
+        profile.ParkAtEnd = _parkEnd.IsChecked == true;
         for (int i = 0; i < _axes.Length; i++)
         {
             AxisEditor a = _axes[i];
@@ -299,6 +338,10 @@ public sealed class MachineProfileView : UserControl
         _controller.SelectedIndex = profile.Controller == CamDialect.Siemens ? 1 : 0;
         _mode.SelectedIndex = profile.Mode == RotaryOutputMode.Native ? 1 : 0;
         _maxRpm.Text = profile.MaxSpindleRpm?.ToString("0.###", Br) ?? "";
+        _parkX.Text = profile.ParkX?.ToString("0.###", Br) ?? "";
+        _parkY.Text = profile.ParkY?.ToString("0.###", Br) ?? "";
+        _parkStop.IsChecked = profile.ParkAtStop;
+        _parkEnd.IsChecked = profile.ParkAtEnd;
         for (int i = 0; i < _axes.Length; i++)
         {
             AxisEditor a = _axes[i];

@@ -216,10 +216,10 @@ public class CamJobStockShapeTests
     [Fact]
     public void Leitor_recusa_versao_maior_que_a_atual()
     {
-        string json = CamJobJson.ToJson(Job()).Replace("\"version\": 1", "\"version\": 13");
+        string json = CamJobJson.ToJson(Job()).Replace("\"version\": 1", "\"version\": 14");
         JobLoadResult r = CamJobJson.FromJson(json);
         Assert.False(r.Ok);
-        Assert.Contains("versão mais nova (13)", r.Error);
+        Assert.Contains("versão mais nova (14)", r.Error);
     }
 
     [Fact]

@@ -264,6 +264,7 @@ public partial class JobView
             }
         }
 
+        FixtureLabels(labels);
         Scene3D.SetRotaryAxis(lines, labels, SideLines(labels));
     }
 }

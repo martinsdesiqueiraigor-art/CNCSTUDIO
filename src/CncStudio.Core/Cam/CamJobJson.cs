@@ -89,9 +89,70 @@ public static class CamJobJson
 
     public static string ToJson(CamJob job)
     {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Fixtures is not { } plan)
+        {
+            return ToNode(job).ToJsonString(Indented);
+        }
+
+        // CAM-FIXACOES-01: o arquivo é o da primeira fixação, com as outras dentro. Qual está aberta não vai para o arquivo, nem a sobra
+        // (é refeita ao abrir)
+        IReadOnlyList<CamJob> all = CamFixtures.All(job);
+        JsonObject root = ToNode(all[0], fixtures: true);
+        var list = new JsonArray();
+        for (int k = 1; k < all.Count; k++)
+        {
+            all[k].SetStock(null, null);
+            list.Add((JsonNode)new JsonObject
+            {
+                ["turns"] = new JsonArray([.. plan.Places[k].Turns.Select(t => (JsonNode)t.ToString())]),
+                ["confirmed"] = plan.Places[k].Confirmed,
+                ["job"] = ToNode(all[k]),
+            });
+        }
+
+        root["fixtures"] = new JsonObject { ["split"] = plan.Split, ["list"] = list };
+        return root.ToJsonString(Indented);
+    }
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    /// <summary>As fixações além da primeira. Estragada, não abre: gerar sem uma delas faria a peça errada.</summary>
+    private static JobFixturePlan FixturesFrom(JsonObject node, CamJob first, List<string> warnings)
+    {
+        List<CamJob> jobs = [first];
+        List<FixturePlace> places = [FixturePlace.First];
+        foreach (JsonNode? n in Arr(node, "list"))
+        {
+            JsonObject o = n as JsonObject ?? throw new FormatException("Fixação inválida no arquivo.");
+            var turns = new List<Cam3D.ModelTurn>();
+            foreach (JsonNode? t in Arr(o, "turns"))
+            {
+                turns.Add(t is JsonValue v && v.TryGetValue(out string? name) && !int.TryParse(name, out _) && System.Enum.TryParse(name, false, out Cam3D.ModelTurn turn)
+                    && System.Enum.IsDefined(turn) ? turn : throw new FormatException("Giro de fixação inválido no arquivo."));
+            }
+
+            JobLoadResult one = FromJson(o["job"]?.ToJsonString() ?? "");
+            if (one.Job is not { PartStep: not null, Fixtures: null } job)
+            {
+                throw new FormatException($"Fixação {jobs.Count + 1} do arquivo: {one.Error ?? "falta a peça."}");
+            }
+
+            warnings.AddRange(one.Warnings.Select(w => $"Fixação {jobs.Count + 1}: {w}"));
+            jobs.Add(job);
+            places.Add(new FixturePlace(turns, Bool(o, "confirmed")));
+        }
+
+        return new JobFixturePlan(0, jobs, places, Bool(node, "split"));
+    }
+
+    private static JsonObject ToNode(CamJob job, bool fixtures = false)
+    {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = CamJobSides.NeedsVersion12(job) ? 12
+        // CAM-FIXACOES-01 (versão 13): várias fixações; o app anterior abriria só com a primeira, sem avisar
+        int version = fixtures ? 13
+            : CamJobSides.NeedsVersion12(job) ? 12
             : CamRotaryCenter.NeedsVersion11(job) ? 11
             : JobGeometry.NeedsVersion10(job) ? 10
             : JobGeometry.NeedsVersion9(job) ? 9
@@ -257,7 +318,7 @@ public static class CamJobJson
         }
 
         root["operations"] = ops;
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return root;
     }
 
     private static readonly (string Key, string Field)[] ShapeKeys =
@@ -909,6 +970,11 @@ public static class CamJobJson
             else if (root["fixture"] is not null)
             {
                 warnings.Add("Fixação do arquivo ignorada (formato inválido): ficou como não definida.");
+            }
+
+            if (root["fixtures"] is JsonObject fixtures && Arr(fixtures, "list").Count > 0)
+            {
+                job.Fixtures = FixturesFrom(fixtures, job.PartStep is null ? throw new FormatException("Várias fixações sem a peça 3D no arquivo.") : CamFixtures.Alone(job), warnings);
             }
 
             IReadOnlyList<string> problems = job.Validate();
