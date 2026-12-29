@@ -6,7 +6,9 @@ using Avalonia.Input;
 using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App.Modules;
@@ -394,8 +396,26 @@ public partial class JobView : UserControl
     /// <summary>Contornos para o Assist por desenho, na ordem de <see cref="PlanContourMap"/>.</summary>
     public IReadOnlyList<Contour> PlanContours => [.. PlanContourMap.Select(i => _job.Contours[i])];
 
-    /// <summary>Operações do trabalho, só para ler (o Assist vê quais T do magazine já estão ocupados; ASSIST-BANCO-01).</summary>
-    public IReadOnlyList<CamOperationSpec> PlanOperations => _job.Operations;
+    /// <summary>
+    /// Operações do trabalho, só para ler (o Assist vê quais T do magazine já estão ocupados; ASSIST-BANCO-01). De todas as fixações: elas
+    /// saem no mesmo programa, e o banco da peça precisa das ferramentas de todas (ASSIST-REPETE-01).
+    /// </summary>
+    public IReadOnlyList<CamOperationSpec> PlanOperations => [.. CamFixtures.All(_job).SelectMany(j => j.Operations)];
+
+    /// <summary>ASSIST-REPETE-01: muda quando muda o que já foi usinado até a fixação aberta.</summary>
+    public string PlanDoneKey => PlanDone.KeyOf(_job);
+
+    /// <summary>ASSIST-REPETE-01: quais partes da peça lida já estão prontas, simulando fora da tela numa cópia do trabalho.</summary>
+    public Task<PlanDone> ReadPlanDone(StepPlanDrawing drawing, CancellationToken cancel)
+    {
+        CamJob copy = _job.Copy();
+        MachineProfile? machine = MachineSource?.Invoke()?.Clone();
+        ToolBank? bank = ActiveBank;
+        TriangleMesh? raw = _partMesh is { } m && _job.PartStep?.Path == m.Path ? m.Raw : null;
+        byte[]? file = _partStepFile;
+        CamFixtureChain? before = _chain;
+        return Task.Run(() => PlanDone.Read(copy, drawing, machine, bank, raw, one => ReadFineFor(one, file, raw), before, cancel), cancel);
+    }
 
     /// <summary>Caixa do bruto para o Assist (espessura): bloco absoluto ou bloco por sobra completo; cilindro e tubo, null.</summary>
     public JobStock? Stock => CamJobStock.BlockBox(_job);

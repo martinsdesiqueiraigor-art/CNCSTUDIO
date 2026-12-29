@@ -222,6 +222,8 @@ public partial class MainWindow
         Assist.PlanDrawing = () => (Cam.JobPlanContours, Cam.JobStockInfo?.Thickness);
         Assist.PlanJobOperations = () => Cam.JobPlanOperations;
         Assist.PlanStepDrawing = () => Cam.JobStepPlan;
+        Assist.PlanDoneKey = () => Cam.MillJob.PlanDoneKey; // ASSIST-REPETE-01
+        Assist.ReadPlanDone = Cam.MillJob.ReadPlanDone;
         Assist.ApplyStepPlan = (contours, operations) =>
         {
             Cam.ApplyStepPlan(contours, operations);

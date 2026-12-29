@@ -1,0 +1,62 @@
+{
+  "format": "casillas-ferramentas",
+  "version": 1,
+  "id": "repete",
+  "name": "REPETE",
+  "machine": "fresa",
+  "tools": [
+    {
+      "number": 1,
+      "name": "Fresa 10",
+      "type": "topo",
+      "diameter": 10,
+      "flutes": 4,
+      "cuttingLength": 30
+    },
+    {
+      "number": 2,
+      "name": "Broca 8",
+      "type": "broca",
+      "diameter": 8,
+      "cuttingLength": 80,
+      "tipAngle": 118,
+      "rpm": 11937,
+      "feedXY": 400,
+      "feedZ": 400
+    },
+    {
+      "number": 3,
+      "name": "Fresa 6",
+      "type": "topo",
+      "diameter": 6,
+      "flutes": 4,
+      "cuttingLength": 30
+    },
+    {
+      "number": 4,
+      "name": "Fresa 3",
+      "type": "topo",
+      "diameter": 3,
+      "flutes": 4,
+      "cuttingLength": 30
+    },
+    {
+      "number": 5,
+      "name": "Broca 10",
+      "type": "broca",
+      "diameter": 10,
+      "cuttingLength": 80,
+      "tipAngle": 118,
+      "rpm": 9549,
+      "feedXY": 400,
+      "feedZ": 400
+    },
+    {
+      "number": 6,
+      "name": "Cabe\u00E7ote 50",
+      "type": "facear",
+      "diameter": 50,
+      "cuttingLength": 60
+    }
+  ]
+}
