@@ -17,7 +17,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Soma | 73 | 26 | 5 | 3 | 39 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, na ASSIST-REPETE-01, em rascunho.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
@@ -50,6 +50,8 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N12 | Corrigido (PR 406) | Alta | Trocar de Fanuc para Siemens deixava G58 e G59 no programa, e ali eles não são zeros de peça. Agora a troca limpa o zero em todas as fixações e lados e no torno, e o Gerar trava | Teste das fixações no Windows, 29/12 |
 | N13 | Aberto | Média | Com várias fixações, o Code acusa G00 no material quando o rápido para bem no topo do bruto (F1 em STEP, `G0 Z2.` com bruto até Z2). O cubinho da simulação arredonda para cima. O aviso é falso, mas a folga da descida é zero | Investigado em 29/12 |
 | N14 | Corrigido (PR 406) | Média | No torno em Siemens, G58 ou G59 vindo de um arquivo só dava aviso e o programa saía. Agora trava | CAM-FIXACOES-03, 29/12 |
+| N15 | Corrigido (ASSIST-REPETE-01, em rascunho) | Média | Na 2ª fixação, ou ao sugerir de novo na mesma, o Assist repetia furos passantes e contorno já feitos, sem aviso. Agora ficam fora do plano, à vista, e dá para fazer de novo | Prova no Core, 29/12 |
+| N16 | Aberto | Média | Janela passante que não é redonda (quadrado de 20 × 20) não vira operação nem aviso no Assist. Fica para a etapa 2 da PECA-EXATA-01 | Prova da ASSIST-REPETE-01, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 
