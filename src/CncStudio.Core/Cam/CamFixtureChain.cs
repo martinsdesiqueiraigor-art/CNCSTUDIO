@@ -129,15 +129,16 @@ public sealed class CamFixtureChain
             return new JobBuild("", [], [], [.. errors.Distinct()], []);
         }
 
-        var blocks = new List<(int, string?, IReadOnlyList<CamOperation>)>();
+        var blocks = new List<(int, string?, string?, IReadOnlyList<CamOperation>)>();
         for (int k = 0; k < items.Count; k++)
         {
             CamJob one = items[k].Job;
-            blocks.Add((one.WorkOffset!.Value, k == 0 ? null : CamFixtures.StopText(job, k), CamJobZero.Translate(items[k].Build.Operations, CamJobZero.Position(one)!.Value)));
+            blocks.Add((one.WorkOffset!.Value, k == 0 ? null : CamFixtures.StopText(job, k),
+                k == 0 ? null : CamFixtures.StepNote(items[k - 1].Job, one, k + 1, CamFixtures.Place(job, k).Turns), CamJobZero.Translate(items[k].Build.Operations, CamJobZero.Position(one)!.Value)));
         }
 
         CamJob first = items[0].Job;
-        List<CamOperation> operations = [.. blocks.SelectMany(b => b.Item3)];
+        List<CamOperation> operations = [.. blocks.SelectMany(b => b.Item4)];
         var options = new PostOptions(first.Dialect, first.Name, first.ProgramNumber ?? 0, first.WorkOffset!.Value, first.Coolant, machine)
         {
             ZeroNote = CamJobZero.HeaderNote(first),

@@ -38,15 +38,15 @@ public static class CamPost
     /// parada do perfil, e a seguinte chama tudo de novo: G5x, ferramenta, rotação, compensação e refrigeração.
     /// </summary>
     /// <param name="blocks">Fixações na ordem: o G5x, o texto do M00 antes dela (null na primeira) e as operações já no zero dela.</param>
-    internal static string GenerateFixtures(IReadOnlyList<(int WorkOffset, string? Stop, IReadOnlyList<CamOperation> Operations)> blocks, PostOptions options)
+    internal static string GenerateFixtures(IReadOnlyList<(int WorkOffset, string? Stop, string? Step, IReadOnlyList<CamOperation> Operations)> blocks, PostOptions options)
     {
         var writer = new Writer(options);
         writer.Header();
-        foreach ((int offset, string? stop, IReadOnlyList<CamOperation> operations) in blocks)
+        foreach ((int offset, string? stop, string? step, IReadOnlyList<CamOperation> operations) in blocks)
         {
             if (stop is not null)
             {
-                writer.Stop(offset, stop);
+                writer.Stop(offset, stop, step);
             }
 
             foreach (CamOperation op in operations)
@@ -257,7 +257,7 @@ public static class CamPost
         }
 
         /// <summary>CAM-FIXACOES-01: parada para trocar a posição da peça. Depois dela nada do que estava ligado vale.</summary>
-        public void Stop(int offset, string text)
+        public void Stop(int offset, string text, string? step)
         {
             if (o.Coolant)
             {
@@ -272,6 +272,11 @@ public static class CamPost
             }
 
             Line(_fanuc ? $"M00 ({Clean(text)})" : $"M0 ; {Clean(text)}");
+            if (step is not null)
+            {
+                Comment(Clean(step)); // CODE-FIXACOES-01: a máquina ignora; o Code lê para virar a peça na simulação
+            }
+
             UseOffset(offset);
             _tool = -1;
             _feed = double.NaN;

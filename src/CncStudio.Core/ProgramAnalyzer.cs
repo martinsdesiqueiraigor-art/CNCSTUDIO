@@ -98,7 +98,7 @@ public static class ProgramAnalyzer
         }
 
         // CAM-ZEROS-01: um G5x por lado: o programa diz onde cada zero fica
-        settings = settings with { SideOffsets = WorkOffsetHeader.Read(text) };
+        settings = settings with { SideOffsets = WorkOffsetHeader.Read(text), FixtureNotes = FixtureHeader.Read(text) };
         ToolPath toolPath = MachineExecutor.Execute(parse, settings);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -114,6 +114,7 @@ public static class ProgramAnalyzer
         List<ParseDiagnostic> diagnostics = parse.Diagnostics
             .Concat(toolPath.Diagnostics.Where(d => !(d.Message == MachineExecutor.RapidBelowZeroMessage && clearRapids.Contains(d.LineNumber))))
             .Concat(limits)
+            .Concat(toolPath.Fixtures.Where(f => f.Doubt is not null && f.DoubtLine == f.StopLine).Select(StopWarning))
             .Select(d => dialect == Dialect.Mcs ? d with { Column = 0, Length = 0 } : d) // MCS-01: colunas são da tradução; marca a linha toda
             .OrderBy(d => d.LineNumber)
             .ThenBy(d => d.Column)
@@ -128,6 +129,10 @@ public static class ProgramAnalyzer
         };
     }
 
+    /// <summary>CODE-FIXACOES-01: M00 em que não se sabe como a peça ficou.</summary>
+    private static ParseDiagnostic StopWarning(ProgramFixture f) =>
+        new(f.StopLine, 0, 0, DiagnosticSeverity.Warning, $"M00: {f.Doubt}. Se ela mudou de posição, a simulação depois dele não vale.");
+
     /// <summary>
     /// AVISOS-01: linhas com G00 abaixo de Z0 que passam fora do bruto do comentário (BRUTO ...), com o raio da ferramenta:
     /// ali o aviso "possível colisão" é falso. Sem bruto no comentário, ou com a peça girada (eixo rotativo), nenhuma linha.
@@ -138,20 +143,22 @@ public static class ProgramAnalyzer
         CancellationToken cancellationToken)
     {
         HashSet<int> clear = [];
-        if (path.Machine != MachineKind.Mill || Simulation.SimulationFactory.NeedsVoxels(path)
+        if (path.Machine != MachineKind.Mill || Simulation.SimulationFactory.TurnsPart(path)
             || Setup.ProgramStock.Read(text, MachineKind.Mill, path.CuttingBounds) is not { } shape || shape.ToStock(MachineKind.Mill) is not { IsValid: true } stock)
         {
             return clear;
         }
 
-        Bounds3 box = stock.Bounds;
         HashSet<int> hits = [];
-        foreach (Move m in path.Moves)
+        for (int k = 0; k < path.Moves.Count; k++)
         {
+            Move m = path.Moves[k];
             if (!m.IsRapid)
             {
                 continue;
             }
+
+            Bounds3 box = path.PoseAt(k) is { } pose ? pose.FromFirst(stock.Bounds) : stock.Bounds;
 
             double r = diameterOf(m.Tool) / 2;
             bool touches = Math.Min(m.Start.Z, m.End.Z) < box.Max.Z
@@ -169,7 +176,7 @@ public static class ProgramAnalyzer
 
         clear.ExceptWith(hits);
         HashSet<int> doubtful = [.. low.Where(hits.Contains)];
-        if (doubtful.Count > 0 && !shape.IsLying && !path.Modals.Any(m => m.Rotary.IsRotated))
+        if (doubtful.Count > 0 && !path.HasPoses && !shape.IsLying && !path.Modals.Any(m => m.Rotary.IsRotated))
         {
             clear.UnionWith(Simulation.RapidClearance.ClearLines(path, shape, doubtful, KnownProfiles(text, settings), cancellationToken));
         }

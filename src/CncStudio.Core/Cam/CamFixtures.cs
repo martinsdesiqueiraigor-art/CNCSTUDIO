@@ -319,6 +319,24 @@ public static class CamFixtures
         return $"FIXACAO {index + 1} - {where}";
     }
 
+    /// <summary>
+    /// CODE-FIXACOES-01: a linha que diz ao Code como a peça foi virada e onde o zero novo fica nela, medido do zero da fixação de antes.
+    /// Null = falta o zero ou a peça de uma das duas.
+    /// </summary>
+    internal static string? StepNote(CamJob before, CamJob now, int number, IReadOnlyList<ModelTurn> turns)
+    {
+        if (before.PartStep?.Summary is not { } a || now.PartStep?.Summary is not { } b || CamJobZero.Position(before) is not { } from
+            || CamJobZero.Position(now) is not { } to || before.WorkOffset is not { } old || now.WorkOffset is not { } code)
+        {
+            return null;
+        }
+
+        // o meio da peça pronta é o mesmo ponto nas duas posições
+        static Point3 Middle(StepStockSummary s) => new((s.MinX + s.MaxX) / 2, (s.MinY + s.MaxY) / 2, (s.MinZ + s.MaxZ) / 2);
+        var pose = Trajectory.PartPose.Step(p => Turned(p, turns), Middle(a), Middle(b), null);
+        return Trajectory.FixtureHeader.Note(new Trajectory.FixtureStep(number, turns, code, pose.ToFirst(to) - from, old), now.Dialect == CamDialect.Fanuc);
+    }
+
     /// <summary>"girar X −90°", ou "mesma posição".</summary>
     public static string TurnText(IReadOnlyList<ModelTurn> turns) => turns.Count == 0 ? "mesma posição" : "girar " + string.Join(" e ", turns.Select(TurnName));
 

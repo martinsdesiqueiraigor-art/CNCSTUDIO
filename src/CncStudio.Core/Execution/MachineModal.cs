@@ -24,6 +24,9 @@ public sealed record MachineModal(
     /// <summary>CAM-ZEROS-01: quanto o zero ativo está longe do zero do Lado 1, já somado em <see cref="Offset"/>.</summary>
     public Point3 SideShift { get; init; }
 
+    /// <summary>CODE-FIXACOES-01: quantos M00 já passaram (fresa).</summary>
+    public int Stage { get; init; }
+
     /// <summary>O zero de onde se mede o centro do giro: o do Lado 1, com qualquer G5x ativo.</summary>
     public Point3 TurnOffset => Offset - SideShift;
 }

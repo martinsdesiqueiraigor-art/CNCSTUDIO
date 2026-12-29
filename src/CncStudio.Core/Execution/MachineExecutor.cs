@@ -120,7 +120,7 @@ public sealed partial class MachineExecutor
         FinishRun();
         PostProcess();
         _moves.TrimExcess();
-        return new ToolPath(_moves, _diagnostics, _messages, _dwells, _machine, _modals, _settings.PartFrame);
+        return new ToolPath(_moves, _diagnostics, _messages, _dwells, _machine, _modals, _settings.PartFrame, _stops);
     }
 
     internal Expressions.VariableStore Variables => _variables;
@@ -279,7 +279,31 @@ public sealed partial class MachineExecutor
             ExecuteDwell(block, words);
         }
 
+        if (words.Stop && !_lathe && !_capturing)
+        {
+            StopForFixture(block.LineNumber);
+        }
+
         HandleProgramFlowWords(block, words);
+    }
+
+    // ───────────────────────── M00 ─────────────────────────
+
+    private readonly List<ProgramStop> _stops = [];
+
+    /// <summary>
+    /// CODE-FIXACOES-01: no M00 a peça pode ser virada. Com a troca escrita no programa, a posição de antes não vale na fixação nova: o
+    /// primeiro movimento reto dela começa no próprio destino.
+    /// </summary>
+    private void StopForFixture(int line)
+    {
+        FlushArrival();
+        FixtureNote? note = _settings.FixtureNotes.GetValueOrDefault(line);
+        _stops.Add(new ProgramStop(line, note, _workOffsetCode, _workOffset, note?.Step is { } step ? OffsetFor(step.Code) : _workOffset));
+        if (note?.Step is not null)
+        {
+            _startUnknown = _xUnknown = _yUnknown = _zUnknown = true;
+        }
     }
 
     // ───────────────────────── Tempo de espera ─────────────────────────
@@ -519,6 +543,7 @@ public sealed partial class MachineExecutor
         public sbyte? CompensationSide { get; set; }   // G40 = 0, G41 = +1, G42 = −1
         public bool SuppressMotion { get; set; }     // G04, G53, G28...: eixos do bloco não são destino
         public bool MachineHome { get; set; }        // DESK-01: G28/G30/G53 (com Z, o Z vai a uma altura de máquina desconhecida)
+        public bool Stop { get; set; }               // M00
         public bool EndsProgram { get; set; }
         public bool CallSubprogram { get; set; }     // M98
         public bool ReturnFromSubprogram { get; set; } // M99 / M17
@@ -726,7 +751,10 @@ public sealed partial class MachineExecutor
         int code = (int)word.Value;
         switch (code)
         {
-            case 0 or 1 or 3 or 4 or 5 or 7 or 8 or 9 or 19:
+            case 0:
+                w.Stop = true;
+                return;
+            case 1 or 3 or 4 or 5 or 7 or 8 or 9 or 19:
                 return;
             case 6:
                 w.ToolChange = true;
@@ -1138,7 +1166,7 @@ public sealed partial class MachineExecutor
     private int CurrentModalId()
     {
         var now = new MachineModal(_plane, _incremental, _unitScale != 1, _workOffsetCode, _compensationSide,
-            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary) { SideShift = _sideShift };
+            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary) { SideShift = _sideShift, Stage = _stops.Count };
         if (!_modalIds.TryGetValue(now, out int id))
         {
             id = _modals.Count;

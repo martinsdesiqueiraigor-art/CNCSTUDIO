@@ -344,6 +344,12 @@ public sealed class VoxelSimulator : IMaterialSimulation
     /// <summary>A ponta e a direção do cabo (unitária) na peça parada.</summary>
     private (Point3 Tip, Point3 Dir) InPart(Point3 p, Point3 offset, RotaryAngles angles)
     {
+        (Point3 tip, Point3 dir) = OnTable(p, offset, angles);
+        return _path.PoseAt(_moveIndex) is { } pose ? (pose.ToFirst(tip), pose.Direction(dir)) : (tip, dir); // CODE-FIXACOES-01
+    }
+
+    private (Point3 Tip, Point3 Dir) OnTable(Point3 p, Point3 offset, RotaryAngles angles)
+    {
         if (_frame is null || !angles.IsRotated)
         {
             return (p, new Point3(0, 0, 1));

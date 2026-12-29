@@ -29,6 +29,13 @@ public static partial class PathCheck
         int firstTurn = lathe ? path.Moves.Count : Enumerable.Range(0, path.Moves.Count).FirstOrDefault(k => TurnedAt(path, k), path.Moves.Count);
         bool turned = firstTurn < path.Moves.Count;
         string? doubt = !turned ? null : rotary?.Doubt ?? (path.PartFrame is null ? "ninguém disse onde fica o centro do 4º eixo" : null);
+        ProgramFixture? unsure = path.Fixtures.FirstOrDefault(f => f.Doubt is not null);
+        if (unsure is not null)
+        {
+            string stop = $"depois do M00 da linha {unsure.StopLine}: {unsure.Doubt}";
+            doubt = doubt is null ? stop : $"{doubt}; {stop}";
+        }
+
         var answers = new List<PathAnswer>();
         PathAnswer? plunge = lathe ? null : new PathAnswer(PathQuestion.Plunge) { Unchecked = "Descida a prumo: não conferida (sem material simulado)" };
         if (parts is null || path.Moves.Count == 0)
@@ -54,14 +61,16 @@ public static partial class PathCheck
             cancel.ThrowIfCancellationRequested();
             parts.Simulation.RunToEnd();
             // no torno Z0 é a face, e com a peça girada o topo é outro: abaixo dele não diz nada sobre o material
-            HashSet<int> low = lathe ? [] : [.. path.Moves.Where((m, k) => m.IsRapid && Math.Min(m.Start.Z, m.End.Z) < -1e-6 && !TurnedAt(path, k)).Select(m => m.LineNumber)];
+            HashSet<int> low = lathe ? [] : [.. path.Moves.Where((m, k) => m.IsRapid && Math.Min(m.Start.Z, m.End.Z) < -1e-6 && !MovedAt(path, k)).Select(m => m.LineNumber)];
             IMaterialSimulation done = parts.Simulation;
             int supposedFrom = rotary?.Source == RotaryCenterSource.Supposed ? firstTurn : int.MaxValue;
-            HashSet<int> sure = [.. done.RapidCollisions.Where(m => m < supposedFrom).Select(done.RapidCollisionLine)];
+            // CODE-FIXACOES-01: depois de um M00 em que não se sabe como a peça ficou, a batida é só aviso
+            int stopFrom = unsure?.FirstMove ?? int.MaxValue;
+            HashSet<int> sure = [.. done.RapidCollisions.Where(m => m < supposedFrom && m < stopFrom).Select(done.RapidCollisionLine)];
             answers.Add(new PathAnswer(PathQuestion.Rapid)
             {
                 Findings = [.. CamJobValidation.RapidLines(done).Order().Select(line =>
-                    !sure.Contains(line) ? new PathFinding(CodeRapidSupposed) { Line = line, Grave = false }
+                    !sure.Contains(line) ? new PathFinding(unsure is not null ? CodeRapidStop : CodeRapidSupposed) { Line = line, Grave = false }
                     : stockGiven || low.Contains(line) ? new PathFinding(CodeRapid) { Line = line }
                     : new PathFinding(CodeRapidDeduced) { Line = line, Grave = false })],
                 Unchecked = doubt is null ? null : $"G00 no material: não conferido ({doubt})",
@@ -80,6 +89,11 @@ public static partial class PathCheck
         if (turned)
         {
             answers.Add(new PathAnswer(PathQuestion.Rotary) { Unchecked = "Giro da peça: não conferido (mesa, fixação, porta e cabeçote não entram na simulação)" });
+        }
+
+        if (path.Fixtures.Count > 1)
+        {
+            answers.Add(new PathAnswer(PathQuestion.Rotary) { Unchecked = "Troca de fixação no M00: não conferida (morsa, calços, batente e o giro na mão)" });
         }
 
         return new PathReport(answers);
@@ -110,6 +124,8 @@ public static partial class PathCheck
     internal const string PlungeWords = "a prumo em material cheio";
     internal const string CodeRapidDeduced = "G00 pode entrar no material: confira o bruto";
     internal const string CodeRapidSupposed = "G00 pode entrar no material: confira o centro do 4º eixo";
+
+    internal const string CodeRapidStop = "G00 pode entrar no material: confira a posição da peça depois do M00";
 
     /// <summary>Descidas a prumo em material cheio, uma linha por uso da ferramenta (a mais funda, e quantas são). Broca e macho são feitos para isso.</summary>
     private static PathAnswer PlungesOf(ToolPath path, IMaterialSimulation simulation, MaterialTop top, Func<int, SetupTool?> toolOf, CancellationToken cancel)
@@ -144,7 +160,7 @@ public static partial class PathCheck
                 continue;
             }
 
-            if (TurnedAt(path, k))
+            if (MovedAt(path, k))
             {
                 rotated = true; // a coluna de material é medida de cima, com a peça sem girar
                 continue;
@@ -162,7 +178,7 @@ public static partial class PathCheck
         return new PathAnswer(PathQuestion.Plunge)
         {
             Findings = [.. worst.Values.Select(w => new PathFinding(PlungeText(w.Depth, w.Count)) { Grave = false, Line = w.Move.LineNumber, Point = w.Move.End })],
-            Unchecked = PlungeUnchecked(unknown.Count == 0 ? null : string.Join(", ", unknown.Select(t => "T" + t)) + ": o programa e o Setup não dizem o tipo da ferramenta", rotated ? "peça girada" : null),
+            Unchecked = PlungeUnchecked(unknown.Count == 0 ? null : string.Join(", ", unknown.Select(t => "T" + t)) + ": o programa e o Setup não dizem o tipo da ferramenta", rotated ? path.HasPoses ? "da fixação 2 em diante" : "peça girada" : null),
         };
     }
 

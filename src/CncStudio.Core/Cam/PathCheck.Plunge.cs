@@ -94,6 +94,9 @@ public static partial class PathCheck
     /// <summary>O movimento começa ou termina com a peça girada.</summary>
     private static bool TurnedAt(ToolPath path, int move) => path.RotaryAt(move).IsRotated || path.RotaryAtStart(move).IsRotated;
 
+    /// <summary>A peça está em outra posição que a do começo: girada na mesa ou virada num M00.</summary>
+    private static bool MovedAt(ToolPath path, int move) => TurnedAt(path, move) || path.PoseAt(move) is not null;
+
     /// <summary>O material visto de cima agora, na grade de alturas ou em voxels: célula, folga da medida e topo em X, Y (null = sem material).</summary>
     private sealed record MaterialTop(double Minimum, Func<double, double, double?> At);
 
