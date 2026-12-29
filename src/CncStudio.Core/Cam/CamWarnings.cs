@@ -162,10 +162,15 @@ public static partial class CamWarnings
         int[] incomplete = [.. NotGenerated(input)];
         list.AddRange(Simulated(input, incomplete));
         list.AddRange(Program(input));
+        list.AddRange(OfFixture(input.Job, input.Machine));
         list.AddRange(OperationNotes(input, incomplete.Length > 0 ? incomplete[0] : int.MaxValue));
         list.AddRange(input.Reminders.Select(r => new CamWarning(CamWarningLevel.Reminder, r)));
         return Sort(list);
     }
+
+    /// <summary>CAM-FIXACOES-01: o que conferir na fixação aberta por causa das outras.</summary>
+    public static IEnumerable<CamWarning> OfFixture(CamJob job, MachineProfile? machine) =>
+        CamFixtures.Warnings(job, machine).Select(f => f.Operation is { } at ? Op(CamWarningLevel.Check, at, f.Text) : new CamWarning(CamWarningLevel.Check, f.Text, "fixation"));
 
     /// <summary>Lembrete igual em várias operações vira uma linha; depois ordena por classe e operação (o resto fica na ordem em que entrou).</summary>
     private static List<CamWarning> Sort(List<CamWarning> list) =>
@@ -208,7 +213,7 @@ public static partial class CamWarnings
         }
 
         StockCheck stock = CamJobStock.Check(job);
-        string? problem = stock.NotDefined ? CamJobInfo.StockMissing
+        string? problem = stock.NotDefined ? CamFixtures.Index(job) > 0 ? CamFixtures.StockPending : CamJobInfo.StockMissing
             : CamJobStock.IncompleteReason(stock) is { } why ? CamJobStock.IncompletePrefix + ": " + why
             : CamJobStock.PartFit(job, stock);
         if (problem is not null)
@@ -218,6 +223,11 @@ public static partial class CamWarnings
         else if (CamJobInfo.HasPart(job))
         {
             yield return new CamWarning(CamWarningLevel.Ok, "Peça e bruto informados");
+        }
+
+        foreach (string f in CamFixtures.OwnProblems(job))
+        {
+            yield return new CamWarning(CamWarningLevel.Missing, f, "fixation");
         }
 
         IReadOnlyList<string> zero = CamJobZero.Problems(job);

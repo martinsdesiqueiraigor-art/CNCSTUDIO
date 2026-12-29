@@ -93,6 +93,21 @@ public sealed class MachineProfile
     /// </summary>
     public double? MaxSpindleRpm { get; set; }
 
+    /// <summary>
+    /// CAM-FIXACOES-01: posição de parada da mesa, em coordenada de máquina (G53), informada pelo usuário. Null = o eixo não se move.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ParkX { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ParkY { get; set; }
+
+    /// <summary>Levar a mesa à posição de parada antes do M00 entre fixações.</summary>
+    public bool ParkAtStop { get; set; } = true;
+
+    /// <summary>Levar a mesa à posição de parada também no fim do programa.</summary>
+    public bool ParkAtEnd { get; set; }
+
     public List<RotaryAxisConfig> Axes { get; set; } = [];
 
     [JsonIgnore]
@@ -146,6 +161,11 @@ public sealed class MachineProfile
         if (MaxSpindleRpm is { } rpm && !(double.IsFinite(rpm) && rpm > 0))
         {
             errors.Add("A rotação máxima do fuso precisa ser um número maior que zero (ou deixe em branco se não souber).");
+        }
+
+        if (ParkX is { } parkX && !double.IsFinite(parkX) || ParkY is { } parkY && !double.IsFinite(parkY))
+        {
+            errors.Add("Posição de parada: digite um número (ou deixe em branco para o eixo não se mover).");
         }
 
         if (Axes.Count > MaxRotaryAxes)
@@ -211,6 +231,10 @@ public sealed class MachineProfile
         Mode = Mode,
         // a rotação máxima também é copiada: sem ela, editar um perfil apagava o limite do fuso (achado do UX-04f PR 2)
         MaxSpindleRpm = MaxSpindleRpm,
+        ParkX = ParkX,
+        ParkY = ParkY,
+        ParkAtStop = ParkAtStop,
+        ParkAtEnd = ParkAtEnd,
         Axes = Axes.Select(a => a.Clone()).ToList(),
     };
 

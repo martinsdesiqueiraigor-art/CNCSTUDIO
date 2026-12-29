@@ -33,6 +33,32 @@ public static class CamPost
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    /// <summary>
+    /// CAM-FIXACOES-01: um programa só com várias fixações. Entre uma e outra a máquina para (M00) com o Z no limite e a mesa na posição de
+    /// parada do perfil, e a seguinte chama tudo de novo: G5x, ferramenta, rotação, compensação e refrigeração.
+    /// </summary>
+    /// <param name="blocks">Fixações na ordem: o G5x, o texto do M00 antes dela (null na primeira) e as operações já no zero dela.</param>
+    internal static string GenerateFixtures(IReadOnlyList<(int WorkOffset, string? Stop, IReadOnlyList<CamOperation> Operations)> blocks, PostOptions options)
+    {
+        var writer = new Writer(options);
+        writer.Header();
+        foreach ((int offset, string? stop, IReadOnlyList<CamOperation> operations) in blocks)
+        {
+            if (stop is not null)
+            {
+                writer.Stop(offset, stop);
+            }
+
+            foreach (CamOperation op in operations)
+            {
+                writer.Operation(op with { WorkOffset = offset });
+            }
+        }
+
+        writer.Footer([]);
+        return writer.ToString();
+    }
+
     public static string Generate(IReadOnlyList<CamOperation> operations, PostOptions options)
     {
         var writer = new Writer(options);
@@ -208,6 +234,7 @@ public static class CamPost
         private readonly Dictionary<string, double> _rot = [];
         private int _offset = o.WorkOffset; // G5x ativo
         private bool _tilted; // a última operação que girou era 3+2
+        private bool _atLimit; // o Z acabou de subir ao limite no M00
 
         /// <summary>
         /// CAM-LOTE-B1: Z ao limite da máquina. <paramref name="turning"/>: vem um giro do 4º eixo; no Siemens tira também o corretor (D0), para o
@@ -217,6 +244,39 @@ public static class CamPost
         {
             Line(_fanuc ? "G91 G28 Z0" : turning ? "G0 G53 Z0 D0" : "G0 G53 Z0");
             Line("G90");
+        }
+
+        /// <summary>Mesa na posição de parada do perfil, em coordenada de máquina. Eixo vazio não se move. O Z já está no limite.</summary>
+        private void Park()
+        {
+            string x = o.Machine?.ParkX is { } px ? " X" + N(px) : "", y = o.Machine?.ParkY is { } py ? " Y" + N(py) : "";
+            if (x.Length + y.Length > 0)
+            {
+                Line("G0 G53" + x + y);
+            }
+        }
+
+        /// <summary>CAM-FIXACOES-01: parada para trocar a posição da peça. Depois dela nada do que estava ligado vale.</summary>
+        public void Stop(int offset, string text)
+        {
+            if (o.Coolant)
+            {
+                Line("M9");
+            }
+
+            Line("M5");
+            RaiseToLimit(turning: true);
+            if (o.Machine is { ParkAtStop: true })
+            {
+                Park();
+            }
+
+            Line(_fanuc ? $"M00 ({Clean(text)})" : $"M0 ; {Clean(text)}");
+            UseOffset(offset);
+            _tool = -1;
+            _feed = double.NaN;
+            ForgetPosition();
+            _atLimit = true;
         }
 
         /// <summary>CAM-ZEROS-01: troca o G5x, sempre com o Z no limite e antes de escrever a próxima posição.</summary>
@@ -305,6 +365,11 @@ public static class CamPost
 
             Line("M5");
             RaiseToLimit(rotary.Count > 0 && !_tilted);
+            if (o.Machine is { ParkAtEnd: true })
+            {
+                Park();
+            }
+
             UseOffset(o.WorkOffset); // a máquina termina no zero do Lado 1
             // Rotativo a zero só depois de Z na referência; o último eixo usado volta primeiro
             foreach ((string letter, _) in rotary.Reverse())
@@ -350,7 +415,12 @@ public static class CamPost
                 Line("M5");
             }
 
-            RaiseToLimit(turning);
+            if (!_atLimit)
+            {
+                RaiseToLimit(turning);
+            }
+
+            _atLimit = false;
             string label = tool.Name.Length > 0 ? Clean(tool.Name) : $"FRESA D{N(tool.Diameter).TrimEnd('.')}";
             if (_fanuc)
             {
