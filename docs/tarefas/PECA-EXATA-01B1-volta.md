@@ -13,16 +13,17 @@
 **Arquivos:** `src/CncStudio.Core/Cam3D/` (`PartRegions.cs` novo, `HoleRecognizer.cs`, `MeshFeatures.cs`, `FaceMenu.cs`), `src/CncStudio.Core/Cam/` (`JobFromGeometry.cs`, `JobPart.cs`, `ModelReview.cs`), `src/CncStudio.Core/Assist/` (`StepPlanSource.cs`, `Planner.cs`, `PlanDone.cs`, `PlanPocket.cs`, `PlanStamp.cs`), `AssistView.Plan.cs`, `JobView.Part3D.cs`, testes, `tests/pecas-teste/F3/` e documentos.
 
 **Testes:**
-- Aprovados: suíte do Core na fatia 3, com os 8 G-codes, menos os 12 abaixo. Depois da correção da F3 deitada, rodei de novo só a parte do Assist e a classe `PecaExata01B1Tests` (20 aprovados).
+- Aprovados: suíte do Core, 3.965 aprovados e 2 ignorados (já eram), com o teste mestre e as peças F1 e T1.
 - F3 em STEP (à mão, no Linux): `CncStudio.Step.Tests`, 26 aprovados e 6 ignorados (os da ponte). **Não rodam no GitHub**, porque o Core não lê STEP. Conferem nome, medida e lado de cada região contra o desenho, os nomes nas 6 posições, o plano gerado e simulado sem rápido no material, e que nenhuma das 6 posições corta a peça, mesmo com fresa comprida.
 - F3 na tela do Assist, sem o Windows: de pé, 10 partes no plano; deitada, o contorno fica fora com o motivo.
-- Reprovados: 12, todos em `AssistRepete01Tests`. A peça montada nesse teste tem uma janela de 20 × 20 que o plano agora vê, e a contagem dá uma parte a mais. O teste não foi mudado: espera a decisão do Igor.
+- Reprovados: nenhum.
 - Não executados: `.exe`, 3D na tela e máquina.
 - Teste mestre (8 G-codes): verde. Nenhum G-code de referência mudou.
 - Testes alterados, autorizados na ficha (Igor, 29/12):
   - `AssistStepF1Tests.Bolsao_aberto_fica_fora_com_aviso`, agora `Bolsao_aberto_de_um_lado_entra_com_a_borda_mista`.
   - `AssistStepF1Tests.Plano_da_F1_usa_as_ferramentas_do_armario_na_ordem_certa` e `Aplicado_no_CAM_gera_sem_erro_e_deixa_o_bolsao_no_fundo_do_modelo`: ganham a operação do bolsão aberto.
   - `HoleRecognizerTests.Furo_com_degrau_fica_de_fora_com_a_razao`, agora `Furo_com_rebaixo_fura_a_partir_do_fundo_do_rebaixo`.
+- Teste alterado fora da ficha, autorizado pelo Igor no cartão de 29/12: em `AssistRepete01Tests`, a peça montada no teste perdeu a janela de 20 × 20, que o plano agora vê. Nenhum valor esperado mudou.
 
 **Limitações e pendências:**
 - Os nomes fixos ainda não aparecem nas telas. O Assist numera os cartões de bolsão pelo tamanho, na posição atual; de pé, na F3, já bate com o nome fixo. Deitada, pode não bater até o segundo PR.
