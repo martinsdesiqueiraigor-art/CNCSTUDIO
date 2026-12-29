@@ -646,7 +646,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
+        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
     }
 
     private void LoadPlan()

@@ -28,6 +28,9 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     /// </summary>
     public IReadOnlyDictionary<int, GeoSource>? Pockets { get; init; }
 
+    /// <summary>PECA-EXATA-01B: por que o contorno da peça fica fora do plano (<see cref="StepPlanDrawing.OutlineProblem"/>); null = pode entrar.</summary>
+    public string? OutlineProblem { get; init; }
+
     /// <summary>
     /// ASSIST-FRESA-02: caixa do bruto no Trabalho (ou a que o Assist vai criar). O degrau é cortado até o fim do bruto. Null = testa com
     /// a caixa da peça; o CAM só gera o degrau com o bruto definido.
@@ -547,7 +550,7 @@ public static class AssistPlanner
         // Fresa do contorno da peça: escolhida antes, para o degrau poder usar a mesma; a operação entra por último
         const double contourLimit = 12;
         List<BankTool> longMills = mills.Where(t => Reaches(t, input.Thickness)).ToList();
-        (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? contour = ContourMill();
+        (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? contour = input.OutlineProblem is null ? ContourMill() : null;
 
         // 0. Degraus, do mais raso ao mais fundo: a maior fresa que o CAM aceita, entrando por fora do bruto
         JobStock box = input.Stock ?? BoxOf(outer, input.Thickness);
@@ -936,9 +939,13 @@ public static class AssistPlanner
         Drill(holesInPockets, inPocket: true);
 
         // 3. Contorno da peça por último
-        ServeMills(longMills, input.Thickness, "Contorno");
+        if (input.OutlineProblem is null)
+        {
+            ServeMills(longMills, input.Thickness, "Contorno");
+        }
+
         (double ox0, double oy0, double ox1, double oy1) = outer.BoundsXY();
-        IReadOnlyList<PartDone> doneOutline = DoneOf(outer);
+        IReadOnlyList<PartDone> doneOutline = input.OutlineProblem is null ? DoneOf(outer) : [];
         string? around = null;
         if (doneOutline.Count > 0)
         {
@@ -951,6 +958,10 @@ public static class AssistPlanner
         if (around == PlanOptionIds.Skip)
         {
             // já cortado: fica fora do plano, com o cartão dizendo por quê
+        }
+        else if (input.OutlineProblem is { } problem)
+        {
+            leftOut.Add($"Contorno da peça: {problem}");
         }
         else if (contour is { } last)
         {
@@ -978,7 +989,7 @@ public static class AssistPlanner
             notes.Add("Furo passante: a ponta da broca desce além do fundo, para o Ø cheio sair do outro lado. Digite a saída na revisão e confira a mesa e o calço por baixo.");
         }
 
-        if (around != PlanOptionIds.Skip)
+        if (around != PlanOptionIds.Skip && input.OutlineProblem is null)
         {
             notes.Add("Contorno da peça por último, sem pontes: a peça solta no fim. Prenda bem e simule antes. Primeira execução no ar.");
         }

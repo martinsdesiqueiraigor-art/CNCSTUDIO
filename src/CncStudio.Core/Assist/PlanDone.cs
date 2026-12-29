@@ -155,7 +155,7 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
 
         List<Cut> cuts = [.. Cuts(job, all, index)];
         var parts = new Dictionary<int, PartDone>();
-        foreach (int i in drawing.Depths.Keys.Append(0).Distinct().Where(i => i >= 0 && i < drawing.Contours.Count).Order())
+        foreach (int i in (drawing.OutlineProblem is null ? drawing.Depths.Keys.Append(0) : drawing.Depths.Keys).Distinct().Where(i => i >= 0 && i < drawing.Contours.Count).Order())
         {
             cancel.ThrowIfCancellationRequested();
             var feature = new Feature(drawing, i);

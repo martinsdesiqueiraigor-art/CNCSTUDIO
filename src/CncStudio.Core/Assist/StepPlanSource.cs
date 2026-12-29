@@ -15,6 +15,12 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
     /// leva isto, como a que o CAM cria pelo 3D: ilha é só o que o modelo mostra subindo, não todo contorno que cai dentro.
     /// </summary>
     public IReadOnlyDictionary<int, GeoSource> Pockets { get; init; } = new Dictionary<int, GeoSource>();
+
+    /// <summary>
+    /// PECA-EXATA-01B: por que o contorno da peça não vai para o plano (a borda lida é menor que a peça vista de cima). Com isto, o contorno
+    /// 0 é só a caixa da peça, para saber o que está dentro. Null = o contorno 0 é a borda da peça.
+    /// </summary>
+    public string? OutlineProblem { get; init; }
 }
 
 /// <summary>
@@ -83,6 +89,15 @@ public static class StepPlanSource
         }
 
         Contour outline = CamJobPart.Polygon(outer);
+        string? outlineProblem = null;
+        if (!CoversPart(features.Mesh, outer))
+        {
+            // peça deitada: nenhuma face sozinha tem a borda da peça toda, e cortar pela maior delas tiraria material da peça
+            (double lx0, double ly0, double lx1, double ly1) = outline.BoundsXY();
+            outlineProblem = $"nesta posição a borda que o Assist consegue ler ({N(lx1 - lx0)} × {N(ly1 - ly0)} mm) é menor que a peça ({N(partBox.Max.X - partBox.Min.X)} × {N(partBox.Max.Y - partBox.Min.Y)} mm), e o corte entraria nela. Desenhe o contorno no Trabalho ou faça com a peça noutra posição.";
+            outline = Contour.Rectangle(partBox.Min.X, partBox.Min.Y, partBox.Max.X - partBox.Min.X, partBox.Max.Y - partBox.Min.Y);
+        }
+
         contours.Add(outline);
         (double ox0, double oy0, double ox1, double oy1) = outline.BoundsXY();
         // degrau = toca a borda do topo da peça (com chanfro, o topo é menor que a silhueta)
@@ -230,7 +245,7 @@ public static class StepPlanSource
         }
 
         notes.Add($"Lido do STEP: peça {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(thickness)} mm, topo em Z0. Profundidades das faces do modelo.");
-        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets };
+        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, OutlineProblem = outlineProblem };
     }
 
     /// <summary>
@@ -266,7 +281,29 @@ public static class StepPlanSource
         return true;
     }
 
-    private static bool InsideOrOn(IReadOnlyList<Point3> ring, Point3 p)
+    /// <summary>Folga (mm) da borda: a corda das facetas de um lado e do outro da peça.</summary>
+    private const double OutlineSlack = 0.06;
+
+    /// <summary>A peça toda, vista de cima, cabe dentro do laço.</summary>
+    private static bool CoversPart(TriangleMesh mesh, IReadOnlyList<Point3> ring)
+    {
+        var seen = new HashSet<(double, double)>();
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(t);
+            foreach (Point3 p in (Point3[])[a, b, c])
+            {
+                if (seen.Add((Math.Round(p.X, 2), Math.Round(p.Y, 2))) && !InsideOrOn(ring, p, OutlineSlack))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool InsideOrOn(IReadOnlyList<Point3> ring, Point3 p, double slack = Tolerance)
     {
         bool inside = false;
         for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
@@ -274,7 +311,7 @@ public static class StepPlanSource
             Point3 a = ring[j], b = ring[i];
             double dx = b.X - a.X, dy = b.Y - a.Y, length = (dx * dx) + (dy * dy);
             double k = length > 0 ? Math.Clamp((((p.X - a.X) * dx) + ((p.Y - a.Y) * dy)) / length, 0, 1) : 0;
-            if (Math.Sqrt(Math.Pow(p.X - a.X - (k * dx), 2) + Math.Pow(p.Y - a.Y - (k * dy), 2)) <= Tolerance)
+            if (Math.Sqrt(Math.Pow(p.X - a.X - (k * dx), 2) + Math.Pow(p.Y - a.Y - (k * dy), 2)) <= slack)
             {
                 return true;
             }
