@@ -295,7 +295,7 @@ public partial class LatheJobView
             PropsPanel.Children.Add(note);
         }
 
-        foreach (string warning in LatheJobProgram.Warnings(_job.Dialect, _job.ProgramNumber, _job.WorkOffset))
+        foreach (string warning in LatheJobProgram.Warnings(_job.Dialect, _job.ProgramNumber))
         {
             PropsPanel.Children.Add(UiKit.StatusNote("Aviso: " + warning, "pending"));
         }
@@ -352,7 +352,7 @@ public partial class LatheJobView
             offset.Items.Add(new ComboBoxItem { Content = "G" + code.ToString(CultureInfo.InvariantCulture) });
         }
 
-        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e sem tracejado (só o aviso)
+        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e tracejado, até escolher outro
         int index = _job.WorkOffset is { } g ? offsets.ToList().IndexOf(g) : -1;
         if (_job.WorkOffset is { } fileOffset && index < 0)
         {
@@ -362,7 +362,7 @@ public partial class LatheJobView
 
         offset.SelectedIndex = index;
         (Grid offsetField, Action<string?> offsetMark) = CamShell.DashedField(offset);
-        offsetMark(_job.WorkOffset is null ? MissingLock : null);
+        offsetMark(_job.WorkOffset is not { } chosen ? MissingLock : CamJobProgram.WorkOffsetError(chosen, _job.Dialect));
         offset.SelectionChanged += (_, _) =>
         {
             if (offset.SelectedIndex >= 0 && offset.SelectedIndex < offsets.Count && offsets[offset.SelectedIndex] != _job.WorkOffset)

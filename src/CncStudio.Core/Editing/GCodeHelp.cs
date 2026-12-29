@@ -116,7 +116,6 @@ public static partial class GCodeHelp
         [58] = "G58 — Deslocamento programável por eixo, absoluto: G58 X10 troca só o X do deslocamento (como TRANS, sem mover).",
         [59] = "G59 — Deslocamento programável por eixo, somado: G59 X5 soma ao X do deslocamento (como ATRANS, sem mover).",
         [500] = "G500 — Desliga o zero de peça ajustável.",
-        [505] = "G505 — Zero de peça ajustável 5." + NotSupported,
         [110] = "G110 — Polo em relação à última posição." + NotSupported,
         [111] = "G111 — Polo em relação ao zero." + NotSupported,
         [112] = "G112 — Polo em relação ao polo anterior." + NotSupported,
@@ -396,6 +395,11 @@ public static partial class GCodeHelp
             if ((fanuc ? FanucG : SiemensG).TryGetValue(code, out string? specific))
             {
                 return specific;
+            }
+
+            if (!fanuc && code is >= 505 and <= 599)
+            {
+                return $"G{code} — Zero de peça ajustável {code - 500} (depois do G57 vem o G505; quantos existem depende da máquina).";
             }
 
             return CommonG.TryGetValue(code, out string? common) ? common : $"G{code} — Código G não reconhecido." + NotSupported;

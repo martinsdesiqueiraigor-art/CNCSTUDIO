@@ -34,6 +34,10 @@ public static class LatheJobProgram
         {
             list.Add(CamJobProgram.WorkOffsetMissing);
         }
+        else if (CamJobProgram.WorkOffsetError(workOffset.Value, dialect) is { } bad)
+        {
+            list.Add(bad);
+        }
 
         if (coolant is null)
         {
@@ -44,21 +48,15 @@ public static class LatheJobProgram
     }
 
     /// <summary>
-    /// Avisos (não travam) de valores do arquivo fora do que a tela oferece: número fora de 1 a 9999 (Fanuc) ou G5x fora da lista do
-    /// controle. O programa sai como antes; o usuário confere no controle.
+    /// Avisos (não travam) de número do arquivo fora de 1 a 9999 (Fanuc). O programa sai como antes; o usuário confere no controle.
+    /// O G5x fora da lista do controle trava (<see cref="Problems(LatheJob)"/>).
     /// </summary>
-    public static IReadOnlyList<string> Warnings(CamDialect dialect, int? programNumber, int? workOffset)
+    public static IReadOnlyList<string> Warnings(CamDialect dialect, int? programNumber)
     {
         var list = new List<string>();
         if (CamJobProgram.NeedsProgramNumber(dialect) && programNumber is { } n && CamJobProgram.ProgramNumberError(n) is not null)
         {
             list.Add($"Programa nº {n} veio do arquivo e fica fora de {CamJobProgram.MinProgramNumber} a {CamJobProgram.MaxProgramNumber}: o programa sai como antes; confira no controle.");
-        }
-
-        if (workOffset is { } g && CamJobProgram.WorkOffsetError(g, dialect) is not null)
-        {
-            IReadOnlyList<int> offsets = CamJobProgram.WorkOffsets(dialect);
-            list.Add($"G{g} veio do arquivo e não está na lista do {(dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} (G{offsets[0]} a G{offsets[^1]}): o programa sai como antes; confira no controle.");
         }
 
         return list;

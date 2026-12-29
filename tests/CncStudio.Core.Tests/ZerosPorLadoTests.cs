@@ -164,9 +164,12 @@ public class ZerosPorLadoTests
     {
         Assert.Equal(56, CamJobSides.NextFree(Cube(angles: [-90])));
         Assert.True(CamJobSides.CanAdd(Cube(CamDialect.Siemens, -90, 180)));
-        Assert.False(CamJobSides.CanAdd(Cube(CamDialect.Siemens, -90, 180, 90)));
-        Assert.Null(CamJobSides.NextFree(Cube(CamDialect.Siemens, -90, 180, 90)));
+        // autorizado pelo Igor em 29/12/2026: no Siemens, depois do G57 vem o G505 (antes parava em 4 lados)
+        Assert.True(CamJobSides.CanAdd(Cube(CamDialect.Siemens, -90, 180, 90)));
+        Assert.Equal(505, CamJobSides.NextFree(Cube(CamDialect.Siemens, -90, 180, 90)));
         Assert.True(CamJobSides.CanAdd(Cube(CamDialect.Fanuc, -90, 180, 90)));
+        Assert.False(CamJobSides.CanAdd(Cube(CamDialect.Fanuc, -90, 180, 90, 45, 135)));
+        Assert.Null(CamJobSides.NextFree(Cube(CamDialect.Fanuc, -90, 180, 90, 45, 135)));
     }
 
     [Fact]

@@ -62,7 +62,12 @@ public partial class LatheJobView : UserControl
             if (!_busy)
             {
                 _job.Dialect = DialectCombo.SelectedIndex == 1 ? CamDialect.Siemens : CamDialect.Fanuc;
-                Refresh(keep: true, props: false);
+                if (_job.WorkOffset is { } g && CamJobProgram.WorkOffsetError(g, _job.Dialect) is not null)
+                {
+                    _job.WorkOffset = null; // zero que o controle novo não tem (G58 no Siemens, G505 no Fanuc): escolher de novo
+                }
+
+                Refresh(keep: true);
             }
         };
         Rows.Changed += () =>

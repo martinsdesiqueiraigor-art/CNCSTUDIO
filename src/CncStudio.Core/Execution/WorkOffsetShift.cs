@@ -40,6 +40,6 @@ public static partial class WorkOffsetHeader
         return found;
     }
 
-    [GeneratedRegex(@"(?m)^[ \t]*(?:\(|;)[ \t]*ZERO G(?<code>5[4-9]): G(?<base>5[4-9]) \+ X(?<x>-?\d+(?:\.\d+)?) Y(?<y>-?\d+(?:\.\d+)?) Z(?<z>-?\d+(?:\.\d+)?)[ \t]*\)?[ \t]*\r?$")]
+    [GeneratedRegex(@"(?m)^[ \t]*(?:\(|;)[ \t]*ZERO G(?<code>5(?:[4-9]|0[5-9]|[1-9][0-9])): G(?<base>5(?:[4-9]|0[5-9]|[1-9][0-9])) \+ X(?<x>-?\d+(?:\.\d+)?) Y(?<y>-?\d+(?:\.\d+)?) Z(?<z>-?\d+(?:\.\d+)?)[ \t]*\)?[ \t]*\r?$")]
     private static partial Regex Pattern();
 }

@@ -434,7 +434,7 @@ public partial class JobView
             PropsPanel.Children.Add(Caps("PROGRAMA"));
             PropsPanel.Children.Add(Choices(
                 Choice("Um programa só", OneProgram, () => SetSplit(false), "Todas as fixações em sequência, com M00 para trocar a posição da peça."),
-                Choice("Um por fixação", !OneProgram, () => SetSplit(true), "Cada fixação sai num programa. Serve quando faltam zeros (G54 a G59) ou para fazer em lotes.")));
+                Choice("Um por fixação", !OneProgram, () => SetSplit(true), $"Cada fixação sai num programa. Serve quando faltam zeros ({CamJobProgram.WorkOffsetRange(_job.Dialect)}) ou para fazer em lotes.")));
         }
 
         if (k > 0)
@@ -450,7 +450,7 @@ public partial class JobView
         if (ManyFixtures)
         {
             PropsPanel.Children.Add(Note("Você zera na máquina. Morsa, calços e batente: não conferidos."));
-            PropsPanel.Children.Add(Note("Enviar ao Code manda só esta fixação: o Code ainda não simula a troca de posição da peça."));
+            PropsPanel.Children.Add(Note("Enviar ao Code manda só esta fixação." + (OneProgram ? " Para ver a peça virar no M00, abra no Code o programa com todas." : "")));
         }
 
         string? cannot = CamFixtures.CannotAdd(_job);

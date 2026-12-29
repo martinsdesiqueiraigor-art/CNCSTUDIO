@@ -36,9 +36,9 @@ public sealed partial class MachineExecutor
     private WorkPlane _plane = WorkPlane.XY;
     private bool _incremental;
     private double _unitScale = 1;             // 25,4 em polegadas
-    private Point3 _workOffset;                // G54–G59
+    private Point3 _workOffset;                // G54–G59 (Siemens: G54–G57 e G505–G599)
     private Point3 _sideShift;                 // parte do zero ativo que é a distância até o Lado 1
-    private int _workOffsetCode = 54;          // 54–59 (0 = G500 no Siemens)
+    private int _workOffsetCode = 54;          // 54–59, 505–599 no Siemens (0 = G500)
     private readonly List<MachineModal> _modals = [];
     private readonly Dictionary<MachineModal, int> _modalIds = [];
     private Point3 _frame;                     // TRANS/ATRANS (Siemens)
@@ -699,6 +699,7 @@ public sealed partial class MachineExecutor
                 w.SuppressMotion = true;
                 return;
             case >= 54 and <= 59: w.WorkOffsetCode = code; return;
+            case >= 505 and <= 599 when siemens: w.WorkOffsetCode = code; return;
             case 500 when siemens: w.WorkOffsetCode = 0; return;
             case 80: w.CycleCancel = true; return;
             case 81 when !siemens: w.Cycle = DrillCycle.Drill; return;

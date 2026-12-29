@@ -46,7 +46,7 @@ public sealed record MachineSettings
     public bool StartUnknown { get; init; }
 
     /// <summary>
-    /// Zeros de peça G54–G59 (código → deslocamento). Não informados = zero.
+    /// Zeros de peça G54–G59, e G505–G599 no Siemens (código → deslocamento). Não informados = zero.
     /// Com todos em zero, o desenho fica nas coordenadas do programa.
     /// </summary>
     public IReadOnlyDictionary<int, Point3> WorkOffsets { get; init; } = new Dictionary<int, Point3>();

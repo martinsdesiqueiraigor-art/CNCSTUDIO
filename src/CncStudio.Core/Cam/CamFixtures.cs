@@ -104,12 +104,19 @@ public static class CamFixtures
         return next;
     }
 
-    /// <summary>Motivo de não dar para criar outra fixação; null = pode.</summary>
+    /// <summary>Quanto o topo da peça pode estar fora de Z 0 (mm): só o arredondamento do arquivo.</summary>
+    private const double TopTolerance = 0.001;
+
+    /// <summary>
+    /// Motivo de não dar para criar outra fixação; null = pode. O bruto e os Z das operações contam a partir do topo da peça em Z 0: com a
+    /// peça noutra altura a sobra sairia errada. O que vale é onde o topo está, não a caixa marcada: a peça pode já vir assim do arquivo.
+    /// </summary>
     public static string? CannotAdd(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
         return job.PartStep is not { Summary.Valid: true } part ? "Fixação nova precisa da peça em STEP ou STL: o desenho DXF não mostra os outros lados."
-            : !part.TopAtZero ? "Marque antes \"Topo da peça em Z 0\" no cartão da peça."
+            : Math.Abs(part.Summary.MaxZ) > TopTolerance ? job.Contours.Count == 0 && Count(job) == 1 ? "Marque antes \"Topo da peça em Z 0\" no cartão da peça."
+                : "O topo da peça não está em Z 0, e o bruto conta a partir dele. Com operações feitas não dá para mudar: comece um trabalho novo com \"Topo da peça em Z 0\" marcado."
             : All(job).Any(j => CamJobZero.RotaryUses(j).Count > 0 || j.SideZeros) ? Rotary : null;
     }
 
@@ -127,11 +134,15 @@ public static class CamFixtures
 
         IReadOnlyList<CamJob> all = All(job);
         CamJob last = all[^1];
+        // a 1ª pode ter X e Y como no arquivo; da 2ª em diante, canto na origem e topo em Z 0, como em SetTurns
+        JobPartStep part = last.PartStep!;
+        bool moved = !part.TopAtZero;
+        part = moved ? part with { Summary = part.Summary.Placed([], true), TopAtZero = true } : part;
         var next = new CamJob
         {
             Name = last.Name, Dialect = last.Dialect, ProgramNumber = last.ProgramNumber, Coolant = last.Coolant, Material = last.Material,
-            NewOpValues = last.NewOpValues, LeftoverMin = last.LeftoverMin, Fixture = last.Fixture, AsksCenter = true, PartMesh = last.PartMesh,
-            PartStep = last.PartStep, PartHeight = Math.Round(last.PartStep!.Summary.SizeZ, 3),
+            NewOpValues = last.NewOpValues, LeftoverMin = last.LeftoverMin, Fixture = last.Fixture, AsksCenter = true, PartMesh = moved ? null : last.PartMesh,
+            PartStep = part, PartHeight = Math.Round(part.Summary.SizeZ, 3),
         };
         IReadOnlyList<FixturePlace> places = [.. job.Fixtures?.Places ?? [FixturePlace.First], new FixturePlace([], false)];
         next.Fixtures = new JobFixturePlan(all.Count, [.. all, next], places, job.Fixtures?.Split ?? false);
