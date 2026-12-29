@@ -55,6 +55,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N17 | Corrigido (PR 408, em rascunho) | Alta | Com a peça deitada, o Assist lia a borda menor que a peça (30 × 80 numa de 40 × 90) e sugeria um contorno que cortaria a peça, se a fresa alcançasse. Agora o contorno fica fora, com o motivo | Prova da PECA-EXATA-01B, 29/12 |
 | N18 | Corrigido (PR 408, em rascunho) | Média | Furo inclinado até 8° era tratado como reto no CAM e no Assist. O limite agora é 0,5°, e o aviso diz o Ø e o ângulo | Prova da PECA-EXATA-01B, 29/12 |
 | N19 | Corrigido (PR 408, em rascunho) | Baixa | Furo de lado (a 90°) era chamado de inclinado. Agora o aviso diz o lado | Prova da PECA-EXATA-01B, 29/12 |
+| N20 | Aberto | Média | Aviso grave falso que trava o Gerar: "o programa não é a trajetória calculada: falta um rápido", quando a fresa entra pelo furo da broca (F3, furo Ø24). O programa está certo; a leitura do conferidor pula um rápido válido logo depois da troca de ferramenta. Dali em diante, o corte na peça fica sem conferir. Vem da CONFERIDOR-01 | Teste do PR 408 no Windows, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 

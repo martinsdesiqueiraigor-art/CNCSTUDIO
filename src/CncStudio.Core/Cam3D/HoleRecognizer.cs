@@ -52,9 +52,9 @@ public static class HoleRecognizer
                 continue;
             }
 
-            if (HoleUnder(features, h) is { } under)
+            if (Recess(features, h) is { } recess)
             {
-                rejected.Add(new HoleRejected(h, $"Rebaixo Ø{N(h.Diameter)} × {N(h.Box.Max.Z - h.Box.Min.Z)} sobre furo Ø{N(under.Diameter)}: é da fresa, para o fundo sair plano. Faça antes com Bolsão, escolhendo o fundo do rebaixo."));
+                rejected.Add(new HoleRejected(h, recess));
                 continue;
             }
 
@@ -125,6 +125,10 @@ public static class HoleRecognizer
     private static readonly System.Globalization.CultureInfo Br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
 
     private static string N(double v) => v.ToString("0.##", Br);
+
+    /// <summary>O furo é um rebaixo com outro furo no fundo: por que não é da broca; null = não é rebaixo. Vale para a lista dos furos e para o clique na peça.</summary>
+    public static string? Recess(MeshFeatures features, MeshFace h) => HoleUnder(features, h) is not { } under ? null
+        : $"Rebaixo Ø{N(h.Diameter)} × {N(h.Box.Max.Z - h.Box.Min.Z)} sobre furo Ø{N(under.Diameter)}: é da fresa, para o fundo sair plano. Faça antes com Bolsão, escolhendo o fundo do rebaixo.";
 
     /// <summary>Razão do furo que não abre por cima, no painel dos furos e na furação pelo 3D.</summary>
     public const string ClosedAbove = "Furo fechado por cima: há material da peça acima dele e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.";

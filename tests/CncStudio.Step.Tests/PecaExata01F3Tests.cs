@@ -99,6 +99,19 @@ public class PecaExata01F3Tests
         Assert.Equal(0, At(48, 53), 2); // a ilha
         Assert.Equal(-5, At(120 + 6, 40), 2); // o fundo plano do rebaixo
         Assert.True(At(78, 18) <= -29.9 && At(90, 53) <= -29.9);
+        // a janela (X68 a 88, Y8 a 28, R5) está aberta até o fundo da peça, sem película
+        for (double x = 68.5; x <= 87.5; x += 0.5)
+        {
+            for (double y = 8.5; y <= 27.5; y += 0.5)
+            {
+                double inX = Math.Max(0, Math.Abs(x - 78) - 5), inY = Math.Max(0, Math.Abs(y - 18) - 5);
+                if (Math.Sqrt((inX * inX) + (inY * inY)) < 4.4)
+                {
+                    Assert.Equal(-30, At(x, y), 3);
+                }
+            }
+        }
+
         NeverCutsThePart(mesh, material);
     }
 

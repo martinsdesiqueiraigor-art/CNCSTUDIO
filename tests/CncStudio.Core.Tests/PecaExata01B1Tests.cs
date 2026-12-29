@@ -231,6 +231,30 @@ public class PecaExata01B1Tests
         Assert.DoesNotContain(plan.Operations, o => o.Tool.F == 3);
     }
 
+    /// <summary>O caminho do clique na peça: a face no raio do clique, o menu dela, e a operação criada ou trocada. Não só a lista dos furos.</summary>
+    [Fact]
+    public void Clicar_na_parede_do_rebaixo_recusa_a_furacao_e_no_furo_de_baixo_aceita()
+    {
+        MeshFeatures f = Placed(Counterbore());
+        Point3 c = f.Faces.First(x => x.Kind == FaceKind.Hole).Center;
+        MeshFace recess = f.PickFace(new Point3(c.X, c.Y, -2.5), new Point3(1, 0.02, 0)).Face!;
+        MeshFace hole = f.PickFace(new Point3(c.X, c.Y, -10), new Point3(1, 0.02, 0)).Face!;
+        Assert.Equal((16.0, 8.0), (Math.Round(recess.Diameter, 1), Math.Round(hole.Diameter, 1)));
+        Assert.Contains(FaceMenuRules.ForJob(f, recess, 0).Items, i => i.Kind == JobOpKind.Drilling);
+
+        const string why = "Rebaixo Ø16 × 5 sobre furo Ø8: é da fresa";
+        var job = new CamJob();
+        Assert.StartsWith(why, CamJobFromGeometry.Unavailable(JobOpKind.Drilling, f, [recess], [], 0));
+        Assert.StartsWith(why, CamJobFromGeometry.Add(job, JobOpKind.Drilling, f, [recess], [], 0).Error);
+        Assert.StartsWith(why, CamJobFromGeometry.Add(job, JobOpKind.Drilling, f, [hole, recess], [], 0).Error);
+        Assert.Empty(job.Operations);
+
+        Assert.Null(CamJobFromGeometry.Unavailable(JobOpKind.Drilling, f, [hole], [], 0));
+        Assert.Null(CamJobFromGeometry.Add(job, JobOpKind.Drilling, f, [hole], [], 0).Error);
+        Assert.StartsWith(why, CamJobFromGeometry.Update(job, 0, f, [recess], [], LoopFilter.All, 0)); // Trocar seleção
+        Assert.Equal(8, job.Contours[job.Operations.Single().ContourIndices![0]].Segments[0].Radius * 2, 1);
+    }
+
     [Fact]
     public void Furo_que_termina_no_rebaixo_do_outro_lado_vai_ate_o_fundo_da_peca()
     {

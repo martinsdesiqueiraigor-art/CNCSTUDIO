@@ -204,7 +204,7 @@ public static class CamJobFromGeometry
                     return "Selecione no 3D os furos (Ctrl soma).";
                 }
 
-                return NotVertical(features, faces) ?? ClosedHoles(features, faces);
+                return NotVertical(features, faces) ?? ClosedHoles(features, faces) ?? Recess(features, faces);
             default:
                 return CamPalette.SoonMessage;
         }
@@ -562,6 +562,10 @@ public static class CamJobFromGeometry
             : $"{closed.Count} dos {holes.Count} furos escolhidos ({string.Join(", ", closed.Select(h => $"Ø{h.Diameter:0.##}").Distinct())}): " + HoleRecognizer.ClosedAbove;
     }
 
+    /// <summary>PECA-EXATA-01B: rebaixo entre os furos escolhidos; null = nenhum.</summary>
+    private static string? Recess(MeshFeatures features, IReadOnlyList<MeshFace> holes) =>
+        holes.Select(h => HoleRecognizer.Recess(features, h)).FirstOrDefault(w => w is not null);
+
     private static (int Index, string? Error) AddDrilling(CamJob job, IReadOnlyList<MeshFace> holes, MeshFeatures features)
     {
         if (holes.Count == 0)
@@ -577,6 +581,11 @@ public static class CamJobFromGeometry
         if (ClosedHoles(features, holes) is { } closed)
         {
             return (-1, closed);
+        }
+
+        if (Recess(features, holes) is { } recess)
+        {
+            return (-1, recess);
         }
 
         List<int> owned = AppendOwned(job, [], holes.Select(CircleOf).ToList());
@@ -744,6 +753,11 @@ public static class CamJobFromGeometry
                 if (ClosedHoles(features, faces) is { } closed)
                 {
                     return closed;
+                }
+
+                if (Recess(features, faces) is { } recess)
+                {
+                    return recess;
                 }
 
                 List<int> ownedHoles = AppendOwned(job, old.Owned, faces.Select(CircleOf).ToList(), index);
