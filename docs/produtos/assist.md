@@ -18,7 +18,7 @@
 - **Teste rápido:** sugere o corte e a fixação pela medida da peça.
 
 ## Limites
-- O plano de fresa é só 2D.
+- O plano de fresa é só 2D. Não sugere faceamento nem chanfro, que o CAM já faz.
 - O plano de torno não vê rosca nem canal de alívio: eles são acrescentados no CAM. Tubo, furo com rebaixo e segunda fixação ficam fora.
 - Os dados de torno dos materiais começam vazios.
 - "Já usinado" compara o programado e o simulado. Não sabe se a peça foi cortada de verdade nem a medida real. No plano por DXF não há essa conferência.

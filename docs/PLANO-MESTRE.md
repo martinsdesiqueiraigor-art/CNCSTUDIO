@@ -41,12 +41,15 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 6. **Melhorar o produto:** simulação dentro do CAM (com a peça girada, N3), contorno aberto e acabamento 3D completo. O Assist tem ordem própria, abaixo.
 7. **Preparar a distribuição:** a lista abaixo.
 
-**Ordem do Assist na fresa** (Igor, 29/12). Os passos 3 a 5 ainda pedem ficha e imagem; isto registra a ordem, não manda começar:
+**Ordem do Assist na fresa** (Igor, 29/12). Os passos 3 a 6 ainda pedem ficha e imagem; isto registra a ordem, não manda começar:
 1. Não repetir o que já foi usinado (ASSIST-REPETE-01).
 2. Etapa 2 da PECA-EXATA-01: um reconhecimento só para o CAM e o Assist, cada região com nome fixo, igual nos dois, e o porquê de cada escolha.
-3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo.
+3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação.
 4. Regras da oficina, que o usuário vê, edita e apaga.
 5. Comparar dois planos da mesma peça.
+6. Sugerir o **chanfro**. Só depende da leitura exata das faces do STEP (etapa 3 da PECA-EXATA-01), que dá o lugar e a medida; a malha da etapa 2 não basta. Entra quando ela estiver no produto.
+
+O CAM já faz faceamento e chanfro; o Assist ainda não sugere nenhum dos dois.
 
 **Em paralelo, desde já:** assinatura, termos, documentos da empresa e parecer sobre a licença do OpenCASCADE, que dependem de terceiros. O parecer vem antes de levar as faces exatas do STEP para o produto.
 **Aberto, fora dos passos:** a web publica sem depender dos testes (D3, alto).

@@ -70,7 +70,7 @@
 - Zero que o controle não tem (G58 e G59 no Siemens) trava o Gerar, em qualquer trabalho de fresa ou torno, até escolher outro (29/12).
 - No Siemens, o zero seguinte ao G57 é o G505, até o G599 (29/12).
 - O Assist só deixa uma parte fora com duas provas: a operação que a fez e a simulação sem material ali. Com uma só, avisa e continua sugerindo (29/12).
-- Ordem do Assist na fresa: não repetir, etapa 2 da PECA-EXATA-01 com nome por região e o porquê, plano da peça inteira, regras da oficina, comparar dois planos. Está no plano (29/12).
+- Ordem do Assist na fresa: não repetir, etapa 2 da PECA-EXATA-01 com nome por região e o porquê, plano da peça inteira, regras da oficina, comparar dois planos. O faceamento entra no plano da peça inteira, e o chanfro depois da leitura exata das faces. Está no plano (29/12).
 
 ## Interface
 **Code desktop (19/12):** azul-escuro como a web, abas grandes no topo, editor sempre à esquerda. Referências aprovadas nas fichas DESK.
