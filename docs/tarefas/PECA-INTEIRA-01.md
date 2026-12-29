@@ -16,7 +16,7 @@ Imagens: `docs/mockups/PECA-INTEIRA-01-1-preparar.png`, `-2-fixacao-1.png`, `-3-
 | Na fixação 2, os furos, a janela e o contorno voltam ao plano | O Assist vê a sobra de baixo e pede para facear antes, mas não faceia |
 | "Furos Ø8 (2), 25 mm · 1 de 2" em dois cartões | São dois furos diferentes, e o texto parece dizer "o primeiro" |
 
-**A divisão em três fixações já funciona no CAM.** Montei à mão o plano das imagens: nas fixações 1 e 2, com o faceamento e o contorno dividido, não houve aviso grave, rápido no material nem corte na peça, e as descidas a prumo da fixação 1 sumiram. A fixação 3 ficou sem operação, porque o banco da F3 não tem broca Ø6.
+**A divisão em três fixações já funciona no CAM.** Montei à mão o plano das imagens: nas fixações 1 e 2, com o faceamento e o contorno dividido, não houve aviso grave, rápido no material nem corte na peça, e as descidas a prumo da fixação 1 sumiram. A fixação 3 ficou sem operação, porque o banco da F3 não tem broca Ø6. Por isso o programa com as três ainda não foi gerado.
 
 **Defeito achado (N23):** depois do contorno feito em duas metades, o CAM mostra o bruto da fixação 3 com 94 × 144, e o certo é 90 × 140. A forma da sobra está certa; só a medida está errada.
 
