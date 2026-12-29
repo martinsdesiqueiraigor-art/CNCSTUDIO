@@ -14,17 +14,16 @@
 **Arquivos:** `src/CncStudio.Core/Cam3D/` (`PartRegions.cs`, `RegionNames.cs` novo), `src/CncStudio.Core/Assist/` (`PlanRegions.cs` novo, `Planner.cs`, `PlanChoice.cs`, `PlanDone.cs`, `PlanReview.cs`, `PlanStamp.cs`, `StepPlanSource.cs`, `QuoteProgram.cs`), `src/CncStudio.Core/Cam/` (`CamJob.cs`, `CamJobJson.cs`, `CamFixtures.cs`, `CamFixtureChain.cs`), telas `JobView.Regions.cs` e `RegionNameLine.cs` (novos), `JobView.PartTree.cs`, `JobView.Part3D.cs`, `JobView.Geometry.cs`, `AssistView.*`, testes e documentos. Nas fixações, só a cópia do campo dos nomes: o comportamento não mudou.
 
 **Testes:**
-- Aprovados: suíte do Core, 3.980 aprovados e 2 ignorados (já eram), com o teste mestre e as peças F1 e T1. 12 testes novos no Core, para os nomes e o campo do arquivo.
+- Aprovados: suíte do Core, 3.982 aprovados e 2 ignorados (já eram), com o teste mestre e as peças F1 e T1. 14 testes novos no Core, para os nomes e o campo do arquivo.
 - F3 em STEP (à mão, no Linux; não rodam no GitHub, porque o Core não lê STEP): `CncStudio.Step.Tests`, 39 aprovados e 6 ignorados (os da ponte). Conferem a lista da peça virada e deitada, os nomes iguais no cartão, na operação e no CAM, o porquê e o nome digitado nas posições giradas.
-- Tela (`CncStudio.App.Tests`, no Linux): o teste novo renomeia no cartão do Assist, salva, abre de novo e acha o nome no CAM: aprovado. Dos outros, 17 aprovados e 12 reprovados. **Os mesmos 12 reprovam no `dev`** (rodados lá para comparar): 7 pedem uma DLL do Windows (`user32.dll`).
+- Tela (`CncStudio.App.Tests`, no Linux): o teste novo renomeia no cartão do Assist, salva, abre de novo e acha o nome no CAM: aprovado. Dos outros, 18 aprovados e 11 reprovados. **Os mesmos 11 reprovam no `dev`** (rodados lá para comparar): 7 pedem uma DLL do Windows (`user32.dll`).
 - **Gerar pela tela, com o conferidor (F3, tela do programa sem o Windows):** fixação 1, 16 operações, nenhum aviso grave, nenhum rápido no material, nenhum corte na peça pronta e "programa igual à trajetória". Fixação 2 virada 180°, com o rebaixo de baixo: programa único com um M00, nenhum aviso grave.
 - Janela olhada por baixo no 3D: aberta de um lado ao outro.
 - Não executados: `.exe` no Windows, máquina.
 - Teste mestre (8 G-codes): verde. Nenhum G-code de referência mudou.
-- Testes existentes alterados: nenhum.
+- Teste existente alterado, autorizado pelo Igor no cartão de 29/12: `AssistRepete01ViewTests.Segunda_fixacao_nao_repete_e_deixa_fazer_de_novo`. A peça REPETE tem uma janela que a fixação 1 não usina, e desde o PR 408 o Assist a sugere, com razão: o teste agora espera a janela no plano, em vez de plano vazio. Os já usinados passam de 3 para 4, porque os dois furos Ø10 têm fundura diferente e agora são duas regiões.
 
 **Limitações e pendências:**
-- **Decisão pendente:** `AssistRepete01ViewTests.Segunda_fixacao_nao_repete_e_deixa_fazer_de_novo` reprova desde o PR 408. A peça REPETE tem uma janela que a fixação 1 não usina, e o Assist agora a sugere, com razão. O teste ainda espera plano vazio. Não mexi, porque a ficha não autoriza.
 - Renomear a região não muda o nome das operações que já estão no trabalho. As próximas do Assist saem com o nome novo.
 - Renomear não entra no Desfazer. Para voltar ao nome do programa, deixe o campo vazio.
 - Dois furos iguais em alturas diferentes são uma região e dois cartões ("1 de 2"): a broca de cada um desce a partir de outro lugar.

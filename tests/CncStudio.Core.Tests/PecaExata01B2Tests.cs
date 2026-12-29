@@ -31,6 +31,15 @@ public class PecaExata01B2Tests
         Assert.Empty(RegionNames.Rename(names, RegionNames.Apply(Regions, names).Regions, 1, "Bolsão 2"));
     }
 
+    [Theory]
+    [InlineData("Furo Ø10", "12 mm até o Bolsão 1")]
+    [InlineData("Furo Ø10, 12 mm", "até o Bolsão 1")]
+    public void Furo_que_sai_num_bolsao_diz_a_fundura_uma_vez_so(string name, string measures)
+    {
+        var hole = new PartRegion(RegionKind.Hole, name, [], PartSides.ZPlus | PartSides.ZMinus, 10, 12, 10, 1, default) { Way = PartSides.ZPlus, Into = new Dictionary<PartSides, int> { [PartSides.ZPlus] = 0 } };
+        Assert.Equal(measures, PartRegions.MeasuresText([Regions[0], hole], hole));
+    }
+
     [Fact]
     public void Peca_mudada_devolve_o_nome_que_nao_achou_a_regiao()
     {

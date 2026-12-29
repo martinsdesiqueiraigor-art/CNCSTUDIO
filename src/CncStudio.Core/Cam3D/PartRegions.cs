@@ -243,6 +243,7 @@ public static class PartRegions
     {
         // com nome digitado, o Ø que estava no nome vai para as medidas
         string size = region.AutoName is not null && region.Diameter > 0 ? $"Ø{N(region.Diameter)}, " : "", deep = $"{N(region.Depth)} mm";
+        bool inName = region.Name.EndsWith(deep, StringComparison.Ordinal); // "Furo Ø8, 30 mm" já diz a profundidade
         return size + region.Kind switch
         {
             RegionKind.Step => deep + " de altura",
@@ -250,8 +251,8 @@ public static class PartRegions
             RegionKind.Pocket => $"{Sides(region)}, {deep} de fundo",
             RegionKind.Window => $"{Sides(region)}, {deep}, passante",
             RegionKind.Hole when region.Opens == PartSides.None => deep + ", fora dos eixos",
-            RegionKind.Hole when region.Into.Count > 0 && region.Into.Values.First() is var into => $"{deep} até {(all[into].Kind == RegionKind.Window ? "a" : "o")} {all[into].Name}",
-            RegionKind.Hole when Through(region) => (region.Name.EndsWith(deep, StringComparison.Ordinal) ? "" : deep + ", ") + (region.Count > 1 ? "passantes" : "passante"),
+            RegionKind.Hole when region.Into.Count > 0 && region.Into.Values.First() is var into => (inName ? "" : deep + " ") + $"até {(all[into].Kind == RegionKind.Window ? "a" : "o")} {all[into].Name}",
+            RegionKind.Hole when Through(region) => (inName ? "" : deep + ", ") + (region.Count > 1 ? "passantes" : "passante"),
             RegionKind.Hole => deep + " de fundo",
             _ => Sides(region),
         };
