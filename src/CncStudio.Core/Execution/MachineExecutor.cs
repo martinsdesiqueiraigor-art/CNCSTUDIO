@@ -37,6 +37,7 @@ public sealed partial class MachineExecutor
     private bool _incremental;
     private double _unitScale = 1;             // 25,4 em polegadas
     private Point3 _workOffset;                // G54–G59
+    private Point3 _sideShift;                 // parte do zero ativo que é a distância até o Lado 1
     private int _workOffsetCode = 54;          // 54–59 (0 = G500 no Siemens)
     private readonly List<MachineModal> _modals = [];
     private readonly Dictionary<MachineModal, int> _modalIds = [];
@@ -74,6 +75,7 @@ public sealed partial class MachineExecutor
         }
 
         _workOffset = OffsetFor(54);
+        _sideShift = SideShiftOf(54);
         _position = settings.StartPosition + Offset;
         _startUnknown = settings.StartUnknown;
         _variables.SystemVariables = ReadSystemVariable;
@@ -1136,7 +1138,7 @@ public sealed partial class MachineExecutor
     private int CurrentModalId()
     {
         var now = new MachineModal(_plane, _incremental, _unitScale != 1, _workOffsetCode, _compensationSide,
-            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary);
+            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary) { SideShift = _sideShift };
         if (!_modalIds.TryGetValue(now, out int id))
         {
             id = _modals.Count;
@@ -1198,10 +1200,15 @@ public sealed partial class MachineExecutor
     {
         _workOffsetCode = code;
         _workOffset = code == 0 ? Point3.Origin : OffsetFor(code);
+        _sideShift = SideShiftOf(code);
     }
 
     private Point3 OffsetFor(int code) =>
-        _settings.WorkOffsets.TryGetValue(code, out Point3 offset) ? offset : Point3.Origin;
+        _settings.SideOffsets.TryGetValue(code, out WorkOffsetShift? side) ? Table(side.Base) + side.Shift : Table(code);
+
+    private Point3 Table(int code) => _settings.WorkOffsets.TryGetValue(code, out Point3 offset) ? offset : Point3.Origin;
+
+    private Point3 SideShiftOf(int code) => _settings.SideOffsets.TryGetValue(code, out WorkOffsetShift? side) ? side.Shift : Point3.Origin;
 
     // ───────────────────────── Validação ─────────────────────────
 

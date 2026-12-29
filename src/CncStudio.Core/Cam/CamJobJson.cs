@@ -81,6 +81,12 @@ public static class CamJobJson
         return new JobRotaryCenter(AxisName(o), h, z, new Geometry.Point3((double)from[0]!, (double)from[1]!, (double)from[2]!), Bool(o, "confirmed") && h is not null && z is not null);
     }
 
+    private static JobSide SideFrom(JsonNode? node)
+    {
+        JsonObject o = node as JsonObject ?? throw new FormatException("Lado inválido.");
+        return new JobSide(AxisName(o), OptionalInt(o, "workOffset", false), OptionalNum(o, "angle"), o["point"] is null ? null : Enum<ZeroPoint>(Str(o, "point"), "zero do lado"));
+    }
+
     public static string ToJson(CamJob job)
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
@@ -156,6 +162,25 @@ public static class CamJobJson
             }
 
             root["rotaryCenter"] = new JsonObject { ["asks"] = job.AsksCenter, ["axes"] = axes };
+            // CAM-ZEROS-01: um G5x por lado; campo vazio não vai para o arquivo
+            if (job.SideZeros || job.Sides.Count > 0)
+            {
+                var list = new JsonArray();
+                foreach (JobSide s in job.Sides)
+                {
+                    var o = new JsonObject { ["axis"] = s.Axis };
+                    if (s.WorkOffset is { } g)
+                    {
+                        o["workOffset"] = g;
+                    }
+
+                    Add(o, "angle", s.Angle);
+                    Add(o, "point", s.Point?.ToString());
+                    list.Add((JsonNode)o);
+                }
+
+                root["sides"] = new JsonObject { ["on"] = job.SideZeros, ["list"] = list };
+            }
         }
 
         root["coolant"] = job.Coolant;
@@ -793,6 +818,11 @@ public static class CamJobJson
             {
                 job.AsksCenter = Bool(rc, "asks");
                 job.Centers = [.. Arr(rc, "axes").Select(RotaryCenterFrom)];
+                if (root["sides"] is JsonObject sides)
+                {
+                    job.SideZeros = Bool(sides, "on");
+                    job.Sides = [.. Arr(sides, "list").Select(SideFrom)];
+                }
             }
             else
             {

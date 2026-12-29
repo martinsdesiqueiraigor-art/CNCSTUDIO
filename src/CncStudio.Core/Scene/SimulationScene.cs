@@ -411,7 +411,7 @@ public sealed class SimulationScene
 
             if (now.IsRotated)
             {
-                next = [.. frame.ToMachineMatrix(_path.Modals[m.ModalId].Offset, now).Select(v => (float)v)];
+                next = [.. frame.ToMachineMatrix(_path.Modals[m.ModalId].TurnOffset, now).Select(v => (float)v)];
             }
         }
 
@@ -479,7 +479,7 @@ public sealed class SimulationScene
             RotaryAngles endAngles = _path.RotaryAt(move), startAngles = _path.RotaryAtStart(move);
             if (PartFrame is { } frame && (endAngles.IsRotated || startAngles.IsRotated))
             {
-                Point3 offset = _path.Modals[m.ModalId].Offset;
+                Point3 offset = _path.Modals[m.ModalId].TurnOffset;
                 for (int k = 0; k < points.Count; k++)
                 {
                     points[k] = frame.ToPart(points[k], offset, k == 0 ? startAngles : endAngles);

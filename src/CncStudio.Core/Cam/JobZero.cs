@@ -126,7 +126,7 @@ public static class CamJobZero
     /// O que falta no zero (vazio = pronto). Cada linha trava Gerar e Enviar; nenhuma trava Salvar. Nada é trocado sozinho: com operação
     /// que gira a peça e zero fora da origem, o trabalho fica Incompleto até o usuário escolher.
     /// </summary>
-    public static IReadOnlyList<string> Problems(CamJob job) => [.. OwnProblems(job), .. CamRotaryCenter.Problems(job)];
+    public static IReadOnlyList<string> Problems(CamJob job) => [.. OwnProblems(job), .. CamRotaryCenter.Problems(job), .. CamJobSides.Problems(job)];
 
     /// <summary>Só o zero, sem o centro do giro (que é medido a partir dele).</summary>
     private static List<string> OwnProblems(CamJob job)
@@ -187,7 +187,7 @@ public static class CamJobZero
 
     /// <summary>A pendência é do zero (a barra leva ao cartão Zero)?</summary>
     public static bool IsZeroProblem(string pending) =>
-        pending is Missing or PointMissing or LevelMissing or HeightMissing or RotaryBlocked or LineMissing or LineUnconfirmed || CamRotaryCenter.IsProblem(pending) || pending.StartsWith("Zero com Z0 na base: ", StringComparison.Ordinal);
+        pending is Missing or PointMissing or LevelMissing or HeightMissing or RotaryBlocked or LineMissing or LineUnconfirmed || CamRotaryCenter.IsProblem(pending) || CamJobSides.IsProblem(pending) || pending.StartsWith("Zero com Z0 na base: ", StringComparison.Ordinal);
 
     /// <summary>
     /// Onde fica o zero no referencial interno (X e Y do desenho, Z medido do topo da peça pronta). Null se o zero está incompleto, ou se o

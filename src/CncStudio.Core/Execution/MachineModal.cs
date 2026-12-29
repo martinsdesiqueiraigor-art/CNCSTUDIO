@@ -19,7 +19,14 @@ public sealed record MachineModal(
     double Spindle,
     DrillCycle Cycle,
     Point3 Offset,
-    RotaryAngles Rotary = default);
+    RotaryAngles Rotary = default)
+{
+    /// <summary>CAM-ZEROS-01: quanto o zero ativo está longe do zero do Lado 1, já somado em <see cref="Offset"/>.</summary>
+    public Point3 SideShift { get; init; }
+
+    /// <summary>O zero de onde se mede o centro do giro: o do Lado 1, com qualquer G5x ativo.</summary>
+    public Point3 TurnOffset => Offset - SideShift;
+}
 
 /// <summary>Ângulos (graus) dos eixos rotativos A, B e C lidos do programa (fresa).</summary>
 public readonly record struct RotaryAngles(double A, double B, double C)

@@ -35,6 +35,7 @@ public static partial class CamSetupSheet
             ("Zero", CamJobInfo.OriginTitle(job)),
             .. CamRotaryCenter.Tilted(job) ? [] : CamRotaryCenter.Axes(job).Select(a => CamRotaryCenter.State(job, a, machine))
                 .Select(c => ($"Centro do giro {c.Axis}", (string?)$"{CamRotaryCenter.Text(c)} ({CamRotaryCenter.StateText(c).Text})")),
+            .. !job.SideZeros ? [] : Enumerable.Range(1, job.Sides.Count).Select(i => (CamJobSides.Title(job, i), (string?)(CamJobSides.ValueText(job, i) is { } value ? value + ", eixo rotativo igual" : "não calculado"))),
             ("Tempo", Total(on.Select(o => times.GetValueOrDefault(o.Index)))),
         ];
 

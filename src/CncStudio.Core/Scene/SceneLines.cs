@@ -87,7 +87,7 @@ public sealed class SceneLines
             RotaryAngles endAngles = path.RotaryAt(i), startAngles = path.RotaryAtStart(i);
             if (partFrame is not null && (endAngles.IsRotated || startAngles.IsRotated))
             {
-                Point3 offset = path.Modals[move.ModalId].Offset;
+                Point3 offset = path.Modals[move.ModalId].TurnOffset;
                 for (int k = 0; k < points.Count; k++)
                 {
                     // o primeiro ponto tem o ângulo do começo; os outros, o do fim (giro e deslocamento juntos = reta no desenvolvimento)

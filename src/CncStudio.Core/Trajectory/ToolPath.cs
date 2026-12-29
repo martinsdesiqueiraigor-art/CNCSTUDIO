@@ -70,7 +70,7 @@ public sealed class ToolPath
             return move;
         }
 
-        Point3 offset = Modals[move.ModalId].Offset;
+        Point3 offset = Modals[move.ModalId].TurnOffset;
         return new Move(PartFrame.ToPart(move.Start, offset, start), PartFrame.ToPart(move.End, offset, end),
             move.IsRapid ? MotionMode.Rapid : MotionMode.Linear, move.LineNumber, move.Feed, move.Tool);
     }

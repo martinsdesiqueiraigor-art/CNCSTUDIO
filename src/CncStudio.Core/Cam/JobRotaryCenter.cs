@@ -80,11 +80,11 @@ public static class CamRotaryCenter
     /// <summary>Nome da ponta: no eixo A, esquerda e direita; no B, frente e fundo.</summary>
     public static string EndName(string axis, ZeroEnd end) => axis == "B" ? (end == ZeroEnd.Low ? "da frente" : "do fundo") : end == ZeroEnd.Low ? "esquerda" : "direita";
 
-    /// <summary>Eixos (A ou B) das operações ligadas que giram a peça com um eixo só.</summary>
+    /// <summary>Eixos (A ou B) das operações ligadas que giram a peça com um eixo só, e os dos lados com um G5x por lado.</summary>
     public static IReadOnlyList<string> Axes(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return [.. job.Operations.Where(o => o.Enabled).Select(AxisOf).OfType<string>().Distinct().Order(StringComparer.Ordinal)];
+        return [.. job.Operations.Where(o => o.Enabled).Select(AxisOf).OfType<string>().Concat(job.SideZeros ? job.Sides.Select(s => s.Axis) : []).Distinct().Order(StringComparer.Ordinal)];
     }
 
     /// <summary>Eixo único que gira a peça nesta operação; null = não gira ou é 3+2.</summary>
@@ -109,7 +109,7 @@ public static class CamRotaryCenter
     public static bool NeedsVersion11(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return job.Zero?.Center is not null || job.Centers.Count > 0 || (job.AsksCenter && AnyTurn(job));
+        return job.Zero?.Center is not null || job.Centers.Count > 0 || job.SideZeros || job.Sides.Count > 0 || (job.AsksCenter && AnyTurn(job));
     }
 
     /// <summary>Bruto redondo com o eixo na direção do giro: a linha de giro é o eixo dele.</summary>

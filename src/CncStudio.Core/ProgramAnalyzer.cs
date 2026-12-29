@@ -97,6 +97,8 @@ public static class ProgramAnalyzer
             };
         }
 
+        // CAM-ZEROS-01: um G5x por lado: o programa diz onde cada zero fica
+        settings = settings with { SideOffsets = WorkOffsetHeader.Read(text) };
         ToolPath toolPath = MachineExecutor.Execute(parse, settings);
         cancellationToken.ThrowIfCancellationRequested();
 
