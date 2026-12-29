@@ -17,7 +17,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Soma | 73 | 26 | 5 | 3 | 39 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo está no lote B2.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
@@ -44,6 +44,8 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N6 | Aberto | Baixa | Com o centro do 4º eixo suposto, o botão vermelho embaixo do desenho não diz que é suposto | Relatório SIM-UNICA-01 |
 | N7 | Aberto | Baixa | "gouge" em inglês no estado do bruto | Teste no Windows, 28/12 |
 | N8 | Aberto | Baixa | O número de camadas do desbaste 3D só atualiza ao sair do campo | Teste no Windows, 28/12 |
+| N9 | Corrigido (PR 402) | Baixa | A tela inicial do CAM dizia "Nenhum perfil ativo" com um perfil ativo | Teste do lote B2 no Windows, 29/12 |
+| N10 | Corrigido (PR 402) | Média | "Enviar ao Code" carregava o programa, mas a página Arquivo, Config. ou Ajuda continuava por cima. Também no Otimizador e na Macro | Teste do lote B2 no Windows, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 

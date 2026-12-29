@@ -643,7 +643,11 @@ public partial class CamView : UserControl
     public Func<string>? ActiveMachineSource
     {
         get => MachinePanel.ActiveSource;
-        set => MachinePanel.ActiveSource = value;
+        set
+        {
+            MachinePanel.ActiveSource = value;
+            HomePanel.Refresh(); // o início é desenhado antes de a janela ligar os perfis
+        }
     }
 
     public Action<string>? SetActiveMachine
