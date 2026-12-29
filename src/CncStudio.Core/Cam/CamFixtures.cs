@@ -23,8 +23,8 @@ public sealed record FixturePlace(IReadOnlyList<ModelTurn> Turns, bool Confirmed
 public sealed record JobFixturePlan(int Index, IReadOnlyList<CamJob> Jobs, IReadOnlyList<FixturePlace> Places, bool Split);
 
 /// <summary>
-/// CAM-FIXACOES-01: soltar a peça, girar e prender de novo. Cada fixação começa com o que sobrou da anterior; nesta etapa a sobra entra só
-/// pelas medidas, como bloco (<see cref="ShapeNote"/>). Nada é suposto: a posição nasce igual à da anterior e pede confirmação.
+/// CAM-FIXACOES-01: soltar a peça, girar e prender de novo. Cada fixação começa com o que sobrou da anterior: as medidas
+/// (<see cref="Leftover(CamJob, CamStockTimeline?, IReadOnlyList{ModelTurn})"/>) e, quando não é um bloco, a forma (<see cref="CarriedStock"/>). Nada é suposto: a posição nasce igual à da anterior e pede confirmação.
 /// </summary>
 public static class CamFixtures
 {
@@ -35,7 +35,7 @@ public static class CamFixtures
         ModelTurn.XMinus90, ModelTurn.XPlus90, ModelTurn.YMinus90, ModelTurn.YPlus90, ModelTurn.ZMinus90, ModelTurn.ZPlus90, ModelTurn.Flip, ModelTurn.FlipY,
     ];
 
-    /// <summary>O que esta etapa não mostra: a forma do que sobrou.</summary>
+    /// <summary>CAM-FIXACOES-02: o que a sobra mostra e para que serve.</summary>
     public const string ShapeNote = "A sobra entra com a forma que ficou, com os bolsões e furos feitos antes. No 3D ela serve para conferir, não para medir.";
 
     public const string PlaceMissing = "Confirme a posição da peça nesta fixação";
