@@ -817,7 +817,7 @@ public partial class MainWindow : Window
         DiagnosticsList.ItemsSource = filtered.Take(MaxDiagnosticsShown).Select(d => new DiagnosticItem(d)).ToList();
         DiagnosticsHint.Text = filtered.Count > MaxDiagnosticsShown
             ? $"mostrando {MaxDiagnosticsShown} de {filtered.Count}"
-            : all.Count == 0 ? (_pathChecking ? "conferindo o percurso…" : "nenhum problema encontrado") : "clique para ir à linha";
+            : all.Count == 0 ? (_pathLocked ? "percurso não conferido" : _pathChecking ? "conferindo o percurso…" : "nenhum problema encontrado") : "clique para ir à linha";
         ShowPathBrief();
     }
 

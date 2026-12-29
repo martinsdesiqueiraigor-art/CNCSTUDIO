@@ -184,7 +184,7 @@ public sealed class AppSettings
     public IReadOnlyList<ToolBank> Banks { get; set; } = [];
 
     public static string ToolBankFolderPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio", "ferramentas");
+        Path.Combine(Folder, "ferramentas");
 
     /// <summary>A tabela antiga no formato da migração do Core (sem mudá-la).</summary>
     public List<LegacyToolRow> LegacyToolRows() =>
@@ -361,8 +361,11 @@ public sealed class AppSettings
     /// <summary>Velocidade de rápido (G00) em mm/min, usada na estimativa de tempo.</summary>
     public double RapidRate { get; set; } = 10_000;
 
-    public static string FilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio", "config.json");
+    /// <summary>Pasta das configurações e dos bancos. Só os testes trocam, para nunca tocar nos arquivos do usuário.</summary>
+    public static string Folder { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio");
+
+    public static string FilePath => Path.Combine(Folder, "config.json");
 
     /// <summary>Carrega do disco; se não existir ou estiver corrompido, usa os padrões.</summary>
     public static AppSettings Load()

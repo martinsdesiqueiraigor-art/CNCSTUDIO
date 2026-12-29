@@ -21,6 +21,20 @@ public partial class MainWindow
     private PathReport? _pathReport;
     private bool _pathChecking;
 
+    /// <summary>Lote A (N2): sem licença confirmada a conferência não rodou. A tela diz isso, em vez de parecer que não há erro.</summary>
+    private bool _pathLocked;
+
+    /// <summary>Lote A (N2): programa aberto direto pelo arquivo é lido antes de a licença ser confirmada; quando ela chega, confere.</summary>
+    private void CheckPathWhenUnlocked()
+    {
+        if (_pathLocked && LicenseGate.FullAccess && CurrentAnalysis is { } analysis)
+        {
+            StartPathCheck(analysis);
+            RefreshDiagnostics();
+            RefreshAnalysisStatus(analysis);
+        }
+    }
+
     /// <summary>Problemas da análise com os do percurso.</summary>
     private IReadOnlyList<ParseDiagnostic> AllProblems() => PathProblems.Merge(CurrentAnalysis?.Diagnostics ?? [], _pathReport);
 
@@ -30,7 +44,8 @@ public partial class MainWindow
         _pathCheck = null;
         _pathReport = null; // as linhas do resultado antigo podem não valer mais
         _pathChecking = false;
-        if (!LicenseGate.FullAccess || analysis.ToolPath.Moves.Count == 0)
+        _pathLocked = !LicenseGate.FullAccess && analysis.ToolPath.Moves.Count > 0;
+        if (_pathLocked || analysis.ToolPath.Moves.Count == 0)
         {
             return;
         }
@@ -78,7 +93,7 @@ public partial class MainWindow
     {
         InlineCollection inlines = PathBriefText.Inlines ??= [];
         inlines.Clear();
-        PathBriefText.IsVisible = DiagnosticsList.IsVisible && (_pathChecking || _pathReport is not null);
+        PathBriefText.IsVisible = DiagnosticsList.IsVisible && (_pathChecking || _pathLocked || _pathReport is not null);
         if (!PathBriefText.IsVisible)
         {
             return;
@@ -88,7 +103,7 @@ public partial class MainWindow
         if (_pathReport is null)
         {
             ToolTip.SetTip(PathBriefText, null);
-            inlines.Add(new Run("conferindo…"));
+            inlines.Add(new Run(_pathLocked ? "não conferido: falta confirmar a licença" : "conferindo…"));
             return;
         }
 

@@ -153,6 +153,7 @@ public partial class MainWindow
         AccountService account = AccountService.Current;
         LicenseStatus s = account.Status;
         LicenseGate.Observe();
+        CheckPathWhenUnlocked();
         string note = account.OfflineNote;
         bool offlineOk = note.Length > 0 && s.FullAccess;
         LicenseBadgeText.Text = offlineOk ? account.Summary + " · " + note : account.Summary;
