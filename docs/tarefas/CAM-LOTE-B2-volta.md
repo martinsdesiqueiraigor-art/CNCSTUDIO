@@ -21,6 +21,13 @@ Segunda parte do lote B do [plano mestre](https://github.com/martinsdesiqueiraig
 - Suíte do Core inteira, uma vez, em 3 partes: 3.858 aprovados, 4 reprovados, 2 ignorados (já eram). Os 4 passaram depois da troca autorizada (abaixo). Os 8 G-codes de referência e a F1 não mudaram.
 - Testes de tela antigos: 10 aprovados e 4 reprovados. Os mesmos 4 reprovam na base sem o B2. Rodados de novo, 2 passaram no B2 (`CamTyping02Tests` e `CamGeom01Tests`, instáveis) e 2 seguem reprovando nas duas (`AssistEstrategia01ViewTests`).
 
+**Teste no `.exe` (commit c851fc5, Windows, 29/12/2026), do CAM até o Code, tudo com 0 erros e sem aviso de centro diferente:**
+- Cubo antigo sem confirmar: rodapé amarelo "Pode gerar, centro não conferido"; gera sem `CONFIRMADO`.
+- Zero no canto e na base: o centro passou de Y0 Z-25 para Y40 Z25, travou até confirmar, e a simulação cortou as faces no lugar certo. Salvar e reabrir manteve tudo.
+- Trabalho novo com sobras diferentes: travado sem centro; desconto X-42, X44, Y-43, Y45 e Z1; quina a 54,6 mm, igual à conta feita à mão.
+- Barra Ø50×104 com texto: zero no centro do giro, ponta esquerda (X-2) e direita (X2), lado da placa não suposto.
+- Perfil invertido, em 1280×720: seta ao contrário, "A+ horário, perfil invertido", e corte na mesma face que o CAM mostra.
+
 **Testes antigos alterados (autorizados pelo Igor, 29/12/2026):** só a "versão futura" de 11 para 12, porque a 11 passou a existir:
 - `CamJobTests.Versao_mais_nova_ou_dado_estranho_sao_recusados`
 - `CamJobProgramTests.Leitor_ate_v2_exige_os_dois_campos_e_v3_aceita_sem_eles`
@@ -33,6 +40,6 @@ Segunda parte do lote B do [plano mestre](https://github.com/martinsdesiqueiraig
 - O 3+2 ficou fora: segue com o centro do perfil e o zero na origem do desenho.
 - Bruto em STEP: a quina e o desconto são medidos pela caixa do STEP, e a tela avisa.
 - Vários lados (G54, G55) ficam para a próxima etapa.
-- Não testado no `.exe`: o caminho do CAM até o Code. As fotos são da tela do CAM na janela real, em 1280×720.
+- Achados no teste do `.exe`, em código que este lote não muda (sem correção aqui): a tela inicial do CAM diz "Nenhum perfil ativo" com um perfil ativo; "Enviar ao Code" com o Code ainda na tela "Arquivo" carrega o programa, mas não abre a simulação.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
