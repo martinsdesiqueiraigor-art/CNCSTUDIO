@@ -2,8 +2,8 @@
 Tamanho: M · Modelo: Opus 5.6
 Base: origin/dev em bb171dd (PR 406) · Ramo: claude/project-thread-dcnug8
 Objetivo: na 2ª fixação, e ao sugerir de novo na mesma, o plano deixa fora o que já está pronto, e mostra isso.
-Imagem: `docs/mockups/ASSIST-REPETE-01.png` (**aguarda aprovação do Igor**)
-**Estado: proposta. Código só com o OK do Igor e depois do teste do PR 406 na tela.**
+Imagem: `docs/mockups/ASSIST-REPETE-01.png` (aprovada pelo Igor em 29/12/2026)
+**Estado: aprovada pelo Igor em 29/12/2026. O código começa depois que o PR 406 passar no teste da tela.**
 
 ## A prova (29/12/2026, no Core, sem mudar o programa)
 Peça de teste 200 × 40 × 20 com furo Ø10 passante, furo Ø30 passante, furo cego, janela quadrada passante e rebaixo com furo. O Assist planejou a fixação 1; a peça virou 180°; o Assist planejou de novo.
