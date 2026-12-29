@@ -40,4 +40,4 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 Nenhuma ficha aprovada. A ordem das fichas DESK está em `docs/tarefas/DESK-NOVO-01.md`.
 
 ## Código
-`src/CncStudio.App` (Avalonia), `src/CncStudio.Step` (STEP com OpenCASCADE) e `src/CncStudio.Core`. Versão em `Directory.Build.props`; novidades em `docs/novidades-desktop.md`. Configurações do usuário em `%APPDATA%\CncStudio\config.json`.
+`src/CncStudio.App` (Avalonia), `src/CncStudio.Step` (STEP com OpenCASCADE) e `src/CncStudio.Core`. Versão em `Directory.Build.props`; novidades em `docs/novidades-desktop.md`. Configurações do usuário em `%APPDATA%\CncStudio\config.json`; com duas janelas abertas, cada uma grava só o que mudou nela.

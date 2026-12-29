@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Execution;
 using CncStudio.Core.Files;
@@ -378,11 +379,18 @@ public sealed class AppSettings
         GuardedRead read = GuardedTextFile.Read(FilePath, text =>
         {
             AppSettings? found = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
+            JsonObject? asRead = found?.ToNode(); // antes de acertar: o que o programa acerta ao abrir também é mudança a gravar
             found?.Normalize();
             settings = found;
+            if (found is not null)
+            {
+                found._known = asRead!;
+            }
+
             return found is not null;
         });
         settings ??= new AppSettings();
+        settings._known ??= settings.ToNode();
         settings.LoadProblem = ProblemText(read);
         settings._keepFile = !read.SafeToWrite;
         return settings;
@@ -411,12 +419,48 @@ public sealed class AppSettings
         return $"O arquivo de configuração não pôde ser lido.\n\n{now}\n\n{kept}";
     }
 
-    /// <summary>Salva no disco, inteiro ou nada. Falhas são ignoradas (ex.: pasta sem permissão): as configurações valem só nesta sessão.</summary>
+    /// <summary>O que esta janela leu ou gravou por último: a diferença para agora é o que ela mudou (<see cref="SharedSettings"/>).</summary>
+    private JsonObject? _known;
+
+    // Listas e mapas em que cada janela pode mudar um item sem desfazer o da outra
+    private static readonly Dictionary<string, string> ListKeys = new()
+    {
+        [nameof(Setups)] = nameof(SetupEntry.Key),
+        [nameof(WorkOffsets)] = nameof(WorkOffsetEntry.Code),
+        [nameof(MachineProfiles)] = nameof(MachineProfile.Name),
+    };
+
+    private static readonly HashSet<string> Maps = [nameof(CycleValues)];
+
+    private JsonObject ToNode() => JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
+
+    private static JsonObject? OnDisk()
+    {
+        try
+        {
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions)?.ToNode() : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null; // ilegível agora: vale o que esta janela tem, como sempre
+        }
+    }
+
+    /// <summary>
+    /// Salva no disco só o que esta janela mudou, sem desfazer o que outra janela aberta gravou. Inteiro ou nada. Falhas são ignoradas (ex.: pasta sem permissão): as configurações valem só nesta sessão.</summary>
     public void Save()
     {
         if (!_keepFile)
         {
-            GuardedTextFile.TryWrite(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+            SharedSettings.Exclusive(FilePath, () =>
+            {
+                JsonObject mine = ToNode();
+                JsonObject text = _known is { } known && OnDisk() is { } disk ? SharedSettings.Merge(known, mine, disk, ListKeys, Maps) : mine;
+                if (GuardedTextFile.TryWrite(FilePath, text.ToJsonString(JsonOptions)))
+                {
+                    _known = mine;
+                }
+            });
         }
     }
 
@@ -460,6 +504,7 @@ public sealed class AppSettings
         AppSettings copy = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
         copy.Banks = Banks; // os bancos são imutáveis e ficam fora do JSON
         copy._keepFile = _keepFile;
+        copy._known = _known;
         return copy;
     }
 

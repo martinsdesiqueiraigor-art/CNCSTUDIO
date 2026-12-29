@@ -14,9 +14,9 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 | **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas; a sobra passa de uma para a outra com a forma que ficou. Na fresa, aviso grave trava o Gerar | Duas morsas ao mesmo tempo. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
 | **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco. Na peça em STEP ou STL, não repete o que uma operação anterior já fez. Lê também bolsão aberto, degrau de um lado, rebaixo com furo e janela passante. Cada região tem nome fixo, o mesmo do CAM, e cada cartão diz o porquê da ferramenta | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
-- **Defeitos da auditoria (27/12):** 73 achados, 28 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 20 (N1 a N20). Corrigidos: N1, N2, N9 a N12 e N14 a N20. C7 e N16 a N20 entraram no `dev` com o PR 408. O C8 está na PECA-EXATA-01B2, em rascunho.
+- **Defeitos da auditoria (27/12):** 73 achados, 28 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 22 (N1 a N22). Corrigidos: N1, N2, N9 a N12 e N14 a N22. C7 e N16 a N20 entraram no `dev` com o PR 408, e o C8 com o PR 409. N21 e N22 estão na FUNDO-BANCO-01, em rascunho.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
-- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 408 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
+- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 409 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
 
 ## Próximos passos
@@ -43,7 +43,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 **Ordem do Assist na fresa** (Igor, 29/12). Os passos 3 a 6 ainda pedem ficha e imagem; isto registra a ordem, não manda começar:
 1. Não repetir o que já foi usinado (ASSIST-REPETE-01). **Feito, no `dev`.**
-2. Etapa 2 da PECA-EXATA-01: um reconhecimento só para o CAM e o Assist, cada região com nome fixo, igual nos dois, e o porquê de cada escolha. **Em andamento**, em dois PRs (ficha `docs/tarefas/PECA-EXATA-01B.md`): o primeiro, a leitura da peça (PR 408), está no `dev` e passou no `.exe`; o segundo, com a peça virada, os nomes e o porquê nas telas, está em rascunho.
+2. Etapa 2 da PECA-EXATA-01: um reconhecimento só para o CAM e o Assist, cada região com nome fixo, igual nos dois, e o porquê de cada escolha. **Feito, no `dev`**, em dois PRs (ficha `docs/tarefas/PECA-EXATA-01B.md`), os dois testados no `.exe`: a leitura da peça (PR 408) e a peça virada, os nomes e o porquê nas telas (PR 409).
 3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação.
 4. Regras da oficina, que o usuário vê, edita e apaga.
 5. Comparar dois planos da mesma peça.
