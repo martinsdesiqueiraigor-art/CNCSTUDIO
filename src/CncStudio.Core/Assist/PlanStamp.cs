@@ -109,6 +109,11 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             drawing.Append("=rebaixo").Append(recess.ToString(Inv));
         }
 
+        foreach (int window in (input.Windows ?? new HashSet<int>()).Order())
+        {
+            drawing.Append("=janela").Append(window.ToString(Inv));
+        }
+
         if (input.OutlineProblem is not null)
         {
             drawing.Append("=sem contorno");

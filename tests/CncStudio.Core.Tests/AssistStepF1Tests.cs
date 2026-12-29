@@ -53,10 +53,13 @@ public class AssistStepF1Tests
     }
 
     [Fact]
-    public void Bolsao_aberto_fica_fora_com_aviso()
+    public void Bolsao_aberto_de_um_lado_entra_com_a_borda_mista()
     {
-        Assert.DoesNotContain(F1.Contours, c => Math.Abs(Size(c).W - 20) < 0.1 && Math.Abs(Size(c).H - 15) < 0.1);
-        Assert.Contains(F1.Notes, n => n.StartsWith("1 bolsão(ões) aberto(s)", StringComparison.Ordinal));
+        int open = Find(F1, 20, 15);
+        Assert.Equal(PocketBorder.Mixed, F1.Pockets[open].Border);
+        Assert.Equal(8, F1.Depths[open], 2);
+        Assert.DoesNotContain(open, F1.Steps);
+        Assert.DoesNotContain(F1.Notes, n => n.Contains("aberto(s)"));
     }
 
     [Fact]
@@ -82,29 +85,36 @@ public class AssistStepF1PlanTests
         return (input, AssistPlanner.Plan(input));
     });
 
+    /// <summary>PECA-EXATA-01B: com a malha da peça, como no programa: o bolsão aberto também entra.</summary>
+    private static readonly Lazy<(PlanInput Input, PlanResult Plan)> F1Open = new(() =>
+    {
+        PlanInput input = F1.Value.Input with { PartMesh = F1Part.Mesh };
+        return (input, AssistPlanner.Plan(input));
+    });
+
     [Fact]
     public void Plano_da_F1_usa_as_ferramentas_do_armario_na_ordem_certa()
     {
-        PlanResult plan = F1.Value.Plan;
+        PlanResult plan = F1Open.Value.Plan;
         Assert.Equal(
             ["Degrau F1 -10", "Furo Ø6,8 F4 -15", "Furo Ø6,8 F4 -15", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40", "Furo Ø9 F3 -40",
-             "Bolsão 1 F2 -6", "Bolsão 3 F1 -12", "Bolsão 3 F2 -12", "Contorno da peça F1 -40"],
+             "Bolsão 1 F2 -6", "Bolsão 2 F2 -8", "Bolsão 3 F1 -12", "Bolsão 3 F2 -12", "Contorno da peça F1 -40"],
             plan.Operations.Select(o => FormattableString.Invariant($"{o.Label} F{o.Tool.F} {Math.Round(o.Levels.BottomZ, 2):0.##}")));
-        Assert.True(plan.Operations[9].PocketParams!.Rest);
+        Assert.True(plan.Operations[10].PocketParams!.Rest);
         Assert.Contains(plan.LeftOut, n => n.StartsWith("Furo Ø20, sem ferramenta", StringComparison.Ordinal));
-        Assert.Contains(plan.LeftOut, n => n.StartsWith("Bolsão 2 (40 × 40)", StringComparison.Ordinal)); // rebaixo com a calota
+        Assert.Contains(plan.LeftOut, n => n.StartsWith("Rebaixo Ø40 (40 × 40)", StringComparison.Ordinal)); // rebaixo com a calota
         Assert.Equal(2, plan.LeftOut.Count);
     }
 
     [Fact]
     public void Aplicado_no_CAM_gera_sem_erro_e_deixa_o_bolsao_no_fundo_do_modelo()
     {
-        (PlanInput input, PlanResult plan) = F1.Value;
+        (PlanInput input, PlanResult plan) = F1Open.Value;
         Bounds3 box = F1Part.Mesh.Bounds;
         var job = new CamJob
         {
             Name = "F1", ProgramNumber = 1001, WorkOffset = 54, Zero = JobZero.Legacy,
-            Stock = new JobStock(box.Min.X - 2, box.Min.Y - 2, 124, 94, 40),
+            Stock = new JobStock(box.Min.X - 2, box.Min.Y - 2, 124, 94, 40), PartMesh = F1Part.Mesh,
         };
         job.Contours.Add(Contour.Rectangle(500, 500, 10, 10)); // o trabalho já tinha um contorno
         job.Contours.AddRange(input.Contours);
@@ -118,13 +128,17 @@ public class AssistStepF1PlanTests
         Assert.Empty(material.RapidNotes);
 
         // depois do resto: fundo limpo até a parede, ilha inteira
-        Assert.True(material.ShowAfter(9));
+        Assert.True(material.ShowAfter(10));
         float At(double x, double y) => material.Map!.GetHeightAt(x, y);
         Assert.Equal(-12, At(-49.7, 0), 2); // junto da parede esquerda (X−50)
         Assert.Equal(-12, At(-25, 19.7), 2); // junto da parede de cima (Y20)
-        CamOperationSpec pocket = job.Operations[9];
+        CamOperationSpec pocket = job.Operations[10];
         (double x0, double y0, double x1, double y1) = job.Contours[pocket.Geometry!.Owned[1]].BoundsXY();
         Assert.Equal(0, At((x0 + x1) / 2, (y0 + y1) / 2), 2);
+
+        // PECA-EXATA-01B: o bolsão aberto (20 × 15 × 8) limpo no meio
+        (double ox0, double oy0, double ox1, double oy1) = job.Contours[job.Operations[8].ContourIndex].BoundsXY();
+        Assert.Equal(-8, At((ox0 + ox1) / 2, (oy0 + oy1) / 2), 2);
     }
 
     [Fact]

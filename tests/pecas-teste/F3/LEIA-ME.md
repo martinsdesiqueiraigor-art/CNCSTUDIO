@@ -25,3 +25,5 @@ Todo canto interno em pé tem R5: a peça dá para usinar na fresa (Igor, 29/12)
 Chanfro de 2 mm na borda de cima em Y0, de X20 a X140: não é região (o chanfro tem etapa própria).
 
 `F3.py` é o desenho em texto. O Core não lê STEP: os testes desta peça ficam em `tests/CncStudio.Step.Tests`, que rodam à mão (não rodam no GitHub).
+
+`F3.casillas-ferramentas` é o banco para abrir a peça no programa: fresas Ø16, Ø8 e Ø6 e brocas Ø8 e Ø20. Os dados de corte são só para o teste, não vêm de catálogo.

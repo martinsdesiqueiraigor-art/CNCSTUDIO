@@ -204,6 +204,7 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
             Through = Math.Abs(Depth - d.Thickness) <= 0.01;
             bool pocket = d.Pockets.TryGetValue(index, out GeoSource? geo);
             Open = pocket && geo!.Border == PocketBorder.Open;
+            Partly = pocket && geo!.Border == PocketBorder.Mixed;
             Islands = pocket ? [.. geo!.Owned.Skip(1).Select(i => d.Contours[i])] : [];
             Outer = Shape.Sample();
             Inner = [.. Islands.Select(i => i.Sample())];
@@ -216,6 +217,9 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
         public bool IsOutline { get; }
 
         public bool Open { get; }
+
+        /// <summary>PECA-EXATA-01B: bolsão ou degrau com parede só em parte da borda.</summary>
+        public bool Partly { get; }
 
         public bool Through { get; }
 
@@ -364,7 +368,7 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
     private static Match? Pocketed(Cut cut, Feature f)
     {
         CamOperationSpec o = cut.Spec;
-        if (f.IsOutline || o.PocketParams is not { } p || !(f.Open ? o.Geometry?.Border == PocketBorder.Open : o.Geometry?.Border is null or PocketBorder.Closed)
+        if (f.IsOutline || o.PocketParams is not { } p || !(f.Open ? o.Geometry?.Border == PocketBorder.Open : f.Partly ? o.Geometry?.Border == PocketBorder.Mixed : o.Geometry?.Border is null or PocketBorder.Closed)
             || !SameShape(cut, f.Shape))
         {
             return null;

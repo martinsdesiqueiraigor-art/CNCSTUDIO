@@ -78,6 +78,13 @@ internal static class PlanPocket
         return double.IsPositiveInfinity(best) ? null : best;
     }
 
+    /// <summary>O contorno tem canto vivo por dentro: nenhuma fresa faz, e sobra o raio dela.</summary>
+    public static bool HasSharpCorner(Contour boundary)
+    {
+        IReadOnlyList<Segment2> s = (boundary.IsCounterClockwise ? boundary : boundary.Reversed()).Segments;
+        return Enumerable.Range(0, s.Count).Any(i => s[i].EndTangent is var a && s[(i + 1) % s.Count].StartTangent is var b && Math.Atan2(a.Cross(b), a.Dot(b)) >= SharpTurn);
+    }
+
     /// <summary>
     /// Passos do bolsão (um ou dois), ou vazio se nenhuma fresa serve. <paramref name="mills"/>: só as que alcançam o fundo.
     /// </summary>

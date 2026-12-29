@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.App.Graphics;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
 using CncStudio.Core.Geometry;
@@ -322,10 +323,10 @@ public partial class JobView
         _partEdges.Clear();
         int mine = ++_partAnalysis;
         ShowPartInScene();
-        (MeshFeatures features, PartGeometryList list) = await Task.Run(() =>
+        (MeshFeatures features, PartGeometryList list, StepPlanDrawing plan) = await Task.Run(() =>
         {
             MeshFeatures read = MeshFeatures.Analyze(placed);
-            return (read, PartGeometryList.Of(read));
+            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds)); // o plano também: as regiões demoram um pouco
         });
         if (mine != _partAnalysis)
         {
@@ -334,6 +335,7 @@ public partial class JobView
 
         _partFeatures = features;
         _partList = list;
+        (_stepPlanFor, _stepPlan) = (features, plan);
         ReadHoles(features, placed);
         KeepPlaceFace(features);
         // STEP-OPS: operação cuja face não é achada neste STEP fica Incompleta até Reselecionar (salvar continua livre)

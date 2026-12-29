@@ -19,6 +19,15 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
     /// <summary>PECA-EXATA-01B: rebaixos redondos com furo no fundo (índice do contorno). O fundo é plano: são da fresa, não da broca.</summary>
     public IReadOnlySet<int> Recesses { get; init; } = new HashSet<int>();
 
+    /// <summary>PECA-EXATA-01B: bolsões e degraus abertos só em parte (índice do contorno) que são degrau: abertos em dois lados vizinhos.</summary>
+    public IReadOnlySet<int> Steps { get; init; } = new HashSet<int>();
+
+    /// <summary>PECA-EXATA-01B: janelas que atravessam a peça e não são redondas (índice do contorno).</summary>
+    public IReadOnlySet<int> Windows { get; init; } = new HashSet<int>();
+
+    /// <summary>A malha da peça na posição lida: os trechos abertos de um bolsão são conferidos nela.</summary>
+    public TriangleMesh? Mesh { get; init; }
+
     /// <summary>
     /// PECA-EXATA-01B: por que o contorno da peça não vai para o plano (a borda lida é menor que a peça vista de cima). Com isto, o contorno
     /// 0 é só a caixa da peça, para saber o que está dentro. Null = o contorno 0 é a borda da peça.
@@ -30,7 +39,7 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
 /// STEP-OPS S4: o Assist faz com a peça STEP o que faz com o DXF. Lê da malha (<see cref="MeshFeatures"/>) o contorno externo, os furos
 /// verticais e os rebaixos (fundos planos abaixo do topo, com as ilhas deles) e entrega no mesmo formato do desenho, mais a profundidade
 /// real de cada um. Fica de fora, com aviso: furo inclinado ou de lado, furo fechado por cima (só abre por baixo), superfícies curvas, faces voltadas para baixo, degrau
-/// com outra parte mais alta em volta e bolsão aberto. O degrau em volta de toda a peça vira bolsão aberto (ASSIST-FRESA-02). O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
+/// com outra parte mais alta em volta. O degrau em volta de toda a peça vira bolsão aberto (ASSIST-FRESA-02). O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
 /// Só lê o que a malha mostra; não verifica a peça.
 /// </summary>
 public static class StepPlanSource
@@ -97,15 +106,16 @@ public static class StepPlanSource
         {
             // peça deitada: nenhuma face sozinha tem a borda da peça toda, e cortar pela maior delas tiraria material da peça
             (double lx0, double ly0, double lx1, double ly1) = outline.BoundsXY();
-            outlineProblem = $"nesta posição a borda que o Assist consegue ler ({N(lx1 - lx0)} × {N(ly1 - ly0)} mm) é menor que a peça ({N(partBox.Max.X - partBox.Min.X)} × {N(partBox.Max.Y - partBox.Min.Y)} mm), e o corte entraria nela. Desenhe o contorno no Trabalho ou faça com a peça noutra posição.";
+            double px = partBox.Max.X - partBox.Min.X, py = partBox.Max.Y - partBox.Min.Y;
+            // a caixa pode ser a mesma e a borda ainda assim cortar um canto da peça
+            string gap = px - (lx1 - lx0) > Tolerance || py - (ly1 - ly0) > Tolerance
+                ? $"({N(lx1 - lx0)} × {N(ly1 - ly0)} mm) é menor que a peça ({N(px)} × {N(py)} mm)" : "não cobre a peça toda";
+            outlineProblem = $"nesta posição a borda que o Assist consegue ler {gap}, e o corte entraria nela. Desenhe o contorno no Trabalho ou faça com a peça noutra posição.";
             outline = Contour.Rectangle(partBox.Min.X, partBox.Min.Y, partBox.Max.X - partBox.Min.X, partBox.Max.Y - partBox.Min.Y);
         }
 
         contours.Add(outline);
         (double ox0, double oy0, double ox1, double oy1) = outline.BoundsXY();
-        // degrau = toca a borda do topo da peça (com chanfro, o topo é menor que a silhueta)
-        (double tx0, double ty0, double tx1, double ty1) = CamJobPart.Polygon(topOuter).BoundsXY();
-
         // furos verticais (Ø e profundidade reais)
         var holes = new List<(MeshFace Face, int Index)>();
         int down = 0, curved = 0;
@@ -140,9 +150,13 @@ public static class StepPlanSource
         }
 
         // rebaixos: fundos planos para cima abaixo do topo; o laço de fora é o bolsão e os de dentro que sobem viram as ilhas
-        int steps = 0, open = 0, lowTops = 0, curvedIslands = 0;
+        int lowTops = 0, curvedIslands = 0, covered = 0;
         var pockets = new Dictionary<int, GeoSource>();
         var recesses = new HashSet<int>();
+        IReadOnlyList<PartRegion> regions = PartRegions.Read(features);
+        HashSet<int> stepFaces = [.. regions.Where(r => r.Kind == RegionKind.Step).SelectMany(r => r.Faces)];
+        var partSteps = new HashSet<int>();
+        var windows = new HashSet<int>();
         foreach (MeshFace f in up.Where(f => f.Center.Z < top - Tolerance).OrderByDescending(f => f.Area))
         {
             IReadOnlyList<SidedLoop> loops = features.ClassifiedLoops(f);
@@ -156,6 +170,13 @@ public static class StepPlanSource
             int hole = holes.FindIndex(h => IsFloorOf(f, (x0, y0, x1, y1), h.Face));
             if (hole < 0)
             {
+                // PECA-EXATA-01B: com a peça deitada, a parede de um bolsão parece um fundo, mas tem a peça em cima
+                if (Covered(features.Mesh, f))
+                {
+                    covered++;
+                    continue;
+                }
+
                 // ASSIST-FRESA-02: degrau (a borda de fora desce e a peça continua mais alta por dentro) vira bolsão aberto até o bruto
                 if (loops[0].Side == LoopSide.Down && loops.Skip(1).Any(l => l.Side == LoopSide.Up) && NothingHigherOutside(features, loops, f.Center.Z))
                 {
@@ -172,12 +193,6 @@ public static class StepPlanSource
                     continue;
                 }
 
-                if (x0 <= tx0 + Tolerance || y0 <= ty0 + Tolerance || x1 >= tx1 - Tolerance || y1 >= ty1 - Tolerance)
-                {
-                    steps++; // toca a borda da peça: é degrau, não bolsão fechado
-                    continue;
-                }
-
                 if (loops[0].Side == LoopSide.Down)
                 {
                     lowTops++; // topo de uma ilha mais baixa que a peça: não há parede em volta
@@ -186,7 +201,23 @@ public static class StepPlanSource
 
                 if (loops[0].Side == LoopSide.Mixed)
                 {
-                    open++;
+                    // PECA-EXATA-01B: aberto só em parte. Os trechos sem parede vão até o fim do bruto, como no CAM (PocketOpenSides)
+                    contours.Add(pocket);
+                    int at = contours.Count - 1;
+                    depths[at] = Math.Round(top - f.Center.Z, 3);
+                    var parts = new List<int> { at };
+                    foreach (SidedLoop wall in loops.Skip(1).Where(l => l.Side == LoopSide.Up))
+                    {
+                        contours.Add(CamJobPart.Polygon(wall.Points));
+                        parts.Add(contours.Count - 1);
+                    }
+
+                    pockets[at] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, parts) { Border = PocketBorder.Mixed };
+                    if (stepFaces.Contains(f.Id))
+                    {
+                        partSteps.Add(at);
+                    }
+
                     continue;
                 }
 
@@ -213,19 +244,34 @@ public static class StepPlanSource
             }
         }
 
+        // PECA-EXATA-01B (N16): janela que atravessa a peça e não é redonda
+        int lost = 0;
+        foreach (PartRegion window in regions.Where(r => r.Kind == RegionKind.Window && r.Opens == (PartSides.ZPlus | PartSides.ZMinus)))
+        {
+            if (WindowLoop(features, window) is not { } loop)
+            {
+                lost++;
+                continue;
+            }
+
+            contours.Add(StepCorners.Restore(CamJobPart.Polygon(loop)));
+            depths[contours.Count - 1] = Math.Round(thickness, 3);
+            windows.Add(contours.Count - 1);
+        }
+
+        if (lost > 0)
+        {
+            notes.Add($"{lost} janela(s) que atravessa(m) a peça ficaram de fora: a parede não é reta de cima a baixo. Faça pelo Trabalho.");
+        }
+
         if (closed.Count > 0)
         {
             notes.Add($"{closed.Count} furo(s) fechado(s) por cima ({string.Join(", ", closed.Select(h => "Ø" + N(h.Diameter)).Distinct())}) ficaram de fora: há material da peça acima e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.");
         }
 
-        if (steps > 0)
+        if (covered > 0)
         {
-            notes.Add($"{steps} degrau(s) na borda da peça não entram no plano (só rebaixos fechados). Use o Trabalho para eles.");
-        }
-
-        if (open > 0)
-        {
-            notes.Add($"{open} bolsão(ões) aberto(s) na lateral não entram no plano (só rebaixos fechados). Faça pelo Trabalho, escolhendo a face do fundo no 3D.");
+            notes.Add($"{covered} face(s) com a peça por cima ficaram de fora: a fresa só chega por outro lado. Vire a peça e faça noutra fixação.");
         }
 
         if (lowTops > 0)
@@ -261,7 +307,7 @@ public static class StepPlanSource
         }
 
         notes.Add($"Lido do STEP: peça {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(thickness)} mm, topo em Z0. Profundidades das faces do modelo.");
-        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, Recesses = recesses, OutlineProblem = outlineProblem };
+        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, Recesses = recesses, Steps = partSteps, Windows = windows, Mesh = features.Mesh, OutlineProblem = outlineProblem };
     }
 
     /// <summary>
@@ -295,6 +341,46 @@ public static class StepPlanSource
         }
 
         return true;
+    }
+
+    /// <summary>Há material da peça acima de algum ponto da face: a fresa não chega por cima.</summary>
+    private static bool Covered(TriangleMesh mesh, MeshFace floor)
+    {
+        var up = new Point3(0, 0, 1);
+        return floor.Triangles.Any(t =>
+        {
+            (Point3 a, Point3 b, Point3 c) = mesh.Triangle(t);
+            var from = new Point3((a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, Math.Max(a.Z, Math.Max(b.Z, c.Z)) + Tolerance);
+            for (int i = 0; i < mesh.TriangleCount; i++)
+            {
+                (Point3 p, Point3 q, Point3 r) = mesh.Triangle(i);
+                if (Math.Max(p.Z, Math.Max(q.Z, r.Z)) > from.Z && MeshFeatures.RayTriangle(from, up, p, q, r) > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    /// <summary>A borda da janela, se a parede é reta de cima a baixo: o laço de uma face deitada que tem a caixa dela.</summary>
+    private static IReadOnlyList<Point3>? WindowLoop(MeshFeatures features, PartRegion window)
+    {
+        foreach (int t in window.Faces.SelectMany(i => features.Faces[i].Triangles))
+        {
+            (Point3 a, Point3 b, Point3 c) = features.Mesh.Triangle(t);
+            Point3 n = Rendering.ViewCamera.Cross(b - a, c - a);
+            if (Math.Abs(n.Z) > 0.01 * Math.Sqrt(n.Dot(n)))
+            {
+                return null;
+            }
+        }
+
+        Bounds3 box = window.Box;
+        return features.Faces.Where(f => f.Kind == FaceKind.Plane && Math.Abs(f.Normal.Z) >= 0.99).SelectMany(f => features.BoundaryLoops(f))
+            .FirstOrDefault(l => Math.Abs(l.Min(p => p.X) - box.Min.X) <= Tolerance && Math.Abs(l.Max(p => p.X) - box.Max.X) <= Tolerance
+                && Math.Abs(l.Min(p => p.Y) - box.Min.Y) <= Tolerance && Math.Abs(l.Max(p => p.Y) - box.Max.Y) <= Tolerance);
     }
 
     /// <summary>Folga (mm) da borda: a corda das facetas de um lado e do outro da peça.</summary>

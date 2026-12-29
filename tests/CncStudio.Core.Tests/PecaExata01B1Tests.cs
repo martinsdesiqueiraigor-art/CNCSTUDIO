@@ -92,6 +92,26 @@ public class PecaExata01B1Tests
 
     // ---- fatia 2
 
+    /// <summary>A parede de um bolsão, com a peça deitada, tem a peça em cima: não pode virar um fundo a usinar.</summary>
+    [Theory]
+    [InlineData(ModelTurn.XPlus90)]
+    [InlineData(ModelTurn.XMinus90)]
+    [InlineData(ModelTurn.YPlus90)]
+    [InlineData(ModelTurn.YMinus90)]
+    public void Face_com_a_peca_por_cima_nao_entra_no_plano(ModelTurn turn)
+    {
+        MeshFeatures f = Placed(F1Part.Mesh, turn);
+        StepPlanDrawing d = StepPlanSource.FromMesh(f, f.Mesh.Bounds);
+        Assert.Contains(d.Notes, n => n.Contains("face(s) com a peça por cima ficaram de fora"));
+        var part = new DropCutter(f.Mesh, 0.05);
+        foreach (int i in d.Pockets.Keys)
+        {
+            (double x0, double y0, double x1, double y1) = d.Contours[i].BoundsXY();
+            double floor = f.Mesh.Bounds.Max.Z - d.Depths[i];
+            Assert.True((part.TipHeight((x0 + x1) / 2, (y0 + y1) / 2) ?? floor) <= floor + 0.05, $"há peça acima do fundo {floor:0.##}");
+        }
+    }
+
     private static Point3 P(double x, double y, double z) => new(x, y, z);
 
     private static void Quad(List<(Point3, Point3, Point3)> t, Point3 a, Point3 b, Point3 c, Point3 d)
@@ -184,7 +204,7 @@ public class PecaExata01B1Tests
 
     private static PlanInput Input(StepPlanDrawing d, params BankTool[] tools) => new(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], tools)
     {
-        Depths = d.Depths, PartThickness = d.Thickness, Pockets = d.Pockets, Recesses = d.Recesses, OutlineProblem = d.OutlineProblem,
+        Depths = d.Depths, PartThickness = d.Thickness, Pockets = d.Pockets, Recesses = d.Recesses, Steps = d.Steps, Windows = d.Windows, PartMesh = d.Mesh, OutlineProblem = d.OutlineProblem,
     };
 
     private static BankTool Mill(int f, double d, double cut) => new(f) { Name = $"Fresa Ø{d}", Type = BankToolType.EndMill, Diameter = d, Flutes = 4, CuttingLength = cut, StickOut = cut + 5 };
@@ -258,5 +278,86 @@ public class PecaExata01B1Tests
         MeshFeatures f = Placed(F1Part.Mesh);
         Assert.Contains(Read(f).Notes, n => n.StartsWith("2 furo(s) de lado (Ø6 em X+) ficaram de fora", StringComparison.Ordinal));
         Assert.Equal(2, HoleRecognizer.Recognize(f, f.Mesh).Rejected.Count(x => x.Reason.StartsWith("Furo de lado: Ø6, abre em X+", StringComparison.Ordinal)));
+    }
+
+    // ---- fatia 3
+
+    [Fact]
+    public void Janela_de_canto_vivo_entra_no_plano_e_o_cartao_diz_o_que_sobra()
+    {
+        StepPlanDrawing d = Read(Placed(Repete()));
+        int window = Assert.Single(d.Windows);
+        Assert.Equal(20, d.Depths[window], 2);
+        (double x0, double y0, double x1, double y1) = d.Contours[window].BoundsXY();
+        Assert.Equal((20.0, 20.0), (Math.Round(x1 - x0, 2), Math.Round(y1 - y0, 2)));
+
+        PlanResult plan = AssistPlanner.Plan(Input(d, Mill(1, 8, 25)));
+        CamOperationSpec op = plan.Operations.Single(o => o.ContourIndex == window);
+        Assert.Equal((JobOpKind.Pocket, "Janela", -20.0), (op.Kind, op.Label, Math.Round(op.Levels.BottomZ, 2)));
+        PlanChoice card = plan.Strategies.Single(c => c.Title.StartsWith("Janela", StringComparison.Ordinal));
+        Assert.Contains("sobra o raio da fresa neles (R4)", card.Check);
+    }
+
+    /// <summary>Peça em quadrados de 10 mm: cada número é a altura do topo ali (0 = vazio). Paredes cortadas em todas as alturas, sem vértice solto.</summary>
+    private static TriangleMesh Blocks(double[][] rows)
+    {
+        double[] levels = [0, .. rows.SelectMany(r => r).Where(h => h > 0).Distinct().Order()];
+        double H(int i, int j) => j >= 0 && j < rows.Length && i >= 0 && i < rows[j].Length ? rows[j][i] : 0;
+        var t = new List<(Point3, Point3, Point3)>();
+        for (int j = 0; j < rows.Length; j++)
+        {
+            for (int i = 0; i < rows[j].Length; i++)
+            {
+                double h = H(i, j), x = 10 * i, y = 10 * j;
+                if (h <= 0)
+                {
+                    continue;
+                }
+
+                Quad(t, P(x, y, h), P(x + 10, y, h), P(x + 10, y + 10, h), P(x, y + 10, h));
+                Quad(t, P(x, y, 0), P(x, y + 10, 0), P(x + 10, y + 10, 0), P(x + 10, y, 0));
+                foreach ((double other, Point3 a, Point3 b) in new[]
+                {
+                    (H(i, j - 1), P(x, y, 0), P(x + 10, y, 0)), (H(i + 1, j), P(x + 10, y, 0), P(x + 10, y + 10, 0)),
+                    (H(i, j + 1), P(x + 10, y + 10, 0), P(x, y + 10, 0)), (H(i - 1, j), P(x, y + 10, 0), P(x, y, 0)),
+                })
+                {
+                    for (int k = 0; k + 1 < levels.Length; k++)
+                    {
+                        if (levels[k] >= other && levels[k + 1] <= h)
+                        {
+                            Quad(t, P(a.X, a.Y, levels[k]), P(b.X, b.Y, levels[k]), P(b.X, b.Y, levels[k + 1]), P(a.X, a.Y, levels[k + 1]));
+                        }
+                    }
+                }
+            }
+        }
+
+        return new TriangleMesh(t);
+    }
+
+    [Fact]
+    public void Bolsao_aberto_com_outra_parte_da_peca_na_saida_fica_fora_com_o_motivo()
+    {
+        // o bolsão de 20 × 20 (altura 10) abre para Y+ num rasgo mais fundo (5), e do outro lado do rasgo a peça sobe de novo
+        double[] full = [20, 20, 20, 20, 20, 20], pocket = [20, 20, 10, 10, 20, 20], groove = [5, 5, 5, 5, 5, 5];
+        StepPlanDrawing d = Read(Placed(Blocks([full, full, pocket, pocket, groove, groove, full, full])));
+        int open = d.Pockets.Single(p => p.Value.Border == PocketBorder.Mixed && Math.Abs(d.Depths[p.Key] - 10) < 0.01).Key;
+        PlanResult blocked = AssistPlanner.Plan(Input(d, Mill(1, 8, 25)));
+        Assert.DoesNotContain(blocked.Operations, o => o.ContourIndex == open);
+        Assert.Contains(blocked.LeftOut, x => x.Contains("do lado aberto há material da peça acima do fundo"));
+
+        // sem a parede do outro lado, entra
+        d = Read(Placed(Blocks([full, full, pocket, pocket])));
+        PlanResult free = AssistPlanner.Plan(Input(d, Mill(1, 8, 25)));
+        Assert.Contains(free.Operations, o => o.Geometry?.Border == PocketBorder.Mixed && o.Label == "Bolsão 1");
+    }
+
+    [Fact]
+    public void Degrau_de_um_lado_so_entra_como_degrau()
+    {
+        StepPlanDrawing d = Read(Placed(Blocks([[10, 20, 20, 20], [10, 20, 20, 20], [10, 20, 20, 20]])));
+        PlanResult plan = AssistPlanner.Plan(Input(d, Mill(1, 8, 25)));
+        Assert.Contains(plan.Operations, o => o.Label == "Degrau" && o.Geometry?.Border == PocketBorder.Mixed && o.Levels.BottomZ == -10);
     }
 }

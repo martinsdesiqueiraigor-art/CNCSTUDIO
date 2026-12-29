@@ -14,4 +14,4 @@ O texto e os números nas imagens são exemplo e **estão desatualizados** em al
 
 `FIXACOES.png` e `FIXACOESb.png` são o guia de "uma morsa, várias fixações" (CAM-FIXACOES-01). O Igor aprovou em 29/12/2026. Vale sobre a imagem: nesta etapa a sobra entra só pelas medidas, como bloco.
 
-`PECA-EXATA-01B-1-sugerir.png`, `-2-virada.png` e `-3-cam.png` são o guia dos nomes por região, do "por onde abre" e do porquê (PECA-EXATA-01B). Aguardam o OK do Igor. As operações e os textos são exemplo; vale a ficha.
+`PECA-EXATA-01B-1-sugerir.png`, `-2-virada.png` e `-3-cam.png` são o guia dos nomes por região, do "por onde abre" e do porquê (PECA-EXATA-01B). Aprovadas pelo Igor em 29/12/2026. As operações e os textos são exemplo; vale a ficha.

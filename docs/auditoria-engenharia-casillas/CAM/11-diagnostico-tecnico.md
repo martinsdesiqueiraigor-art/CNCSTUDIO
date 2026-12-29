@@ -12,12 +12,12 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 |---|---|---|---|---|---|
 | Crítica | 8 | 8 | 0 | 0 | 0 |
 | Alta | 16 | 13 | 1 | 1 | 1 |
-| Média | 33 | 5 | 4 | 2 | 22 |
+| Média | 33 | 6 | 4 | 2 | 21 |
 | Baixa | 16 | 0 | 0 | 0 | 16 |
-| Soma | 73 | 26 | 5 | 3 | 39 |
+| Soma | 73 | 27 | 5 | 3 | 38 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407, em rascunho.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407. C7 e N16 a N19, na PECA-EXATA-01B1, em rascunho.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
@@ -26,7 +26,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | A9 | Rampa e hélice existem. A prumo continua como opção, com aviso |
 | A14 | Trava na fresa, com liberação consciente. No torno o Validar só avisa |
 | A17 | Vale para o acabamento 3D de peça STEP. As outras operações seguem com 0,05 mm |
-| C8 | O lado de abertura do furo é uma regra só. O resto do reconhecimento continua separado |
+| C8 | Furos, rebaixos e regiões já são uma regra só no Core (PECA-EXATA-01B1). Falta a tela do CAM usar os mesmos nomes (01B2) |
 | C9 | O Revisar mostra o rápido no bruto. O Assist ainda não sugere faceamento |
 | D5 | O nível Z entrou na F1, em Fanuc. Siemens e resto 3D seguem sem referência |
 | B16 | Só o Code web, que está de lado |
@@ -50,8 +50,11 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N12 | Corrigido (PR 406) | Alta | Trocar de Fanuc para Siemens deixava G58 e G59 no programa, e ali eles não são zeros de peça. Agora a troca limpa o zero em todas as fixações e lados e no torno, e o Gerar trava | Teste das fixações no Windows, 29/12 |
 | N13 | Aberto | Média | Com várias fixações, o Code acusa G00 no material quando o rápido para bem no topo do bruto (F1 em STEP, `G0 Z2.` com bruto até Z2). O cubinho da simulação arredonda para cima. O aviso é falso, mas a folga da descida é zero | Investigado em 29/12 |
 | N14 | Corrigido (PR 406) | Média | No torno em Siemens, G58 ou G59 vindo de um arquivo só dava aviso e o programa saía. Agora trava | CAM-FIXACOES-03, 29/12 |
-| N15 | Corrigido (PR 407, em rascunho) | Média | Na 2ª fixação, ou ao sugerir de novo na mesma, o Assist repetia furos passantes e contorno já feitos, sem aviso. Agora ficam fora do plano, à vista, e dá para fazer de novo | Prova no Core, 29/12 |
-| N16 | Aberto | Média | Janela passante que não é redonda (quadrado de 20 × 20) não vira operação nem aviso no Assist. Fica para a etapa 2 da PECA-EXATA-01 | Prova da ASSIST-REPETE-01, 29/12 |
+| N15 | Corrigido (PR 407) | Média | Na 2ª fixação, ou ao sugerir de novo na mesma, o Assist repetia furos passantes e contorno já feitos, sem aviso. Agora ficam fora do plano, à vista, e dá para fazer de novo | Prova no Core, 29/12 |
+| N16 | Corrigido (PECA-EXATA-01B1, em rascunho) | Média | Janela passante que não é redonda (quadrado de 20 × 20) não virava operação nem aviso no Assist. Agora entra no plano, e o cartão diz o raio que sobra no canto vivo | Prova da ASSIST-REPETE-01, 29/12 |
+| N17 | Corrigido (PECA-EXATA-01B1, em rascunho) | Alta | Com a peça deitada, o Assist lia a borda menor que a peça (30 × 80 numa de 40 × 90) e sugeria um contorno que cortaria a peça, se a fresa alcançasse. Agora o contorno fica fora, com o motivo | Prova da PECA-EXATA-01B, 29/12 |
+| N18 | Corrigido (PECA-EXATA-01B1, em rascunho) | Média | Furo inclinado até 8° era tratado como reto no CAM e no Assist. O limite agora é 0,5°, e o aviso diz o Ø e o ângulo | Prova da PECA-EXATA-01B, 29/12 |
+| N19 | Corrigido (PECA-EXATA-01B1, em rascunho) | Baixa | Furo de lado (a 90°) era chamado de inclinado. Agora o aviso diz o lado | Prova da PECA-EXATA-01B, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 
@@ -171,7 +174,7 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | C4 | Corrigido (PR 391) | Alta | **A fresa mergulha reto em material maciço depois do pré-furo.** Em furo cego grande, a ponta da broca para no fundo e sobra o cone; a fresa desce reto até o mesmo fundo. Com broca Ø22 a 10 mm e fresa Ø16, o material no raio 8 fica em −5,14, e a fresa desce até −10. Na revisão, as profundidades da broca e da fresa são campos separados e nada as compara: broca a 3 mm e fresa a 10 mm é aceito, e a fresa mergulha 7 mm no maciço | `src/CncStudio.Core/Assist/Planner.cs:601-617`; `src/CncStudio.Core/Cam/PocketOptions.cs:263-273`; `src/CncStudio.Core/Cam/CamJob.cs:822-854` (o pré-furo é aceito sem ver profundidade nem Ø); `src/CncStudio.Core/Assist/PlanReview.cs:259-330` | probe-C "D" e probe-C2 "D2": revisão Ok, programa com `G1 Z0.` e `Z-10. F917`, sem aviso do CAM | Confirmado rodando |
 | C5 | Parado | Alta | **A conferência da morsa diz que nada entra no mordente quando o degrau entra.** Para bolsão ela só olha se o contorno sai do bruto; o degrau é bolsão de borda aberta e a fresa passa além do bruto | `src/CncStudio.Core/Assist/ViseCheck.cs:162-168` | probe-C "B": flange Ø100 com degrau até −16, pega 14 mm (mordente em −12). Resultado: "Nenhuma operação do plano entra no mordente". A trajetória tem 522 movimentos abaixo de −12, com a borda da fresa em Y 78 (o mordente começa em Y 52) | Confirmado rodando |
 | C6 | Aberto | Média | **Alturas Z do Assist com Z0 na base.** A tela pede as alturas "na coordenada do seu zero-peça", mas o CAM mede do topo da peça e soma o deslocamento depois. Quem digita 20 (topo real com zero na base) recebe um programa 20 mm alto demais, que corta quase só no ar | `src/CncStudio.App/Modules/AssistView.Plan.cs:434`; `src/CncStudio.Core/Assist/PlanReview.cs:46-51`; `src/CncStudio.Core/Cam/JobZero.cs:27-32` | probe-C2 "A2": arruela de 20 mm. Topo 20 dá `Z15.996 R42.`; topo 0 dá `Z-4.004 R22.` | Confirmado rodando |
-| C7 | Aberto | Média | **Rebaixo concêntrico vira duas furações.** Ø16 × 5 sobre Ø8 sai com broca Ø16 parada com a ponta em −5; com ponta de 118° o Ø cheio chega a cerca de 0,2 mm (conta: 5 − 8/tan 59°). Nenhuma nota avisa. O reconhecedor do CAM recusa a mesma peça como "furo com degrau" | `src/CncStudio.Core/Assist/StepPlanSource.cs:98-102`; `src/CncStudio.Core/Cam3D/HoleRecognizer.cs:48-55` | probe-C "F" | Plano: confirmado rodando. Medida do rebaixo: conta, não simulada |
+| C7 | Corrigido (PECA-EXATA-01B1, em rascunho) | Média | **Rebaixo concêntrico vira duas furações.** Ø16 × 5 sobre Ø8 sai com broca Ø16 parada com a ponta em −5; com ponta de 118° o Ø cheio chega a cerca de 0,2 mm (conta: 5 − 8/tan 59°). Nenhuma nota avisa. O reconhecedor do CAM recusa a mesma peça como "furo com degrau" | `src/CncStudio.Core/Assist/StepPlanSource.cs:98-102`; `src/CncStudio.Core/Cam3D/HoleRecognizer.cs:48-55` | probe-C "F" | Plano: confirmado rodando. Medida do rebaixo: conta, não simulada |
 | C8 | Em parte (PR 389) | Média | **Reconhecimento em lugares separados, com regras diferentes.** Furo: Assist e CAM. Bolsão: Assist, operação por face e uma versão antiga só usada em teste. O mesmo STEP dá respostas diferentes (C7) | `src/CncStudio.Core/Assist/StepPlanSource.cs:37`; `src/CncStudio.Core/Cam3D/HoleRecognizer.cs:34`; `src/CncStudio.Core/Cam/JobFromGeometry.cs:507`; `src/CncStudio.Core/Cam3D/FacePocket.cs` | Ler os arquivos; probe-C "F" | Confirmado rodando e lendo |
 | C9 | Em parte (PR 393) | Média | **Bruto mais alto que a peça.** O Assist nunca sugere faceamento nem compara a aproximação com o topo do bruto. Com 3 mm a mais, o rápido entra no material. O CAM acusa isso, menos no caso de C1 | `src/CncStudio.Core/Assist/PlanReview.cs:241-255` | probe-C "E": 3 rápidos acusados na operação 1 | Confirmado rodando |
 | C10 | Aberto | Média | **Limite de rotação único.** O perfil de máquina ativo limita o plano da fresa e o do torno; nada confere se o perfil é da máquina certa | `src/CncStudio.App/MainWindow.Modules.cs:250`; `src/CncStudio.App/Modules/AssistView.Lathe.cs:127` | Deixar o perfil da fresa ativo e planejar o torno | Suspeita (não rodado na tela) |
