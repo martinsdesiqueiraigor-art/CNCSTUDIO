@@ -450,7 +450,7 @@ public partial class JobView
         if (ManyFixtures)
         {
             PropsPanel.Children.Add(Note("Você zera na máquina. Morsa, calços e batente: não conferidos."));
-            PropsPanel.Children.Add(Note("Enviar ao Code manda só esta fixação: o Code ainda não simula a troca de posição da peça."));
+            PropsPanel.Children.Add(Note("Enviar ao Code manda só esta fixação." + (OneProgram ? " Para ver a peça virar no M00, abra no Code o programa com todas." : "")));
         }
 
         string? cannot = CamFixtures.CannotAdd(_job);

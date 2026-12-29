@@ -569,7 +569,7 @@ public static class CamJobBuilder
         warnings.AddRange(items.Where(x => !x.Skipped && x.Ok).SelectMany(x => x.Result!.Operation!.Warnings.Select(w =>
             w.StartsWith(PocketLeftover.Prefix, StringComparison.Ordinal) ? $"Op. {x.Index + 1}: {char.ToLowerInvariant(w[0])}{w[1..]}" : w)));
         warnings.AddRange(startNotes);
-        // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa
+        // número de arquivo antigo fora da faixa: gera como antes, só avisa
         warnings.AddRange(CamJobProgram.Warnings(job));
         // Siemens não escreve o número (sai só o nome): o valor passado não aparece no programa
         int number = job.ProgramNumber ?? 0;

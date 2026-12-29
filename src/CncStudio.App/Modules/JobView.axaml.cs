@@ -78,13 +78,8 @@ public partial class JobView : UserControl
                 return;
             }
 
-            _job.Dialect = DialectCombo.SelectedIndex == 1 ? CamDialect.Siemens : CamDialect.Fanuc;
-            // trocar o controle é escolha de agora: G5x fora da lista do novo controle (ex.: G58 no Siemens) fica vazio, para escolher de novo
-            if (_job.WorkOffset is { } g && CamJobProgram.WorkOffsetError(g, _job.Dialect) is not null)
-            {
-                _job.WorkOffset = null;
-            }
-
+            // trocar o controle é escolha de agora: G5x que o novo controle não tem fica vazio em todas as fixações, para escolher de novo
+            CamJobProgram.SetDialect(_job, DialectCombo.SelectedIndex == 1 ? CamDialect.Siemens : CamDialect.Fanuc);
             Refresh(keep: true);
         };
         ActualThemeVariantChanged += (_, _) => Refresh(keep: true, props: false);

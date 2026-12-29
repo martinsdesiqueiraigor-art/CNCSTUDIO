@@ -51,6 +51,34 @@ public static class CamJobProgram
     }
 
     /// <summary>
+    /// Troca o controle do trabalho inteiro. G5x fora da lista do novo controle (ex.: G58 no Siemens) fica vazio, para escolher de novo: na
+    /// fixação aberta, nas outras e nos lados do 4º eixo.
+    /// </summary>
+    public static void SetDialect(CamJob job, CamDialect dialect)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        Own(job);
+        if (job.Fixtures is { } plan)
+        {
+            IReadOnlyList<CamJob> all = [.. plan.Jobs.Select(j => j.Copy())]; // cópias: o Desfazer guarda as de antes
+            foreach (CamJob one in all)
+            {
+                Own(one);
+            }
+
+            job.Fixtures = plan with { Jobs = all };
+        }
+
+        void Own(CamJob one)
+        {
+            int? Valid(int? code) => code is { } g && WorkOffsetError(g, dialect) is not null ? null : code;
+            one.Dialect = dialect;
+            one.WorkOffset = Valid(one.WorkOffset);
+            one.Sides = [.. one.Sides.Select(s => s with { WorkOffset = Valid(s.WorkOffset) })];
+        }
+    }
+
+    /// <summary>
     /// Texto digitado no campo do número: vazio = null sem erro; inteiro de 1 a 9999 = o número; o resto (texto, decimal, fora da faixa)
     /// = null com o motivo (o número antigo não vale).
     /// </summary>
@@ -72,8 +100,8 @@ public static class CamJobProgram
 
     /// <summary>
     /// O que falta no número (Fanuc) e no G5x, na ordem da tela (vazio = pronto). Cada linha trava Gerar e Enviar; nenhuma trava Salvar.
-    /// Só o vazio trava: um valor que existe veio do arquivo ou foi digitado/escolhido dentro da faixa (a tela não aceita outro), e
-    /// valor de arquivo antigo fora da faixa gera como antes, com aviso (<see cref="Warnings"/>; decisão do Igor, adendo de 08/11).
+    /// G5x que o controle não tem (ex.: G58 no Siemens) também trava, mesmo vindo do arquivo (decisão do Igor, 29/12/2026). Número de
+    /// arquivo antigo fora da faixa gera como antes, com aviso (<see cref="Warnings"/>; decisão do Igor, adendo de 08/11).
     /// </summary>
     public static IReadOnlyList<string> Problems(CamJob job)
     {
@@ -87,13 +115,17 @@ public static class CamJobProgram
         {
             list.Add(WorkOffsetMissing);
         }
+        else if (WorkOffsetError(job.WorkOffset.Value, job.Dialect) is { } bad)
+        {
+            list.Add(bad); // CAM-FIXACOES-03: G58 no Siemens não é zero de peça, e a peça sairia cortada no lugar errado
+        }
 
         return list;
     }
 
     /// <summary>
-    /// Avisos (não travam) de valores que vieram do arquivo fora do que a tela oferece hoje: número fora de 1 a 9999 (Fanuc) ou G5x fora
-    /// da lista do controle (ex.: G58 no Siemens). O programa sai como antes; o usuário confere no controle.
+    /// Avisos (não travam) de número do arquivo fora de 1 a 9999 (Fanuc). O programa sai como antes; o usuário confere no controle.
+    /// O G5x fora da lista do controle trava (<see cref="Problems"/>).
     /// </summary>
     public static IReadOnlyList<string> Warnings(CamJob job)
     {
@@ -103,17 +135,11 @@ public static class CamJobProgram
             list.Add($"Programa nº {n} veio do arquivo e fica fora de {MinProgramNumber} a {MaxProgramNumber}: o programa sai como antes; confira no controle.");
         }
 
-        if (job.WorkOffset is { } g && WorkOffsetError(g, job.Dialect) is not null)
-        {
-            IReadOnlyList<int> offsets = WorkOffsets(job.Dialect);
-            list.Add($"G{g} veio do arquivo e não está na lista do {(job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")} (G{offsets[0]} a G{offsets[^1]}): o programa sai como antes; confira no controle.");
-        }
-
         return list;
     }
 
     /// <summary>A pendência é do número ou do G5x (a barra leva ao cartão da Fixação)?</summary>
-    public static bool IsProgramProblem(string pending) => pending == ProgramNumberMissing || pending == WorkOffsetMissing;
+    public static bool IsProgramProblem(string pending) => pending == ProgramNumberMissing || pending == WorkOffsetMissing || (pending.StartsWith('G') && pending.Contains(" não serve no ", StringComparison.Ordinal));
 
     /// <summary>Precisa da versão 3 do arquivo: o número ou o G5x está vazio (o campo não vai para o arquivo).</summary>
     public static bool NeedsVersion3(CamJob job) => job.ProgramNumber is null || job.WorkOffset is null;

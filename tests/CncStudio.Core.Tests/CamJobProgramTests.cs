@@ -146,25 +146,28 @@ public class CamJobProgramTests
         Assert.Null(CamJobProgram.WorkOffsetError(58, CamDialect.Fanuc));
         Assert.NotNull(CamJobProgram.WorkOffsetError(60, CamDialect.Fanuc));
 
-        // G58 no Siemens só chega pelo arquivo: gera, com aviso
+        // G58 no Siemens só chega pelo arquivo: trava até escolher outro (autorizado pelo Igor em 29/12/2026; antes gerava com aviso)
         CamJob job = Empty(CamDialect.Siemens);
         job.WorkOffset = 58;
         JobBuild build = CamJobBuilder.Build(job, null);
-        Assert.True(build.Ok, string.Join("; ", build.Errors));
-        Assert.Contains("\nG58\n", build.Program);
-        Assert.Contains(build.Warnings, w => w.StartsWith("G58 veio do arquivo", StringComparison.Ordinal));
+        Assert.False(build.Ok);
+        Assert.Empty(build.Program);
+        Assert.Contains("G58 não serve no Siemens: escolha de G54 a G57.", build.Errors);
+        Assert.All(CamJobProgram.Problems(job), p => Assert.True(CamJobProgram.IsProgramProblem(p)));
     }
 
     [Fact]
-    public void Arquivo_Siemens_com_G58_gera_o_mesmo_texto_de_antes()
+    public void Arquivo_Siemens_com_G58_trava_ate_escolher_de_G54_a_G57()
     {
         string json = File.ReadAllText(RefPath("fresa-bloco-siemens.casillas-job")).Replace("\r\n", "\n");
-        string expected = File.ReadAllText(RefPath("fresa-bloco-siemens.nc")).Replace("\r\n", "\n").Replace("\nG54\n", "\nG58\n");
+        string expected = File.ReadAllText(RefPath("fresa-bloco-siemens.nc")).Replace("\r\n", "\n");
         CamJob job = CamJobJson.FromJson(json.Replace("\"workOffset\": 54", "\"workOffset\": 58")).Job!;
-        JobBuild build = CamJobBuilder.Build(job, null);
-        Assert.True(build.Ok, string.Join("; ", build.Errors));
-        Assert.Equal(expected.TrimEnd(), build.Program.TrimEnd());
-        Assert.Single(build.Warnings, w => w.Contains("veio do arquivo"));
+        JobBuild build = CamJobBuilder.Build(job, null); // autorizado pelo Igor em 29/12/2026: antes gerava com G58 e um aviso
+        Assert.Empty(build.Program);
+        Assert.Contains(build.Errors, e => e.StartsWith("G58 não serve no Siemens", StringComparison.Ordinal));
+
+        job.WorkOffset = 54;
+        Assert.Equal(expected.TrimEnd(), CamJobBuilder.Build(job, null).Program.TrimEnd());
     }
 
     [Theory]

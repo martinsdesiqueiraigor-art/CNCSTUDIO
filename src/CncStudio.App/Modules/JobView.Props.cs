@@ -1147,7 +1147,7 @@ public partial class JobView
             PropsPanel.Children.Add(note);
         }
 
-        // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa (adendo de 08/11)
+        // número de arquivo antigo fora da faixa: gera como antes, só avisa (adendo de 08/11)
         foreach (string warning in CamJobProgram.Warnings(_job))
         {
             PropsPanel.Children.Add(UiKit.StatusNote("Aviso: " + warning, "pending"));
@@ -1206,7 +1206,7 @@ public partial class JobView
             offset.Items.Add(new ComboBoxItem { Content = "G" + code.ToString(CultureInfo.InvariantCulture) });
         }
 
-        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e sem tracejado (só o aviso)
+        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e tracejado, até escolher outro
         int index = _job.WorkOffset is { } g ? offsets.ToList().IndexOf(g) : -1;
         if (_job.WorkOffset is { } fileOffset && index < 0)
         {
@@ -1216,7 +1216,7 @@ public partial class JobView
 
         offset.SelectedIndex = index;
         (Grid offsetField, Action<string?> offsetMark) = CamShell.DashedField(offset);
-        offsetMark(_job.WorkOffset is null ? "Falta este valor. Sem ele, Gerar e Enviar ficam travados." : null);
+        offsetMark(_job.WorkOffset is not { } chosen ? "Falta este valor. Sem ele, Gerar e Enviar ficam travados." : CamJobProgram.WorkOffsetError(chosen, _job.Dialect));
         offset.SelectionChanged += (_, _) =>
         {
             if (offset.SelectedIndex >= 0 && offset.SelectedIndex < offsets.Count && offsets[offset.SelectedIndex] != _job.WorkOffset)
