@@ -9,7 +9,7 @@
 - **Operações 2D:** Faceamento, Contorno, Bolsão com ilhas, Desbaste adaptativo, Desbaste de resto, Chanfro, Furação e Furação reconhecida no STEP.
 - **Volta na parede do adaptativo:** sai também quando o canto do bolsão tem o raio da fresa. Se a fresa não entra em algum canto, a operação avisa que sobra material na parede.
 - **3D:** desbaste por níveis e acabamento por varredura.
-- **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla.
+- **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla. No 4º eixo, o Z sobe ao limite da máquina antes de cada giro (menos dentro do texto no cilindro).
 - **Preparação:** máquina, peça, bruto (bloco, cilindro, tubo ou STEP), zero de 9 pontos.
 - **Validar:** bruto, zero, operações, ferramentas, passe em Z e G00 no material, com "Ir ao campo". O que não dá para conferir aparece com "!", nunca com ✓. Só informa, não trava.
 - **Porta-ferramenta:** o Validar acusa a operação em que ele encosta no material, quando o banco tem o Ø do porta e o balanço.

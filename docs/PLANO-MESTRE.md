@@ -1,6 +1,6 @@
 # Plano mestre do Casillas
 
-**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 397 e o lote A (PR 399). Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
+**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 399 e o lote B1 (PR 400). Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
 
 ## Objetivo
 Casillas para Windows pronto para distribuir: **Code**, **CAM** e **Assist** num programa só, com o que ele mostra conferido por simulação e provado em peça real.
@@ -10,32 +10,37 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
-| **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | G41/G42 (B5, B6). DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo. Na fresa, aviso grave trava o Gerar | Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo. Na fresa, aviso grave trava o Gerar | Centro do giro por trabalho. Vários zeros (G54, G55…). Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
 | **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
-- **Defeitos da auditoria (27/12):** 73 achados, 23 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 3 seguem abertos, 1 está em parte e 1 parado. Depois dela apareceram mais 8 (N1 a N8); os 2 altos estão corrigidos.
+- **Defeitos da auditoria (27/12):** 73 achados, 26 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 8 (N1 a N8); os 2 altos estão corrigidos.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
-- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 397 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
+- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 399 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
 
 ## Próximos passos
 **Ordem aprovada pelo Igor em 29/12/2026. Cada passo ainda pede a ordem dele para começar.**
 
-1. **Corrigir o que dá programa ou conferência errada,** em dois lotes, um PR cada:
-   - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2). **Pronto no PR 399; falta o teste na tela.**
-   - **Lote B:** altura do giro do 4º eixo pela quina da peça (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo menor que a fresa (B6) e, na morsa, trocar a resposta errada do Assist por "não conferido" (C5).
-2. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
-3. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.
-4. **Validar em máquina:** F1 e T1 no ar, depois em alumínio, medindo as peças. Siemens só conta como validado depois de rodar numa máquina Siemens.
-5. **Melhorar o produto:** simulação dentro do CAM (com a peça girada, N3), contorno aberto, segunda fixação e acabamento 3D completo.
-6. **Preparar a distribuição:** a lista abaixo.
+1. **Corrigir o que dá programa ou conferência errada,** um PR cada:
+   - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2). **Pronto no PR 399, testado na tela e no `dev`.**
+   - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400 e testado na tela; falta o merge.**
+   - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). A tela já nasce pensada para vários lados e começa por uma imagem aprovada pelo Igor.
+2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
+   - 4º eixo: um zero só com o giro calculado, ou um G5x por lado.
+   - Virar a peça na morsa com M00: Z no limite, mesa na posição de parada cadastrada no perfil (`G0 G53 Y0`), e o lado 2 começa com o material que sobrou do lado 1.
+   - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
+3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
+4. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.
+5. **Validar em máquina:** F1 e T1 no ar, depois em alumínio, medindo as peças. Siemens só conta como validado depois de rodar numa máquina Siemens.
+6. **Melhorar o produto:** simulação dentro do CAM (com a peça girada, N3), contorno aberto e acabamento 3D completo.
+7. **Preparar a distribuição:** a lista abaixo.
 
 **Em paralelo, desde já:** assinatura, termos, documentos da empresa e parecer sobre a licença do OpenCASCADE, que dependem de terceiros. O parecer vem antes de levar as faces exatas do STEP para o produto.
 **Aberto, fora dos passos:** a web publica sem depender dos testes (D3, alto).
 
 ## Para distribuir
-- [ ] Passos 1 a 4 feitos, com a F1 e a T1 medidas.
+- [ ] Passos 1 a 5 feitos, com a F1 e a T1 medidas.
 - [ ] Conta e licença: entrar já funciona no PC. Falta conferir criar conta, código de ativação e uso sem internet.
 - [ ] Instalador: pronto, mas sem assinatura digital, e o Windows mostra aviso. Falta assinar.
 - [ ] Aviso de versão nova dentro do programa. A atualização automática continua parada.
@@ -51,13 +56,13 @@ Só volta quando ele pedir.
 
 | O quê | Desde |
 |---|---|
-| Conferir batida na morsa e no porta-ferramenta (C5, B17). No lote B entra só a resposta "não conferido" | 28/12 |
+| Conferir batida na morsa e no porta-ferramenta (C5, B17). O Assist responde "não conferido" | 28/12 |
 | Code web: não recebe trabalho novo | 27/12 |
 | Atualização automática dentro do programa | 23/12 |
 | Code avisar que o suporte bate quando o Setup salvo difere do programa | 23/12 |
 | Torno em dois lados | 23/12 |
 
-**Sem ordem ainda:** usar as faces exatas do STEP (a ponte em C++ passou no teste) e a trava do Gerar no torno.
+**Sem ordem ainda:** usar as faces exatas do STEP (a ponte em C++ passou no teste), a trava do Gerar no torno e afastar a mesa em X e Y antes de girar.
 
 ## Como manter
 - **Todo PR que muda um produto atualiza este plano e a lista de defeitos no mesmo PR.** Defeito corrigido leva o número do PR; defeito novo ganha o próximo N. Mudou uma parte do programa, muda também a ARQUITETURA.

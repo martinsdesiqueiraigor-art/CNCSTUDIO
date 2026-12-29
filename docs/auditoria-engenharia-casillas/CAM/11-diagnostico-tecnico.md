@@ -11,18 +11,18 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Gravidade | Total | Corrigido | Em parte | Parado | Aberto |
 |---|---|---|---|---|---|
 | Crítica | 8 | 8 | 0 | 0 | 0 |
-| Alta | 16 | 11 | 1 | 1 | 3 |
-| Média | 33 | 4 | 4 | 2 | 23 |
+| Alta | 16 | 13 | 1 | 1 | 1 |
+| Média | 33 | 5 | 4 | 2 | 22 |
 | Baixa | 16 | 0 | 0 | 0 | 16 |
-| Soma | 73 | 23 | 5 | 3 | 42 |
+| Soma | 73 | 26 | 5 | 3 | 39 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399.
-- Altos ainda abertos: B5, B6 e D3. C5 está parado e A5 está em parte.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400.
+- Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
 |---|---|
-| A5 | O gerador ainda não vê a quina. Com o centro do eixo conhecido, a simulação acusa a batida e trava o Gerar |
+| A5 | No 4º eixo o Z sobe ao limite da máquina antes de cada giro (PR 400). Faltam o centro do giro por trabalho e a conferência da quina. O 3+2 segue girando na altura segura. Placa, castanhas, contraponto e dispositivo não são conferidos |
 | A9 | Rampa e hélice existem. A prumo continua como opção, com aviso |
 | A14 | Trava na fresa, com liberação consciente. No torno o Validar só avisa |
 | A17 | Vale para o acabamento 3D de peça STEP. As outras operações seguem com 0,05 mm |
@@ -30,7 +30,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | C9 | O Revisar mostra o rápido no bruto. O Assist ainda não sugere faceamento |
 | D5 | O nível Z entrou na F1, em Fanuc. Siemens e resto 3D seguem sem referência |
 | B16 | Só o Code web, que está de lado |
-| B17, C5 | Batida em morsa e porta-ferramenta: parada em 28/12. O Code hoje diz "não conferido" |
+| B17, C5 | Batida em morsa e porta-ferramenta: parada em 28/12. O Code diz "não conferido", e a morsa do Assist também (PR 400) |
 
 ### Achados depois da auditoria
 
@@ -111,12 +111,12 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | A2 | Corrigido (PR 389) | Crítica | **Arco de entrada invade a parede oposta.** Nada confere a entrada e a saída contra o contorno. Rasgo 40×12, fresa Ø10, entrada R3: 1 mm dentro da parede, no contorno por dentro e no acabamento do bolsão. 40×16 com R8, contorno: 2 mm. Sem aviso sobre isso. | `src/CncStudio.Core/Cam/Operations.cs:291-399` | P1.txt, caso P2 | Confirmado rodando |
 | A3 | Corrigido (PR 389) | Crítica | **Varredura 3D corta a peça junto de parede em pé.** Liga pontos a 0,5 mm sem conferir o meio. Esférica Ø6: de 0,13 a 0,33 mm para dentro do ressalto. Único aviso é o da crista. O teste existente só confere os pontos. | `src/CncStudio.Core/Cam3D/SurfaceFinish.cs:132-144`; `SurfaceFinishTests.Varredura_nunca_fica_abaixo_do_modelo` | P1.txt, caso P3 | Confirmado rodando |
 | A4 | Corrigido (PR 388) | Crítica | **Torno ignora a nova Vc e o novo limite de rotação** quando a mesma ferramenta segue na operação seguinte em G96. Pedido: Vc 250 / 3000 rpm e depois 90 / 1200. Saiu só `G50 S3000` e `G96 S250`. O limite de segurança da segunda operação some, sem aviso. | `src/CncStudio.Core/Cam/LathePost.cs:132,157,159-163` | P3.txt, caso P7 | Confirmado rodando |
-| A5 | Em parte (PR 397) | Alta | **Giro do 4º eixo e 3+2 ignora a quina.** Altura = face + 10; `SafeRadius` nunca é preenchido. Barra 100×100: gira em Z60 com quina a 70,7. Só com Z seguro baixo; há aviso genérico de rodar no ar. | `src/CncStudio.Core/Cam/RotaryIndexing.cs:83,92,150,173`; `src/CncStudio.Core/Cam/CamJob.cs:648-649` | P3.txt, caso P4 | Programa: confirmado rodando. Choque: por conta geométrica, não simulado |
+| A5 | Em parte (PRs 397 e 400) | Alta | **Giro do 4º eixo e 3+2 ignora a quina.** Altura = face + 10; `SafeRadius` nunca é preenchido. Barra 100×100: gira em Z60 com quina a 70,7. Só com Z seguro baixo; há aviso genérico de rodar no ar. | `src/CncStudio.Core/Cam/RotaryIndexing.cs:83,92,150,173`; `src/CncStudio.Core/Cam/CamJob.cs:648-649` | P3.txt, caso P4 | Programa: confirmado rodando. Choque: por conta geométrica, não simulado |
 | A6 | Corrigido (PR 391) | Alta | **Pré-furo não confere Ø nem profundidade.** Furo Ø3 com 1 mm aceito como entrada de fresa Ø10 até Z−10, sem aviso. | `src/CncStudio.Core/Cam/CamJob.cs:825-853` | Program.cs, caso P8 | Confirmado rodando |
 | A7 | Corrigido (PR 388) | Alta | **Desenho válido recusado**: "O deslocamento não cabe neste contorno" em cantos redondos girados 17° (4 e 6 casas) e 30° por fora. Mesma causa do A1. Não gera, então não corta errado. | `src/CncStudio.Core/Cam/Contour.cs:155,174-178` | Program.cs, caso P1b | Confirmado rodando |
 | A8 | Corrigido (PR 399) | Alta | **DXF espelhado lido no lugar errado.** O plano da entidade (210/220/230) é ignorado. Círculo com extrusão −Z em X30 é lido em X−30, sem aviso: fura no lugar errado. | `src/CncStudio.Core/Cam/DxfImporter.cs:97-134` | P3.txt, caso P9 | Confirmado rodando |
 | A9 | Corrigido (PR 394) | Média | **Desbaste 3D em linhas mergulha a prumo no material cheio** em cavidade fechada (Z2 → Z−5), com aviso que diz "sobre material já retirado", classificado como lembrete. | `src/CncStudio.Core/Cam3D/SurfaceRoughing.cs:205-207`; `src/CncStudio.Core/Cam/CamWarnings.cs:519` | P3.txt, caso P10 | Confirmado rodando |
-| A10 | Aberto | Média | Texto no cilindro: aviso diz que o zero de Z é o centro menos o raio; o código usa centro mais o raio. Seguir o texto põe o zero no lugar errado. | `src/CncStudio.Core/Cam/RotaryWrap.cs:48,109` | Leitura | Confirmado lendo |
+| A10 | Corrigido (PR 400) | Média | Texto no cilindro: aviso diz que o zero de Z é o centro menos o raio; o código usa centro mais o raio. Seguir o texto põe o zero no lugar errado. | `src/CncStudio.Core/Cam/RotaryWrap.cs:48,109` | Leitura | Confirmado lendo |
 | A11 | Aberto | Média | Programa com eixo A cuja primeira operação é plana não escreve `A0`. Se a mesa ficou girada, corta a face errada. | `src/CncStudio.Core/Cam/CamPost.cs:457-478` | P3.txt, caso P6 | Confirmado rodando |
 | A12 | Corrigido (PR 391) | Alta | **Rápido entre operações da mesma ferramenta não segue a regra "sobe, depois anda".** Sai `X92. Y7. Z40.` num bloco; na furação, o XY anda no Z baixo da operação anterior e só depois sobe. Bate se houver ressalto no caminho. | `src/CncStudio.Core/Cam/CamPost.cs:315-318,377`; `src/CncStudio.Core/Cam/CamJob.cs:636-639` | P3.txt, caso P5 | Confirmado rodando (choque depende da peça) |
 | A13 | Aberto | Média | Macho sem campo de passo: nada confere F = passo × rotação. | `src/CncStudio.Core/Cam/Operations.cs:705-708` | Leitura | Confirmado lendo |
@@ -136,8 +136,8 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | B2 | Corrigido (PR 388) | Alta | No Code, todos os movimentos do primeiro bloco com Z depois de G28/G30/G53 somem do desenho, do tempo e da conferência, sem aviso sobre a descida. | `Core/Execution/MachineExecutor.cs:243-249`, `:266-269` | Parte `nc`, P1a: `G91 G28 Z0 / G90 / G0 X50 Y40 / G43 H1 Z-5.`: sem mergulho, sem colisão, só a Info do G28. Sem o G28 (P1b), a mesma descida é acusada. | Confirmado rodando |
 | B3 | Corrigido (PR 388) | Alta | G00 de índice 0 remove material e não vira colisão (fresa e torno). | `Core/Simulation/MaterialSimulator.cs:297`, `Core/Simulation/TurningSimulator.cs:219` | P2, P2b e P18. O teste `RenderingTests.G00DentroDaBarraEhColisaoMasOPrimeiroMovimentoNao` fixa isso no torno: é decisão, não descuido. | Confirmado rodando |
 | B4 | Corrigido (PR 397) | Alta | Com a peça girada (A/B) ou bruto cilíndrico deitado, o material é em voxels e nenhum G00 no material é acusado. A lista de colisões é fixa e vazia, e o rápido nem retira material. | `Core/Simulation/VoxelSimulator.cs:130`, `:219-223` | Parte `nc3`, A90, Y10 Z70: em G1 o volume cai de 160000 para 135000 mm³; em G0 fica 160000, 0 colisões. Só sai o aviso genérico "não prova colisão". No CAM, o Validar diz "não conferido" (correto). | Confirmado rodando |
-| B5 | Aberto | Alta | Trocar G41 por G42 (ou o contrário) sem G40 mantém o lado do primeiro movimento, sem aviso. O desenho pode ficar certo e a peça errada. | `Core/Execution/PathPostProcessing.cs:188-189` | Parte `nc2`, P11b: `G41 … G42 X60` desenha em Y55 (esquerda). Pelo G42 seria Y45. | Confirmado rodando |
-| B6 | Aberto | Alta | Compensação não detecta interferência: degrau menor que o raio e rasgo mais estreito que a fresa geram laço ou sobrecorte sem aviso. | `Core/Execution/PathPostProcessing.cs:184-353` | P11a (degrau de 2 mm, Ø10) e P11c (rasgo de 6 mm, Ø10): nenhum diagnóstico. Só o raio de arco pequeno vira erro (`:209`). | Confirmado rodando |
+| B5 | Corrigido (PR 400) | Alta | Trocar G41 por G42 (ou o contrário) sem G40 mantém o lado do primeiro movimento, sem aviso. O desenho pode ficar certo e a peça errada. | `Core/Execution/PathPostProcessing.cs:188-189` | Parte `nc2`, P11b: `G41 … G42 X60` desenha em Y55 (esquerda). Pelo G42 seria Y45. | Confirmado rodando |
+| B6 | Corrigido (PR 400) | Alta | Compensação não detecta interferência: degrau menor que o raio e rasgo mais estreito que a fresa geram laço ou sobrecorte sem aviso. | `Core/Execution/PathPostProcessing.cs:184-353` | P11a (degrau de 2 mm, Ø10) e P11c (rasgo de 6 mm, Ø10): nenhum diagnóstico. Só o raio de arco pequeno vira erro (`:209`). | Confirmado rodando |
 | B7 | Aberto | Média | "Começar no material" só desce até o ponto mais alto da área toda. Um canto que sobrou mantém o topo antigo e a opção não faz nada, sem dizer. | `Core/Cam/CamStockStart.cs:39-86`, `Core/Cam/CamStockTimeline.cs:411-417` | Parte `cam2`: bolsão até Z-3 e outro igual até Z-9 com a opção ligada: níveis -3, -6, -9 iguais. É seguro, mas repete passe no ar. | Confirmado rodando |
 | B8 | Aberto | Média | `SUPA` do Siemens é aceito calado e o movimento é feito em coordenada da peça. | `Core/Execution/MachineExecutor.cs:23` | P4: `G0 SUPA Z0` leva a ferramenta a Z0 da peça; o `G0 X90` seguinte corre em Z0. | Confirmado rodando |
 | B9 | Aberto | Média | A/B/C ignora o G91 e o `IC()`: o ângulo é sempre absoluto. | `Core/Execution/MachineExecutor.cs:587-603`, `Core/Execution/MachineExecutor.Interpreter.cs:684-687` | Parte `extra`: dois `G91 G0 A90.` seguidos param em 90 (deveria ser 180); dois `A=IC(90)` também. | Confirmado rodando |

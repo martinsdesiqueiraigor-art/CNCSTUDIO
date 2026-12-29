@@ -21,7 +21,7 @@ public class SimUnica01CodeCamTests
     [InlineData("F1-lateral", "", "", null)]
     [InlineData("fresa-3mais2", "", "", null)]
     [InlineData("fresa-texto-cilindro", "", "", null)]
-    [InlineData("F1-unico", "G43 H7 Z60.\nM8\nG0 B-90.", "G43 H7 Z20.\nM8\nG0 B-90.", "G0 B-90.")] // gira com a broca dentro da peça
+    [InlineData("F1-unico", "G0 B-90.\nG0 X0. Y20.\nG43 H7 Z60.\nM8", "G0 X0. Y20.\nG43 H7 Z20.\nM8\nG0 B-90.", "G0 B-90.")] // gira com a broca dentro da peça
     [InlineData("F1-unico", "Z23. R37. F400.", "Z15. R20. F400.", "G98 G83 Q3. X0. Y20. Z15. R20. F400.")] // aproximação dentro da peça
     [InlineData("F1-lateral", "Z23. R37. F400.", "Z15. R20. F400.", "X0. Y-20.")]
     public void Mesmas_linhas_de_G00_e_mesmo_material(string name, string from, string to, string? hit)

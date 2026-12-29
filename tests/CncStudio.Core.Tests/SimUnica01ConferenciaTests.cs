@@ -28,8 +28,8 @@ public class SimUnica01ConferenciaTests
 
     private static readonly string Side = F1Part.Read("F1-lateral.nc");
 
-    // a broca fica dentro da peça antes de a mesa girar
-    private static readonly string Low = Side.Replace("G43 H7 Z60.", "G43 H7 Z20.", StringComparison.Ordinal);
+    // a broca fica dentro da peça antes de a mesa girar (programa que desce e só depois gira, como o CAM fazia antes do CAM-LOTE-B1)
+    private static readonly string Low = Side.Replace("G0 B-90.\nG0 X0. Y20.\nG43 H7 Z60.\nM8", "G0 X0. Y20.\nG43 H7 Z20.\nM8\nG0 B-90.", StringComparison.Ordinal);
 
     [Fact]
     public void Code_confere_o_giro_e_acusa_a_linha_que_bate()

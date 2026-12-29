@@ -1,3 +1,4 @@
+using System.Globalization;
 using CncStudio.Core.Generators;
 
 namespace CncStudio.Core.Cam;
@@ -106,7 +107,7 @@ public static class RotaryWrap
         var warnings = new List<string>
         {
             $"Gravação enrolada: A e {(a ? "X" : "Y")} andam juntos. O avanço de cada trecho foi corrigido para o controle tratar graus como milímetros; confira no ar, com avanço baixo.",
-            "Ferramenta de ponta fina na vertical, sobre a linha de centro do cilindro: o ponto zero de Z é o centro do eixo menos o raio.",
+            string.Create(CultureInfo.GetCultureInfo("pt-BR"), $"Ferramenta de ponta fina na vertical, sobre a linha de centro do cilindro: a superfície fica em Z{surfaceZ:0.###} (centro do eixo Z{axis.PivotZ:0.###} + raio {radius:0.###})."),
         };
         return new OperationResult(new CamOperation(name, tool, moves, null, warnings), null);
     }
