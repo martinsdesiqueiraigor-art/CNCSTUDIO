@@ -228,6 +228,9 @@ public class CamFixacoesTests
         Assert.Equal(CamFixtureChain.Compute(job, Machine(), Bank, Raw).Whole.Program, CamFixtureChain.Compute(back.Job!, Machine(), Bank, Raw).Whole.Program);
         Assert.False(CamJobJson.FromJson(json.Replace("\"XMinus90\"", "\"Torto\"", StringComparison.Ordinal)).Ok);
         Assert.DoesNotContain("fixtures", CamJobJson.ToJson(First()));
+        // versão 13: o app anterior (12) recusa, em vez de abrir só com a primeira fixação; com uma só, a versão de antes
+        Assert.Contains("\n  \"version\": 13,", json.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"version\": 13", CamJobJson.ToJson(First()), StringComparison.Ordinal);
     }
 
     [Fact]

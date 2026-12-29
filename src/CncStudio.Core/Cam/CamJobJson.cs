@@ -98,7 +98,7 @@ public static class CamJobJson
         // CAM-FIXACOES-01: o arquivo é o da primeira fixação, com as outras dentro. Qual está aberta não vai para o arquivo, nem a sobra
         // (é refeita ao abrir)
         IReadOnlyList<CamJob> all = CamFixtures.All(job);
-        JsonObject root = ToNode(all[0]);
+        JsonObject root = ToNode(all[0], fixtures: true);
         var list = new JsonArray();
         for (int k = 1; k < all.Count; k++)
         {
@@ -146,11 +146,13 @@ public static class CamJobJson
         return new JobFixturePlan(0, jobs, places, Bool(node, "split"));
     }
 
-    private static JsonObject ToNode(CamJob job)
+    private static JsonObject ToNode(CamJob job, bool fixtures = false)
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = CamJobSides.NeedsVersion12(job) ? 12
+        // CAM-FIXACOES-01 (versão 13): várias fixações; o app anterior abriria só com a primeira, sem avisar
+        int version = fixtures ? 13
+            : CamJobSides.NeedsVersion12(job) ? 12
             : CamRotaryCenter.NeedsVersion11(job) ? 11
             : JobGeometry.NeedsVersion10(job) ? 10
             : JobGeometry.NeedsVersion9(job) ? 9

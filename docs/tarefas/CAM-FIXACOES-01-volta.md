@@ -10,6 +10,7 @@ Uma morsa, várias fixações: segunda parte do passo 2 do [plano mestre](https:
 6. **Perfil da máquina:** posição de parada em X e Y (G53). Em branco, o eixo não se move. Vale no M00 e, se marcada, no fim do programa.
 7. **Travas:** posição sem confirmar, dois G5x iguais no mesmo programa, falta em qualquer fixação, giro do 4º eixo junto com várias fixações. Aviso grave de qualquer fixação pede liberação.
 8. **Avisos:** contorno na ponta da peça (batente), nenhuma face já usinada no mordente fixo ou no apoio, perfil sem posição de parada.
+9. **Arquivo do trabalho:** versão 13 quando há mais de uma fixação. O Casillas anterior (12) recusa o arquivo, em vez de abrir só com a primeira. Com uma fixação só, sai na mesma versão de antes.
 
 **Diferenças para o desenho aprovado:**
 - O Z0 continua "Topo" e "Base" da peça pronta. A imagem dizia "Z0 no apoio". Se ainda há sobra embaixo, a base da peça fica acima do apoio.
@@ -21,7 +22,8 @@ Uma morsa, várias fixações: segunda parte do passo 2 do [plano mestre](https:
 
 **Testes:**
 - Novos: `CamFixacoesTests` (14 no Core), com o exemplo do desenho: 85×35×55, 85×52,5×35, 80×32,5×52,5 e 80×50×32,5. `FixacoesViewTests` (1 na janela real do Windows, 1280×720).
-- Suíte do Core inteira: 3.890 aprovados, 0 reprovados, 2 ignorados (já eram). Os 8 G-codes de referência não mudaram. Nenhum teste antigo foi alterado.
+- Suíte do Core inteira: 3.890 aprovados, 0 reprovados, 2 ignorados (já eram). Os 8 G-codes de referência não mudaram.
+- Testes antigos alterados, com autorização do Igor em 29/12/2026: `CamJobTests`, `CamJobProgramTests`, `CamJobZeroTests` e `CamJobStockShapeTests`. Só a versão futura que precisa ser recusada, de 13 para 14.
 - Testes de tela antigos: 3 reprovam, e reprovam igual no `dev` sem esta mudança: `Operacao_nasce_da_geometria_escolhida` (rosca) e os 2 casos de `Escolhe_a_estrategia_e_aplica`. Outros 4 reprovaram com várias partes rodando juntas e passaram depois, em rodadas menores ou sozinhos; 2 deles também reprovaram no `dev` nessa condição.
 
 **Não conferido:**
@@ -34,7 +36,5 @@ Uma morsa, várias fixações: segunda parte do passo 2 do [plano mestre](https:
 - Bolsões e furos feitos antes não aparecem na sobra. O programa pode cortar no ar, ou não acusar que falta apoio onde já há bolsão.
 - O programa com todas as fixações, aberto no Code, é simulado como se a peça não girasse no M00. Para simular, usar "Enviar ao Code" em cada fixação.
 - O Desfazer recomeça ao trocar de fixação.
-
-**Decisão pendente:** o arquivo com várias fixações saiu na mesma versão de antes. Um Casillas sem esta mudança abre o arquivo só com a primeira fixação, sem avisar. Subir para a versão 13 resolve, mas pede trocar o número 13 por 14 em 4 testes antigos (`CamJobTests`, `CamJobProgramTests`, `CamJobZeroTests` e `CamJobStockShapeTests`), o que precisa de autorização do Igor.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
