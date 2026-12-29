@@ -226,6 +226,11 @@ public static partial class CamWarnings
             yield return new CamWarning(CamWarningLevel.Missing, z, "zero");
         }
 
+        if (CamRotaryCenter.Unchecked(job))
+        {
+            yield return new CamWarning(CamWarningLevel.NotChecked, CamRotaryCenter.NotChecked, "zero");
+        }
+
         if (job.Fixture is null)
         {
             yield return new CamWarning(CamWarningLevel.Check, CamJobInfo.FixtureMissing, "fixation");
@@ -309,7 +314,8 @@ public static partial class CamWarnings
             else if (i < input.Build.Items.Count && !input.Build.Items[i].Ok)
             {
                 ok = false;
-                if (!WaitsStock(input, input.Build.Items[i]))
+                // o centro do giro é falta do trabalho e já saiu uma vez
+                if (!WaitsStock(input, input.Build.Items[i]) && (input.Build.Items[i].Error is not { } e || !CamRotaryCenter.IsProblem(e)))
                 {
                     yield return Op(CamWarningLevel.Missing, i, input.Build.Items[i].Error ?? "Não foi possível gerar");
                 }

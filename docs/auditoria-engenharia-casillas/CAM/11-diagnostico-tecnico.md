@@ -17,12 +17,12 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Soma | 73 | 26 | 5 | 3 | 39 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 397 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo está no lote B2.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
 |---|---|
-| A5 | No 4º eixo o Z sobe ao limite da máquina antes de cada giro (PR 400). Faltam o centro do giro por trabalho e a conferência da quina. O 3+2 segue girando na altura segura. Placa, castanhas, contraponto e dispositivo não são conferidos |
+| A5 | No 4º eixo o Z sobe ao limite da máquina antes de cada giro (PR 400). O centro do giro é guardado e confirmado em cada trabalho, e a tela mostra até onde a quina do bruto chega (lote B2). O 3+2 segue girando na altura segura. Placa, castanhas, contraponto e dispositivo não são conferidos |
 | A9 | Rampa e hélice existem. A prumo continua como opção, com aviso |
 | A14 | Trava na fresa, com liberação consciente. No torno o Validar só avisa |
 | A17 | Vale para o acabamento 3D de peça STEP. As outras operações seguem com 0,05 mm |
@@ -111,7 +111,7 @@ Não são defeitos: são escolhas que limitam o que pode ser feito depois.
 | A2 | Corrigido (PR 389) | Crítica | **Arco de entrada invade a parede oposta.** Nada confere a entrada e a saída contra o contorno. Rasgo 40×12, fresa Ø10, entrada R3: 1 mm dentro da parede, no contorno por dentro e no acabamento do bolsão. 40×16 com R8, contorno: 2 mm. Sem aviso sobre isso. | `src/CncStudio.Core/Cam/Operations.cs:291-399` | P1.txt, caso P2 | Confirmado rodando |
 | A3 | Corrigido (PR 389) | Crítica | **Varredura 3D corta a peça junto de parede em pé.** Liga pontos a 0,5 mm sem conferir o meio. Esférica Ø6: de 0,13 a 0,33 mm para dentro do ressalto. Único aviso é o da crista. O teste existente só confere os pontos. | `src/CncStudio.Core/Cam3D/SurfaceFinish.cs:132-144`; `SurfaceFinishTests.Varredura_nunca_fica_abaixo_do_modelo` | P1.txt, caso P3 | Confirmado rodando |
 | A4 | Corrigido (PR 388) | Crítica | **Torno ignora a nova Vc e o novo limite de rotação** quando a mesma ferramenta segue na operação seguinte em G96. Pedido: Vc 250 / 3000 rpm e depois 90 / 1200. Saiu só `G50 S3000` e `G96 S250`. O limite de segurança da segunda operação some, sem aviso. | `src/CncStudio.Core/Cam/LathePost.cs:132,157,159-163` | P3.txt, caso P7 | Confirmado rodando |
-| A5 | Em parte (PRs 397 e 400) | Alta | **Giro do 4º eixo e 3+2 ignora a quina.** Altura = face + 10; `SafeRadius` nunca é preenchido. Barra 100×100: gira em Z60 com quina a 70,7. Só com Z seguro baixo; há aviso genérico de rodar no ar. | `src/CncStudio.Core/Cam/RotaryIndexing.cs:83,92,150,173`; `src/CncStudio.Core/Cam/CamJob.cs:648-649` | P3.txt, caso P4 | Programa: confirmado rodando. Choque: por conta geométrica, não simulado |
+| A5 | Em parte (PRs 397, 400 e lote B2) | Alta | **Giro do 4º eixo e 3+2 ignora a quina.** Altura = face + 10; `SafeRadius` nunca é preenchido. Barra 100×100: gira em Z60 com quina a 70,7. Só com Z seguro baixo; há aviso genérico de rodar no ar. | `src/CncStudio.Core/Cam/RotaryIndexing.cs:83,92,150,173`; `src/CncStudio.Core/Cam/CamJob.cs:648-649` | P3.txt, caso P4 | Programa: confirmado rodando. Choque: por conta geométrica, não simulado |
 | A6 | Corrigido (PR 391) | Alta | **Pré-furo não confere Ø nem profundidade.** Furo Ø3 com 1 mm aceito como entrada de fresa Ø10 até Z−10, sem aviso. | `src/CncStudio.Core/Cam/CamJob.cs:825-853` | Program.cs, caso P8 | Confirmado rodando |
 | A7 | Corrigido (PR 388) | Alta | **Desenho válido recusado**: "O deslocamento não cabe neste contorno" em cantos redondos girados 17° (4 e 6 casas) e 30° por fora. Mesma causa do A1. Não gera, então não corta errado. | `src/CncStudio.Core/Cam/Contour.cs:155,174-178` | Program.cs, caso P1b | Confirmado rodando |
 | A8 | Corrigido (PR 399) | Alta | **DXF espelhado lido no lugar errado.** O plano da entidade (210/220/230) é ignorado. Círculo com extrusão −Z em X30 é lido em X−30, sem aviso: fura no lugar errado. | `src/CncStudio.Core/Cam/DxfImporter.cs:97-134` | P3.txt, caso P9 | Confirmado rodando |

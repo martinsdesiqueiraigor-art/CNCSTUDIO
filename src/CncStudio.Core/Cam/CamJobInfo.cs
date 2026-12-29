@@ -116,7 +116,8 @@ public static class CamJobInfo
         for (int i = 0; i < build.Items.Count; i++)
         {
             JobOpResult r = build.Items[i];
-            if (!r.Ok)
+            // o centro do giro já está na lista, uma vez só
+            if (!r.Ok && (r.Error is not { } e || !CamRotaryCenter.IsProblem(e)))
             {
                 list.Add($"Operação {i + 1}: " + (r.Error ?? "não foi possível gerar"));
             }
@@ -536,6 +537,11 @@ public static class CamJobInfo
         {
             string where = p == ZeroPoint.Drawing ? "X0 Y0 do desenho" : CamJobZero.PointName(p) + " da peça";
             return $"Origem {WorkOffsetName(job)}: {where}, Z0 {(level == ZeroLevel.Top ? "no topo" : "na base")}";
+        }
+
+        if (job.Zero?.Center is { } c)
+        {
+            return $"Origem {WorkOffsetName(job)}: centro do giro (eixo {c.Axis}), {CamRotaryCenter.AlongName(c.Axis)}0 na ponta {CamRotaryCenter.EndName(c.Axis, c.End)}";
         }
 
         if (job.Zero is not { AsBefore: true })

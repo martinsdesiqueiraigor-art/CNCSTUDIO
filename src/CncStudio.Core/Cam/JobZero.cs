@@ -21,6 +21,12 @@ public sealed record JobZero(ZeroPoint? Point, ZeroLevel? Level)
     /// <summary>Arquivo antigo (versão menor que 3 sem o campo, ou marcado "comoAntes"): "Origem do desenho (como antes)".</summary>
     public bool AsBefore { get; init; }
 
+    /// <summary>Lote B2: zero na linha de giro do 4º eixo, no lugar do ponto da peça (<see cref="Point"/> e <see cref="Level"/> ficam vazios).</summary>
+    public CenterZero? Center { get; init; }
+
+    /// <summary>Zero no centro do giro do eixo, com X0 (ou Y0) na ponta escolhida da peça pronta.</summary>
+    public static JobZero AtCenter(CenterZero center) => new(null, null) { Center = center };
+
     /// <summary>O zero de um arquivo antigo: origem do desenho, Z0 no topo, sem nada novo no programa.</summary>
     public static JobZero Legacy { get; } = new(ZeroPoint.Drawing, ZeroLevel.Top) { AsBefore = true };
 }
@@ -48,6 +54,12 @@ public static class CamJobZero
 
     /// <summary>Pendência de zero fora da origem com operação que gira a peça.</summary>
     public const string RotaryBlocked = "Zero da peça: com face girada, texto no cilindro ou 3+2 só vale \"Origem do desenho\" com Z0 no topo";
+
+    /// <summary>Zero no centro do giro com bruto que não é barra: falta dizer onde a linha passa na peça.</summary>
+    public const string LineMissing = "Zero no centro do giro: falta onde a linha de giro passa na peça";
+
+    /// <summary>A linha de giro foi digitada e ainda não foi confirmada.</summary>
+    public const string LineUnconfirmed = "Zero no centro do giro: confirme onde a linha passa na peça";
 
     /// <summary>Motivo mostrado no cartão quando o zero fica preso na origem.</summary>
     public const string RotaryReason = "Com face girada, texto no cilindro ou 3+2, só vale \"Origem do desenho\". Os pivôs do perfil são medidos a partir do zero da peça.";
@@ -101,19 +113,43 @@ public static class CamJobZero
         return list;
     }
 
-    /// <summary>O zero só pode ser a origem do desenho (há operação que gira a peça)?</summary>
-    public static bool OnlyDrawing(CamJob job) => RotaryUses(job).Count > 0;
+    /// <summary>
+    /// O zero só pode ser a origem do desenho? Com o centro guardado no trabalho (lote B2) só o 3+2 ainda prende; trabalho antigo, com o centro
+    /// do perfil, continua preso até passar a guardar o dele.
+    /// </summary>
+    public static bool OnlyDrawing(CamJob job) => job.AsksCenter ? CamRotaryCenter.Tilted(job) : RotaryUses(job).Count > 0;
 
     /// <summary>O zero escolhido desloca o programa (ponto fora da origem ou Z0 na base)?</summary>
-    private static bool Moves(JobZero z) => z.Point is not (null or ZeroPoint.Drawing) || z.Level == ZeroLevel.Bottom;
+    private static bool Moves(JobZero z) => z.Center is not null || z.Point is not (null or ZeroPoint.Drawing) || z.Level == ZeroLevel.Bottom;
 
     /// <summary>
     /// O que falta no zero (vazio = pronto). Cada linha trava Gerar e Enviar; nenhuma trava Salvar. Nada é trocado sozinho: com operação
     /// que gira a peça e zero fora da origem, o trabalho fica Incompleto até o usuário escolher.
     /// </summary>
-    public static IReadOnlyList<string> Problems(CamJob job)
+    public static IReadOnlyList<string> Problems(CamJob job) => [.. OwnProblems(job), .. CamRotaryCenter.Problems(job)];
+
+    /// <summary>Só o zero, sem o centro do giro (que é medido a partir dele).</summary>
+    private static List<string> OwnProblems(CamJob job)
     {
         var list = new List<string>();
+        if (job.Zero?.Center is { } center)
+        {
+            if (CamRotaryCenter.Tilted(job))
+            {
+                list.Add(RotaryBlocked);
+            }
+            else if (!CamRotaryCenter.FromBar(job, center.Axis) && (center.Horizontal is null || center.Z is null))
+            {
+                list.Add(LineMissing);
+            }
+            else if (!CamRotaryCenter.FromBar(job, center.Axis) && !center.Confirmed && CamRotaryCenter.Axes(job).Count == 0)
+            {
+                list.Add(LineUnconfirmed);
+            }
+
+            return list;
+        }
+
         if (job.Zero is not { } z || (z.Point is null && z.Level is null))
         {
             list.Add(Missing);
@@ -151,7 +187,7 @@ public static class CamJobZero
 
     /// <summary>A pendência é do zero (a barra leva ao cartão Zero)?</summary>
     public static bool IsZeroProblem(string pending) =>
-        pending is Missing or PointMissing or LevelMissing or HeightMissing or RotaryBlocked || pending.StartsWith("Zero com Z0 na base: ", StringComparison.Ordinal);
+        pending is Missing or PointMissing or LevelMissing or HeightMissing or RotaryBlocked or LineMissing or LineUnconfirmed || CamRotaryCenter.IsProblem(pending) || pending.StartsWith("Zero com Z0 na base: ", StringComparison.Ordinal);
 
     /// <summary>
     /// Onde fica o zero no referencial interno (X e Y do desenho, Z medido do topo da peça pronta). Null se o zero está incompleto, ou se o
@@ -159,7 +195,12 @@ public static class CamJobZero
     /// </summary>
     public static Point3? Position(CamJob job)
     {
-        if (Problems(job).Count > 0 || job.Zero is not { Point: { } p, Level: { } level })
+        if (job.Zero?.Center is { } center)
+        {
+            return CamRotaryCenter.Tilted(job) ? null : CamRotaryCenter.ZeroPosition(job, center);
+        }
+
+        if (OwnProblems(job).Count > 0 || job.Zero is not { Point: { } p, Level: { } level })
         {
             return null;
         }
@@ -180,7 +221,7 @@ public static class CamJobZero
     }
 
     // coluna (0 = X menor, 2 = X maior) e linha (0 = Y menor, 2 = Y maior) do ponto na caixa
-    private static (int X, int Y) Cell(ZeroPoint p) => p switch
+    internal static (int X, int Y) Cell(ZeroPoint p) => p switch
     {
         ZeroPoint.XMinYMin => (0, 0),
         ZeroPoint.XMidYMin => (1, 0),
@@ -231,6 +272,12 @@ public static class CamJobZero
     /// </summary>
     public static string? HeaderNote(CamJob job)
     {
+        if (job.Zero?.Center is { } c && job.WorkOffset is { } offset)
+        {
+            string end = c.Axis == "B" ? (c.End == ZeroEnd.Low ? "DA FRENTE" : "DO FUNDO") : c.End == ZeroEnd.Low ? "ESQUERDA" : "DIREITA";
+            return $"ZERO G{offset.ToString(CultureInfo.InvariantCulture)}: CENTRO DO GIRO DO EIXO {c.Axis}, {CamRotaryCenter.AlongName(c.Axis)}0 NA PONTA {end} DA PECA";
+        }
+
         if (job.Zero is not { AsBefore: false, Point: { } p, Level: { } level } || job.WorkOffset is not { } g)
         {
             return null;
@@ -246,6 +293,11 @@ public static class CamJobZero
         if (job.Zero is { AsBefore: true })
         {
             return "Origem do desenho (como antes)";
+        }
+
+        if (job.Zero?.Center is { } c)
+        {
+            return $"Zero no centro do giro do eixo {c.Axis}, {CamRotaryCenter.AlongName(c.Axis)}0 na ponta {CamRotaryCenter.EndName(c.Axis, c.End)} da peça";
         }
 
         if (job.Zero is not { Point: { } p, Level: { } level })
@@ -268,6 +320,7 @@ public static class CamJobZero
     public static string ShortText(CamJob job) => job.Zero switch
     {
         { AsBefore: true } => "zero: origem (como antes)",
+        { Center: { } c } => $"zero: centro do giro, ponta {CamRotaryCenter.EndName(c.Axis, c.End)}",
         { Point: { } p, Level: { } l } => $"zero: {PointName(p)}, Z0 {(l == ZeroLevel.Top ? "topo" : "base")}",
         _ => "zero: falta",
     };

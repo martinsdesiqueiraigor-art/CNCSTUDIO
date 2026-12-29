@@ -27,13 +27,18 @@ public static partial class RotaryProgramHeader
     }
 
     /// <summary>SIM-UNICA-01: uma linha para cada eixo da mesa que as operações usam, com o centro do perfil; vazio = nada gira.</summary>
-    public static IReadOnlyList<string> Notes(IReadOnlyList<Cam.CamOperation> operations, Cam.MachineProfile? machine)
+    /// <param name="confirmed">Eixos com o centro confirmado no trabalho (lote B2): a linha diz isso, e o Code não estranha um perfil diferente.</param>
+    public static IReadOnlyList<string> Notes(IReadOnlyList<Cam.CamOperation> operations, Cam.MachineProfile? machine, IReadOnlyList<string>? confirmed = null)
     {
         ArgumentNullException.ThrowIfNull(operations);
         HashSet<string> used = [.. operations.SelectMany(o => o.Moves.Select(m => m.RotaryLetter).Append(o.Drill?.RotaryLetter).Append(o.Drill?.RotaryLetter2)).OfType<string>()];
         return [.. (machine?.Axes ?? []).Where(a => a.Carrier == Cam.RotaryCarrier.Table && used.Contains(a.Letter) && a.Letter is "A" or "B" or "C")
-            .Select(a => Note(a.Letter, a.Letter == "A" ? a.PivotY : a.PivotX, a.Letter == "C" ? a.PivotY : a.PivotZ, a.Reversed))];
+            .Select(a => Note(a.Letter, a.Letter == "A" ? a.PivotY : a.PivotX, a.Letter == "C" ? a.PivotY : a.PivotZ, a.Reversed) + (confirmed?.Contains(a.Letter) == true ? " CONFIRMADO" : ""))];
     }
+
+    /// <summary>A linha do eixo diz que o centro foi confirmado no trabalho.</summary>
+    internal static bool Confirmed(string program, string letter) =>
+        NotePattern().Matches(program).FirstOrDefault(m => m.Groups["axis"].Value == letter)?.Groups["ok"].Success == true;
 
     /// <summary>Lê as linhas "4O EIXO ..." dos comentários do programa, uma por eixo; null se não há (ou se uma letra não casa com o centro).</summary>
     public static RotaryPartFrame? Read(string program)
@@ -124,6 +129,6 @@ public static partial class RotaryProgramHeader
         return end < 0 ? program + newline + line : program.Insert(end + 1, line + newline);
     }
 
-    [GeneratedRegex(@"(?m)^[ \t]*(?:\(|;)[ \t]*4O EIXO (?<axis>[ABC]) NA MESA CENTRO (?<h>[XY])(?<hv>-?\d+(?:\.\d+)?) (?<v>[YZ])(?<vv>-?\d+(?:\.\d+)?)(?<rev> INVERTIDO)?")]
+    [GeneratedRegex(@"(?m)^[ \t]*(?:\(|;)[ \t]*4O EIXO (?<axis>[ABC]) NA MESA CENTRO (?<h>[XY])(?<hv>-?\d+(?:\.\d+)?) (?<v>[YZ])(?<vv>-?\d+(?:\.\d+)?)(?<rev> INVERTIDO)?(?<ok> CONFIRMADO)?")]
     private static partial Regex NotePattern();
 }

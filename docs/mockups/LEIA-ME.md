@@ -5,3 +5,5 @@
 O texto e os números nas imagens são exemplo e **estão desatualizados** em alguns pontos (frases de bloqueio, "Programa nº: digite", cartão Zero apagado, 4 tipos de fixação, "Cursos"). Não tome essas frases como requisito: vale o `docs/ESTADO.md` e o código.
 
 `G3.png` é o **guia de layout e cor do cartão Zero** da fixação (UX-04g PR B): estados 1 a 6 (vazio, escolhido, Z0 na base, bloqueio com 4º eixo ou 3+2, arquivo antigo, setas do 3D). O texto e os números são exemplo; vale o código.
+
+`B2.png` e `B2b.png` são o guia do cartão "Lado 1" (lote B2): zero, centro do giro e vista pela ponta. O Igor aprovou em 29/12/2026 com ajustes que valem sobre a imagem: sem "+ Lado (em breve)", quina calculada pelo bruto, desconto do sobremetal, ponta esquerda como padrão e "Pode gerar, centro não conferido" em amarelo. O quadro 6 (vários lados) não faz parte do B2.

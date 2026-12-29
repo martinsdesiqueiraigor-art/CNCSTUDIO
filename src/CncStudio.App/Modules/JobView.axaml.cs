@@ -115,8 +115,8 @@ public partial class JobView : UserControl
 
             if (!_busy)
             {
-                // Zero da fixação: o lugar dele é o cartão Zero da Preparação
-                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
+                // Zero da fixação: o lugar dele é o cartão Zero da Preparação; com giro (lote B2), o painel ao lado do 3D, que mostra o eixo
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0 && !TurnsPart)
                 {
                     SetTab(0);
                     PrepOrigin.BringIntoView();
@@ -641,7 +641,7 @@ public partial class JobView : UserControl
     private void LoadBlank()
     {
         _validarOpen = false;
-        LoadJob(new CamJob { NewOpValues = _newOpsOfPc });
+        LoadJob(new CamJob { NewOpValues = _newOpsOfPc, AsksCenter = true });
         JobPath = null;
         View3DButton.IsChecked = false;
         SetTab(1);
@@ -657,6 +657,8 @@ public partial class JobView : UserControl
         _job.ProgramNumber = j.ProgramNumber;
         _job.WorkOffset = j.WorkOffset;
         _job.Zero = j.Zero;
+        _job.AsksCenter = j.AsksCenter;
+        _job.Centers = j.Centers;
         _programTypedError = null;
         _job.Coolant = j.Coolant;
         _job.SetStock(j.Stock, j.StockShape);
@@ -1059,7 +1061,7 @@ public partial class JobView : UserControl
         int zeroProblems = CamJobZero.Problems(_job).Count;
         if (zeroProblems > 0)
         {
-            StatusIncomplete.Text = (incomplete == 0 && stockNote is null && programProblems == 0 ? "⚠ " : StatusIncomplete.Text + " · ") + "zero da peça incompleto";
+            StatusIncomplete.Text = (incomplete == 0 && stockNote is null && programProblems == 0 ? "⚠ " : StatusIncomplete.Text + " · ") + (CamJobZero.Problems(_job).All(CamRotaryCenter.IsProblem) ? "centro do giro pendente" : "zero da peça incompleto");
         }
 
         bool clean = incomplete == 0 && stockNote is null && programProblems == 0 && zeroProblems == 0;
@@ -1216,6 +1218,7 @@ public partial class JobView : UserControl
                 [.. _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name))],
                 _job.Operations.Select((o, k) => (o, k)).Where(x => x.o.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D or JobOpKind.WrapText).Select(x => x.k).ToHashSet(),
                 CamJobZero.Position(_job) ?? default);
+            ShowRotaryAxis();
             ShowSelectedPath();
         }
 
