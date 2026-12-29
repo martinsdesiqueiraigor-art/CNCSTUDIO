@@ -1,5 +1,7 @@
 # Relatório final da auditoria
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026). Os sete críticos foram corrigidos em 27/12.
+
 Commit auditado: `0d5765b` (CNCSTUDIO, `dev`, com o PR 386) · 27/12/2026 · **Situação: concluída, com as pendências do item 9**
 
 ## 1. Resumo para o dono do produto

@@ -1,5 +1,7 @@
 # Auditoria de engenharia do ecossistema Casillas CAM, Code e Assist
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026). A arquitetura atual está em [ARQUITETURA](../ARQUITETURA.md).
+
 Commit auditado: `0d5765bc2a7029abbd5e5f2f879e09a4400dcc3f` (CNCSTUDIO, ramo `dev`, com o PR 386) · Auditoria de 27/12/2026
 
 **Comece pelo [RELATORIO-FINAL](RELATORIO-FINAL.md).** A primeira página é em linguagem simples.

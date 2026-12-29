@@ -1,4 +1,4 @@
-# Decisões vigentes (enxutas, 22/12/2026)
+# Decisões vigentes (enxutas, 28/12/2026)
 
 ## Método
 - Nada de código sem autorização. "Comente e aguarde" = só comentar.
@@ -55,6 +55,15 @@
 - Pastilha por listas, não pelo código inteiro.
 - Autorizados naquela conversa: mudar o teste WebFerrIso01 da T1 e os arquivos da T1; editar `.github/workflows/` para a retenção; aceitar os termos do WindFire pela conta de teste.
 - Canal de face "anelar de verdade" (escolha seguida pela thread).
+
+## Novas (24 a 28/12)
+- **Todo PR que muda um produto atualiza o [PLANO-MESTRE](../PLANO-MESTRE.md) e a lista de defeitos no mesmo PR** (28/12).
+- A arquitetura alvo é direção, não ordem de reescrever: mudança só entra quando uma ficha precisar (28/12).
+- O produto a distribuir é tudo o que está no programa do Windows; o Code web fica de lado (27/12).
+- Aviso grave trava o Gerar na fresa, com liberação consciente; Copiar e Salvar ficam livres (27/12).
+- Uma simulação só para Code e CAM; na dúvida, "não conferido" (28/12).
+- Conferir batida na morsa e no porta-ferramenta pode esperar (28/12).
+- Programas de teste e de referência podem ser trocados sem perguntar; a Volta diz quais e por quê. Código de teste (.cs) segue a regra de antes (24/12).
 
 ## Interface
 **Code desktop (19/12):** azul-escuro como a web, abas grandes no topo, editor sempre à esquerda. Referências aprovadas nas fichas DESK.

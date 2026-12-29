@@ -1,5 +1,7 @@
 # CAM: índice
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
+
 Commit auditado: 0d5765b
 
 O CAM importa a peça, recebe bruto, ferramentas e operações, calcula as trajetórias e gera o G-code. É uma tela do programa de computador sobre o `CncStudio.Core`.

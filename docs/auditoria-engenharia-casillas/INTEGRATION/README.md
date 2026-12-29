@@ -1,5 +1,7 @@
 # Integração entre CAM, Code e Assist
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](../CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
+
 Commit auditado: 0d5765b
 
 Os três produtos são módulos do mesmo programa e usam a mesma biblioteca, `CncStudio.Core`. Não há serviço, banco de dados ou rede entre eles.
