@@ -24,7 +24,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 1. **Corrigir o que dá programa ou conferência errada,** um PR cada:
    - **Lote A:** material trocado no Assist (N1), erro que o Code não mostra ao abrir pelo arquivo (N2), DXF espelhado (A8) e proteção do `config.json` (D2). **Pronto no PR 399, testado na tela e no `dev`.**
-   - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400; falta o teste na tela.**
+   - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400 e testado na tela; falta o merge.**
    - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). A tela já nasce pensada para vários lados e começa por uma imagem aprovada pelo Igor.
 2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
    - 4º eixo: um zero só com o giro calculado, ou um G5x por lado.

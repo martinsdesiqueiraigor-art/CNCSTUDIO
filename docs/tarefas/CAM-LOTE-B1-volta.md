@@ -15,7 +15,8 @@ Primeira parte do lote B do [plano mestre](https://github.com/martinsdesiqueirai
 **Testes:**
 - Os novos (`LoteB1GiroTests`, `LoteB1CompensacaoTests`) falharam antes da correção e passam agora. Usam o cubo `CUBO-AB`, com eixo A e B, a −90° e a +90°, com o centro em Z−25.
 - Suíte do Core inteira, uma vez, em 3 partes ao mesmo tempo: 3.840 aprovados, 3 reprovados, 2 ignorados (já eram). Os 3 reprovados fixavam a ordem antiga do giro. Depois do ajuste, as partes atingidas rodaram de novo e passaram, com o teste mestre (8 G-codes).
-- Testes de tela do Windows: não rodados. Nenhum arquivo da tela mudou.
+- Testes automáticos de tela do Windows (`CncStudio.App.Tests`): não rodados. Nenhum arquivo da tela mudou.
+- No `.exe` (compilação local de dee57de), pelo Claude, em 29/12: os cinco itens passaram. `CUBO-A` a −90° e a +90°, gerado no CAM e simulado no Code com 0 erros; aviso do cilindro com "Z-5 (centro do eixo Z-25 + raio 20)"; B5 com erro na linha do G42; B6 com aviso no rasgo e no degrau; morsa "não conferida", com um desenho e bruto de 70 × 50 × 20 no lugar da F1 em STEP. O eixo B e o Siemens foram vistos só nos testes do Core.
 
 **Programas de referência trocados** (decisão de 24/12 e ordem de 29/12):
 | Arquivo | O que mudou |
