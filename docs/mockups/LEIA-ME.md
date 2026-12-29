@@ -16,4 +16,4 @@ O texto e os números nas imagens são exemplo e **estão desatualizados** em al
 
 `PECA-EXATA-01B-1-sugerir.png`, `-2-virada.png` e `-3-cam.png` são o guia dos nomes por região, do "por onde abre" e do porquê (PECA-EXATA-01B). Aprovadas pelo Igor em 29/12/2026. As operações e os textos são exemplo; vale a ficha.
 
-`PECA-INTEIRA-01-1-preparar.png`, `-2-fixacao-1.png`, `-3-fixacao-2.png` e `-4-fixacao-3.png` são o guia do plano da peça inteira no Assist (PECA-INTEIRA-01). Esperando a aprovação do Igor. Os números são da F3; vale a ficha.
+`PECA-INTEIRA-01-1-preparar.png`, `-2-fixacao-1.png`, `-3-fixacao-2.png` e `-4-fixacao-3.png` são o guia do plano da peça inteira no Assist (PECA-INTEIRA-01). Aprovadas pelo Igor em 29/12. Os números são da F3; vale a ficha.
