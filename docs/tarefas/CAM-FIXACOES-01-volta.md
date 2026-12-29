@@ -21,14 +21,19 @@ Uma morsa, várias fixações: segunda parte do passo 2 do [plano mestre](https:
 - "Enviar ao Code" manda só a fixação aberta.
 
 **Testes:**
-- Novos: `CamFixacoesTests` (14 no Core), com o exemplo do desenho: 85×35×55, 85×52,5×35, 80×32,5×52,5 e 80×50×32,5. `FixacoesViewTests` (1 na janela real do Windows, 1280×720).
+- Novos: `CamFixacoesTests` (14 no Core), com o exemplo do desenho: 85×35×55, 85×52,5×35, 80×32,5×52,5 e 80×50×32,5. `FixacoesViewTests` (1 na janela real do Windows, 1280×720, que cobre também o defeito do `.exe`).
 - Suíte do Core inteira: 3.890 aprovados, 0 reprovados, 2 ignorados (já eram). Os 8 G-codes de referência não mudaram.
 - Testes antigos alterados, com autorização do Igor em 29/12/2026: `CamJobTests`, `CamJobProgramTests`, `CamJobZeroTests` e `CamJobStockShapeTests`. Só a versão futura que precisa ser recusada, de 13 para 14.
 - Testes de tela antigos: 3 reprovam, e reprovam igual no `dev` sem esta mudança: `Operacao_nasce_da_geometria_escolhida` (rosca) e os 2 casos de `Escolhe_a_estrategia_e_aplica`. Outros 4 reprovaram com várias partes rodando juntas e passaram depois, em rodadas menores ou sozinhos; 2 deles também reprovaram no `dev` nessa condição.
 
+**Teste no `.exe` (29/12/2026, Windows), passou:**
+- Perfil da máquina: campos de parada vistos e gravados (Y = 0).
+- Duas fixações: clique do mouse na face, mordente fixo, sobra de 85 × 52,5 × 35, zero, G56 e faceamento criado clicando na peça.
+- Programa com `G0 G53 Y0.` e `M00 (FIXACAO 2 - FACE 1 NO MORDENTE FIXO)`; arquivo salvo na versão 13 e reaberto; "Enviar ao Code" abriu só a fixação 2, sem erros.
+- **Um defeito achado e corrigido:** com o cartão da fixação aberto, o clique numa face continuava escolhendo a posição mesmo depois de confirmada, e não dava para criar operação. Agora, confirmada a posição, o clique volta a ser o de sempre; "Pela face" reabre a escolha e pede nova confirmação.
+
 **Não conferido:**
-- Nada foi testado no `.exe` nem em máquina. O clique do mouse na face foi testado pela função do clique, não com o mouse.
-- A tela do perfil da máquina (campos novos) compila e o arquivo do perfil tem teste, mas a tela não foi vista.
+- Nada rodou em máquina.
 - Peça em STEP com acabamento 3D em várias fixações não foi testada.
 - Morsa, calços e batente: não conferidos pelo programa.
 

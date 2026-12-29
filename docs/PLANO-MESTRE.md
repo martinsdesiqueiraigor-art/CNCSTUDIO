@@ -28,7 +28,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). Imagem aprovada em 29/12 (`docs/mockups/B2.png` e `B2b.png`). **Pronto no PR 401, testado na tela e no `dev`.** O teste achou mais dois defeitos (N9 e N10), corrigidos no PR 402.
 2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
    - 4º eixo: um zero só com o giro calculado, ou um G5x por lado. Imagem aprovada em 29/12 (`docs/mockups/ZEROS.png` e `ZEROSb.png`). **Feito (CAM-ZEROS-01, PR 403), com teste no `.exe` em 29/12.**
-   - Uma morsa, várias fixações com M00: Z no limite, mesa na posição de parada do perfil (`G0 G53 Y0`), e cada fixação começa com o que sobrou da anterior. Imagem aprovada em 29/12 (`docs/mockups/FIXACOES.png` e `FIXACOESb.png`). **Feito (CAM-FIXACOES-01), em PR de rascunho, sem teste no `.exe`.** A sobra entra como bloco, só pelas medidas.
+   - Uma morsa, várias fixações com M00: Z no limite, mesa na posição de parada do perfil (`G0 G53 Y0`), e cada fixação começa com o que sobrou da anterior. Imagem aprovada em 29/12 (`docs/mockups/FIXACOES.png` e `FIXACOESb.png`). **Feito (CAM-FIXACOES-01), em PR de rascunho, com teste no `.exe` em 29/12.** A sobra entra como bloco, só pelas medidas.
    - Sobra com a forma real (bolsões e furos), no CAM e na simulação do Code, que ainda não gira a peça no M00.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
