@@ -1,8 +1,6 @@
 ## CAM-LOTE-B2: relatório
 Segunda parte do lote B do [plano mestre](https://github.com/martinsdesiqueiraigor-art/CNCSTUDIO/blob/dev/docs/PLANO-MESTRE.md). Sem ficha: o Igor aprovou o desenho e deu a ordem na conversa, em 29/12/2026. Base: `dev` em 385c91c.
 
-**Depende do Igor:** 4 testes antigos reprovam até ele autorizar a troca (ver "Testes antigos que reprovam").
-
 **Feito:**
 1. **Centro do giro por trabalho.** Medido a partir do zero do programa (peça pronta), e a tela diz isso. O perfil da máquina só sugere. Sem centro confirmado, as operações com giro não geram; Salvar continua livre. Zero confirmado é um valor válido. Digitar não confirma: só o botão.
 2. **Trocar o zero** refaz a conta do centro e pede confirmar de novo.
@@ -20,10 +18,10 @@ Segunda parte do lote B do [plano mestre](https://github.com/martinsdesiqueiraig
 
 **Testes:**
 - Novos: `LoteB2CentroTests` (20 casos no Core) e `LoteB2ViewTests` (3 na janela real do Windows). Passam todos.
-- Suíte do Core inteira, uma vez, em 3 partes: 3.858 aprovados, 4 reprovados (abaixo), 2 ignorados (já eram). Os 8 G-codes de referência e a F1 não mudaram.
+- Suíte do Core inteira, uma vez, em 3 partes: 3.858 aprovados, 4 reprovados, 2 ignorados (já eram). Os 4 passaram depois da troca autorizada (abaixo). Os 8 G-codes de referência e a F1 não mudaram.
 - Testes de tela antigos: 10 aprovados e 4 reprovados. Os mesmos 4 reprovam na base sem o B2. Rodados de novo, 2 passaram no B2 (`CamTyping02Tests` e `CamGeom01Tests`, instáveis) e 2 seguem reprovando nas duas (`AssistEstrategia01ViewTests`).
 
-**Testes antigos que reprovam, à espera de autorização:** usam a versão 11 como exemplo de "arquivo mais novo", e a 11 passou a existir. A troca é de 11 para 12, a mesma feita nas versões anteriores:
+**Testes antigos alterados (autorizados pelo Igor, 29/12/2026):** só a "versão futura" de 11 para 12, porque a 11 passou a existir:
 - `CamJobTests.Versao_mais_nova_ou_dado_estranho_sao_recusados`
 - `CamJobProgramTests.Leitor_ate_v2_exige_os_dois_campos_e_v3_aceita_sem_eles`
 - `CamJobZeroTests.Leitor_recusa_versao_maior_e_abre_v3_com_e_sem_zero`
