@@ -9,7 +9,7 @@ using CncStudio.Core.Cam;
 
 namespace CncStudio.App.Tests;
 
-/// <summary>Lote A: material trocado no Assist (N1) e colisão que não aparecia ao abrir direto pelo arquivo (N2).</summary>
+/// <summary>Lote A: material trocado no Assist (N1), colisão que não aparecia ao abrir direto pelo arquivo (N2) e config.json estragado (D2).</summary>
 public class LoteA01ViewTests
 {
     private static Contour Circle(double r) => new([Segment2.Arc(new Point2(r, 0), new Point2(r, 0), new Point2(0, 0), true)]);
@@ -111,6 +111,62 @@ public class LoteA01ViewTests
             MainWindow.SkipAccountOnOpen = false;
         }
     });
+
+    [Fact]
+    public Task D2_config_estragado_avisa_ao_abrir_e_nao_perde_nada() => RealWindow.Run(async () =>
+    {
+        string folder = Directory.CreateTempSubdirectory("casillas-lote-a-").FullName;
+        AccountService account = AccountService.Current;
+        string settings = AppSettings.Folder;
+        try
+        {
+            AppSettings.Folder = folder;
+            MainWindow.SkipAccountOnOpen = true;
+            AccountService.Current = new AccountService(new AccountApi(new HttpClient(new Licensed())), new SessionVault(Path.Combine(folder, "conta")));
+            AppSettings good = AppSettings.Load();
+            Assert.Null(good.LoadProblem);
+            good.AssistLibraryJson = "minha biblioteca";
+            good.Save();
+            Assert.Null(AppSettings.Load().LoadProblem); // abertura boa: guarda a cópia
+            string text = await File.ReadAllTextAsync(AppSettings.FilePath);
+            await File.WriteAllTextAsync(AppSettings.FilePath, text[..(text.Length / 2)]);
+
+            var main = new MainWindow([]);
+            var window = new RealWindow(main);
+            await RealWindow.Until(() => main.OwnedWindows.Count == 1, "aviso da configuração");
+            Window notice = main.OwnedWindows[0];
+            string message = notice.FindControl<TextBlock>("MessageText")!.Text!;
+            Assert.Contains("cópia da última vez", message, StringComparison.Ordinal);
+            string kept = Assert.Single(Directory.GetFiles(folder, "config-ilegivel-*.json"));
+            Assert.Contains(kept, message, StringComparison.Ordinal);
+            Assert.Equal(text[..(text.Length / 2)], await File.ReadAllTextAsync(kept));
+            if (Environment.GetEnvironmentVariable("CASILLAS_FOTO") is { Length: > 0 } photo)
+            {
+                Photo(notice, photo);
+            }
+
+            notice.Close();
+            window.Set("_closeConfirmed", true);
+            window.Close(); // fechar grava: a biblioteca tem de continuar lá
+            AppSettings after = AppSettings.Load();
+            Assert.Null(after.LoadProblem);
+            Assert.Equal("minha biblioteca", after.AssistLibraryJson);
+        }
+        finally
+        {
+            AppSettings.Folder = settings;
+            AccountService.Current = account;
+            MainWindow.SkipAccountOnOpen = false;
+        }
+    });
+
+    private static void Photo(Window window, string file)
+    {
+        window.UpdateLayout();
+        using var image = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)(window.Bounds.Width * 2), (int)(window.Bounds.Height * 2)), new Avalonia.Vector(192, 192));
+        image.Render(window);
+        image.Save(file);
+    }
 
     private static void ToggleButtonText(RealWindow window, string expected) =>
         Assert.Contains(expected, window.Get<Avalonia.Controls.Primitives.ToggleButton>("ShowErrorsToggle").Content as string, StringComparison.Ordinal);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Files;
 using System.Text.Json.Serialization;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Setup;
@@ -367,40 +368,55 @@ public sealed class AppSettings
 
     public static string FilePath => Path.Combine(Folder, "config.json");
 
-    /// <summary>Carrega do disco; se não existir ou estiver corrompido, usa os padrões.</summary>
+    /// <summary>
+    /// Carrega do disco. Sem arquivo, usa os padrões. Arquivo ilegível (lote A, D2): fica guardado ao lado, vale a cópia da última
+    /// abertura boa, e <see cref="LoadProblem"/> traz o aviso para a tela.
+    /// </summary>
     public static AppSettings Load()
     {
-        try
+        AppSettings? settings = null;
+        GuardedRead read = GuardedTextFile.Read(FilePath, text =>
         {
-            if (File.Exists(FilePath))
-            {
-                AppSettings? settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
-                if (settings is not null)
-                {
-                    settings.Normalize();
-                    return settings;
-                }
-            }
-        }
-        catch (Exception)
-        {
-            // Arquivo inválido: segue com os padrões (não vale travar o programa por isso)
-        }
-
-        return new AppSettings();
+            AppSettings? found = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
+            found?.Normalize();
+            settings = found;
+            return found is not null;
+        });
+        settings ??= new AppSettings();
+        settings.LoadProblem = ProblemText(read);
+        settings._keepFile = !read.SafeToWrite;
+        return settings;
     }
 
-    /// <summary>Salva no disco. Falhas são ignoradas (ex.: pasta sem permissão).</summary>
+    /// <summary>Aviso para mostrar uma vez ao abrir (null = configuração lida sem problema).</summary>
+    [JsonIgnore]
+    public string? LoadProblem { get; private set; }
+
+    /// <summary>O arquivo ilegível não pôde ser copiado: nada é gravado por cima dele nesta abertura.</summary>
+    private bool _keepFile;
+
+    private static string? ProblemText(GuardedRead read)
+    {
+        if (read.State is GuardedReadState.Ok or GuardedReadState.Missing)
+        {
+            return null;
+        }
+
+        string now = read.State == GuardedReadState.Recovered
+            ? "O Casillas usou a cópia da última vez que ele abriu certo. O que mudou depois disso não está nela: confira os zeros (G54 a G59), os setups, a máquina e a biblioteca do Assist."
+            : "Não havia cópia boa, e o Casillas abriu com a configuração de fábrica. Zeros (G54 a G59), setups, máquinas e biblioteca do Assist precisam ser refeitos ou importados.";
+        string kept = read.KeptAs is { } file
+            ? $"O arquivo com problema foi guardado em:\n{file}"
+            : $"Não foi possível guardar uma cópia do arquivo com problema. Para não apagá-lo, nada será gravado na configuração até você fechar o Casillas, copiar o arquivo e abrir de novo:\n{FilePath}";
+        return $"O arquivo de configuração não pôde ser lido.\n\n{now}\n\n{kept}";
+    }
+
+    /// <summary>Salva no disco, inteiro ou nada. Falhas são ignoradas (ex.: pasta sem permissão): as configurações valem só nesta sessão.</summary>
     public void Save()
     {
-        try
+        if (!_keepFile)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
-        }
-        catch (Exception)
-        {
-            // Sem onde salvar: as configurações valem só nesta sessão
+            GuardedTextFile.TryWrite(FilePath, JsonSerializer.Serialize(this, JsonOptions));
         }
     }
 
@@ -443,6 +459,7 @@ public sealed class AppSettings
     {
         AppSettings copy = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
         copy.Banks = Banks; // os bancos são imutáveis e ficam fora do JSON
+        copy._keepFile = _keepFile;
         return copy;
     }
 
