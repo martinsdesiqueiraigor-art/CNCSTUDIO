@@ -254,7 +254,14 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     {
         Stock = shape is null ? absolute : null;
         StockShape = shape;
+        Carried = null;
     }
+
+    /// <summary>
+    /// CAM-FIXACOES-02: a forma da sobra da fixação anterior, quando não é um bloco simples; as medidas ficam no <see cref="StockShape"/>.
+    /// Calculada (<see cref="CamFixtureChain"/>): não vai para o arquivo. Pôr depois do <see cref="SetStock"/>, que a esquece.
+    /// </summary>
+    public CarriedStock? Carried { get; set; }
 
     /// <summary>Peça em STEP (M3D-1); null = peça só pelo DXF (como antes). Uma fonte só: com STEP, os contornos nascem das faces.</summary>
     public JobPartStep? PartStep { get; set; }
@@ -293,7 +300,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         var copy = new CamJob
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
-            StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
+            StockShape = StockShape, Carried = Carried, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
             Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides, Fixtures = Fixtures,
         };
         copy.Contours.AddRange(Contours);

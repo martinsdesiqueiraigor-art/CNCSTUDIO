@@ -36,7 +36,7 @@ public static class CamFixtures
     ];
 
     /// <summary>O que esta etapa não mostra: a forma do que sobrou.</summary>
-    public const string ShapeNote = "A sobra entra como bloco, só pelas medidas: bolsões e furos feitos antes não aparecem nela.";
+    public const string ShapeNote = "A sobra entra com a forma que ficou, com os bolsões e furos feitos antes. No 3D ela serve para conferir, não para medir.";
 
     public const string PlaceMissing = "Confirme a posição da peça nesta fixação";
 
@@ -340,10 +340,13 @@ public static class CamFixtures
     /// Sobra da fixação como bloco, já virada para a seguinte: quanto há de material além da peça pronta em cada lado. As medidas saem do
     /// material simulado; um lado a menos de duas células da peça pronta ou do bruto fica exato nele. Null = sem bruto ou nada sobrou.
     /// </summary>
-    public static JobStockShape? Leftover(CamJob job, CamStockTimeline? timeline, IReadOnlyList<ModelTurn> turns)
+    public static JobStockShape? Leftover(CamJob job, CamStockTimeline? timeline, IReadOnlyList<ModelTurn> turns) =>
+        LeftoverBox(job, timeline) is { } box ? Leftover(job, box, turns) : null;
+
+    /// <summary>As medidas do que sobrou, nas coordenadas desta fixação; null = não foi calculado.</summary>
+    internal static (Point3 Low, Point3 High)? LeftoverBox(CamJob job, CamStockTimeline? timeline)
     {
         ArgumentNullException.ThrowIfNull(job);
-        ArgumentNullException.ThrowIfNull(turns);
         if (CamJobStock.Check(job).Solid is not { } stock || job.PartStep is not { Summary: { Valid: true } part })
         {
             return null;
@@ -392,6 +395,22 @@ public static class CamFixtures
             }
         }
 
+        return (new Point3(low[0], low[1], low[2]), new Point3(high[0], high[1], high[2]));
+
+        // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
+        static double Snap(double v, double near, double stock, double part, bool high)
+        {
+            double[] close = [.. new[] { stock, part }.Where(x => Math.Abs(x - v) <= near)];
+            double at = close.Length == 0 ? v : high ? close.Max() : close.Min();
+            return high ? Math.Min(at, stock) : Math.Max(at, stock);
+        }
+    }
+
+    internal static JobStockShape Leftover(CamJob job, (Point3 Low, Point3 High) box, IReadOnlyList<ModelTurn> turns)
+    {
+        ArgumentNullException.ThrowIfNull(turns);
+        StepStockSummary part = job.PartStep!.Summary;
+        double[] low = [box.Low.X, box.Low.Y, box.Low.Z], high = [box.High.X, box.High.Y, box.High.Z];
         // quanto sobra além da peça em cada direção; nunca menos que zero (cortar a peça já é aviso grave da própria fixação)
         double[] pl = [part.MinX, part.MinY, part.MaxZ - part.SizeZ], ph = [part.MaxX, part.MaxY, part.MaxZ];
         double Extra(Point3 direction)
@@ -417,14 +436,6 @@ public static class CamFixtures
             XMinus = Extra(new Point3(-1, 0, 0)), XPlus = Extra(new Point3(1, 0, 0)), YMinus = Extra(new Point3(0, -1, 0)), YPlus = Extra(Jaw),
             ZBottom = Extra(Down), ZTop = Extra(Up),
         };
-
-        // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
-        static double Snap(double v, double near, double stock, double part, bool high)
-        {
-            double[] close = [.. new[] { stock, part }.Where(x => Math.Abs(x - v) <= near)];
-            double at = close.Length == 0 ? v : high ? close.Max() : close.Min();
-            return high ? Math.Min(at, stock) : Math.Max(at, stock);
-        }
     }
 
     // ---------------------------------------------------------------- travas e avisos

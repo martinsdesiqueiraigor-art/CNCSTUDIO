@@ -25,6 +25,7 @@ public sealed class VoxelStock
 
     // topo pedido do bruto (a grade arredonda Nz para cima e pode passar dele)
     private readonly double _maxZ;
+    private readonly double _maxX, _maxY;
 
     public VoxelStock(Bounds3 bounds, double voxelSize, Func<double, double, double, bool>? shape = null)
     {
@@ -34,6 +35,7 @@ public sealed class VoxelStock
         OriginY = bounds.Min.Y;
         OriginZ = bounds.Min.Z;
         _maxZ = bounds.Max.Z;
+        (_maxX, _maxY) = (bounds.Max.X, bounds.Max.Y);
         Nx = Math.Max(1, (int)Math.Ceiling((bounds.Max.X - bounds.Min.X) / voxelSize - 1e-9));
         Ny = Math.Max(1, (int)Math.Ceiling((bounds.Max.Y - bounds.Min.Y) / voxelSize - 1e-9));
         Nz = Math.Max(1, (int)Math.Ceiling((bounds.Max.Z - bounds.Min.Z) / voxelSize - 1e-9));
@@ -243,6 +245,97 @@ public sealed class VoxelStock
         }
 
         MarkAllDirty();
+    }
+
+    /// <summary>CAM-FIXACOES-02: tira os voxels cujo centro não tem material (sobra que vem de outra fixação); eles contam como cortados.</summary>
+    internal void Keep(Func<double, double, double, bool> hasMaterial)
+    {
+        for (int z = 0; z < Nz; z++)
+        {
+            for (int y = 0; y < Ny; y++)
+            {
+                for (int x = 0; x < Nx; x++)
+                {
+                    if (!hasMaterial(OriginX + ((x + 0.5) * VoxelSize), OriginY + ((y + 0.5) * VoxelSize), OriginZ + ((z + 0.5) * VoxelSize)))
+                    {
+                        long i = Index(x, y, z);
+                        _bits[i >> 6] &= ~(1UL << (int)(i & 63));
+                    }
+                }
+            }
+        }
+
+        MarkAllDirty();
+    }
+
+    /// <summary>
+    /// CAM-FIXACOES-02: volume (mm³) do material acima de uma altura por coluna, contando só a parte do voxel dentro do bruto
+    /// pedido e acima da altura: meia camada conta meia.
+    /// </summary>
+    private double ColumnVolume(int x, int y, double above)
+    {
+        double sum = 0;
+        for (int z = Nz - 1; z >= 0; z--)
+        {
+            double low = Math.Max(OriginZ + (z * VoxelSize), above), high = Math.Min(OriginZ + ((z + 1) * VoxelSize), _maxZ);
+            if (OriginZ + ((z + 1) * VoxelSize) <= above)
+            {
+                break;
+            }
+
+            if (high > low && IsSolid(x, y, z))
+            {
+                sum += high - low;
+            }
+        }
+
+        return sum * Math.Min(VoxelSize, _maxX - OriginX - (x * VoxelSize)) * Math.Min(VoxelSize, _maxY - OriginY - (y * VoxelSize));
+    }
+
+    /// <summary>CAM-FIXACOES-02: volume do material sem a sobra de grade que passa do bruto pedido.</summary>
+    internal double ExactVolume()
+    {
+        double sum = 0;
+        for (int y = 0; y < Ny; y++)
+        {
+            for (int x = 0; x < Nx; x++)
+            {
+                sum += ColumnVolume(x, y, double.NegativeInfinity);
+            }
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// CAM-FIXACOES-02: tira o que ficou acima da grade nas colunas que ela cortou desde <paramref name="before"/>; devolve o volume tirado (mm³).
+    /// </summary>
+    internal double CutAbove(HeightMap map, HeightMap.Snapshot before)
+    {
+        double removed = 0;
+        for (int y = 0; y < Ny; y++)
+        {
+            int row = Math.Clamp((int)Math.Floor((OriginY + ((y + 0.5) * VoxelSize) - map.OriginY) / map.CellSize), 0, map.Rows - 1);
+            for (int x = 0; x < Nx; x++)
+            {
+                int column = Math.Clamp((int)Math.Floor((OriginX + ((x + 0.5) * VoxelSize) - map.OriginX) / map.CellSize), 0, map.Columns - 1);
+                float height = map[column, row];
+                if (height >= before.Heights[(row * map.Columns) + column])
+                {
+                    continue;
+                }
+
+                removed += ColumnVolume(x, y, height);
+                for (int z = Nz - 1; z >= 0 && OriginZ + ((z + 0.5) * VoxelSize) > height; z--)
+                {
+                    long i = Index(x, y, z);
+                    _bits[i >> 6] &= ~(1UL << (int)(i & 63));
+                }
+            }
+        }
+
+        MarkAllDirty();
+        return removed;
     }
 
     private void MarkAllDirty()

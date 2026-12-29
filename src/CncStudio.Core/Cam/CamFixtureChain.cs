@@ -5,6 +5,9 @@ namespace CncStudio.Core.Cam;
 /// <summary>Uma fixação calculada: o trabalho já com o bruto dela, o programa só dela, os avisos e a sobra para a seguinte.</summary>
 public sealed record FixtureResult(CamJob Job, JobBuild Build, IReadOnlyList<CamWarning> Warnings, JobStockShape? Next)
 {
+    /// <summary>CAM-FIXACOES-02: a forma da sobra para a seguinte; null = bloco simples, só pelas medidas.</summary>
+    public CarriedStock? Carried { get; init; }
+
     internal string Key { get; init; } = "";
 }
 
@@ -59,11 +62,12 @@ public sealed class CamFixtureChain
             if (k > 0)
             {
                 one.SetStock(null, items[k - 1].Next);
+                one.Carried = items[k - 1].Carried;
             }
 
             // os giros da seguinte viram a sobra: entram na conta do que mudou
             IReadOnlyList<ModelTurn> next = k + 1 < all.Count ? CamFixtures.Place(job, k + 1).Turns : [];
-            string key = $"{CamJobJson.ToJson(one)}|{string.Join(',', next)}|{profile}";
+            string key = $"{CamJobJson.ToJson(one)}|{string.Join(',', next)}|{profile}|{one.Carried?.Key}";
             if (reuse && k < previous!.Items.Count && previous.Items[k].Key == key)
             {
                 items.Add(previous.Items[k]);
@@ -76,13 +80,13 @@ public sealed class CamFixtureChain
                 one.FinePart = fine?.Invoke(one);
             }
 
-            items.Add(One(one, machine, bank, next, cancel) with { Key = key });
+            items.Add(One(one, machine, bank, next, k + 1 < all.Count ? all[k + 1] : null, cancel) with { Key = key });
         }
 
         return new CamFixtureChain(items, WholeProgram(job, items, machine, bank), machine, bank, part);
     }
 
-    private static FixtureResult One(CamJob job, MachineProfile? machine, ToolBank? bank, IReadOnlyList<ModelTurn> next, CancellationToken cancel)
+    private static FixtureResult One(CamJob job, MachineProfile? machine, ToolBank? bank, IReadOnlyList<ModelTurn> turns, CamJob? next, CancellationToken cancel)
     {
         CamStockTimeline? timeline = job.Operations.Count == 0 ? null : CamStockTimeline.Compute(job, machine, bank, cancellationToken: cancel);
         JobBuild build = CamJobBuilder.BuildFrom(job, machine, timeline, bank);
@@ -101,7 +105,8 @@ public sealed class CamFixtureChain
         {
             Machine = machine, Bank = bank, Path = path, Compare = compare, States = timeline?.States, StlPrecision = true,
         });
-        return new FixtureResult(job, build, warnings, CamFixtures.Leftover(job, timeline, next));
+        return CamFixtures.LeftoverBox(job, timeline) is not { } box ? new FixtureResult(job, build, warnings, null)
+            : new FixtureResult(job, build, warnings, CamFixtures.Leftover(job, box, turns)) { Carried = next is null ? null : CarriedStock.From(job, timeline, box.Low, box.High, turns, next) };
     }
 
     private static JobBuild WholeProgram(CamJob job, List<FixtureResult> items, MachineProfile? machine, ToolBank? bank)

@@ -150,9 +150,11 @@ public partial class JobView
     private void TakeLeftover()
     {
         int index = CamFixtures.Index(_job);
-        if (index > 0 && _job.StockShape != _chain?.Items[index - 1].Next)
+        FixtureResult? before = index > 0 ? _chain?.Items[index - 1] : null;
+        if (index > 0 && (_job.StockShape != before?.Next || _job.Carried?.Key != before?.Carried?.Key))
         {
-            _job.SetStock(null, _chain?.Items[index - 1].Next);
+            _job.SetStock(null, before?.Next);
+            _job.Carried = before?.Carried;
         }
     }
 
