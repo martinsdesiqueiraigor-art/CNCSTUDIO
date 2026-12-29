@@ -59,6 +59,7 @@ public sealed class CamFixtureChain
         {
             cancel.ThrowIfCancellationRequested();
             CamJob one = all[k];
+            one.RegionNames = []; // o nome não muda o corte: trocar um não refaz a conta
             if (k > 0)
             {
                 one.SetStock(null, items[k - 1].Next);

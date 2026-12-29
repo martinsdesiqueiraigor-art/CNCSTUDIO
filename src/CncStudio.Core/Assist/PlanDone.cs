@@ -31,6 +31,18 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>
+    /// PECA-EXATA-01B: quem já mexeu nas regiões que não abrem por cima nesta posição (índice em <see cref="StepPlanDrawing.Regions"/>).
+    /// Conferido na posição da fixação que as fez, com as mesmas duas provas. Sem entrada = nada feito.
+    /// </summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<PartDone>> Regions { get; init; } = new Dictionary<int, IReadOnlyList<PartDone>>();
+
+    /// <summary>Há operação de lado (4º eixo) até esta fixação: o que ela fez não é conferido aqui.</summary>
+    public bool SideCuts { get; init; }
+
+    /// <summary>O que dizer da parte só com uma prova, quando nenhuma operação igual foi achada e há operação 3D.</summary>
+    internal const string Only3D = "Confira: a simulação não mostra material, mas a operação é 3D";
+
     /// <summary>Diferença aceita (mm) no Ø, na posição e no contorno para dizer que é a mesma parte.</summary>
     private const double Same = 0.05;
 
@@ -106,6 +118,68 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
     /// </summary>
     public static PlanDone Read(CamJob job, StepPlanDrawing drawing, MachineProfile? machine, ToolBank? bank, TriangleMesh? part, Func<CamJob, CamFinePart?>? fine = null,
         CamFixtureChain? previous = null, CancellationToken cancel = default)
+    {
+        PlanDone here = ReadHere(job, drawing, machine, bank, part, fine, previous, cancel);
+        IReadOnlyList<CamJob> all = CamFixtures.All(job);
+        int index = CamFixtures.Index(job);
+        here = here with { SideCuts = all.Take(index + 1).Any(j => j.Operations.Any(o => o.Enabled && o.Face is not null)) };
+        // a que aparece daqui e está sem material, mas sem operação igual achada, pode ter sido feita por outro lado
+        HashSet<int> shown = [.. drawing.RegionOf.Where(c => here.Parts.GetValueOrDefault(c.Key) is not { State: PartDoneState.Doubt, Operation: 0 }).Select(c => c.Value)];
+        List<int> away = [.. Enumerable.Range(0, drawing.Regions.Count).Where(i => !shown.Contains(i) && drawing.Regions[i].Kind != RegionKind.Unknown)];
+        if (index == 0 || part is null || away.Count == 0 || here.NotChecked is not null)
+        {
+            return here;
+        }
+
+        // a parte que não aparece daqui é conferida como ela estava quando abria por cima: a mesma leitura, na posição daquela fixação
+        var regions = new Dictionary<int, IReadOnlyList<PartDone>>();
+        for (int k = index - 1; k >= 0; k--)
+        {
+            if (all[k].PartStep is not { } step || !all.Take(k + 1).Any(j => j.Operations.Any(o => o.Enabled)))
+            {
+                continue;
+            }
+
+            cancel.ThrowIfCancellationRequested();
+            TriangleMesh placed = CamJobPart.Place(part, step.Turns, step.TopAtZero);
+            StepPlanDrawing before = StepPlanSource.FromMesh(MeshFeatures.Analyze(placed), placed.Bounds, step.Turns);
+            CamJob one = CamFixtures.Open(job, k);
+            one.PartMesh = placed;
+            one.FinePart = fine?.Invoke(one);
+            PlanDone then = ReadHere(one, before, machine, bank, part, fine, previous, cancel);
+            if (then.NotChecked is not null)
+            {
+                return here with { Regions = regions, NotChecked = then.NotChecked };
+            }
+
+            bool solid = all.Take(k + 1).Any(j => j.Operations.Any(o => o.Enabled && o.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D));
+            foreach (int i in away)
+            {
+                PartRegion r = drawing.Regions[i];
+                if (PartRegions.Find(before.Regions, r.Kind, r.Diameter, r.Depth, r.Place) is not { } at)
+                {
+                    continue;
+                }
+
+                List<PartDone?> found = [.. before.RegionOf.Where(c => c.Value == at).Select(c => then.Parts.GetValueOrDefault(c.Key))];
+                if (found.Any(d => d is not null) && (!regions.TryGetValue(i, out IReadOnlyList<PartDone>? now) || Rank(now) < Rank(found)))
+                {
+                    regions[i] = [.. found.Select(d => d is null ? new PartDone(PartDoneState.Partial, 0, 0, "Parte já saiu: falta outra parte desta região.")
+                        : d is { State: PartDoneState.Doubt, Operation: 0 } && solid ? d with { Text = Only3D } : d)];
+                }
+            }
+        }
+
+        Dictionary<int, PartDone> parts = here.Parts.ToDictionary(p => p.Key, p => p.Value is { State: PartDoneState.Doubt, Operation: 0 } && drawing.RegionOf.TryGetValue(p.Key, out int i)
+            && regions.TryGetValue(i, out IReadOnlyList<PartDone>? by) && Rank(by) == 2 ? by[0] : p.Value);
+        return here with { Regions = regions, Parts = parts };
+    }
+
+    /// <summary>0 = falta alguma parte; 1 = há o que conferir; 2 = tudo pronto.</summary>
+    private static int Rank(IReadOnlyList<PartDone?> parts) => parts.Min(p => p?.State switch { PartDoneState.Done => 2, PartDoneState.Doubt => 1, _ => 0 });
+
+    private static PlanDone ReadHere(CamJob job, StepPlanDrawing drawing, MachineProfile? machine, ToolBank? bank, TriangleMesh? part, Func<CamJob, CamFinePart?>? fine,
+        CamFixtureChain? previous, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentNullException.ThrowIfNull(drawing);

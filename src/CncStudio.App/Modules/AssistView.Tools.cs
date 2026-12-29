@@ -94,6 +94,7 @@ public sealed partial class AssistView
         }
 
         ShowStrategies(plan);
+        ShowOtherRegions(plan);
 
         if (plan.Ok)
         {

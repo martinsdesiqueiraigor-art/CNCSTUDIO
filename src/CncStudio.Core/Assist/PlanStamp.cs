@@ -16,7 +16,7 @@ namespace CncStudio.Core.Assist;
 /// Zero negativo vale como zero; NaN e infinitos são diferenciados entre si.
 /// </para>
 /// </summary>
-public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "", string Choices = "", string Done = "")
+public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "", string Choices = "", string Done = "", string Names = "")
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -130,7 +130,8 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             : "(nenhum)";
         string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.StickOut), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
         return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)",
-            string.Join(';', (input.Choices ?? new Dictionary<string, string>()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")), input.DoneKey);
+            string.Join(';', (input.Choices ?? new Dictionary<string, string>()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")), input.DoneKey,
+            string.Join('|', (input.Regions ?? []).Index().Where(r => r.Item.AutoName is not null).Select(r => $"{r.Index}={r.Item.Name}")));
     }
 
     /// <summary>Nomes (em português) do que mudou de <paramref name="planned"/> para este registro.</summary>
@@ -170,6 +171,11 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         if (Done != planned.Done)
         {
             changed.Add("o que já foi usinado");
+        }
+
+        if (Names != planned.Names)
+        {
+            changed.Add("nome de região");
         }
 
         return changed;

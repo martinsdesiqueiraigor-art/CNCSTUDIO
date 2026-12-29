@@ -1,4 +1,5 @@
 using System.Globalization;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Geometry;
 
 namespace CncStudio.Core.Cam3D;
@@ -46,7 +47,20 @@ public enum PartSides
 /// Uma parte da peça que se usina junto. <paramref name="Faces"/> são os números das faces em <see cref="MeshFeatures.Faces"/> e
 /// <paramref name="Opens"/> os lados por onde ela abre, na posição da malha lida (<see cref="PartRegions.Turn"/> leva para outra).
 /// </summary>
-public sealed record PartRegion(RegionKind Kind, string Name, IReadOnlyList<int> Faces, PartSides Opens, double Size, double Depth, double Diameter, int Count, Bounds3 Box);
+public sealed record PartRegion(RegionKind Kind, string Name, IReadOnlyList<int> Faces, PartSides Opens, double Size, double Depth, double Diameter, int Count, Bounds3 Box)
+{
+    /// <summary>O lado de onde se vê o fundo de frente (bolsão e degrau) ou o eixo (janela, furo e rebaixo).</summary>
+    public PartSides Way { get; init; }
+
+    /// <summary>Furo que sai no fundo de outra região: o lado → o número dela na lista ("pelo Bolsão 3").</summary>
+    public IReadOnlyDictionary<PartSides, int> Into { get; init; } = new Dictionary<PartSides, int>();
+
+    /// <summary>Onde a região está na peça como veio no arquivo, a partir do meio da caixa dela: não muda ao virar.</summary>
+    public Point3 Place { get; init; }
+
+    /// <summary>O nome que o programa deu, quando <see cref="Name"/> é o digitado (<see cref="RegionNames"/>); null = ninguém digitou.</summary>
+    public string? AutoName { get; init; }
+}
 
 /// <summary>
 /// PECA-EXATA-01B: as regiões da peça, com nome fixo. A região é o conjunto de faces ligadas por canto interno (a aresta em que o
@@ -57,6 +71,9 @@ public sealed record PartRegion(RegionKind Kind, string Name, IReadOnlyList<int>
 public static class PartRegions
 {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>Superfície plana que não se encaixa em nada.</summary>
+    public const string UnknownName = "Região sem nome, conferir";
 
     /// <summary>Folga (mm) para duas alturas serem a mesma.</summary>
     private const double Tolerance = 0.05;
@@ -81,10 +98,12 @@ public static class PartRegions
     ];
 
     /// <summary>Região antes de ganhar nome.</summary>
-    private sealed record Found(RegionKind Kind, List<int> Faces, PartSides Opens, double Size, double Depth, double Diameter, double Tilt, Bounds3 Box, double FromMiddle = 0);
+    private sealed record Found(RegionKind Kind, List<int> Faces, PartSides Opens, double Size, double Depth, double Diameter, double Tilt, Bounds3 Box, PartSides Way, double FromMiddle = 0, Point3 Low = default);
 
-    public static IReadOnlyList<PartRegion> Read(MeshFeatures features)
+    /// <param name="turns">Os giros da peça até a posição da malha: o lugar da região e o desempate dos nomes são os do arquivo.</param>
+    public static IReadOnlyList<PartRegion> Read(MeshFeatures features, IReadOnlyList<ModelTurn>? turns = null)
     {
+        turns ??= [];
         TriangleMesh mesh = features.Mesh;
         if (mesh.TriangleCount == 0)
         {
@@ -141,8 +160,171 @@ public static class PartRegions
 
         // o desempate não pode depender da posição da peça: a distância até o meio da peça não muda ao virar
         Point3 middle = By(features.Faces.Aggregate(Point3.Origin, (s, f) => s + By(f.Center, f.Area)), 1 / Math.Max(features.Faces.Sum(f => f.Area), 1e-9));
-        return Named([.. found.Select(f => f with { FromMiddle = middle.DistanceTo(By(f.Box.Min + f.Box.Max, 0.5)) })]);
+        Point3 center = By(mesh.Bounds.Min + mesh.Bounds.Max, 0.5);
+        Point3 InFile(Point3 p) => turns.Reverse().Aggregate(p - center, (v, t) => TriangleMesh.Turn(CamFixtures.Inverse(t), v));
+        List<(PartRegion Region, List<Found> Items)> named = Named([.. found.Select(f =>
+        {
+            Point3 a = InFile(f.Box.Min), b = InFile(f.Box.Max);
+            return f with { FromMiddle = middle.DistanceTo(By(f.Box.Min + f.Box.Max, 0.5)), Low = new Point3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) };
+        })]);
+        return [.. named.Select(n => n.Region with { Into = InsideOf(mesh, named, n.Region.Kind, n.Items), Place = InFile(By(n.Region.Box.Min + n.Region.Box.Max, 0.5)) })];
     }
+
+    /// <summary>Para cada ponta do furo que não chega na borda da peça, a região em que ela sai (a mesma em todos os furos do grupo).</summary>
+    private static Dictionary<PartSides, int> InsideOf(TriangleMesh mesh, List<(PartRegion Region, List<Found> Items)> named, RegionKind kind, List<Found> items)
+    {
+        var into = new Dictionary<PartSides, int>();
+        if (kind is not (RegionKind.Hole or RegionKind.Recess))
+        {
+            return into;
+        }
+
+        foreach ((PartSides side, Point3 way) in Ways.Where(w => items[0].Opens.HasFlag(w.Side)))
+        {
+            int[] at = [.. items.Select(item =>
+            {
+                Point3 middle = By(item.Box.Min + item.Box.Max, 0.5);
+                double end = Height(item.Box.Max, item.Box.Min, way);
+                if (Height(mesh.Bounds.Max, mesh.Bounds.Min, way) - end <= Tolerance)
+                {
+                    return -1;
+                }
+
+                Point3 mouth = middle + By(way, end - middle.Dot(way));
+                return named.Index().Where(n => n.Item.Region.Kind != RegionKind.Hole && n.Item.Items[0] != item && n.Item.Items.Any(i => Holds(i.Box, mouth)))
+                    .OrderBy(n => n.Item.Region.Size).Select(n => n.Index).DefaultIfEmpty(-1).First();
+            }).Distinct()];
+            if (at is [>= 0 and int only])
+            {
+                into[side] = only;
+            }
+        }
+
+        return into;
+    }
+
+    private static bool Holds(Bounds3 b, Point3 p) => p.X >= b.Min.X - Tolerance && p.X <= b.Max.X + Tolerance && p.Y >= b.Min.Y - Tolerance && p.Y <= b.Max.Y + Tolerance
+        && p.Z >= b.Min.Z - Tolerance && p.Z <= b.Max.Z + Tolerance;
+
+    /// <summary>"por cima e pelo lado Y+", "por cima, fechado em volta", "pelo Bolsão 3 e por baixo".</summary>
+    public static string OpensText(IReadOnlyList<PartRegion> all, PartRegion region)
+    {
+        if (region.Opens == PartSides.None)
+        {
+            return "por nenhum lado reto";
+        }
+
+        var parts = new List<string>();
+        foreach (PartSides side in (PartSides[])[PartSides.ZPlus, PartSides.ZMinus])
+        {
+            if (region.Opens.HasFlag(side))
+            {
+                parts.Add(region.Into.TryGetValue(side, out int at) ? By(all[at]) : Text(side));
+            }
+        }
+
+        PartSides[] sides = [.. Ways.Select(w => w.Side).Where(s => s is not (PartSides.ZPlus or PartSides.ZMinus) && region.Opens.HasFlag(s))];
+        if (sides.Length == 1)
+        {
+            parts.Add(region.Into.TryGetValue(sides[0], out int at) ? By(all[at]) : "pelo lado " + Text(sides[0]));
+        }
+        else if (sides.Length > 1)
+        {
+            parts.Add("pelos lados " + And([.. sides.Select(Text)]));
+        }
+
+        return And(parts) + (region.Kind == RegionKind.Pocket && region.Opens == PartSides.ZPlus ? ", fechado em volta" : "");
+    }
+
+    private static string N(double v) => v.ToString("0.##", Br);
+
+    /// <summary>As medidas, sem o nome: "20 × 15, 8 mm de fundo", "8 mm de altura", "27 mm até o Bolsão 3".</summary>
+    public static string MeasuresText(IReadOnlyList<PartRegion> all, PartRegion region)
+    {
+        // com nome digitado, o Ø que estava no nome vai para as medidas
+        string size = region.AutoName is not null && region.Diameter > 0 ? $"Ø{N(region.Diameter)}, " : "", deep = $"{N(region.Depth)} mm";
+        bool inName = region.Name.EndsWith(deep, StringComparison.Ordinal); // "Furo Ø8, 30 mm" já diz a profundidade
+        return size + region.Kind switch
+        {
+            RegionKind.Step => deep + " de altura",
+            RegionKind.Recess => deep + " de fundo",
+            RegionKind.Pocket => $"{Sides(region)}, {deep} de fundo",
+            RegionKind.Window => $"{Sides(region)}, {deep}, passante",
+            RegionKind.Hole when region.Opens == PartSides.None => deep + ", fora dos eixos",
+            RegionKind.Hole when region.Into.Count > 0 && region.Into.Values.First() is var into => (inName ? "" : deep + " ") + $"até {(all[into].Kind == RegionKind.Window ? "a" : "o")} {all[into].Name}",
+            RegionKind.Hole when Through(region) => (inName ? "" : deep + ", ") + (region.Count > 1 ? "passantes" : "passante"),
+            RegionKind.Hole => deep + " de fundo",
+            _ => Sides(region),
+        };
+    }
+
+    /// <summary>Por onde abre e a profundidade, para a linha da árvore: "por cima e Y+ · 8", "passantes", "no Bolsão 3".</summary>
+    public static string ShortText(IReadOnlyList<PartRegion> all, PartRegion region)
+    {
+        if (region.Kind is RegionKind.Hole or RegionKind.Window)
+        {
+            if (region.Into.Count > 0)
+            {
+                PartRegion into = all[region.Into.Values.First()];
+                return (into.Kind == RegionKind.Window ? "na " : "no ") + into.Name;
+            }
+
+            if (Through(region))
+            {
+                return region.Count > 1 ? "passantes" : "passante";
+            }
+        }
+
+        if (region.Opens == PartSides.None)
+        {
+            return region.Kind == RegionKind.Hole ? "inclinado" : "sem lado reto";
+        }
+
+        List<string> parts = [.. ((PartSides[])[PartSides.ZPlus, PartSides.ZMinus]).Where(s => region.Opens.HasFlag(s)).Select(Text)];
+        PartSides[] sides = [.. Ways.Select(w => w.Side).Where(s => s is not (PartSides.ZPlus or PartSides.ZMinus) && region.Opens.HasFlag(s))];
+        if (sides.Length > 0)
+        {
+            parts.Add(sides.Length > 1 ? $"{sides.Length} lados" : (parts.Count == 0 ? "lado " : "") + Text(sides[0]));
+        }
+
+        return $"{And(parts)} · {N(region.Depth)}";
+    }
+
+    /// <summary>
+    /// As faces que servem para criar a operação da região: o fundo, visto de frente pelo lado por onde ela abre; no furo e na janela, as
+    /// paredes. Com fundo e paredes juntos, o bolsão não teria uma operação só.
+    /// </summary>
+    public static IReadOnlyList<int> PickFaces(MeshFeatures features, PartRegion region)
+    {
+        Point3 way = Ways.FirstOrDefault(w => w.Side == region.Way).Way;
+        List<int> floor = region.Kind is RegionKind.Hole ? [.. region.Faces.Where(f => features.Faces[f].Kind == FaceKind.Hole)]
+            : region.Kind is RegionKind.Window ? [] : [.. region.Faces.Where(f => features.Faces[f].Kind == FaceKind.Plane && features.Faces[f].Normal.Dot(way) >= CosFacing)];
+        return floor.Count > 0 ? floor : region.Faces;
+    }
+
+    /// <summary>O furo ou a janela sai dos dois lados.</summary>
+    private static bool Through(PartRegion region) => System.Numerics.BitOperations.PopCount((uint)region.Opens) > 1;
+
+    /// <summary>Comprimento e largura vistos de frente: os dois eixos que não são o da profundidade.</summary>
+    private static string Sides(PartRegion region)
+    {
+        double x = region.Box.Max.X - region.Box.Min.X, y = region.Box.Max.Y - region.Box.Min.Y, z = region.Box.Max.Z - region.Box.Min.Z;
+        return region.Way is PartSides.XPlus or PartSides.XMinus ? $"{N(y)} × {N(z)}" : region.Way is PartSides.YPlus or PartSides.YMinus ? $"{N(x)} × {N(z)}" : $"{N(x)} × {N(y)}";
+    }
+
+    private static string By(PartRegion region) => (region.Kind == RegionKind.Window ? "pela " : "pelo ") + region.Name;
+
+    /// <summary>"a", "a e b", "a, b e c".</summary>
+    internal static string And(IReadOnlyList<string> parts) => parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " e " + parts[^1];
+
+    /// <summary>A mesma região noutra leitura da peça (outra posição, ou o arquivo aberto de novo): mesmo tipo, Ø e lugar; null = não achada.</summary>
+    public static int? Find(IReadOnlyList<PartRegion> regions, RegionKind kind, double diameter, double depth, Point3 place) => regions.Index()
+        .Where(r => r.Item.Kind == kind && Math.Abs(r.Item.Diameter - diameter) <= SamePlace && r.Item.Place.DistanceTo(place) <= SamePlace)
+        .OrderBy(r => Math.Abs(r.Item.Depth - depth)).Select(r => (int?)r.Index).FirstOrDefault();
+
+    /// <summary>Diferença (mm) aceita no lugar e no Ø para ser a mesma região.</summary>
+    private const double SamePlace = 0.1;
+
 
     /// <summary>Os lados depois de girar a peça como no Trabalho.</summary>
     public static PartSides Turn(PartSides sides, IEnumerable<ModelTurn> turns)
@@ -285,7 +467,7 @@ public static class PartRegions
             // só a parede e o fundo de broca (ou plano, sem nada dentro) é furo; com mais alguma coisa é rebaixo
             List<MeshFace> rest = [.. faces.Where(f => f.Id != hole.Id)];
             bool plain = rest.Count == 0 || (rest.Count == 1 && OneRing(features, rest[0]));
-            return new Found(plain ? RegionKind.Hole : RegionKind.Recess, group, round, Math.PI * hole.Diameter * hole.Diameter / 4, hole.Depth, hole.Diameter, tilt, box);
+            return new Found(plain ? RegionKind.Hole : RegionKind.Recess, group, round, Math.PI * hole.Diameter * hole.Diameter / 4, hole.Depth, hole.Diameter, tilt, box, way >= 0 ? Ways[way].Side : PartSides.None);
         }
 
         List<int> floors = [.. group.Where(reached.Contains)];
@@ -302,18 +484,18 @@ public static class PartRegions
             int axis = Array.FindIndex((PartSides[])[PartSides.XPlus | PartSides.XMinus, PartSides.YPlus | PartSides.YMinus, PartSides.ZPlus | PartSides.ZMinus], p => opens == p);
             if (axis < 0)
             {
-                return group.Count > 1 ? new Found(RegionKind.Unknown, group, opens, 0, 0, 0, 0, box) : null;
+                return group.Count > 1 ? new Found(RegionKind.Unknown, group, opens, 0, 0, 0, 0, box, PartSides.None) : null;
             }
 
             Point3 s = box.Max - box.Min;
             (double foot, double through) = axis switch { 0 => (s.Y * s.Z, s.X), 1 => (s.X * s.Z, s.Y), _ => (s.X * s.Y, s.Z) };
-            return new Found(RegionKind.Window, group, opens, foot, through, 0, 0, box);
+            return new Found(RegionKind.Window, group, opens, foot, through, 0, 0, box, axis switch { 0 => PartSides.XPlus, 1 => PartSides.YPlus, _ => PartSides.ZPlus });
         }
 
         var main = floors.GroupBy(f => facing[f]).Select(g => (Way: g.Key, Area: g.Sum(f => features.Faces[f].Area))).OrderByDescending(g => Math.Round(g.Area, 2)).First();
         double depth = Height(box.Max, box.Min, Ways[main.Way].Way) - features.Faces[floors.First(f => facing[f] == main.Way)].Center.Dot(Ways[main.Way].Way);
         RegionKind kind = group.Count == 1 ? RegionKind.Unknown : Corner(opens) ? RegionKind.Step : RegionKind.Pocket;
-        return new Found(kind, group, opens, main.Area, depth, 0, 0, box);
+        return new Found(kind, group, opens, main.Area, depth, 0, 0, box, Ways[main.Way].Side);
     }
 
     /// <summary>Aberto em três eixos: dois lados vizinhos além da saída. Fechado, aberto de um lado e canal ficam em um ou dois eixos.</summary>
@@ -434,16 +616,16 @@ public static class PartRegions
     /// Os nomes: furo e rebaixo pelo Ø; bolsão, degrau e janela numerados do menor para o maior (fundo, depois profundidade, depois
     /// distância do meio da peça). Degrau e janela únicos ficam sem número.
     /// </summary>
-    private static List<PartRegion> Named(List<Found> found)
+    private static List<(PartRegion Region, List<Found> Items)> Named(List<Found> found)
     {
-        var list = new List<PartRegion>();
+        var list = new List<(PartRegion, List<Found>)>();
         foreach (RegionKind kind in (RegionKind[])[RegionKind.Step, RegionKind.Pocket, RegionKind.Window])
         {
             List<Found> same = [.. InOrder(found.Where(f => f.Kind == kind))];
             string word = kind switch { RegionKind.Step => "Degrau", RegionKind.Pocket => "Bolsão", _ => "Janela" };
             for (int i = 0; i < same.Count; i++)
             {
-                list.Add(Of(same[i], same.Count == 1 && kind != RegionKind.Pocket ? word : $"{word} {i + 1}"));
+                list.Add((Of(same[i], same.Count == 1 && kind != RegionKind.Pocket ? word : $"{word} {i + 1}"), [same[i]]));
             }
         }
 
@@ -470,19 +652,19 @@ public static class PartRegions
                 full = (round.All(r => r.Same != same || r.Depth == depth) ? name : full) + $" nº {twins.IndexOf(items) + 1}";
             }
 
-            list.Add(Of(items[0], full) with
+            list.Add((Of(items[0], full) with
             {
                 Faces = [.. items.SelectMany(i => i.Faces)], Count = items.Count,
                 Box = items.Aggregate(Bounds3.Empty, (b, i) => b.Include(i.Box.Min).Include(i.Box.Max)),
-            });
+            }, items));
         }
 
-        list.AddRange(InOrder(found.Where(f => f.Kind == RegionKind.Unknown)).Select(f => Of(f, "Região sem nome, conferir")));
+        list.AddRange(InOrder(found.Where(f => f.Kind == RegionKind.Unknown)).Select(f => (Of(f, UnknownName), new List<Found> { f })));
         return list;
     }
 
-    private static PartRegion Of(Found f, string name) => new(f.Kind, name, f.Faces, f.Opens, f.Size, f.Depth, f.Diameter, 1, f.Box);
+    private static PartRegion Of(Found f, string name) => new(f.Kind, name, f.Faces, f.Opens, f.Size, f.Depth, f.Diameter, 1, f.Box) { Way = f.Way };
 
     private static IEnumerable<Found> InOrder(IEnumerable<Found> found) => found.OrderBy(f => Math.Round(f.Size, 1)).ThenBy(f => Math.Round(f.Depth, 2)).ThenBy(f => Math.Round(f.FromMiddle, 1))
-        .ThenBy(f => Math.Round(f.Box.Min.X, 2)).ThenBy(f => Math.Round(f.Box.Min.Y, 2)).ThenBy(f => Math.Round(f.Box.Min.Z, 2));
+        .ThenBy(f => Math.Round(f.Low.X, 2)).ThenBy(f => Math.Round(f.Low.Y, 2)).ThenBy(f => Math.Round(f.Low.Z, 2));
 }

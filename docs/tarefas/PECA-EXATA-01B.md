@@ -5,7 +5,7 @@ Objetivo: CAM e Assist lerem a peça pela mesma regra, com o mesmo nome para cad
 Ler: `docs/ARQUITETURA.md`, `docs/tarefas/ASSIST-REPETE-01-volta.md`, `docs/auditoria-engenharia-casillas/ASSIST/reconhecimento-geometrico.md`
 Imagens: `docs/mockups/PECA-EXATA-01B-1-sugerir.png`, `-2-virada.png` e `-3-cam.png` (tela real com a F1, com a mudança montada por cima)
 
-**Situação em 29/12:** ficha e imagens aprovadas pelo Igor. O PR 1 está em rascunho (`PECA-EXATA-01B1-volta.md`). Funciona só com a malha (STEP ou STL).
+**Situação em 29/12:** ficha e imagens aprovadas pelo Igor. O PR 1 (408) passou no `.exe` e está no `dev` (`PECA-EXATA-01B1-volta.md`). O PR 2 está em rascunho (`PECA-EXATA-01B2-volta.md`). Funciona só com a malha (STEP ou STL).
 **Peça-teste (Igor, 29/12):** nesta etapa, testes novos, fotos e roteiro usam só a F3 (`tests/pecas-teste/F3`, só STEP, cantos internos R5). Onde esta ficha pede a F1 para isso, vale a F3. Os testes antigos com a F1 continuam.
 
 ## O que foi conferido (rodado no Core em 29/12)

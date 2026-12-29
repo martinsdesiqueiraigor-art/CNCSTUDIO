@@ -711,6 +711,7 @@ public partial class JobView : UserControl
         SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
         _job.LeftoverMin = j.LeftoverMin;
+        _job.RegionNames = j.RegionNames;
         _job.Material = j.Material;
         _job.NewOpValues = j.NewOpValues;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)

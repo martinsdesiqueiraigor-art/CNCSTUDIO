@@ -326,7 +326,7 @@ public partial class JobView
         (MeshFeatures features, PartGeometryList list, StepPlanDrawing plan) = await Task.Run(() =>
         {
             MeshFeatures read = MeshFeatures.Analyze(placed);
-            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds)); // o plano também: as regiões demoram um pouco
+            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds, part.Turns)); // o plano também: as regiões demoram um pouco
         });
         if (mine != _partAnalysis)
         {
@@ -344,6 +344,11 @@ public partial class JobView
         if (pending > 0)
         {
             Errors.Text = $"• {pending} operação(ões) do 3D não acharam a face neste STEP e ficaram Incompletas: selecione a face no 3D e use Trocar seleção em Geometria (Reselecionar).";
+        }
+
+        if (NamedRegions.Lost is { Count: > 0 } lost)
+        {
+            Errors.Text = (Errors.Text?.Length > 0 ? Errors.Text + "\n" : "") + $"• {RegionNameLine.LostText(lost)}. Confira em Peça › Regiões a usinar.";
         }
     }
 

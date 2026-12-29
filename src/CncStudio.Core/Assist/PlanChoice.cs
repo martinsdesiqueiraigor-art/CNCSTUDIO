@@ -21,6 +21,21 @@ public sealed record PlanChoice(string Key, string Title, IReadOnlyList<PlanOpti
     /// <summary>ASSIST-REPETE-01: o que conferir antes de usinar esta parte (dúvida, ou parte que já saiu); null = nada.</summary>
     public string? Check { get; init; }
 
+    /// <summary>PECA-EXATA-01B: a região da peça que o cartão usina (índice em <see cref="PlanInput.Regions"/>); null = plano pelo desenho, ou o contorno.</summary>
+    public int? Region { get; init; }
+
+    /// <summary>O nome fixo da região, o mesmo do CAM; null = vale o <see cref="Title"/>.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>As medidas, sem o nome: "20 × 15, 8 mm de fundo".</summary>
+    public string? Measures { get; init; }
+
+    /// <summary>"Abre por cima e pelo lado Y+".</summary>
+    public string? Opens { get; init; }
+
+    /// <summary>A regra que levou à ferramenta da estratégia escolhida (Ø, alcance, canto, o que cabe); null = nada a explicar.</summary>
+    public string? Why { get; init; }
+
     /// <summary>A parte já está pronta e fica fora do plano.</summary>
     public bool Skipped => Chosen == PlanOptionIds.Skip;
 }
@@ -29,6 +44,9 @@ public sealed record PlanChoice(string Key, string Title, IReadOnlyList<PlanOpti
 public static class PlanOptionIds
 {
     public const string Rings = "anel", Adaptive = "adaptativo", DrillMill = "broca-fresa", Mill = "fresa", Bore = "mandrilhar", CenterDrill = "centro-broca", Drill = "broca", Contour = "contorno";
+
+    /// <summary>A estratégia sem o F da ferramenta.</summary>
+    internal static string Kind(string id) => id.Split(':')[0];
 
     /// <summary>ASSIST-REPETE-01: não fazer de novo o que já foi usinado.</summary>
     public const string Skip = "pronto";

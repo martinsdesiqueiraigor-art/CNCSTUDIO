@@ -37,7 +37,7 @@ public partial class JobView
 
             if (!ReferenceEquals(_stepPlanFor, f))
             {
-                _stepPlan = StepPlanSource.FromMesh(f, m.Placed.Bounds);
+                _stepPlan = StepPlanSource.FromMesh(f, m.Placed.Bounds, _job.PartStep.Turns);
                 _stepPlanFor = f;
             }
 

@@ -50,17 +50,17 @@ public class AssistRepete01ViewTests
         window.Call("ShowStep", 1);
         await (Task)window.Call("SuggestPlan")!;
         PlanResult first = window.Get<PlanResult>("_plan");
-        Assert.Empty(first.Operations);
-        Assert.Equal(3, first.AlreadyDone.Count);
+        // a fixação 1 não usina a janela de 20 × 20: desde a PECA-EXATA-01B1 o Assist a vê, e só ela falta
+        Assert.Equal("Janela", Assert.Single(first.Operations).Label);
+        Assert.Equal(4, first.AlreadyDone.Count); // os dois furos Ø10 têm fundura diferente: são duas regiões, dois cartões
         await Task.Delay(300);
         StackPanel suggested = window.Get<StackPanel>("_planSuggested");
         Assert.Contains("✓ já usinado na fixação 1", Texts(suggested), StringComparison.Ordinal);
-        Assert.Contains("Nada a sugerir nesta posição", Texts(suggested), StringComparison.Ordinal);
 
         Button again = suggested.GetVisualDescendants().OfType<Button>().First(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("Contorno, fresa", StringComparison.Ordinal) == true));
         again.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await RealWindow.Until(() => window.Get<PlanResult?>("_plan") is { } p && !ReferenceEquals(p, first), "plano refeito");
-        Assert.Equal(JobOpKind.Contour, Assert.Single(window.Get<PlanResult>("_plan").Operations).Kind);
+        Assert.Equal([JobOpKind.Pocket, JobOpKind.Contour], window.Get<PlanResult>("_plan").Operations.Select(o => o.Kind));
 
         await Open(0);
         CamJob open = jobWindow.Get<CamJob>("_job");
@@ -73,7 +73,7 @@ public class AssistRepete01ViewTests
         await (Task)window.Call("SuggestPlan")!;
         await Task.Delay(300);
         Assert.Contains("Confira a medida: a fixação 1, op. 1, passou a broca Ø9,8 aqui", Texts(suggested), StringComparison.Ordinal);
-        Assert.Equal(JobOpKind.Drilling, Assert.Single(window.Get<PlanResult>("_plan").Operations).Kind); // a escolha antiga do contorno não volta
+        Assert.Equal([JobOpKind.Pocket, JobOpKind.Drilling], window.Get<PlanResult>("_plan").Operations.Select(o => o.Kind).Order()); // a escolha antiga do contorno não volta
         window.Close();
         jobWindow.Close();
     });

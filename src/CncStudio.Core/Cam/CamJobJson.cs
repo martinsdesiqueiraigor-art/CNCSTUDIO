@@ -49,6 +49,15 @@ public static class CamJobJson
         return point is null && level is null ? null : new JobZero(point, level);
     }
 
+    private static RegionName? RegionNameFrom(JsonNode? node)
+    {
+        double? Number(string key) => node is JsonObject o && o[key] is JsonValue v && v.TryGetValue(out double d) && double.IsFinite(d) ? d : null;
+        string? Text(string key) => node is JsonObject o && o[key] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
+        return Text("name") is { Length: <= RegionNames.MaxLength } name && Text("kind") is { } kind && !int.TryParse(kind, out _) && System.Enum.TryParse(kind, false, out RegionKind known) && System.Enum.IsDefined(known)
+            && Number("x") is { } x && Number("y") is { } y && Number("z") is { } z && Number("diameter") is { } diameter && Number("depth") is { } depth
+            ? new RegionName(name, known, new Geometry.Point3(x, y, z), diameter, depth) : null;
+    }
+
     private static void Add(JsonObject o, string name, JsonNode? value)
     {
         if (value is not null)
@@ -103,6 +112,7 @@ public static class CamJobJson
         for (int k = 1; k < all.Count; k++)
         {
             all[k].SetStock(null, null);
+            all[k].RegionNames = []; // são da peça: vão uma vez, na primeira
             list.Add((JsonNode)new JsonObject
             {
                 ["turns"] = new JsonArray([.. plan.Places[k].Turns.Select(t => (JsonNode)t.ToString())]),
@@ -279,6 +289,15 @@ public static class CamJobJson
         if (job.NewOpValues.Filled > 0)
         {
             root["newOpValues"] = job.NewOpValues.ToNode();
+        }
+
+        // PECA-EXATA-01B: nomes digitados das regiões (campo opcional: sem eles o arquivo sai igual e a versão não muda)
+        if (job.RegionNames.Count > 0)
+        {
+            root["regionNames"] = new JsonArray([.. job.RegionNames.Select(n => (JsonNode)new JsonObject
+            {
+                ["name"] = n.Name, ["kind"] = n.Kind.ToString(), ["x"] = n.Place.X, ["y"] = n.Place.Y, ["z"] = n.Place.Z, ["diameter"] = n.Diameter, ["depth"] = n.Depth,
+            })]);
         }
 
         if (job.StockShape is { } shape)
@@ -918,6 +937,16 @@ public static class CamJobJson
             else if (root["leftoverMin"] is not null)
             {
                 warnings.Add("Mínimo de sobra do arquivo ignorado (valor inválido): ficou vazio.");
+            }
+
+            if (root["regionNames"] is { } regionNames)
+            {
+                List<RegionName?> read = regionNames is JsonArray some ? [.. some.Select(RegionNameFrom)] : [null];
+                job.RegionNames = [.. read.OfType<RegionName>()];
+                if (read.Contains(null))
+                {
+                    warnings.Add("Nome de região do arquivo ignorado (formato inválido): vale o nome do programa.");
+                }
             }
 
             job.NewOpValues = CamNewOpValues.FromNode(root["newOpValues"], out IReadOnlyList<string> ignoredValues);

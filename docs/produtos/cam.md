@@ -6,6 +6,7 @@
 
 ## Pronto: fresa
 - **Entrada:** DXF, STEP e STL. As faces e arestas do STEP viram operações.
+- **Regiões a usinar (STEP ou STL):** na árvore, em Peça, cada degrau, bolsão, rebaixo, janela e furo aparece com o mesmo nome do Assist e por onde abre. Clicar escolhe a região na peça; Renomear, no painel, vale nas duas telas.
 - **Operações 2D:** Faceamento, Contorno, Bolsão com ilhas, Desbaste adaptativo, Desbaste de resto, Chanfro, Furação e Furação reconhecida no STEP.
 - **Volta na parede do adaptativo:** sai também quando o canto do bolsão tem o raio da fresa. Se a fresa não entra em algum canto, a operação avisa que sobra material na parede.
 - **3D:** desbaste por níveis e acabamento por varredura.

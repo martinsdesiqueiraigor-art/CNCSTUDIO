@@ -25,6 +25,12 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
     /// <summary>PECA-EXATA-01B: janelas que atravessam a peça e não são redondas (índice do contorno).</summary>
     public IReadOnlySet<int> Windows { get; init; } = new HashSet<int>();
 
+    /// <summary>PECA-EXATA-01B: as regiões da peça, com o nome fixo e os lados por onde abrem nesta posição.</summary>
+    public IReadOnlyList<PartRegion> Regions { get; init; } = [];
+
+    /// <summary>De qual região é cada furo, bolsão, degrau ou janela (índice do contorno → índice em <see cref="Regions"/>).</summary>
+    public IReadOnlyDictionary<int, int> RegionOf { get; init; } = new Dictionary<int, int>();
+
     /// <summary>A malha da peça na posição lida: os trechos abertos de um bolsão são conferidos nela.</summary>
     public TriangleMesh? Mesh { get; init; }
 
@@ -52,7 +58,8 @@ public static class StepPlanSource
 
     /// <param name="features">Faces e arestas da peça já posicionada (topo em Z do bruto).</param>
     /// <param name="partBox">Caixa da peça posicionada: o topo dela é o Z0 do plano.</param>
-    public static StepPlanDrawing FromMesh(MeshFeatures features, Bounds3 partBox)
+    /// <param name="turns">Os giros da peça até esta posição: o nome das regiões é o da peça como veio no arquivo.</param>
+    public static StepPlanDrawing FromMesh(MeshFeatures features, Bounds3 partBox, IReadOnlyList<ModelTurn>? turns = null)
     {
         var notes = new List<string>();
         var contours = new List<Contour>();
@@ -153,7 +160,30 @@ public static class StepPlanSource
         int lowTops = 0, curvedIslands = 0, covered = 0;
         var pockets = new Dictionary<int, GeoSource>();
         var recesses = new HashSet<int>();
-        IReadOnlyList<PartRegion> regions = PartRegions.Read(features);
+        IReadOnlyList<PartRegion> regions = PartRegions.Read(features, turns);
+        var ofFace = new Dictionary<int, int>();
+        foreach ((int at, PartRegion region) in regions.Index())
+        {
+            foreach (int face in region.Faces)
+            {
+                ofFace[face] = at;
+            }
+        }
+
+        var regionOf = new Dictionary<int, int>();
+        void Mark(int contour, int face)
+        {
+            if (ofFace.TryGetValue(face, out int at))
+            {
+                regionOf[contour] = at;
+            }
+        }
+
+        foreach ((MeshFace face, int index) in holes)
+        {
+            Mark(index, face.Id);
+        }
+
         HashSet<int> stepFaces = [.. regions.Where(r => r.Kind == RegionKind.Step).SelectMany(r => r.Faces)];
         var partSteps = new HashSet<int>();
         var windows = new HashSet<int>();
@@ -183,6 +213,7 @@ public static class StepPlanSource
                     contours.Add(pocket);
                     depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
                     var step = new List<int> { contours.Count - 1 };
+                    Mark(step[0], f.Id);
                     foreach (SidedLoop wall in loops.Skip(1).Where(l => l.Side == LoopSide.Up))
                     {
                         contours.Add(CamJobPart.Polygon(wall.Points));
@@ -204,6 +235,7 @@ public static class StepPlanSource
                     // PECA-EXATA-01B: aberto só em parte. Os trechos sem parede vão até o fim do bruto, como no CAM (PocketOpenSides)
                     contours.Add(pocket);
                     int at = contours.Count - 1;
+                    Mark(at, f.Id);
                     depths[at] = Math.Round(top - f.Center.Z, 3);
                     var parts = new List<int> { at };
                     foreach (SidedLoop wall in loops.Skip(1).Where(l => l.Side == LoopSide.Up))
@@ -223,6 +255,7 @@ public static class StepPlanSource
 
                 contours.Add(StepCorners.Restore(pocket));
                 depths[contours.Count - 1] = Math.Round(top - f.Center.Z, 3);
+                Mark(contours.Count - 1, f.Id);
             }
 
             int index = hole >= 0 ? holes[hole].Index : contours.Count - 1;
@@ -246,7 +279,7 @@ public static class StepPlanSource
 
         // PECA-EXATA-01B (N16): janela que atravessa a peça e não é redonda
         int lost = 0;
-        foreach (PartRegion window in regions.Where(r => r.Kind == RegionKind.Window && r.Opens == (PartSides.ZPlus | PartSides.ZMinus)))
+        foreach ((int number, PartRegion window) in regions.Index().Where(r => r.Item.Kind == RegionKind.Window && r.Item.Opens == (PartSides.ZPlus | PartSides.ZMinus)))
         {
             if (WindowLoop(features, window) is not { } loop)
             {
@@ -257,6 +290,7 @@ public static class StepPlanSource
             contours.Add(StepCorners.Restore(CamJobPart.Polygon(loop)));
             depths[contours.Count - 1] = Math.Round(thickness, 3);
             windows.Add(contours.Count - 1);
+            regionOf[contours.Count - 1] = number;
         }
 
         if (lost > 0)
@@ -307,7 +341,7 @@ public static class StepPlanSource
         }
 
         notes.Add($"Lido do STEP: peça {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(thickness)} mm, topo em Z0. Profundidades das faces do modelo.");
-        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, Recesses = recesses, Steps = partSteps, Windows = windows, Mesh = features.Mesh, OutlineProblem = outlineProblem };
+        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, Recesses = recesses, Steps = partSteps, Windows = windows, Regions = regions, RegionOf = regionOf, Mesh = features.Mesh, OutlineProblem = outlineProblem };
     }
 
     /// <summary>
