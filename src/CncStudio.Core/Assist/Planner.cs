@@ -28,6 +28,9 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     /// </summary>
     public IReadOnlyDictionary<int, GeoSource>? Pockets { get; init; }
 
+    /// <summary>PECA-EXATA-01B: rebaixos redondos com furo no fundo (<see cref="StepPlanDrawing.Recesses"/>): a fresa abre com o fundo plano.</summary>
+    public IReadOnlySet<int>? Recesses { get; init; }
+
     /// <summary>PECA-EXATA-01B: por que o contorno da peça fica fora do plano (<see cref="StepPlanDrawing.OutlineProblem"/>); null = pode entrar.</summary>
     public string? OutlineProblem { get; init; }
 
@@ -230,7 +233,9 @@ public static class AssistPlanner
         }
 
         List<Contour> top = inside.Where(c => !nested.Contains(c)).ToList();
-        var holes = top.Where(c => IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter + (input.Pockets is null ? 0 : 0.05) && IslandsOf(c).Count == 0).ToList();
+        // PECA-EXATA-01B: o rebaixo de um furo tem fundo plano; a broca deixaria um cone
+        bool IsRecess(Contour c) => input.Recesses?.Contains(all.IndexOf(c)) == true;
+        var holes = top.Where(c => !IsRecess(c) && IsCircle(c) && c.Segments[0].Radius * 2 <= input.MaxHoleDrillDiameter + (input.Pockets is null ? 0 : 0.05) && IslandsOf(c).Count == 0).ToList();
         // ASSIST-STEP-01: furo que o modelo mostra dentro de um bolsão entra depois dele
         List<Contour> holesInPockets = input.Pockets is null ? [] : holes.Where(h => top.Any(p => !holes.Contains(p) && HoleInPocket(h, p, IslandsOf(p)))).ToList();
         var pockets = top.Except(holes).OrderBy(c => Math.Abs(c.SignedArea)).ToList();
@@ -762,7 +767,9 @@ public static class AssistPlanner
         var adaptiveHoles = new Dictionary<(double Size, double Depth), IReadOnlyList<PocketStep>>(); // furos iguais: a conta é a mesma
         foreach (Contour c in pockets)
         {
-            pocketNo++;
+            bool recess = IsRecess(c);
+            pocketNo += recess ? 0 : 1;
+            string name = recess ? $"Rebaixo Ø{N(HoleSize(c))}" : $"Bolsão {pocketNo}";
             double depthPocket = DepthOf(c, Math.Round(input.Thickness / 2, 2));
             IReadOnlyList<Contour> islands = IslandsOf(c);
             GeoSource? source = input.Pockets?.GetValueOrDefault(all.IndexOf(c));
@@ -771,7 +778,7 @@ public static class AssistPlanner
             var chosen = new List<CamOperationSpec>();
             var baseSpec = new CamOperationSpec(JobOpKind.Pocket, new CamTool(0, 1, 1, 1, 1), new CamLevels(50, 2, 0, -depthPocket, depthPocket))
             {
-                ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = $"Bolsão {pocketNo}",
+                ContourIndex = all.IndexOf(c), Islands = islands.Count > 0, Geometry = source, Label = name,
             };
             string? failure = null;
             List<BankTool> reachingAll = mills.Where(t => Reaches(t, depthPocket)).ToList();
@@ -800,18 +807,18 @@ public static class AssistPlanner
                 if (mill is { } m)
                 {
                     chosen.Add(baseSpec with { Tool = Use(m.Tool, () => m.Cut, MillNote(m.Tool, limit)), Levels = m.Levels, PocketParams = m.Params });
-                    NoteLead(IsCircle(c) ? $"Furo Ø{N(HoleSize(c))}" : $"Bolsão {pocketNo}", m.Cut, m.Params);
+                    NoteLead(IsCircle(c) && !recess ? $"Furo Ø{N(HoleSize(c))}" : name, m.Cut, m.Params);
                 }
             }
 
-            bool isHole = IsCircle(c) && islands.Count == 0;
-            string part = isHole ? $"Furo Ø{N(HoleSize(c))}" : $"Bolsão {pocketNo}";
+            bool isHole = IsCircle(c) && islands.Count == 0 && !recess;
+            string part = isHole ? $"Furo Ø{N(HoleSize(c))}" : name;
             string key = $"bolsao:{all.IndexOf(c)}";
             ServeMills(Fitting(reachingAll, isHole ? Math.Min(HoleSize(c) - 1, PlanPocket.MaxDiameter) : limit), depthPocket, part);
             var rings = RingsMill(reaching);
             var options = new List<PlanOption>();
             IReadOnlyList<PartDone> done = DoneOf(c);
-            string cardTitle = isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}, {N(x1 - x0)} × {N(y1 - y0)}, {N(depthPocket)} mm de fundo";
+            string cardTitle = isHole ? part + (IsThrough(depthPocket, input) ? " passante" : "") : $"{part}{(recess ? "" : $", {N(x1 - x0)} × {N(y1 - y0)}")}, {N(depthPocket)} mm de fundo";
             string? strategy;
             if (isHole)
             {
@@ -878,7 +885,7 @@ public static class AssistPlanner
                 IReadOnlyList<PocketStep> steps = isHole ? adaptiveHoles[(HoleSize(c), depthPocket)] : PlanPocket.Choose(input, baseSpec, islands, reaching, MillTool, LevelsFor);
                 foreach (PocketStep s in steps)
                 {
-                    CamTool tool = Use(s.Tool, () => MillTool(s.Tool), $"Fresa {NameOf(s.Tool)} Ø{N(s.Tool.Diameter!.Value)}: escolhida pelo bolsão {pocketNo}. Critério só de geometria: não avalia material, balanço nem rigidez.");
+                    CamTool tool = Use(s.Tool, () => MillTool(s.Tool), $"Fresa {NameOf(s.Tool)} Ø{N(s.Tool.Diameter!.Value)}: escolhida para {name}. Critério só de geometria: não avalia material, balanço nem rigidez.");
                     chosen.Add(baseSpec with { Tool = tool, Levels = s.Levels, PocketParams = s.Params });
                 }
 
@@ -895,7 +902,7 @@ public static class AssistPlanner
                 if (steps.Count > 0)
                 {
                     strategy = isHole ? strategy : PlanOptionIds.Adaptive;
-                    notes.Add($"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)}): desbaste adaptativo, "
+                    notes.Add($"{name} ({N(x1 - x0)} × {N(y1 - y0)}): desbaste adaptativo, "
                         + string.Join("; depois ", steps.Select(s => $"F{s.Tool.Number} {(s.Params.Rest ? "limpa só o resto" : "desbasta")} com largura de corte {N(s.Params.OptimalLoad)} mm"))
                         + $". Largura sugerida: {N(PlanPocket.LoadFactor * 100)}% do Ø, entrada em hélice. Confira no Trabalho e simule."
                         + (steps.Any(s => s.Params.Rest) ? " O resto precisa do bruto definido no Trabalho." : ""));
@@ -914,7 +921,7 @@ public static class AssistPlanner
 
             if (chosen.Count == 0)
             {
-                string size = $"Bolsão {pocketNo} ({N(x1 - x0)} × {N(y1 - y0)})";
+                string size = $"{name} ({N(x1 - x0)} × {N(y1 - y0)})";
                 failure = failure?.TrimEnd('.');
                 if (failure is not null && PlanPocket.CornerRadius(c, islands) is { } r && reaching.All(t => t.Diameter / 2 > r + PlanPocket.CornerSlack))
                 {

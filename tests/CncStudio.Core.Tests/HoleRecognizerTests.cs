@@ -96,15 +96,16 @@ public class HoleRecognizerTests
     }
 
     [Fact]
-    public void Furo_com_degrau_fica_de_fora_com_a_razao()
+    public void Furo_com_rebaixo_fura_a_partir_do_fundo_do_rebaixo()
     {
         List<(Point3, Point3, Point3)> t = Plate();
+        t.RemoveRange(2, 2); // o plano de cima desta placa não tem a boca do furo: tamparia o de baixo
         Wall(t, 0, 0, 22, 10, 20); // rebaixo Ø44 em cima
         Wall(t, 0, 0, 12, 0, 10);  // furo Ø24 embaixo, na mesma linha
         HoleReport r = Run(t);
-        Assert.Empty(r.Groups);
-        Assert.Equal(2, r.Rejected.Count);
-        Assert.All(r.Rejected, x => Assert.Contains("degrau", x.Reason));
+        HoleGroup g = Assert.Single(r.Groups);
+        Assert.Equal((24, 10, 0, true), (Math.Round(g.Diameter), Math.Round(g.TopZ), Math.Round(g.BottomZ), g.Through));
+        Assert.StartsWith("Rebaixo Ø44 × 10 sobre furo Ø24: é da fresa", Assert.Single(r.Rejected).Reason);
     }
 
     [Fact]

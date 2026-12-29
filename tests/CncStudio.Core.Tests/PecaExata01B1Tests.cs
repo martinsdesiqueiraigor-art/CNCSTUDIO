@@ -89,4 +89,174 @@ public class PecaExata01B1Tests
             Assert.Null(StepPlanSource.FromMesh(f, f.Mesh.Bounds).OutlineProblem);
         }
     }
+
+    // ---- fatia 2
+
+    private static Point3 P(double x, double y, double z) => new(x, y, z);
+
+    private static void Quad(List<(Point3, Point3, Point3)> t, Point3 a, Point3 b, Point3 c, Point3 d)
+    {
+        t.Add((a, b, c));
+        t.Add((a, c, d));
+    }
+
+    private const int Sides = 64;
+
+    /// <summary>Seção horizontal, na altura z, de um furo de raio r que passa pelo centro em Z 0, inclinado para X+.</summary>
+    private static Point3[] Ring(double r, double z, double degrees = 0) => [.. Enumerable.Range(0, Sides).Select(i =>
+    {
+        double a = 2 * Math.PI * i / Sides, k = degrees * Math.PI / 180;
+        return P((r * Math.Cos(a) / Math.Cos(k)) + (z * Math.Tan(k)), r * Math.Sin(a), z);
+    })];
+
+    /// <summary>Face plana entre o quadrado da placa (meio lado 30) e o anel.</summary>
+    private static void Cap(List<(Point3, Point3, Point3)> t, Point3[] ring, double z, bool up)
+    {
+        Point3 Corner(int i)
+        {
+            double a = 2 * Math.PI * i / Sides, c = Math.Cos(a), s = Math.Sin(a), k = 30 / Math.Max(Math.Abs(c), Math.Abs(s));
+            return P(k * c, k * s, z);
+        }
+
+        Between(t, [.. Enumerable.Range(0, Sides).Select(Corner)], ring, up);
+    }
+
+    private static void Between(List<(Point3, Point3, Point3)> t, Point3[] outer, Point3[] inner, bool up)
+    {
+        for (int i = 0; i < Sides; i++)
+        {
+            int j = (i + 1) % Sides;
+            if (up)
+            {
+                Quad(t, outer[i], outer[j], inner[j], inner[i]);
+            }
+            else
+            {
+                Quad(t, outer[j], outer[i], inner[i], inner[j]);
+            }
+        }
+    }
+
+    private static void Wall(List<(Point3, Point3, Point3)> t, Point3[] low, Point3[] high)
+    {
+        for (int i = 0; i < Sides; i++)
+        {
+            Quad(t, low[(i + 1) % Sides], low[i], high[i], high[(i + 1) % Sides]);
+        }
+    }
+
+    private static void Box(List<(Point3, Point3, Point3)> t)
+    {
+        Point3[] c = [P(-30, -30, 0), P(30, -30, 0), P(30, 30, 0), P(-30, 30, 0)];
+        for (int k = 0; k < 4; k++)
+        {
+            Point3 a = c[k], b = c[(k + 1) % 4];
+            Quad(t, a, b, P(b.X, b.Y, 20), P(a.X, a.Y, 20));
+        }
+    }
+
+    /// <summary>Placa 60 × 60 × 20 com um furo Ø10 passante no ângulo dado.</summary>
+    private static MeshFeatures Tilted(double degrees)
+    {
+        var t = new List<(Point3, Point3, Point3)>();
+        Box(t);
+        Point3[] low = Ring(5, 0, degrees), high = Ring(5, 20, degrees);
+        Cap(t, high, 20, true);
+        Cap(t, low, 0, false);
+        Wall(t, low, high);
+        return Placed(new TriangleMesh(t));
+    }
+
+    /// <summary>Placa 60 × 60 × 20 com furo Ø8 passante e rebaixo Ø16 × 5 por cima.</summary>
+    private static TriangleMesh Counterbore()
+    {
+        var t = new List<(Point3, Point3, Point3)>();
+        Box(t);
+        Cap(t, Ring(8, 20), 20, true);
+        Cap(t, Ring(4, 0), 0, false);
+        Wall(t, Ring(8, 15), Ring(8, 20));
+        Between(t, Ring(8, 15), Ring(4, 15), true);
+        Wall(t, Ring(4, 0), Ring(4, 15));
+        return new TriangleMesh(t);
+    }
+
+    private static StepPlanDrawing Read(MeshFeatures f) => StepPlanSource.FromMesh(f, f.Mesh.Bounds);
+
+    private static PlanInput Input(StepPlanDrawing d, params BankTool[] tools) => new(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], tools)
+    {
+        Depths = d.Depths, PartThickness = d.Thickness, Pockets = d.Pockets, Recesses = d.Recesses, OutlineProblem = d.OutlineProblem,
+    };
+
+    private static BankTool Mill(int f, double d, double cut) => new(f) { Name = $"Fresa Ø{d}", Type = BankToolType.EndMill, Diameter = d, Flutes = 4, CuttingLength = cut, StickOut = cut + 5 };
+
+    private static BankTool Drill(int f, double d) => new(f) { Name = $"Broca Ø{d}", Type = BankToolType.Drill, Diameter = d, TipAngle = 118, CuttingLength = 60, Rpm = 2000, FeedXY = 200, FeedZ = 200 };
+
+    [Fact]
+    public void Rebaixo_sobre_furo_e_lido_igual_pelo_CAM_e_pelo_Assist()
+    {
+        MeshFeatures f = Placed(Counterbore());
+        HoleReport cam = HoleRecognizer.Recognize(f, f.Mesh);
+        HoleGroup hole = Assert.Single(cam.Groups);
+        Assert.Equal((8.0, -5.0, -20.0, true), (Math.Round(hole.Diameter, 2), Math.Round(hole.TopZ, 2), Math.Round(hole.BottomZ, 2), hole.Through));
+        Assert.StartsWith("Rebaixo Ø16 × 5 sobre furo Ø8: é da fresa", Assert.Single(cam.Rejected).Reason);
+
+        StepPlanDrawing d = Read(f);
+        int recess = Assert.Single(d.Recesses);
+        Assert.Equal(5, d.Depths[recess], 2);
+
+        // há broca Ø16 no armário, e mesmo assim o rebaixo é da fresa; a broca Ø8 vem depois, a partir do fundo dele
+        PlanResult plan = AssistPlanner.Plan(Input(d, Mill(1, 6, 25), Drill(2, 8), Drill(3, 16)));
+        CamOperationSpec[] ops = [.. plan.Operations.Where(o => o.ContourIndex != 0)];
+        Assert.Equal([(JobOpKind.Pocket, "Rebaixo Ø16", -5.0), (JobOpKind.Drilling, "Furo Ø8", -20.0)], ops.Select(o => (o.Kind, o.Label, Math.Round(o.Levels.BottomZ, 2))));
+        Assert.DoesNotContain(plan.Operations, o => o.Tool.F == 3);
+    }
+
+    [Fact]
+    public void Furo_que_termina_no_rebaixo_do_outro_lado_vai_ate_o_fundo_da_peca()
+    {
+        MeshFeatures f = Placed(Counterbore(), ModelTurn.Flip);
+        HoleReport cam = HoleRecognizer.Recognize(f, f.Mesh);
+        Assert.Equal((-20.0, true), (Math.Round(cam.Groups.Single().BottomZ, 2), cam.Groups.Single().Through));
+        StepPlanDrawing d = Read(f);
+        Assert.Equal(20, d.Depths.Single().Value, 2);
+        Assert.Contains(d.Notes, n => n.Contains("fechado(s) por cima (Ø16)"));
+
+        var job = new CamJob();
+        Assert.Null(CamJobFromGeometry.Add(job, JobOpKind.Drilling, f, cam.Groups.Single().Faces, [], 0).Error);
+        Assert.Equal(-20, job.Operations.Single().Levels.BottomZ, 2);
+        Assert.True(job.Operations.Single().Drill!.TipThrough);
+    }
+
+    [Theory]
+    [InlineData(0.3, true)]
+    [InlineData(1, false)]
+    [InlineData(5, false)]
+    [InlineData(9, false)]
+    public void Furo_a_mais_de_meio_grau_e_inclinado_para_o_CAM_e_para_o_Assist(double degrees, bool vertical)
+    {
+        MeshFeatures f = Tilted(degrees);
+        MeshFace hole = f.Faces.Single(x => x.Kind == FaceKind.Hole);
+        HoleReport cam = HoleRecognizer.Recognize(f, f.Mesh);
+        StepPlanDrawing d = Read(f);
+        Assert.Equal(vertical ? 1 : 0, cam.Groups.Count);
+        Assert.Equal(vertical ? 1 : 0, d.Depths.Count);
+        string? button = CamJobFromGeometry.Unavailable(JobOpKind.Drilling, f, [hole], [], 0);
+        if (vertical)
+        {
+            Assert.Null(button);
+            return;
+        }
+
+        Assert.StartsWith($"Furo inclinado: Ø10 a {degrees}° da vertical", Assert.Single(cam.Rejected).Reason);
+        Assert.Contains($"Ø10 a {degrees}°", button);
+        Assert.Contains(d.Notes, n => n.StartsWith($"1 furo(s) inclinado(s) (Ø10 a {degrees}°) ficaram de fora", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Furo_de_lado_diz_o_lado()
+    {
+        MeshFeatures f = Placed(F1Part.Mesh);
+        Assert.Contains(Read(f).Notes, n => n.StartsWith("2 furo(s) de lado (Ø6 em X+) ficaram de fora", StringComparison.Ordinal));
+        Assert.Equal(2, HoleRecognizer.Recognize(f, f.Mesh).Rejected.Count(x => x.Reason.StartsWith("Furo de lado: Ø6, abre em X+", StringComparison.Ordinal)));
+    }
 }

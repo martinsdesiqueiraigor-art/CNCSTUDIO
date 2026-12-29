@@ -21,8 +21,9 @@ public sealed record HoleReport(IReadOnlyList<HoleGroup> Groups, IReadOnlyList<H
 
 /// <summary>
 /// CAM-FURO-01. Acha os furos verticais da malha da peça (faces <see cref="FaceKind.Hole"/>) e os agrupa. Só informa: nada é
-/// suposto (profundidade vem do furo, ferramenta e ciclo ficam vazios) e nada vai para o arquivo. Furo com degrau, inclinado,
+/// suposto (profundidade vem do furo, ferramenta e ciclo ficam vazios) e nada vai para o arquivo. Furo inclinado, de lado,
 /// fechado por cima ou de fundo cônico fica de fora com a razão; rebaixo com forma dentro também (CAM-ACHADOS-02).
+/// PECA-EXATA-01B: a mesma regra serve ao Assist. O rebaixo em cima de um furo é da fresa (fundo plano); o furo embaixo dele é da broca.
 /// </summary>
 public static class HoleRecognizer
 {
@@ -39,18 +40,9 @@ public static class HoleRecognizer
         var ready = new List<MeshFace>();
         foreach (MeshFace h in holes)
         {
-            if (h.Axis is not { } a || Math.Abs(a.Z) < 0.99)
+            if (NotVertical(part, h) is { } slanted)
             {
-                rejected.Add(new HoleRejected(h, "Furo inclinado: só furos verticais viram furação."));
-                continue;
-            }
-
-            MeshFace? other = holes.FirstOrDefault(o => o.Id != h.Id && o.Axis is { } oa && Math.Abs(oa.Z) >= 0.99
-                && Math.Abs(o.Center.X - h.Center.X) < AxisTolerance && Math.Abs(o.Center.Y - h.Center.Y) < AxisTolerance
-                && Math.Abs(o.Diameter - h.Diameter) > Tolerance);
-            if (other is not null)
-            {
-                rejected.Add(new HoleRejected(h, $"Furo com degrau (Ø{h.Diameter:0.##} e Ø{other.Diameter:0.##}): fica para bolsão ou contorno."));
+                rejected.Add(new HoleRejected(h, slanted));
                 continue;
             }
 
@@ -60,13 +52,19 @@ public static class HoleRecognizer
                 continue;
             }
 
+            if (HoleUnder(features, h) is { } under)
+            {
+                rejected.Add(new HoleRejected(h, $"Rebaixo Ø{N(h.Diameter)} × {N(h.Box.Max.Z - h.Box.Min.Z)} sobre furo Ø{N(under.Diameter)}: é da fresa, para o fundo sair plano. Faça antes com Bolsão, escolhendo o fundo do rebaixo."));
+                continue;
+            }
+
             if (ShapeInside(features, h))
             {
                 rejected.Add(new HoleRejected(h, "Rebaixo com forma dentro: fica para bolsão ou 3D."));
                 continue;
             }
 
-            bool through = h.Box.Min.Z <= partBottom + Tolerance;
+            bool through = Bottom(part, h) <= partBottom + Tolerance;
             if (!through && ConeBelow(features, h))
             {
                 rejected.Add(new HoleRejected(h, "Furo com fundo cônico: não vira furação nesta versão."));
@@ -91,9 +89,42 @@ public static class HoleRecognizer
         }
 
         return new HoleReport(
-            [.. groups.Select(g => new HoleGroup(g.First.Diameter, g.First.Box.Max.Z, g.First.Box.Min.Z, g.First.Box.Min.Z <= partBottom + Tolerance, g.Faces))],
+            [.. groups.Select(g => new HoleGroup(g.First.Diameter, g.First.Box.Max.Z, Bottom(part, g.First), Bottom(part, g.First) <= partBottom + Tolerance, g.Faces))],
             rejected);
     }
+
+    /// <summary>O eixo está em pé, até 0,5° de erro. Mais que isso é furo inclinado, para o CAM e para o Assist.</summary>
+    public static bool IsVertical(MeshFace hole) => hole.Kind == FaceKind.Hole && hole.Axis is { } a && Math.Abs(a.Z) >= PartRegions.CosFacing;
+
+    /// <summary>Ângulo (graus) entre o eixo do furo e a vertical.</summary>
+    public static double Tilt(MeshFace hole) => hole.Axis is { } a ? Math.Acos(Math.Min(1, Math.Abs(a.Z))) * 180 / Math.PI : 0;
+
+    /// <summary>O furo está deitado: abre para um lado da peça.</summary>
+    public static bool IsSide(MeshFace hole) => hole.Kind == FaceKind.Hole && hole.Axis is { } a && Math.Max(Math.Abs(a.X), Math.Abs(a.Y)) >= PartRegions.CosFacing;
+
+    /// <summary>Por que o eixo do furo não serve à furação por cima, com o Ø e o ângulo ou o lado; null = está em pé.</summary>
+    public static string? NotVertical(TriangleMesh part, MeshFace hole) => IsVertical(hole) ? null
+        : IsSide(hole) ? $"Furo de lado: Ø{N(hole.Diameter)}, abre em {SideText(part, hole)}. A broca só chega por esse lado: vire a peça e fure noutra fixação."
+        : $"Furo inclinado: Ø{N(hole.Diameter)} a {Tilt(hole).ToString("0.#", Br)}° da vertical. Só furos verticais viram furação.";
+
+    /// <summary>"X+", "Y−" ou "X+, X−" no furo de lado.</summary>
+    public static string SideText(TriangleMesh part, MeshFace hole) => PartRegions.OpensTo(part, hole) is var s && s != PartSides.None ? PartRegions.Text(s) : "nenhum lado livre";
+
+    /// <summary>
+    /// Até onde a broca desce: o fundo do furo ou, se dali para baixo não há mais peça no caminho (rebaixo ou chanfro do outro lado), o fundo
+    /// da peça. Parar no fim da parede deixaria o cone da ponta no furo passante.
+    /// </summary>
+    public static double Bottom(TriangleMesh part, MeshFace hole) =>
+        hole.Box.Min.Z > part.Bounds.Min.Z + Tolerance && PartRegions.OpensTo(part, hole).HasFlag(PartSides.ZMinus) ? part.Bounds.Min.Z : hole.Box.Min.Z;
+
+    /// <summary>Furo mais fino que continua embaixo deste, na mesma linha: este é o rebaixo dele. Null = não há.</summary>
+    public static MeshFace? HoleUnder(MeshFeatures features, MeshFace hole) => features.Faces.FirstOrDefault(o => o.Id != hole.Id && IsVertical(o)
+        && Math.Abs(o.Center.X - hole.Center.X) < AxisTolerance && Math.Abs(o.Center.Y - hole.Center.Y) < AxisTolerance
+        && o.Diameter < hole.Diameter - Tolerance && Math.Abs(o.Box.Max.Z - hole.Box.Min.Z) <= AxisTolerance);
+
+    private static readonly System.Globalization.CultureInfo Br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+
+    private static string N(double v) => v.ToString("0.##", Br);
 
     /// <summary>Razão do furo que não abre por cima, no painel dos furos e na furação pelo 3D.</summary>
     public const string ClosedAbove = "Furo fechado por cima: há material da peça acima dele e a broca só chega pelo outro lado. Vire a peça e fure noutra fixação.";

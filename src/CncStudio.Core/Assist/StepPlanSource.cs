@@ -16,6 +16,9 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
     /// </summary>
     public IReadOnlyDictionary<int, GeoSource> Pockets { get; init; } = new Dictionary<int, GeoSource>();
 
+    /// <summary>PECA-EXATA-01B: rebaixos redondos com furo no fundo (índice do contorno). O fundo é plano: são da fresa, não da broca.</summary>
+    public IReadOnlySet<int> Recesses { get; init; } = new HashSet<int>();
+
     /// <summary>
     /// PECA-EXATA-01B: por que o contorno da peça não vai para o plano (a borda lida é menor que a peça vista de cima). Com isto, o contorno
     /// 0 é só a caixa da peça, para saber o que está dentro. Null = o contorno 0 é a borda da peça.
@@ -26,7 +29,7 @@ public sealed record StepPlanDrawing(IReadOnlyList<Contour> Contours, double Thi
 /// <summary>
 /// STEP-OPS S4: o Assist faz com a peça STEP o que faz com o DXF. Lê da malha (<see cref="MeshFeatures"/>) o contorno externo, os furos
 /// verticais e os rebaixos (fundos planos abaixo do topo, com as ilhas deles) e entrega no mesmo formato do desenho, mais a profundidade
-/// real de cada um. Fica de fora, com aviso: furo inclinado, furo fechado por cima (só abre por baixo), superfícies curvas, faces voltadas para baixo, degrau
+/// real de cada um. Fica de fora, com aviso: furo inclinado ou de lado, furo fechado por cima (só abre por baixo), superfícies curvas, faces voltadas para baixo, degrau
 /// com outra parte mais alta em volta e bolsão aberto. O degrau em volta de toda a peça vira bolsão aberto (ASSIST-FRESA-02). O fundo de um furo cego é do furo (não vira outro bolsão) e só laço cuja parede sobe vira ilha, como no CAM (ASSIST-STEP-01).
 /// Só lê o que a malha mostra; não verifica a peça.
 /// </summary>
@@ -105,22 +108,23 @@ public static class StepPlanSource
 
         // furos verticais (Ø e profundidade reais)
         var holes = new List<(MeshFace Face, int Index)>();
-        int inclined = 0, down = 0, curved = 0;
+        int down = 0, curved = 0;
+        List<MeshFace> inclined = [], side = [];
         var closed = new List<MeshFace>(); // CAM-CRITICOS-02 (C3): só abre por baixo; por cima a broca atravessaria o que tem de ficar
         foreach (MeshFace f in features.Faces)
         {
             switch (f.Kind)
             {
-                case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99 && !HoleRecognizer.OpensAbove(features.Mesh, f):
+                case FaceKind.Hole when HoleRecognizer.IsVertical(f) && !HoleRecognizer.OpensAbove(features.Mesh, f):
                     closed.Add(f);
                     break;
-                case FaceKind.Hole when f.Axis is { } a && Math.Abs(a.Z) >= 0.99:
+                case FaceKind.Hole when HoleRecognizer.IsVertical(f):
                     contours.Add(CamJobPart.Circle(new Point2(f.Center.X, f.Center.Y), f.Diameter / 2));
-                    depths[contours.Count - 1] = Math.Round(top - f.Box.Min.Z, 3);
+                    depths[contours.Count - 1] = Math.Round(top - HoleRecognizer.Bottom(features.Mesh, f), 3);
                     holes.Add((f, contours.Count - 1));
                     break;
                 case FaceKind.Hole:
-                    inclined++;
+                    (HoleRecognizer.IsSide(f) ? side : inclined).Add(f);
                     break;
                 case FaceKind.Plane when f.Normal.Z <= -0.99:
                     if (f.Center.Z > partBox.Min.Z + Tolerance)
@@ -138,6 +142,7 @@ public static class StepPlanSource
         // rebaixos: fundos planos para cima abaixo do topo; o laço de fora é o bolsão e os de dentro que sobem viram as ilhas
         int steps = 0, open = 0, lowTops = 0, curvedIslands = 0;
         var pockets = new Dictionary<int, GeoSource>();
+        var recesses = new HashSet<int>();
         foreach (MeshFace f in up.Where(f => f.Center.Z < top - Tolerance).OrderByDescending(f => f.Area))
         {
             IReadOnlyList<SidedLoop> loops = features.ClassifiedLoops(f);
@@ -202,6 +207,10 @@ public static class StepPlanSource
             }
 
             pockets[index] = new GeoSource([JobGeometry.Of(f)], LoopFilter.Auto, owned);
+            if (hole >= 0 && loops.Count > 1)
+            {
+                recesses.Add(index);
+            }
         }
 
         if (closed.Count > 0)
@@ -229,9 +238,16 @@ public static class StepPlanSource
             notes.Add($"{curvedIslands} ilha(s) com superfície curva (calota, cone ou raio): o plano só contorna a base. A superfície pede operação 3D no Trabalho.");
         }
 
-        if (inclined > 0)
+        if (inclined.Count > 0)
         {
-            notes.Add($"{inclined} furo(s) inclinado(s) ficaram de fora: furação em 3 eixos só vertical.");
+            string which = string.Join(", ", inclined.Select(h => $"Ø{N(h.Diameter)} a {HoleRecognizer.Tilt(h).ToString("0.#", Br)}°").Distinct());
+            notes.Add($"{inclined.Count} furo(s) inclinado(s) ({which}) ficaram de fora: furação em 3 eixos só vertical.");
+        }
+
+        if (side.Count > 0)
+        {
+            string which = string.Join(", ", side.Select(h => $"Ø{N(h.Diameter)} em {HoleRecognizer.SideText(features.Mesh, h)}").Distinct());
+            notes.Add($"{side.Count} furo(s) de lado ({which}) ficaram de fora: a broca só chega por esse lado. Vire a peça e fure noutra fixação.");
         }
 
         if (down > 0)
@@ -245,7 +261,7 @@ public static class StepPlanSource
         }
 
         notes.Add($"Lido do STEP: peça {N(ox1 - ox0)} × {N(oy1 - oy0)} mm, espessura {N(thickness)} mm, topo em Z0. Profundidades das faces do modelo.");
-        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, OutlineProblem = outlineProblem };
+        return new StepPlanDrawing(contours, Math.Round(thickness, 3), depths, notes) { Pockets = pockets, Recesses = recesses, OutlineProblem = outlineProblem };
     }
 
     /// <summary>

@@ -175,7 +175,7 @@ public static class CamJobPart
             return (-1, "Escolha furos verticais (Ctrl soma).");
         }
 
-        if (holes.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99))
+        if (!holes.All(HoleRecognizer.IsVertical))
         {
             return (-1, "Só furos verticais saem em furação a partir do 3D.");
         }

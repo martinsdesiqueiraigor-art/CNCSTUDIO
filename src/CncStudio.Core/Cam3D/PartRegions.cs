@@ -162,12 +162,9 @@ public static class PartRegions
         return sides;
     }
 
-    /// <summary>De que lado sai um eixo ou uma normal (até 0,5° de erro); null se fica inclinado.</summary>
-    public static PartSides? SideOf(Point3 direction)
-    {
-        int way = Array.FindIndex(Ways, w => direction.Dot(w.Way) >= CosFacing);
-        return way < 0 ? null : Ways[way].Side;
-    }
+    /// <summary>Os lados por onde uma ferramenta do Ø do furo entra reto nele, sem peça no caminho. Furo inclinado: nenhum.</summary>
+    public static PartSides OpensTo(TriangleMesh mesh, MeshFace hole) => hole.Axis is not { } axis ? PartSides.None
+        : Ways.Where(w => Math.Abs(axis.Dot(w.Way)) >= CosFacing && Share(mesh, Mouth(hole, w.Way), w.Way) >= 1 - 1e-9).Aggregate(PartSides.None, (s, w) => s | w.Side);
 
     /// <summary>"X+", "por cima"…, na ordem fixa dos lados.</summary>
     public static string Text(PartSides sides) => string.Join(", ", Ways.Where(w => sides.HasFlag(w.Side)).Select(w => w.Side switch
@@ -283,11 +280,7 @@ public static class PartRegions
             Point3 axis = hole.Axis!.Value;
             int way = Array.FindIndex(Ways, w => Math.Abs(axis.Dot(w.Way)) >= CosFacing);
             double tilt = way >= 0 ? 0 : Math.Acos(Math.Min(1, Ways.Max(w => axis.Dot(w.Way)))) * 180 / Math.PI;
-            PartSides round = PartSides.None;
-            if (way >= 0)
-            {
-                round = Ways.Where(w => Math.Abs(axis.Dot(w.Way)) >= CosFacing && Share(mesh, Mouth(hole, w.Way), w.Way) >= 1 - 1e-9).Aggregate(PartSides.None, (s, w) => s | w.Side);
-            }
+            PartSides round = OpensTo(mesh, hole);
 
             // só a parede e o fundo de broca (ou plano, sem nada dentro) é furo; com mais alguma coisa é rebaixo
             List<MeshFace> rest = [.. faces.Where(f => f.Id != hole.Id)];
