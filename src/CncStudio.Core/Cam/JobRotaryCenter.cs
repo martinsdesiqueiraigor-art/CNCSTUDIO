@@ -109,7 +109,7 @@ public static class CamRotaryCenter
     public static bool NeedsVersion11(CamJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return job.Zero?.Center is not null || job.Centers.Count > 0 || job.SideZeros || job.Sides.Count > 0 || (job.AsksCenter && AnyTurn(job));
+        return job.Zero?.Center is not null || job.Centers.Count > 0 || (job.AsksCenter && AnyTurn(job));
     }
 
     /// <summary>Bruto redondo com o eixo na direção do giro: a linha de giro é o eixo dele.</summary>

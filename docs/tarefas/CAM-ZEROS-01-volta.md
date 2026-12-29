@@ -10,6 +10,7 @@ Vários zeros no 4º eixo, primeira parte do passo 2 do [plano mestre](https://g
 6. **Travas:** mesmo G5x ou mesmo giro em dois lados, campo vazio, operação com giro sem lado (com "Criar lado"), 3+2. Salvar continua livre. Limite: 6 lados no Fanuc e 4 no Siemens.
 7. **Aviso** quando o zero ou o centro muda: "o G55 passou de Y0 Z15 para Y0,2 Z14,8. Troque na máquina."
 8. **Tela:** lados na árvore, operações com o título do lado, vista pela ponta, face e setas do lado no 3D, rodapé "1 programa, G54 e G55".
+9. **Arquivo do trabalho:** versão 12 quando há lados. O Casillas do lote B2 (11) recusa o arquivo, em vez de abrir sem os lados. Os outros trabalhos saem na mesma versão de antes.
 
 **Diferenças para o desenho aprovado:**
 - Com o centro em Z-25,2 o G55 muda também em Y (0,2). A imagem mostrava só o Z.
@@ -19,9 +20,9 @@ Vários zeros no 4º eixo, primeira parte do passo 2 do [plano mestre](https://g
 
 **Testes:**
 - Novos: `ZerosPorLadoTests` (14 casos no Core) e `ZerosPorLadoViewTests` (2 na janela real do Windows). O corte na máquina e na peça é o mesmo com um zero só e com um G5x por lado, em Fanuc, Siemens e perfil invertido.
-- Suíte do Core inteira: 3.876 aprovados, 0 reprovados, 2 ignorados (já eram). Depois dela só mudou tela. Os 8 G-codes de referência, a F1 e a T1 não mudaram.
+- Suíte do Core inteira: 3.876 aprovados, 0 reprovados, 2 ignorados (já eram). Rodada de novo com a versão 12 do arquivo. Os 8 G-codes de referência, a F1 e a T1 não mudaram.
 - Os 3 testes de tela do lote B2 continuam passando. O resto dos testes de tela não foi rodado aqui.
-- Nenhum teste antigo foi alterado.
+- Testes antigos alterados, com autorização do Igor em 29/12/2026: `CamJobTests`, `CamJobProgramTests`, `CamJobZeroTests` e `CamJobStockShapeTests`. Só o número da versão que o programa ainda não conhece, de 12 para 13.
 
 **Teste no `.exe`, do CAM até o Code (29/12/2026, commit a8cdaa5):**
 - Cubo com G54 e G55: a trava segura sem o lado, o lado nasce vazio, G55 = G54 + X0 Y0 Z15. No Code, 0 erros e só o aviso de sempre do eixo A; bolsão e 2 furos na face certa.
@@ -38,7 +39,6 @@ Vários zeros no 4º eixo, primeira parte do passo 2 do [plano mestre](https://g
 - Face inclinada (45°, por exemplo): o Z0 usa a distância digitada nas operações; distâncias diferentes no mesmo lado travam.
 - O aviso de "passou de… para…" vale enquanto o trabalho está aberto; ao reabrir, a tabela mostra só o valor atual.
 - Quem zerar a face na máquina com valor diferente do calculado: o simulador mostra o calculado.
-- **Decisão pendente:** o arquivo com lados sai na versão 11, a mesma do lote B2. Um Casillas do B2 (só no `dev`, nunca publicado) abriria o arquivo sem os lados e geraria com um zero só. Subir para a 12 exige trocar de novo o número em 4 testes antigos, com autorização do Igor.
 - M00 na morsa e duas morsas são as próximas etapas.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

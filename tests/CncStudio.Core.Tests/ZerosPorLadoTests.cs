@@ -193,6 +193,7 @@ public class ZerosPorLadoTests
         CamJob job = Cube(angles: [-90]);
         job.Sides = [job.Sides[0], new JobSide("A")];
         CamJob back = CamJobJson.FromJson(CamJobJson.ToJson(job)).Job!;
+        Assert.Contains("\"version\": 12", CamJobJson.ToJson(job)); // o app do lote B2 (11) recusa em vez de abrir sem os lados
         Assert.True(back.SideZeros);
         Assert.Equal(job.Sides, back.Sides);
         Assert.Equal(CamJobJson.ToJson(job), CamJobJson.ToJson(back));
@@ -201,6 +202,7 @@ public class ZerosPorLadoTests
         one.SideZeros = false;
         one.Sides = [];
         Assert.DoesNotContain("sides", CamJobJson.ToJson(one));
+        Assert.Contains("\"version\": 11", CamJobJson.ToJson(one)); // sem lados, a versão de antes
     }
 
     [Fact]

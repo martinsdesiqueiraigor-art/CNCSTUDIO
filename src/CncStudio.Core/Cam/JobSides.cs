@@ -307,6 +307,13 @@ public static class CamJobSides
     public static string? ValueText(CamJob job, int side) =>
         Shift(job, side) is { } d ? $"{CamJobInfo.WorkOffsetName(job)} + X{N(d.X)} Y{N(d.Y)} Z{N(d.Z)}" : null;
 
+    /// <summary>Precisa da versão 12 do arquivo: o app do lote B2 ignoraria os lados e geraria com um zero só.</summary>
+    public static bool NeedsVersion12(CamJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.SideZeros || job.Sides.Count > 0;
+    }
+
     /// <summary>Aviso de conferência: os zeros que o operador precisa ter na máquina. Null = um zero só, ou nada usado.</summary>
     public static string? Reminder(CamJob job)
     {

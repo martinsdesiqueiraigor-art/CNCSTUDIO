@@ -91,7 +91,8 @@ public static class CamJobJson
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = CamRotaryCenter.NeedsVersion11(job) ? 11
+        int version = CamJobSides.NeedsVersion12(job) ? 12
+            : CamRotaryCenter.NeedsVersion11(job) ? 11
             : JobGeometry.NeedsVersion10(job) ? 10
             : JobGeometry.NeedsVersion9(job) ? 9
             : JobGeometry.NeedsVersion8(job) ? 8
@@ -162,8 +163,8 @@ public static class CamJobJson
             }
 
             root["rotaryCenter"] = new JsonObject { ["asks"] = job.AsksCenter, ["axes"] = axes };
-            // CAM-ZEROS-01: um G5x por lado; campo vazio não vai para o arquivo
-            if (job.SideZeros || job.Sides.Count > 0)
+            // CAM-ZEROS-01 (versão 12): um G5x por lado; campo vazio não vai para o arquivo
+            if (version >= 12)
             {
                 var list = new JsonArray();
                 foreach (JobSide s in job.Sides)
