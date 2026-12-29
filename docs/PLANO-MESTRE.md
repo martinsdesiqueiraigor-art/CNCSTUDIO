@@ -11,7 +11,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
 | **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Na fresa, aviso grave trava o Gerar | Virar a peça na morsa com M00 e duas morsas. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas. Na fresa, aviso grave trava o Gerar | Sobra com a forma real entre as fixações e duas morsas. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
 | **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
 - **Defeitos da auditoria (27/12):** 73 achados, 26 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 10 (N1 a N10); os 2 altos, o N9 e o N10 estão corrigidos.
@@ -28,7 +28,8 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). Imagem aprovada em 29/12 (`docs/mockups/B2.png` e `B2b.png`). **Pronto no PR 401, testado na tela e no `dev`.** O teste achou mais dois defeitos (N9 e N10), corrigidos no PR 402.
 2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
    - 4º eixo: um zero só com o giro calculado, ou um G5x por lado. Imagem aprovada em 29/12 (`docs/mockups/ZEROS.png` e `ZEROSb.png`). **Feito (CAM-ZEROS-01, PR 403), com teste no `.exe` em 29/12.**
-   - Virar a peça na morsa com M00: Z no limite, mesa na posição de parada cadastrada no perfil (`G0 G53 Y0`), e o lado 2 começa com o material que sobrou do lado 1.
+   - Uma morsa, várias fixações com M00: Z no limite, mesa na posição de parada do perfil (`G0 G53 Y0`), e cada fixação começa com o que sobrou da anterior. Imagem aprovada em 29/12 (`docs/mockups/FIXACOES.png` e `FIXACOESb.png`). **Feito (CAM-FIXACOES-01), em PR de rascunho, sem teste no `.exe`.** A sobra entra como bloco, só pelas medidas.
+   - Sobra com a forma real (bolsões e furos), no CAM e na simulação do Code, que ainda não gira a peça no M00.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
 4. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.
