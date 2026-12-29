@@ -170,7 +170,7 @@ public static partial class CamWarnings
 
     /// <summary>CAM-FIXACOES-01: o que conferir na fixação aberta por causa das outras.</summary>
     public static IEnumerable<CamWarning> OfFixture(CamJob job, MachineProfile? machine) =>
-        CamFixtures.Warnings(job, machine).Select(f => f.Operation is { } at ? Op(CamWarningLevel.Check, at, f.Text) : new CamWarning(CamWarningLevel.Check, f.Text, "fixation"));
+        CamFixtures.Warnings(job, machine).Select(f => f.Operation is { } at ? Op(CamWarningLevel.Check, at, f.Text) : new CamWarning(CamWarningLevel.Check, f.Text, "place"));
 
     /// <summary>Lembrete igual em várias operações vira uma linha; depois ordena por classe e operação (o resto fica na ordem em que entrou).</summary>
     private static List<CamWarning> Sort(List<CamWarning> list) =>
@@ -227,7 +227,7 @@ public static partial class CamWarnings
 
         foreach (string f in CamFixtures.OwnProblems(job))
         {
-            yield return new CamWarning(CamWarningLevel.Missing, f, "fixation");
+            yield return new CamWarning(CamWarningLevel.Missing, f, "place");
         }
 
         IReadOnlyList<string> zero = CamJobZero.Problems(job);

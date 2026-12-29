@@ -38,6 +38,9 @@ public sealed class JobBar : Border
     public Button GenerateButton { get; } = new() { Content = "Gerar G-code", Padding = new Thickness(14, 7), FontWeight = FontWeight.SemiBold };
 
     /// <summary>Texto do botão Gerar; com aviso grave sem liberar ele vira "Liberar e gerar…" (CONFERIDOR-01).</summary>
+    /// <summary>CAM-FIXACOES-01: o Enviar vale mesmo sem o programa inteiro (manda só a fixação aberta).</summary>
+    public bool SendAlone { get; set; }
+
     public string GenerateText { get; set; } = "Gerar G-code";
 
     private bool _compact;
@@ -181,7 +184,8 @@ public sealed class JobBar : Border
 
         // só o que trava desliga os botões; aviso (Blocking falso) deixa gerar e enviar
         bool can = blocking == 0 && _state.GCode;
-        SendButton.IsEnabled = GenerateButton.IsEnabled = can;
+        GenerateButton.IsEnabled = can;
+        SendButton.IsEnabled = can || SendAlone;
         _reason.Text = can
             ? "Simule no Code antes de rodar na máquina."
             : blocking == 0 ? "Sem G-code para enviar: gere o programa primeiro." : "Botões desligados: resolva os itens à esquerda.";
@@ -212,7 +216,8 @@ public sealed class JobBar : Border
         }
 
         bool can = blocking == 0 && _state.GCode;
-        SendButton.IsEnabled = GenerateButton.IsEnabled = can;
+        GenerateButton.IsEnabled = can;
+        SendButton.IsEnabled = can || SendAlone;
         string reason = can
             ? "Simule no Code antes de rodar na máquina."
             : wait ? "O programa sai quando o cálculo do material terminar."

@@ -490,6 +490,14 @@ public partial class JobView
         TextBlock title = CardTitle("Bruto");
         ToolTip.SetTip(title, "Você escolhe o formato do bruto, que pode ser diferente da peça. O bruto não entra no G-code: serve ao 3D e à conferência.");
         card.Children.Add(title);
+        if (CamFixtures.Index(_job) is > 0 and var previous)
+        {
+            card.Children.Add(Boxed(_chainPending ? $"Calculando o que sobrou da fixação {previous}…"
+                : CamFixtures.SizeText(_job) is { } left ? $"O que sobrou da fixação {previous}: {left}" : $"A sobra da fixação {previous} não foi calculada: veja o que falta nela."));
+            card.Children.Add(Note(CamFixtures.ShapeNote));
+            return;
+        }
+
         JobStockShape? shape = _job.StockShape;
         bool block = shape is null or { Kind: StockShapeKind.Margins };
         bool defined = shape is not null || _job.Stock is not null || _absoluteMode;

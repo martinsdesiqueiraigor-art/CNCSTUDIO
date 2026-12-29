@@ -306,7 +306,7 @@ public static class CamFixtures
     /// <summary>"Face 1 no mordente fixo, face 2 para cima, face 4 no apoio".</summary>
     public static string PlaceText(CamJob job, int index)
     {
-        string Name(Point3 d) => FaceAt(job, index, d) is { } f ? $"face {f + 1}" : "lado sem fixação";
+        string Name(Point3 d) => FaceAt(job, index, d) is { } f ? $"face {f + 1}" : "lado ainda sem usinar";
         string text = $"{Name(Jaw)} no mordente fixo, {Name(Up)} para cima, {Name(Down)} no apoio";
         return char.ToUpper(text[0], Br) + text[1..];
     }

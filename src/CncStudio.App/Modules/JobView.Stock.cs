@@ -80,7 +80,7 @@ public partial class JobView
     /// <summary>Cópia do trabalho para calcular fora da tela.</summary>
     private CamJob CopyJob()
     {
-        JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(_job));
+        JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(CamFixtures.Alone(_job)));
         if (!again.Ok)
         {
             throw new InvalidOperationException(again.Error);

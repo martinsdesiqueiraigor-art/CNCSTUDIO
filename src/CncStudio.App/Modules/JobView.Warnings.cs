@@ -31,6 +31,11 @@ public partial class JobView
     {
         StartChecks();
         _warnings = ListWarnings();
+        if (ManyFixtures)
+        {
+            _warnings = [.. _warnings.Concat(OtherWarnings(_warnings)).OrderBy(w => w.Level)];
+        }
+
         AvisosBox.Select(SelectedOp());
         AvisosBox.ShowList(_warnings, w => LeftoverOf(w) is { } region ? () => ShowLeftover(region, end: true) : null, Calculating);
         ShowOpNotes();
@@ -145,7 +150,7 @@ public partial class JobView
     // ---------------------------------------------------------------- barra de baixo (CONFERIDOR-01)
 
     /// <summary>O programa está pronto, mas o percurso dele ainda não foi conferido.</summary>
-    private bool Checking => _build.Ok && _build.Program.Length > 0 && Calculating;
+    private bool Checking => Out.Ok && Out.Program.Length > 0 && Calculating;
 
     /// <summary>A barra acompanha a lista. Com mudança à espera do OK ou programa desatualizado, quem manda nela é outro aviso.</summary>
     private void ShowBar()
@@ -155,8 +160,10 @@ public partial class JobView
             return;
         }
 
-        bool gcode = !ProgramPending && !DepthBlocked && CabinetErrors().Count == 0 && _build.Ok && _build.Program.Length > 0;
-        int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
+        bool gcode = !ProgramPending && !DepthBlocked && CabinetErrors().Count == 0 && Out.Ok && Out.Program.Length > 0;
+        int ready = ReadyCount;
+        Bar.GenerateText = GenerateLabel;
+        Bar.SendAlone = CanSendAlone;
         CamGate? gate = gcode ? CamGate.Of(_warnings, Checking, Released(), ready) : null;
         if (gate is { CanGenerate: true, NeedsRelease: false } && CamJobSides.ProgramText(_job) is { } zeros)
         {

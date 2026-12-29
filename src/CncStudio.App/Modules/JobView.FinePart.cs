@@ -21,9 +21,9 @@ public partial class JobView
     private bool FinePending => _build.Items.Any(CamJobBuilder.WaitsFine);
 
     /// <summary>O programa ainda depende de um cálculo fora da tela: Gerar, Enviar e Copiar esperam.</summary>
-    private bool ProgramPending => _startPending || FinePending;
+    private bool ProgramPending => _startPending || FinePending || _chainPending;
 
-    private string PendingTitle => FinePending ? FinePendingTitle : StartPendingTitle;
+    private string PendingTitle => FinePending ? FinePendingTitle : _startPending ? StartPendingTitle : ChainPendingTitle;
 
     private void ForgetFinePart()
     {

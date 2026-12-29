@@ -21,7 +21,7 @@ public partial class JobView
         var g5x = new TextBlock { Text = "G5x da fixação: " + CamJobInfo.WorkOffsetName(_job), FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(g5x, Dock.Right);
         head.Children.Add(g5x);
-        head.Children.Add(new TextBlock { Text = TurnsPart ? "Lado 1" : "Zero da fixação 1", FontSize = 18, FontWeight = FontWeight.Bold });
+        head.Children.Add(new TextBlock { Text = TurnsPart ? "Lado 1" : $"Zero da fixação {CamFixtures.Index(_job) + 1}", FontSize = 18, FontWeight = FontWeight.Bold });
         PropsPanel.Children.Add(head);
         PropsPanel.Children.Add(new TextBlock { Text = CamJobInfo.OriginTitle(_job), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
 

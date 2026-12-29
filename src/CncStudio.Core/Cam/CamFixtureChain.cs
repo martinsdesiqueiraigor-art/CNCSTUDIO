@@ -36,6 +36,12 @@ public sealed class CamFixtureChain
     /// <summary>O programa com todas as fixações e o M00 entre elas; sem texto, os erros dizem por quê.</summary>
     public JobBuild Whole { get; }
 
+    /// <summary>Pacote para o Code do programa com todas: bruto e zero são os da primeira fixação; as ferramentas, de todas.</summary>
+    public CamHandoff Handoff(string program) => CamHandoff.Create(Items[0].Job, program, _machine, _bank) with
+    {
+        Tools = [.. Items.SelectMany(i => CamHandoff.Create(i.Job, program, _machine, _bank).Tools).DistinctBy(t => (t.Number, t.Diameter))],
+    };
+
     /// <param name="part">Malha da peça como veio do arquivo, sem giro nenhum (null = sem ela).</param>
     /// <param name="fine">Leitura fina da peça para o acabamento 3D da fixação (null = a malha de sempre).</param>
     public static CamFixtureChain Compute(CamJob job, MachineProfile? machine, ToolBank? bank, TriangleMesh? part, Func<CamJob, CamFinePart?>? fine = null,

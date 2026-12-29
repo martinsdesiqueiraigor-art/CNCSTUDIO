@@ -16,7 +16,7 @@ public partial class JobView
     /// <summary>A liberação ainda vale? Qualquer mudança no trabalho, no programa ou nos avisos graves a esquece de vez.</summary>
     private bool Released()
     {
-        if (_release is { } release && !release.Holds(_build.Ok ? _build.Program : "", CamJobJson.ToJson(_job), _warnings, Calculating))
+        if (_release is { } release && !release.Holds(Out.Ok ? Out.Program : "", CamJobJson.ToJson(_job), _warnings, Calculating))
         {
             _release = null;
         }
@@ -30,7 +30,7 @@ public partial class JobView
     /// </summary>
     private async Task GenerateAsync()
     {
-        if (CheckFresh() || !_build.Ok || _build.Program.Length == 0 || Checking)
+        if (CheckFresh() || !Out.Ok || Out.Program.Length == 0 || Checking)
         {
             return;
         }
@@ -43,11 +43,11 @@ public partial class JobView
                 return;
             }
 
-            CamRelease asked = CamRelease.Of(_build.Program, CamJobJson.ToJson(_job), _warnings);
+            CamRelease asked = CamRelease.Of(Out.Program, CamJobJson.ToJson(_job), _warnings);
             bool yes = await new ReleaseDialog([.. graves.Select(w => (Place(w), w.Text))]).ShowDialog<bool>(owner);
             await WindowGuard.SettleAsync(owner);
             // o trabalho não muda com a pergunta aberta; se mudou, a resposta era de outro programa
-            if (!yes || Checking || !asked.Holds(_build.Program, CamJobJson.ToJson(_job), _warnings, false))
+            if (!yes || Checking || !asked.Holds(Out.Program, CamJobJson.ToJson(_job), _warnings, false))
             {
                 return;
             }
