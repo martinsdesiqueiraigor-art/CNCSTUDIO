@@ -63,7 +63,9 @@
 - Aviso grave trava o Gerar na fresa, com liberação consciente; Copiar e Salvar ficam livres (27/12).
 - Uma simulação só para Code e CAM; na dúvida, "não conferido" (28/12).
 - Conferir batida na morsa e no porta-ferramenta pode esperar (28/12).
-- Ordem do trabalho: lote A, lote B, validar na tela, publicar, validar em máquina, melhorar, distribuir; papelada em paralelo. Está no plano (29/12).
+- Ordem do trabalho: lotes A, B1 e B2, vários zeros num programa só, validar na tela, publicar, validar em máquina, melhorar, distribuir; papelada em paralelo. Está no plano (29/12).
+- 4º eixo: o Z sobe ao limite da máquina antes de cada giro, depois gira, posiciona X e Y e desce. No texto no cilindro, só antes do primeiro giro e no fim (29/12).
+- O centro do giro é guardado e confirmado em cada trabalho, porque o zero muda; o perfil só sugere (29/12).
 - Programas de teste e de referência podem ser trocados sem perguntar; a Volta diz quais e por quê. Código de teste (.cs) segue a regra de antes (24/12).
 
 ## Interface
