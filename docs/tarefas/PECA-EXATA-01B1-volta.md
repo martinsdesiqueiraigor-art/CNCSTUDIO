@@ -12,14 +12,16 @@
 
 **Corrigido depois do teste no `.exe` (29/12):** clicar na parede do rebaixo Ø16 e escolher "Furação" criava a operação; a recusa só aparecia na lista dos furos. Agora o menu, a criação e o "Trocar seleção" recusam com o mesmo motivo. O teste usa a face do raio do clique.
 
+**Aviso grave falso (N20), autorizado pelo Igor no cartão de 29/12:** o Gerar da F3 travava no "Furo Ø24: interpolar". O programa estava certo; a leitura do conferidor (`PathProgram.cs`) pulava um rápido válido depois da troca de ferramenta. São 5 linhas, sem mexer em percurso. O teste da F3 agora passa pelo mesmo conferidor da tela: 16 operações conferidas, nada grave, sem corte na peça.
+
 **Arquivos:** `src/CncStudio.Core/Cam3D/` (`PartRegions.cs` novo, `HoleRecognizer.cs`, `MeshFeatures.cs`, `FaceMenu.cs`), `src/CncStudio.Core/Cam/` (`JobFromGeometry.cs`, `JobPart.cs`, `ModelReview.cs`), `src/CncStudio.Core/Assist/` (`StepPlanSource.cs`, `Planner.cs`, `PlanDone.cs`, `PlanPocket.cs`, `PlanStamp.cs`), `AssistView.Plan.cs`, `JobView.Part3D.cs`, testes, `tests/pecas-teste/F3/` e documentos.
 
 **Testes:**
-- Aprovados: suíte do Core, 3.966 aprovados e 2 ignorados (já eram), com o teste mestre e as peças F1 e T1.
+- Aprovados: suíte do Core, 3.968 aprovados e 2 ignorados (já eram), com o teste mestre e as peças F1 e T1.
 - F3 em STEP (à mão, no Linux): `CncStudio.Step.Tests`, 26 aprovados e 6 ignorados (os da ponte). **Não rodam no GitHub**, porque o Core não lê STEP. Conferem nome, medida e lado de cada região contra o desenho, os nomes nas 6 posições, o plano gerado e simulado sem rápido no material, e que nenhuma das 6 posições corta a peça, mesmo com fresa comprida.
 - F3 na tela do Assist, sem o Windows: de pé, 10 partes no plano; deitada, o contorno fica fora com o motivo.
 - Reprovados: nenhum.
-- No `.exe` (29/12, PC do Igor): passos 1, 2, 3 e 6 passaram; o 5 falhou e foi corrigido, falta repetir; o 4 travou no aviso falso N20.
+- No `.exe` (29/12, PC do Igor): passos 1, 2, 3 e 6 passaram; o 5 falhou e foi corrigido, falta repetir; o 4 travou no aviso falso N20, corrigido, falta repetir.
 - Não executados: máquina.
 - Teste mestre (8 G-codes): verde. Nenhum G-code de referência mudou.
 - Testes alterados, autorizados na ficha (Igor, 29/12):
@@ -29,7 +31,6 @@
 - Teste alterado fora da ficha, autorizado pelo Igor no cartão de 29/12: em `AssistRepete01Tests`, a peça montada no teste perdeu a janela de 20 × 20, que o plano agora vê. Nenhum valor esperado mudou.
 
 **Limitações e pendências:**
-- **N20, aberto:** na F3, um aviso grave falso no "Furo Ø24: interpolar" trava o Gerar (dá para liberar à mão) e deixa as operações 13 a 16 sem conferência de corte na peça. O defeito está no conferidor e já existia no `dev`; a ficha não autoriza mexer ali.
 - Girar a peça não refaz a altura do bruto: na F3 deitada fica 30, e a peça tem 140. Já é assim no `dev`. Ao girar, digite a altura.
 - Os nomes fixos ainda não aparecem nas telas. O Assist numera os cartões de bolsão pelo tamanho, na posição atual; de pé, na F3, já bate com o nome fixo. Deitada, pode não bater até o segundo PR.
 - Na F3 deitada o Assist sugere "Bolsão 1, 8 × 10, 25 mm de fundo, aberto": é o fundo reto entre os dois raios R5. Não corta a peça, mas os raios continuam pedindo a posição de pé.

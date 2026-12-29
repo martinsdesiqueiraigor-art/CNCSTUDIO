@@ -88,6 +88,11 @@ public class PecaExata01F3Tests
         Assert.True(build.Ok, string.Join("; ", build.Errors));
         Assert.Empty(material.RapidNotes);
 
+        // o mesmo conferidor da tela do CAM: nada grave, e o programa inteiro conferido
+        PathReport path = PathCheck.Run(job, build, null, bank, material, mesh);
+        Assert.Empty(path.Answers.SelectMany(a => a.Findings).Where(x => x.Grave).Select(x => x.Text + " " + x.Detail));
+        Assert.Null(path[PathQuestion.Cut]!.Unchecked);
+
         // no fundo de cada região o bruto simulado bate com a peça, e em nenhum ponto a fresa entrou nela
         Assert.True(material.ShowAfter(job.Operations.Count - 1));
         double At(double x, double y) => material.Map!.GetHeightAt((float)(b.Min.X + x), (float)(b.Max.Y - y)); // X e Y do desenho

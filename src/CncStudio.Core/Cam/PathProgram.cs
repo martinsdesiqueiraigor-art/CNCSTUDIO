@@ -184,6 +184,11 @@ internal sealed partial class PathProgram
     private static bool Rapid(IReadOnlyList<Move> read, ref int next, Point3 to)
     {
         int keep = next;
+        if (next < read.Count && !Near(read[next].End, to) && Near(read[next].Start, to))
+        {
+            return true; // o rápido até aqui não virou movimento, e o próximo já parte dali: não pode ser pulado
+        }
+
         for (; next < read.Count && read[next].IsRapid; next++)
         {
             Move r = read[next];
