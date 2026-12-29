@@ -301,5 +301,126 @@ public class AssistRepete01Tests
         Assert.NotEqual(key, PlanDone.KeyOf(CamFixtures.Open(job, 1)));
     }
 
-    // ---- S2
+    // ---- S2: o plano
+
+    private static PlanResult Plan(CamJob job, Dictionary<string, string>? choices = null)
+    {
+        StepPlanDrawing d = Drawing(job);
+        return AssistPlanner.Plan(Input(job, d) with { Done = PlanDone.Read(job, d, Machine, Bank, Raw), DoneKey = PlanDone.KeyOf(job), Choices = choices });
+    }
+
+    [Fact]
+    public void Tudo_pronto_deixa_o_plano_vazio_e_mostra_o_que_ficou_fora()
+    {
+        CamJob job = Next(Planned(), ModelTurn.Flip);
+        PlanResult plan = Plan(job);
+        Assert.False(plan.Ok);
+        Assert.Empty(plan.LeftOut);
+        Assert.Equal(3, plan.Strategies.Count); // os 2 furos Ø10 (alturas diferentes) no mesmo cartão, o Ø30 e o contorno
+        Assert.All(plan.Strategies, c => Assert.True(c.Skipped && c.Options[0] is { Id: PlanOptionIds.Skip, Recommended: true }));
+        Assert.StartsWith("Nada a sugerir nesta posição", plan.Notes[0]);
+        Assert.Contains("Furo Ø30 passante (fixação 1, op. 4)", plan.AlreadyDone);
+        Assert.Contains("Contorno da peça (fixação 1, op. 6)", plan.AlreadyDone);
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("a peça solta no fim"));
+    }
+
+    [Fact]
+    public void Escolher_a_estrategia_faz_de_novo()
+    {
+        CamJob job = Next(Planned(), ModelTurn.Flip);
+        PlanChoice holes = Plan(job).Strategies.Single(c => c.Key.StartsWith("furos:", StringComparison.Ordinal));
+        PlanResult again = Plan(job, new() { [holes.Key] = PlanOptionIds.Drill, ["contorno"] = PlanOptionIds.Contour });
+        Assert.Equal([JobOpKind.Drilling, JobOpKind.Drilling, JobOpKind.Contour], again.Operations.Select(o => o.Kind));
+        Assert.Single(again.AlreadyDone);
+    }
+
+    [Fact]
+    public void Na_duvida_continua_sugerindo_com_aviso_e_da_para_tirar()
+    {
+        CamJob job = Planned();
+        Change(job, o => o.Kind == JobOpKind.Drilling ? o with { Tool = o.Tool with { Diameter = 9.8 } } : o);
+        job = Next(job, ModelTurn.Flip);
+        PlanResult plan = Plan(job);
+        PlanChoice holes = plan.Strategies.Single(c => c.Key.StartsWith("furos:", StringComparison.Ordinal));
+        Assert.Equal((2, PlanOptionIds.Drill), (plan.Operations.Count, holes.Chosen));
+        Assert.StartsWith("Confira a medida: a fixação 1, op.", holes.Check);
+        Assert.Null(holes.DoneBy);
+        PlanResult without = Plan(job, new() { [holes.Key] = PlanOptionIds.Skip });
+        Assert.Empty(without.Operations);
+        Assert.Contains(without.AlreadyDone, d => d.EndsWith("(conferido por você)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Pela_metade_sugere_a_altura_toda()
+    {
+        CamJob job = Planned();
+        Change(job, o => o.Levels.BottomZ < -10 ? o with { Levels = o.Levels with { BottomZ = -10 }, Drill = o.Drill is { } d ? d with { TipThrough = false } : null } : o);
+        job = Next(job, ModelTurn.Flip);
+        PlanResult plan = Plan(job);
+        Assert.Empty(plan.AlreadyDone);
+        Assert.Equal(4, plan.Operations.Count);
+        Assert.Equal(-20, plan.Operations[^1].Levels.BottomZ);
+        Assert.All(plan.Strategies, c => Assert.StartsWith("Parte já saiu", c.Check));
+    }
+
+    [Fact]
+    public void Fura_so_os_que_faltam_do_mesmo_diametro()
+    {
+        CamJob job = Planned();
+        job.Operations.RemoveAt(0); // o passante do X 20
+        job = Next(job, ModelTurn.Flip);
+        PlanResult plan = Plan(job);
+        CamOperationSpec only = Assert.Single(plan.Operations);
+        Assert.Equal(At(job, 20, 10), only.ContourIndex);
+        Assert.Equal(2, plan.Strategies.Count(c => c.Key.StartsWith("furos:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Furo_em_bolsao_pronto_comeca_no_fundo_do_bolsao()
+    {
+        // na mesma fixação: o rebaixo Ø30 × 8 está pronto e o furo Ø10 dentro dele não. Uma broca de 16 mm de corte alcança os 12 + a ponta
+        CamJob job = Planned();
+        job.Operations.RemoveAll(o => o.ContourIndex == At(job, 180, 10));
+        StepPlanDrawing d = Drawing(job);
+        PlanInput input = Input(job, d) with { Done = PlanDone.Read(job, d, Machine, Bank, Raw), Tools = [.. PlanBank.Full.Select(t => t.Number == 5 ? t with { CuttingLength = 16 } : t)] };
+        PlanResult plan = AssistPlanner.Plan(input);
+        Assert.Empty(plan.LeftOut);
+        Assert.Equal(At(job, 180, 10), Assert.Single(plan.Operations).ContourIndex);
+        Assert.NotEmpty(AssistPlanner.Plan(input with { Done = null }).LeftOut); // o passante de 20 não cabe na broca: só some porque está pronto
+    }
+
+    [Fact]
+    public void Sem_nada_usinado_o_plano_e_o_de_sempre()
+    {
+        CamJob job = First();
+        StepPlanDrawing d = Drawing(job);
+        PlanResult before = AssistPlanner.Plan(Input(job, d)), now = Plan(job);
+        Assert.Equal(before.OperationsStamp, now.OperationsStamp);
+        Assert.Equal(before.Notes, now.Notes);
+        Assert.Equal(before.Strategies.Select(c => c.Key), now.Strategies.Select(c => c.Key));
+        Assert.All(now.Strategies, c => Assert.True(c.DoneBy is null && c.Check is null));
+    }
+
+    [Fact]
+    public void Sem_conferir_sugere_tudo_e_avisa()
+    {
+        CamJob job = Planned();
+        job.SetStock(null, null);
+        PlanResult plan = Plan(job);
+        Assert.Equal(6, plan.Operations.Count);
+        Assert.Contains(plan.Notes, n => n.StartsWith("Atenção: não conferi o que já foi usinado", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Mudou_a_fixacao_anterior_o_plano_vence()
+    {
+        CamJob job = Planned();
+        job.Operations.RemoveAt(0);
+        job = Next(job, ModelTurn.Flip);
+        StepPlanDrawing d = Drawing(job);
+        PlanInput input = Input(job, d) with { Done = PlanDone.Read(job, d, Machine, Bank, Raw), DoneKey = PlanDone.KeyOf(job) };
+        PlanResult plan = AssistPlanner.Plan(input);
+        Assert.Null(PlanValidity.CheckApply(plan, input));
+        Assert.Contains("o que já foi usinado", PlanValidity.CheckApply(plan, input with { DoneKey = "outra" }));
+    }
 }
