@@ -654,17 +654,18 @@ public sealed partial class AssistView
 
     private void LoadPlanFields()
     {
-        int keep = _planMaterial.SelectedIndex;
-        _planMaterial.Items.Clear();
-        foreach (MaterialEntry m in _lib.Materials)
-        {
-            _planMaterial.Items.Add(m.Name);
-        }
-
-        // Sem material pré-escolhido: o usinador escolhe (o plano não sugere sem material)
-        _planMaterial.SelectedIndex = keep >= 0 && keep < _lib.Materials.Count ? keep : -1;
+        FillPlanMaterials();
         RefreshDrawingText();
         SyncThickness(fill: true);
+    }
+
+    /// <summary>Sem material pré-escolhido: o usinador escolhe (o plano não sugere sem material).</summary>
+    private void FillPlanMaterials()
+    {
+        bool loading = _loadingPlan;
+        _loadingPlan = true; // o plano é conferido depois, com a lista pronta
+        FillMaterials(_planMaterial, [.. _lib.Materials.Select(m => m.Name)]);
+        _loadingPlan = loading;
     }
 
     /// <summary>Relê só o texto do desenho do Trabalho fresa (não mexe no plano, nos campos nem no Aplicar).</summary>

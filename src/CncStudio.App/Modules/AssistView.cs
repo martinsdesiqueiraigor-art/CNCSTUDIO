@@ -472,7 +472,10 @@ public sealed partial class AssistView : UserControl
             _busy = false;
         }
 
+        // as três listas de material mudam junto com a biblioteca
         RefreshTestMaterials();
+        FillPlanMaterials();
+        FillLatheMaterials();
     }
 
     private async Task OpenFile()
@@ -555,14 +558,28 @@ public sealed partial class AssistView : UserControl
 
     private void RefreshTestMaterials()
     {
-        int keep = _testMaterial.SelectedIndex;
-        _testMaterial.Items.Clear();
-        foreach (MaterialEntry m in _lib.Materials)
+        FillMaterials(_testMaterial, [.. _lib.Materials.Select(m => m.Name)]);
+        if (_testMaterial.SelectedIndex < 0 && _lib.Materials.Count > 0)
         {
-            _testMaterial.Items.Add(m.Name);
+            _testMaterial.SelectedIndex = 0; // o teste rápido sempre abre com um material
+        }
+    }
+
+    /// <summary>
+    /// Lote A (N1): põe na lista os materiais da biblioteca de agora, na ordem dela, porque o cálculo usa a posição. O escolhido continua
+    /// pelo nome; se saiu da biblioteca, fica sem escolha, nunca com o vizinho.
+    /// </summary>
+    private static void FillMaterials(ComboBox box, List<string> names)
+    {
+        if (names.SequenceEqual(box.Items.OfType<string>()))
+        {
+            return;
         }
 
-        _testMaterial.SelectedIndex = Math.Clamp(keep, _lib.Materials.Count > 0 ? 0 : -1, _lib.Materials.Count - 1);
+        string? keep = box.SelectedItem as string;
+        box.Items.Clear();
+        names.ForEach(n => box.Items.Add(n));
+        box.SelectedIndex = keep is null ? -1 : names.IndexOf(keep);
     }
 
     private static double Parse(TextBox box) =>

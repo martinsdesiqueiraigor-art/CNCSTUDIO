@@ -170,20 +170,16 @@ public sealed partial class AssistView
         UpdateSteps();
     }
 
+    private void FillLatheMaterials()
+    {
+        bool busy = _latheBusy;
+        _latheBusy = true;
+        FillMaterials(_latheMaterial, [.. _lib.Materials.Select(m => m.Name + (m.Draft ? "  · rascunho" : ""))]);
+        _latheBusy = busy;
+    }
+
     private void ShowLatheMaterials()
     {
-        // só refaz a lista quando ela mudou: isto também roda dentro da escolha do material
-        List<string> names = [.. _lib.Materials.Select(m => m.Name + (m.Draft ? "  · rascunho" : ""))];
-        if (!names.SequenceEqual(_latheMaterial.Items.OfType<string>()))
-        {
-            _latheBusy = true;
-            string? keep = _latheMaterial.SelectedItem as string;
-            _latheMaterial.Items.Clear();
-            names.ForEach(n => _latheMaterial.Items.Add(n));
-            _latheMaterial.SelectedIndex = keep is null ? -1 : names.IndexOf(keep);
-            _latheBusy = false;
-        }
-
         _latheData.Children.Clear();
         if (_latheMaterial.SelectedIndex < 0)
         {
