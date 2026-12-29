@@ -105,6 +105,13 @@ public class FixacoesViewTests
         await RealWindow.Until(() => w.Get<HashSet<int>>("_partSelection").Count == 1, "face em laranja depois do giro");
         Photo(w, "f2-pela-face");
         await Press(w, "Confirmar posição");
+        // confirmada: o clique na face volta a ser o de sempre (criar operação); "Pela face" reabre a escolha
+        object top = w.Get<MeshFeatures>("_partFeatures").Faces.First(f => f.Normal.Z > 0.9);
+        Assert.False((bool)w.Call("PickPlaceFace", top)!);
+        await Press(w, "Pela face");
+        Assert.Contains(CamFixtures.PlaceMissing, Card(w), StringComparison.Ordinal);
+        Assert.True((bool)w.Call("PickPlaceFace", top)!);
+        await Press(w, "Confirmar posição");
         await Press(w, "Pelo giro");
         Assert.Contains("✓ Posição confirmada", Card(w), StringComparison.Ordinal);
         Photo(w, "f3-pelo-giro");

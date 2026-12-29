@@ -286,7 +286,7 @@ public partial class JobView
     /// <summary>O clique na peça escolhe a face que vai para o mordente, o apoio ou para cima (e não cria operação).</summary>
     private bool PickPlaceFace(MeshFace? face)
     {
-        if (_placeByTurn || Rows.SelectedItem?.Tag is not TreeTag { Kind: "fixture" } || CamFixtures.CannotTurn(_job) is not null)
+        if (_placeByTurn || Rows.SelectedItem?.Tag is not TreeTag { Kind: "fixture" } || CamFixtures.CannotTurn(_job) is not null || CamFixtures.Place(_job, CamFixtures.Index(_job)).Confirmed)
         {
             return false;
         }
@@ -500,7 +500,8 @@ public partial class JobView
             }
             else if (_placeFace is not { } normal)
             {
-                PropsPanel.Children.Add(Note(_partMesh is null ? "A peça não está no 3D: use \"Pelo giro\"." : "Clique numa face da peça no 3D."));
+                PropsPanel.Children.Add(Note(_partMesh is null ? "A peça não está no 3D: use \"Pelo giro\"."
+                    : place.Confirmed ? "Para escolher outra face, clique em \"Pela face\"." : "Clique numa face da peça no 3D."));
             }
             else
             {
@@ -545,6 +546,11 @@ public partial class JobView
         void SetPlaceMode(bool turn)
         {
             _placeByTurn = turn;
+            if (!turn && place.Confirmed)
+            {
+                Turn(place.Turns); // quer escolher outra face: a mesma posição volta a pedir a confirmação
+            }
+
             (_placeFace, _placeTarget) = (null, null);
             _partSelection.Clear();
             ShowPartInScene();
