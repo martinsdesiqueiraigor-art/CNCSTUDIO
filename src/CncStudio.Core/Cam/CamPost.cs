@@ -15,6 +15,9 @@ public sealed record PostOptions(CamDialect Dialect, string ProgramName = "CASIL
     /// <summary>Linha de comentário do zero da peça no cabeçalho (UX-04g PR B); null = nenhuma linha (como antes).</summary>
     public string? ZeroNote { get; init; }
 
+    /// <summary>CAM-ZEROS-01: onde fica o zero de cada lado (<see cref="Execution.WorkOffsetHeader"/>); vazio = um zero só.</summary>
+    public IReadOnlyList<string> SideNotes { get; init; } = [];
+
     /// <summary>DESK-01: comentário do bruto ("BRUTO 100 X 80 X 20"), logo depois do zero; null = sem a linha.</summary>
     public string? StockNote { get; init; }
 
@@ -203,6 +206,7 @@ public static class CamPost
         private double _height = double.NaN; // Z em que a ferramenta está de verdade, mesmo quando o próximo bloco repete X, Y e Z
         private Point2? _exact; // posição antes de arredondar (para conferir o arco)
         private readonly Dictionary<string, double> _rot = [];
+        private int _offset = o.WorkOffset; // G5x ativo
         private bool _tilted; // a última operação que girou era 3+2
 
         /// <summary>
@@ -213,6 +217,16 @@ public static class CamPost
         {
             Line(_fanuc ? "G91 G28 Z0" : turning ? "G0 G53 Z0 D0" : "G0 G53 Z0");
             Line("G90");
+        }
+
+        /// <summary>CAM-ZEROS-01: troca o G5x, sempre com o Z no limite e antes de escrever a próxima posição.</summary>
+        private void UseOffset(int code)
+        {
+            if (code != _offset)
+            {
+                Line($"G{code}");
+                _offset = code;
+            }
         }
 
         /// <summary>Depois de uma subida ao limite ou troca, a posição tem de ser escrita de novo.</summary>
@@ -264,6 +278,11 @@ public static class CamPost
                 Comment(Clean(zero));
             }
 
+            foreach (string side in o.SideNotes)
+            {
+                Comment(Clean(side));
+            }
+
             if (o.StockNote is { } stock)
             {
                 Comment(Clean(stock));
@@ -286,6 +305,7 @@ public static class CamPost
 
             Line("M5");
             RaiseToLimit(rotary.Count > 0 && !_tilted);
+            UseOffset(o.WorkOffset); // a máquina termina no zero do Lado 1
             // Rotativo a zero só depois de Z na referência; o último eixo usado volta primeiro
             foreach ((string letter, _) in rotary.Reverse())
             {
@@ -447,6 +467,8 @@ public static class CamPost
             bool usesRotary = op.Drill is { RotaryLetter: not null } || op.Moves.Any(m => m.RotaryLetter is not null);
             bool changes = turn is { } t ? !_rot.TryGetValue(t.Letter, out double current) || Math.Abs(current - t.Angle) > 1e-9
                 : !usesRotary && !_tilted && _rot.Values.Any(a => Math.Abs(a) > 1e-9);
+            // CAM-ZEROS-01: outro zero também pede o Z no limite, mesmo sem giro
+            changes |= (op.WorkOffset ?? o.WorkOffset) != _offset;
             // depois de 3+2 os dois eixos voltam do jeito antigo
             if (!changes || (_tilted && _rot.Values.Count(a => Math.Abs(a) > 1e-9) > 1))
             {
@@ -472,6 +494,7 @@ public static class CamPost
                 UnwindForFlatOp(op);
             }
 
+            UseOffset(op.WorkOffset ?? o.WorkOffset);
             return true;
         }
 

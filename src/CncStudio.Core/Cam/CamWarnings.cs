@@ -231,6 +231,11 @@ public static partial class CamWarnings
             yield return new CamWarning(CamWarningLevel.NotChecked, CamRotaryCenter.NotChecked, "zero");
         }
 
+        if (CamJobSides.Reminder(job) is { } sides)
+        {
+            yield return new CamWarning(CamWarningLevel.Reminder, sides, "zero");
+        }
+
         if (job.Fixture is null)
         {
             yield return new CamWarning(CamWarningLevel.Check, CamJobInfo.FixtureMissing, "fixation");

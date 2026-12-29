@@ -12,7 +12,7 @@ namespace CncStudio.App.Modules;
 public partial class JobView
 {
     /// <summary>O trabalho gira a peça num eixo só, ou o zero já está na linha de giro.</summary>
-    private bool TurnsPart => !CamRotaryCenter.Tilted(_job) && (_job.Zero?.Center is not null || CamRotaryCenter.Axes(_job).Count > 0);
+    private bool TurnsPart => !CamRotaryCenter.Tilted(_job) && (_job.SideZeros || _job.Zero?.Center is not null || CamRotaryCenter.Axes(_job).Count > 0);
 
     /// <summary>Eixo do zero na linha de giro: o das operações; sem elas, o da mesa no perfil.</summary>
     private string? CenterAxis()
@@ -264,6 +264,6 @@ public partial class JobView
             }
         }
 
-        Scene3D.SetRotaryAxis(lines, labels);
+        Scene3D.SetRotaryAxis(lines, labels, SideLines(labels));
     }
 }

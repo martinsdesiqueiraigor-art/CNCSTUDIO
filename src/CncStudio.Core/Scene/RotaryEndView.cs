@@ -85,7 +85,7 @@ public sealed class RotaryEndView
             now = default;
         }
 
-        Point3 offset = path.Modals[currentMove.ModalId].Offset;
+        Point3 offset = path.Modals[currentMove.ModalId].TurnOffset;
         double[] matrix = frame.ToMachineMatrix(offset, now);
         (double, double) Uv(Point3 p) => useA ? (p.Y, p.Z) : (p.X, p.Z);
         (double, double) Rotated(Point3 partPoint) => Uv(Apply(matrix, partPoint));
@@ -144,7 +144,7 @@ public sealed class RotaryEndView
             }
 
             RotaryAngles a0 = path.RotaryAtStart(i), a1 = path.RotaryAt(i);
-            Point3 off = path.Modals[move.ModalId].Offset;
+            Point3 off = path.Modals[move.ModalId].TurnOffset;
             points.Clear();
             points.Add(move.Start);
             if (move.IsArc && !(i == executed && partialTip is not null))

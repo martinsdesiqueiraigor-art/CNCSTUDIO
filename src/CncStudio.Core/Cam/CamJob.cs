@@ -193,7 +193,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// (<see cref="CamJobStock.NeedsVersion2"/>, <see cref="CamJobProgram.NeedsVersion3"/>). Versão 4 quando tem peça STEP ou furação
     /// com lista de contornos (M3D, <see cref="CamJobPart.NeedsVersion4"/>).
     /// </summary>
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
 
     public string Name { get; set; } = "TRABALHO";
 
@@ -219,6 +219,12 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
 
     /// <summary>Lote B2: centro do giro de cada eixo, medido do zero do programa. Vazio = não informado.</summary>
     public IReadOnlyList<JobRotaryCenter> Centers { get; set; } = [];
+
+    /// <summary>CAM-ZEROS-01: um G5x por lado (<see cref="CamJobSides"/>). Falso = um zero só, com os outros lados calculados.</summary>
+    public bool SideZeros { get; set; }
+
+    /// <summary>CAM-ZEROS-01: os lados além do Lado 1. Ficam guardados mesmo com um zero só.</summary>
+    public IReadOnlyList<JobSide> Sides { get; set; } = [];
 
     public bool Coolant { get; set; } = true;
 
@@ -285,7 +291,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
-            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers,
+            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers, SideZeros = SideZeros, Sides = Sides,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);
@@ -557,8 +563,10 @@ public static class CamJobBuilder
         int number = job.ProgramNumber ?? 0;
         // zero da peça (UX-04g PR B): translação das operações já geradas; o Z digitado segue medido do topo da peça pronta
         IReadOnlyList<CamOperation> placed = CamJobZero.Translate(ops, CamJobZero.Position(job)!.Value);
+        placed = CamJobSides.Place(job, placed, [.. items.Where(x => !x.Skipped && x.Ok).Select(x => job.Operations[x.Index])]);
         var options = new PostOptions(job.Dialect, job.Name, number, job.WorkOffset!.Value, job.Coolant, machine) {
             ZeroNote = CamJobZero.HeaderNote(job),
+            SideNotes = [.. CamJobSides.Used(job).Select(Execution.WorkOffsetHeader.Note)],
             // CODE-CAM-01: o bruto leva a posição e cada ferramenta o tipo e as medidas (do banco, quando o T está nele sem conflito)
             StockNote = CamHandoffProgram.StockNote(HandoffStock.InProgram(job)),
             ToolNotes = [.. CamHandoff.Create(job, "", machine, bank).Tools.Select(CamHandoffProgram.ToolNote)],

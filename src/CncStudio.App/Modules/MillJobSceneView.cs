@@ -487,11 +487,14 @@ public sealed class MillJobSceneView : Grid
 
     private readonly AxisLabelOverlay _axisLabels;
     private float[] _axisLines = [];
+    private IReadOnlyList<(float[] Positions, uint Color)> _sideLines = [];
 
     /// <summary>Lote B2: linha de giro do 4º eixo, seta do sentido positivo e o rótulo com o centro. Vazio apaga. Só mostra.</summary>
-    public void SetRotaryAxis(IEnumerable<IReadOnlyList<Point3>> lines, IReadOnlyList<(Point3 At, string Text)> labels)
+    public void SetRotaryAxis(IEnumerable<IReadOnlyList<Point3>> lines, IReadOnlyList<(Point3 At, string Text)> labels,
+        IReadOnlyList<(IReadOnlyList<IReadOnlyList<Point3>> Lines, uint Color)>? sides = null)
     {
         _axisLines = Segments(lines);
+        _sideLines = [.. (sides ?? []).Select(s => (Segments(s.Lines), s.Color))];
         _axisLabels.Show(labels);
         Rebuild();
     }
@@ -801,6 +804,11 @@ public sealed class MillJobSceneView : Grid
         if (!LeftoverMode && _axisLines.Length > 0)
         {
             scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _axisLines, 0xF08A24)] };
+        }
+
+        if (!LeftoverMode && _sideLines.Count > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, .. _sideLines.Select(l => new SceneLinesState(SceneRole.Highlight, l.Positions, l.Color))] };
         }
 
         if (_loops.Length > 0)

@@ -505,8 +505,9 @@ public partial class JobView
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("bruto", "Bruto:", StockText(), hasPart ? partPending : null, "Clique para abrir na Preparação."), new TreeTag("stock", 0)));
         if (TurnsPart)
         {
+            setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Zeros:", _job.SideZeros ? "um G5x por lado" : "um zero só"), new TreeTag("zero", 3)));
             // lote B2: o lado com o zero e o centro do giro; o cartão abre ao lado do 3D
-            TreeViewItem side = UiKit.StateItem(CamTree.InfoRow("zero", $"Lado 1 · {CamJobInfo.WorkOffsetName(_job)}", "", zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null), new TreeTag("zero", 0));
+            TreeViewItem side = UiKit.StateItem(CamTree.InfoRow("zero", CamJobSides.Title(_job, CamJobSides.First), "", zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null), new TreeTag("zero", 0));
             side.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Zero:", CamJobInfo.OriginTitle(_job).Replace($"Origem {CamJobInfo.WorkOffsetName(_job)}: ", "", StringComparison.Ordinal)), new TreeTag("zero", 1)));
             MachineProfile? profile = MachineSource?.Invoke();
             foreach (string axis in _job.Zero?.Center is { } c ? [c.Axis] : CamRotaryCenter.Axes(_job))
@@ -517,6 +518,7 @@ public partial class JobView
             }
 
             setup.Items.Add(side);
+            AddSideNodes(setup);
         }
         else
         {
@@ -534,6 +536,7 @@ public partial class JobView
             _closedGroups.Remove(home); // a operação escolhida (ou que acabou de entrar no grupo) fica à vista
         }
 
+        int? headed = null;
         foreach (CamOperationBlock block in CamOperationGroups.Blocks(_job))
         {
             ItemsControl parent = Tree;
@@ -550,6 +553,12 @@ public partial class JobView
 
             foreach (int i in block.Operations)
             {
+                if (_job.SideZeros && (CamJobSides.SideOf(_job, _job.Operations[i]) ?? -1) is var at && at != headed)
+                {
+                    parent.Items.Add(SideHeader(at));
+                    headed = at;
+                }
+
                 TreeViewItem item = OpNode(i, machine);
                 parent.Items.Add(item);
                 if (selectOp == i)

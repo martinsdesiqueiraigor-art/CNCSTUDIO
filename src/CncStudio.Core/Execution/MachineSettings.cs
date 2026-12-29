@@ -51,6 +51,11 @@ public sealed record MachineSettings
     /// </summary>
     public IReadOnlyDictionary<int, Point3> WorkOffsets { get; init; } = new Dictionary<int, Point3>();
 
+    /// <summary>
+    /// CAM-ZEROS-01: zeros de lado escritos no programa (<see cref="WorkOffsetHeader"/>). Valem no lugar da tabela: o zero do Lado 1 mais a distância.
+    /// </summary>
+    public IReadOnlyDictionary<int, WorkOffsetShift> SideOffsets { get; init; } = new Dictionary<int, WorkOffsetShift>();
+
     /// <summary>Números sem ponto decimal no Fanuc (eixos, centros, R, Q).</summary>
     public FanucIntegerMode FanucIntegers { get; init; } = FanucIntegerMode.Millimeters;
 

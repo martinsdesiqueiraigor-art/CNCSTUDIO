@@ -124,6 +124,9 @@ public sealed record CamOperation(string Name, CamTool Tool, IReadOnlyList<ToolM
 {
     /// <summary>CAM-ANEL-01: o que o bolsão em anéis não limpa no fundo; o texto já está em <see cref="Warnings"/>.</summary>
     internal PocketLeftover? Leftover { get; init; }
+
+    /// <summary>CAM-ZEROS-01: G5x em que os movimentos estão escritos; null = o do programa (Lado 1).</summary>
+    public int? WorkOffset { get; init; }
 }
 
 public sealed record OperationResult(CamOperation? Operation, string? Error)

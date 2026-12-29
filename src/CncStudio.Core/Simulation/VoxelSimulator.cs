@@ -310,7 +310,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
             count = Math.Max(count, (int)Math.Ceiling(turn * (length / total)));
         }
 
-        Point3 offset = _path.Modals[move.ModalId].Offset;
+        Point3 offset = _path.Modals[move.ModalId].TurnOffset;
         if (turn <= 1e-9 && to > from && TrySweep(a, b, length, from, to, offset, start, out bool swept))
         {
             return swept; // VOXEL-LEVE-01: a mesa parada no trecho: o volume varrido sai de uma vez
@@ -339,7 +339,7 @@ public sealed class VoxelSimulator : IMaterialSimulation
     /// <summary>Peça girada sem ninguém dizer onde ela gira: não corta nem acusa, como na grade de alturas.</summary>
     private bool Skipped() => _frame is null && (_path.RotaryAt(_moveIndex).IsRotated || _path.RotaryAtStart(_moveIndex).IsRotated);
 
-    private bool Arrives(Move move) => Stamp(move, move.Start, _path.Modals[move.ModalId].Offset, _path.RotaryAtStart(_moveIndex));
+    private bool Arrives(Move move) => Stamp(move, move.Start, _path.Modals[move.ModalId].TurnOffset, _path.RotaryAtStart(_moveIndex));
 
     /// <summary>A ponta e a direção do cabo (unitária) na peça parada.</summary>
     private (Point3 Tip, Point3 Dir) InPart(Point3 p, Point3 offset, RotaryAngles angles)
