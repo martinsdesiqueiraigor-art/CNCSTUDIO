@@ -1149,6 +1149,13 @@ public sealed partial class MachineExecutor
 
     private void SetCompensation(int line, sbyte side)
     {
+        // CAM-LOTE-B1 (B5): o comando pode aceitar a troca direta, mas o percurso dela depende da máquina e não é conferido aqui
+        if (!_lathe && side != 0 && _compensationSide != 0 && side != _compensationSide)
+        {
+            (string from, string to) = side < 0 ? ("G41", "G42") : ("G42", "G41");
+            Error(line, 0, 0, $"{from} para {to} sem G40 no meio: o Casillas não confere essa troca. Ponha G40 antes de trocar de lado.");
+        }
+
         _compensationSide = side;
         if (side == 0 || _lathe) // torno: raio do inserto é pequeno, desenha o programado
         {
