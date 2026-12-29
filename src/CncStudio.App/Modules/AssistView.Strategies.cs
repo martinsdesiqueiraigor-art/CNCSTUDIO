@@ -89,6 +89,22 @@ public sealed partial class AssistView
         }
     }
 
+    /// <summary>PECA-EXATA-01B (imagem 2, aprovada em 29/12): o que não abre por cima, com o nome, por onde abre agora e se já foi feito.</summary>
+    private void ShowOtherRegions(PlanResult plan)
+    {
+        if (plan.OtherRegions is not { Count: > 0 } others)
+        {
+            return;
+        }
+
+        List<Control[]> rows = [.. others.Select(r => new Control[]
+        {
+            new TextBlock { Text = r.Name, FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }, Cell(r.Opens), State(r.Text, r.State == PlanRegionState.Done ? "ok" : "pending"),
+        })];
+        var title = new TextBlock { Text = PlanRegions.Title(others), FontSize = 14, FontWeight = FontWeight.SemiBold };
+        _planSuggested.Children.Add(Card(new StackPanel { Spacing = 6, Children = { title, Table("1*,1.2*,2.2*", ["Região", "Por onde abre agora", "Situação"], rows) } }));
+    }
+
     /// <summary>ASSIST-REPETE-01: à direita do título, se a parte entra no plano ou se já foi usinada, e onde.</summary>
     private static TextBlock PartState(PlanChoice part) => part switch
     {

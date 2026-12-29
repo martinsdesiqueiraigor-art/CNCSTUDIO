@@ -37,6 +37,12 @@ public sealed record PlanInput(IReadOnlyList<Contour> Contours, double Thickness
     /// <summary>PECA-EXATA-01B: janelas que atravessam a peça (<see cref="StepPlanDrawing.Windows"/>).</summary>
     public IReadOnlySet<int>? Windows { get; init; }
 
+    /// <summary>PECA-EXATA-01B: as regiões da peça (<see cref="StepPlanDrawing.Regions"/>). Null (DXF) = sem nome fixo nem lista.</summary>
+    public IReadOnlyList<Cam3D.PartRegion>? Regions { get; init; }
+
+    /// <summary>De qual região é cada contorno (<see cref="StepPlanDrawing.RegionOf"/>).</summary>
+    public IReadOnlyDictionary<int, int>? RegionOf { get; init; }
+
     /// <summary>A malha da peça na posição do plano: diz onde o bolsão aberto não tem parede. Sem ela, ele fica fora.</summary>
     public Cam3D.TriangleMesh? PartMesh { get; init; }
 
@@ -89,6 +95,9 @@ public sealed record PlanResult(IReadOnlyList<CamOperationSpec> Operations, IRea
 
     /// <summary>ASSIST-REPETE-01: as partes já usinadas que ficaram fora do plano, com quem fez cada uma.</summary>
     public IReadOnlyList<string> AlreadyDone { get; init; } = [];
+
+    /// <summary>PECA-EXATA-01B: as regiões da peça que nenhum cartão mostra nesta posição, com a situação de cada uma. Null = plano pelo desenho.</summary>
+    public IReadOnlyList<PlanRegionRow>? OtherRegions { get; init; }
 
     /// <summary>Dados em que o plano se baseou. Serve para recusar a aplicação se algo mudou depois (<see cref="PlanValidity"/>).</summary>
     public PlanStamp? Stamp { get; init; }
@@ -1062,7 +1071,7 @@ public static class AssistPlanner
 
         return new PlanResult(ops, notes)
         {
-            LeftOut = leftOut, Strategies = strategies, AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
+            LeftOut = leftOut, Strategies = strategies, OtherRegions = input.Regions is null ? null : PlanRegions.Rows(input), AlreadyDone = alreadyDone, Serves = serves.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value), TooThin = [.. thin.Where(f => !serves.ContainsKey(f))],
         };
 
         (BankTool Tool, CamTool Cut, CamLevels Levels, ContourParams Params)? ContourMill()

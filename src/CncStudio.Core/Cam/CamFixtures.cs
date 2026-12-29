@@ -303,7 +303,8 @@ public static class CamFixtures
         return null;
     }
 
-    private static ModelTurn Inverse(ModelTurn t) => t switch
+    /// <summary>O giro que desfaz este.</summary>
+    internal static ModelTurn Inverse(ModelTurn t) => t switch
     {
         ModelTurn.XPlus90 => ModelTurn.XMinus90,
         ModelTurn.XMinus90 => ModelTurn.XPlus90,

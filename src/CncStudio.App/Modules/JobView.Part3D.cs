@@ -326,7 +326,7 @@ public partial class JobView
         (MeshFeatures features, PartGeometryList list, StepPlanDrawing plan) = await Task.Run(() =>
         {
             MeshFeatures read = MeshFeatures.Analyze(placed);
-            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds)); // o plano também: as regiões demoram um pouco
+            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds, part.Turns)); // o plano também: as regiões demoram um pouco
         });
         if (mine != _partAnalysis)
         {
