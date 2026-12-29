@@ -125,10 +125,22 @@ public partial class JobView
         ChangedNotes();
         if (_job.Sides.Count > 0)
         {
-            PropsPanel.Children.Add(SideTable());
+            var live = new StackPanel();
+            void Draw()
+            {
+                live.Children.Clear();
+                live.Children.Add(SideTable());
+            }
+
+            Draw();
+            PropsPanel.Children.Add(live);
+            _centerViews.Add((live, Draw)); // o centro digitado refaz a tabela sem refazer o cartão
             PropsPanel.Children.Add(Note($"Valores para somar ao {CamJobInfo.WorkOffsetName(_job)}. O valor do eixo rotativo é o mesmo em todos. O programa não grava zeros na máquina: quem digita é o operador."));
         }
     }
+
+    /// <summary>Centro digitado ou recalculado que a pessoa ainda não confirmou: o valor dos lados não vale.</summary>
+    private bool CenterPending(string axis) => CamRotaryCenter.State(_job, axis, MachineSource?.Invoke()) is { Filled: true, Confirmed: false, FromProfile: false };
 
     private Grid SideTable()
     {
@@ -152,7 +164,7 @@ public partial class JobView
         {
             JobSide s = _job.Sides[i - 1];
             string code = s.WorkOffset is { } g ? "G" + g.ToString(CultureInfo.InvariantCulture) : "falta", turn = s.Angle is { } a ? s.Axis + Fmt(a) : "falta";
-            Point3? d = CamJobSides.Shift(_job, i);
+            Point3? d = CenterPending(s.Axis) ? null : CamJobSides.Shift(_job, i);
             Row(i + 1, CamColors.TextBrush, code, turn, d is { } x ? Plus(x.X) : "–", d is { } y ? Plus(y.Y) : "–", d is { } z ? Plus(z.Z) : "–");
         }
 
@@ -284,7 +296,7 @@ public partial class JobView
 
         string own = side.WorkOffset is { } w ? "G" + w.ToString(CultureInfo.InvariantCulture) : "G5x";
         PropsPanel.Children.Add(Caps($"VALOR DO {own.ToUpperInvariant()} NA MÁQUINA"));
-        PropsPanel.Children.Add(Boxed(CamJobSides.ValueText(_job, index) is { } value
+        PropsPanel.Children.Add(Boxed(CenterPending(side.Axis) ? "Não calculado: falta confirmar o centro do giro, no Lado 1." : CamJobSides.ValueText(_job, index) is { } value
             ? $"Calculado: {value}, com o {side.Axis} igual ao do {CamJobInfo.WorkOffsetName(_job)}.\nDigite no controle, ou zere na própria face. O programa é o mesmo."
             : "Não calculado: falta " + (CamJobZero.Position(_job) is null ? "o zero do Lado 1." : !CamRotaryCenter.State(_job, side.Axis).Filled ? "o centro do giro, no Lado 1." : _job.PartHeight is null ? "a altura da peça."
                 : side.Angle is null ? "o giro." : side.Point is null ? "o ponto do zero." : "uma operação com a distância da face inclinada.")));

@@ -18,13 +18,22 @@ Vários zeros no 4º eixo, primeira parte do passo 2 do [plano mestre](https://g
 - O rodapé só fica verde se não houver mais nada para conferir, como já era.
 
 **Testes:**
-- Novos: `ZerosPorLadoTests` (14 casos no Core) e `ZerosPorLadoViewTests` (1 na janela real do Windows). O corte na máquina e na peça é o mesmo com um zero só e com um G5x por lado, em Fanuc, Siemens e perfil invertido.
-- Suíte do Core inteira: 3.876 aprovados, 0 reprovados, 2 ignorados (já eram). Os 8 G-codes de referência, a F1 e a T1 não mudaram.
+- Novos: `ZerosPorLadoTests` (14 casos no Core) e `ZerosPorLadoViewTests` (2 na janela real do Windows). O corte na máquina e na peça é o mesmo com um zero só e com um G5x por lado, em Fanuc, Siemens e perfil invertido.
+- Suíte do Core inteira: 3.876 aprovados, 0 reprovados, 2 ignorados (já eram). Depois dela só mudou tela. Os 8 G-codes de referência, a F1 e a T1 não mudaram.
 - Os 3 testes de tela do lote B2 continuam passando. O resto dos testes de tela não foi rodado aqui.
 - Nenhum teste antigo foi alterado.
 
+**Teste no `.exe`, do CAM até o Code (29/12/2026, commit a8cdaa5):**
+- Cubo com G54 e G55: a trava segura sem o lado, o lado nasce vazio, G55 = G54 + X0 Y0 Z15. No Code, 0 erros e só o aviso de sempre do eixo A; bolsão e 2 furos na face certa.
+- Um zero só: mesma peça, mesmo percurso (2005,8 mm) e mesmo tempo.
+- Salvar e reabrir mantém os lados. Centro em Z-25,2: pede confirmação e avisa Y0,2 Z14,8.
+- Siemens e perfil invertido (o programa sai com `A90.`): 0 erros. Barra com zero no centro do giro: 0 erros.
+- Tela em 1280×720.
+- **Defeito achado e corrigido:** com o centro digitado e ainda por confirmar, a tabela seguia com o valor do centro antigo (gerar já ficava travado). Agora mostra "–" até confirmar. Tem teste, que falhava antes; a correção não foi vista de novo no `.exe`.
+- **Achado fora desta tarefa, não corrigido:** um `.casillas-job` passado na abertura do programa cai no Code como texto (1.410 erros), em vez de abrir no CAM. Este ramo não mexe na abertura de arquivos.
+
 **Limitações e pendências:**
-- Nada rodou em máquina. Falta o teste no `.exe`, do CAM até o Code.
+- Nada rodou em máquina.
 - Placa, castanhas, contraponto e dispositivo: não conferidos.
 - Face inclinada (45°, por exemplo): o Z0 usa a distância digitada nas operações; distâncias diferentes no mesmo lado travam.
 - O aviso de "passou de… para…" vale enquanto o trabalho está aberto; ao reabrir, a tabela mostra só o valor atual.

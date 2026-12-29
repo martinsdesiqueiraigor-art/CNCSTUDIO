@@ -103,4 +103,30 @@ public class ZerosPorLadoViewTests
         Assert.NotEmpty(job.Sides);
         w.Close();
     });
+
+    /// <summary>Teste no .exe: com o centro digitado e ainda por confirmar, a tabela seguia com o valor do centro antigo.</summary>
+    [Fact]
+    public Task Centro_por_confirmar_nao_mostra_o_valor_antigo() => RealWindow.Run(async () =>
+    {
+        CamJob job = Cube();
+        job.SideZeros = true;
+        job.Sides = [.. CamJobSides.Missing(job).Select((m, i) => new JobSide(m.Axis, 55 + i, m.Angle, ZeroPoint.Center))];
+        RealWindow w = await B2<Task<RealWindow>>("Open", job, B2<MachineProfile>("Machine", -25.0));
+        typeof(LoteB2ViewTests).GetMethod("Choose", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [w]);
+        await Task.Delay(800);
+        string Z() => w.Get<StackPanel>("OpPanel").GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 5).Children.OfType<TextBlock>().ElementAt(14).Text!;
+        string before = Z();
+        Assert.StartsWith("+", before, StringComparison.Ordinal);
+
+        TextBox z = w.Get<StackPanel>("OpPanel").GetVisualDescendants().OfType<TextBox>().First(b => b.Text == "-25");
+        z.Text = "-25,2";
+        z.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+        await Task.Delay(1200);
+        Assert.Equal("–", Z());
+
+        await Press(w, "Confirmar Y0 Z-25,2");
+        Assert.StartsWith("+", Z(), StringComparison.Ordinal);
+        Assert.NotEqual(before, Z());
+        w.Close();
+    });
 }

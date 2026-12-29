@@ -27,7 +27,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - **Lote B1:** Z no limite antes de cada giro do 4º eixo (A5), texto do zero no cilindro (A10), G41 para G42 sem G40 (B5), rasgo ou degrau menor do que a fresa permite (B6) e, na morsa, "não conferido" no Assist (C5). **Pronto no PR 400, testado na tela e no `dev`.**
    - **Lote B2:** centro do giro guardado e confirmado em cada trabalho, zero no centro do giro e conferência da quina (fecha o que falta do A5 no 4º eixo). Imagem aprovada em 29/12 (`docs/mockups/B2.png` e `B2b.png`). **Pronto no PR 401, testado na tela e no `dev`.** O teste achou mais dois defeitos (N9 e N10), corrigidos no PR 402.
 2. **Vários zeros num programa só,** pedido pelo Igor em 29/12. O trabalho passa a ter lados, cada um com seu G5x, um PR por etapa:
-   - 4º eixo: um zero só com o giro calculado, ou um G5x por lado. Imagem aprovada em 29/12 (`docs/mockups/ZEROS.png` e `ZEROSb.png`). **Código pronto (CAM-ZEROS-01), em PR rascunho; falta o teste no `.exe`.**
+   - 4º eixo: um zero só com o giro calculado, ou um G5x por lado. Imagem aprovada em 29/12 (`docs/mockups/ZEROS.png` e `ZEROSb.png`). **Código pronto (CAM-ZEROS-01), em PR rascunho; teste no `.exe` feito em 29/12; falta a ordem de merge.**
    - Virar a peça na morsa com M00: Z no limite, mesa na posição de parada cadastrada no perfil (`G0 G53 Y0`), e o lado 2 começa com o material que sobrou do lado 1.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
