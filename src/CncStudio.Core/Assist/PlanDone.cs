@@ -37,6 +37,15 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
     /// </summary>
     public IReadOnlyDictionary<int, IReadOnlyList<PartDone>> Regions { get; init; } = new Dictionary<int, IReadOnlyList<PartDone>>();
 
+    /// <summary>
+    /// PECA-INTEIRA-01: a mesma conferência, com o material acima do topo da peça já fora: vale quando o plano começa pelo faceamento. Na
+    /// peça virada, o que foi feito por baixo da sobra está pronto depois dela sair.
+    /// </summary>
+    public IReadOnlyDictionary<int, PartDone> Faced { get; init; } = new Dictionary<int, PartDone>();
+
+    /// <summary>PECA-INTEIRA-01: o faceamento desta fixação já feito, inteiro ou em parte; null = nada feito.</summary>
+    public PartDone? Facing { get; init; }
+
     /// <summary>Há operação de lado (4º eixo) até esta fixação: o que ela fez não é conferido aqui.</summary>
     public bool SideCuts { get; init; }
 
@@ -124,7 +133,8 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
         int index = CamFixtures.Index(job);
         here = here with { SideCuts = all.Take(index + 1).Any(j => j.Operations.Any(o => o.Enabled && o.Face is not null)) };
         // a que aparece daqui e está sem material, mas sem operação igual achada, pode ter sido feita por outro lado
-        HashSet<int> shown = [.. drawing.RegionOf.Where(c => here.Parts.GetValueOrDefault(c.Key) is not { State: PartDoneState.Doubt, Operation: 0 }).Select(c => c.Value)];
+        static bool Unknown(PartDone? d) => d is { State: PartDoneState.Doubt, Operation: 0 };
+        HashSet<int> shown = [.. drawing.RegionOf.Where(c => !Unknown(here.Parts.GetValueOrDefault(c.Key)) && !Unknown(here.Faced.GetValueOrDefault(c.Key))).Select(c => c.Value)];
         List<int> away = [.. Enumerable.Range(0, drawing.Regions.Count).Where(i => !shown.Contains(i) && drawing.Regions[i].Kind != RegionKind.Unknown)];
         if (index == 0 || part is null || away.Count == 0 || here.NotChecked is not null)
         {
@@ -170,9 +180,9 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
             }
         }
 
-        Dictionary<int, PartDone> parts = here.Parts.ToDictionary(p => p.Key, p => p.Value is { State: PartDoneState.Doubt, Operation: 0 } && drawing.RegionOf.TryGetValue(p.Key, out int i)
+        Dictionary<int, PartDone> Told(IReadOnlyDictionary<int, PartDone> parts) => parts.ToDictionary(p => p.Key, p => Unknown(p.Value) && drawing.RegionOf.TryGetValue(p.Key, out int i)
             && regions.TryGetValue(i, out IReadOnlyList<PartDone>? by) && Rank(by) == 2 ? by[0] : p.Value);
-        return here with { Regions = regions, Parts = parts };
+        return here with { Regions = regions, Parts = Told(here.Parts), Faced = Told(here.Faced) };
     }
 
     /// <summary>0 = falta alguma parte; 1 = há o que conferir; 2 = tudo pronto.</summary>
@@ -228,20 +238,49 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
         }
 
         List<Cut> cuts = [.. Cuts(job, all, index)];
+        var material = new Material(map, zero, open.Carried);
         var parts = new Dictionary<int, PartDone>();
+        var faced = new Dictionary<int, PartDone>();
         foreach (int i in (drawing.OutlineProblem is null ? drawing.Depths.Keys.Append(0) : drawing.Depths.Keys).Distinct().Where(i => i >= 0 && i < drawing.Contours.Count).Order())
         {
             cancel.ThrowIfCancellationRequested();
             var feature = new Feature(drawing, i);
             Match? best = cuts.Select(c => MatchOf(c, feature)).OfType<Match>().OrderBy(m => m.Lack is not null).ThenBy(m => -m.Cut.Fixture).FirstOrDefault();
-            double? left = Highest(new Material(map, zero, open.Carried), feature, best?.Cut.Spec.Tool.Diameter);
-            if (Judge(feature, best, left) is { } judged)
+            double? left = Highest(material, feature, best?.Cut.Spec.Tool.Diameter);
+            PartDone? now = Judge(feature, best, left);
+            if (now is not null)
             {
-                parts[i] = judged;
+                parts[i] = now;
+            }
+
+            // sem material acima do topo, as duas contas são a mesma
+            if ((left is > StockSlack ? Judge(feature, best, Highest(material with { Faced = true }, feature, best?.Cut.Spec.Tool.Diameter)) : now) is { } after)
+            {
+                faced[i] = after;
             }
         }
 
-        return new PlanDone(parts, null, index + 1);
+        return new PlanDone(parts, null, index + 1) { Faced = faced, Facing = FacingOf(open, material, index + 1) };
+    }
+
+    /// <summary>As mesmas duas provas para o faceamento: a operação desta fixação que desceu até o topo da peça, e nada acima dele no bruto simulado.</summary>
+    private static PartDone? FacingOf(CamJob open, Material material, int fixture)
+    {
+        double highest = double.NegativeInfinity;
+        for (int r = 0; r < material.Map.Rows; r++)
+        {
+            for (int c = 0; c < material.Map.Columns; c++)
+            {
+                highest = Math.Max(highest, material.Top(c, r, 0));
+            }
+        }
+
+        bool clear = highest <= StockSlack;
+        int op = open.Operations.FindIndex(o => o.Enabled && o.Face is null && o.Kind == JobOpKind.Facing && o.Levels.BottomZ <= HeightSlack) + 1;
+        return op > 0
+            ? clear ? new PartDone(PartDoneState.Done, fixture, op, "")
+                : new PartDone(PartDoneState.Partial, fixture, op, $"Parte já saiu: a op. {op} desta fixação faceou, mas ainda há material até Z{N(highest)}. O plano faceia tudo de novo.")
+            : clear && open.Operations.Any(o => o.Enabled) ? new PartDone(PartDoneState.Doubt, fixture, 0, "Confira: a simulação não mostra material acima da peça, mas nenhum faceamento foi achado. O Assist continua sugerindo.") : null;
     }
 
     /// <param name="left">A altura mais alta do material na parte, na coordenada da peça; null = não há onde olhar.</param>
@@ -546,6 +585,9 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
     /// </summary>
     private sealed record Material(HeightMap Map, Point3 Zero, CarriedStock? Carried)
     {
+        /// <summary>Olha como se o que está acima do topo da peça já tivesse saído.</summary>
+        public bool Faced { get; init; }
+
         /// <summary>A altura mais alta com material na coluna, até <paramref name="floor"/>; menos infinito = nada.</summary>
         public double Top(int c, int r, double floor)
         {
@@ -554,14 +596,20 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
                 return double.NegativeInfinity;
             }
 
-            double top = Map[c, r] + Zero.Z;
+            double top = Map[c, r] + Zero.Z, skin = StockSlack / 2;
+            if (Faced && top > 0)
+            {
+                // a sobra virada arredonda uma célula na altura: olha logo abaixo dela
+                (top, skin) = (0, Map.CellSize);
+            }
+
             if (Carried is null)
             {
                 return top;
             }
 
             double x = Map.CellCenterX(c) + Zero.X, y = Map.CellCenterY(r) + Zero.Y;
-            for (double z = top - (StockSlack / 2); z > floor; z -= Map.CellSize / 2)
+            for (double z = top - skin; z > floor; z -= Map.CellSize / 2)
             {
                 if (Carried.Has(x, y, z))
                 {

@@ -658,6 +658,11 @@ public static class AssistPlanner
 
         // PECA-INTEIRA-01: com sobra em cima, o faceamento vem antes de tudo e cobre o bruto todo, não só a peça
         Contour? stockOutline = input.ToFace is { } above ? Face(above, input.Stock!) : null;
+        if (stockOutline is not null && input.Done is { } leftover)
+        {
+            // o que já foi usinado é lido na sobra que fica depois do faceamento previsto
+            input = input with { Done = leftover with { Parts = leftover.Faced } };
+        }
 
         // 0. Degraus, do mais raso ao mais fundo: a maior fresa que o CAM aceita, entrando por fora do bruto
         JobStock box = input.Stock ?? BoxOf(outer, input.Thickness);
@@ -1227,9 +1232,20 @@ public static class AssistPlanner
                     tool is null ? "Falta no armário: fresa de facear ou de topo" : null, Recommended: true),
                 new(PlanOptionIds.NoFace, "Não facear", "O bruto já vem na medida por cima", "As outras operações entram pela sobra"),
             ];
+            IReadOnlyList<PartDone> done = input.Done?.Facing is { } made ? [made] : [];
+            if (done is [{ State: not PartDoneState.Partial }])
+            {
+                options = WithSkip([options[0]], done);
+            }
+
             string? chosen = Pick(key, options);
-            strategies.Add(Card(key, title, options, tool is null && input.Choices?.GetValueOrDefault(key) != PlanOptionIds.NoFace ? null : chosen, [],
+            strategies.Add(Card(key, title, options, tool is null && chosen == PlanOptionIds.NoFace && input.Choices?.GetValueOrDefault(key) != PlanOptionIds.NoFace ? null : chosen, done,
                 chosen == PlanOptionIds.Face ? $"o bruto tem {N(above)} mm acima da peça, e a Ø{N(tool!.Diameter!.Value)} é a maior fresa do armário." : null));
+            if (chosen == PlanOptionIds.Skip)
+            {
+                return null;
+            }
+
             if (chosen != PlanOptionIds.Face)
             {
                 if (tool is null)

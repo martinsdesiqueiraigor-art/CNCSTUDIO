@@ -142,4 +142,82 @@ public class PecaInteira01ATests
         Assert.Contains("a sobra do bruto em cima da peça", PlanValidity.CheckApply(plan, Input(Block(top: 3))), StringComparison.Ordinal);
         Assert.Contains("a sobra do bruto em cima da peça", PlanValidity.CheckApply(plan, Input(Block(top: 0))), StringComparison.Ordinal);
     }
+
+    // ---- fatia 2
+
+    /// <summary>O plano aplicado, com o que a fixação já fez lido como na tela.</summary>
+    private static PlanInput Again(CamJob job)
+    {
+        StepPlanDrawing d = Drawing(job);
+        return Input(job) with { Done = PlanDone.Read(job, d, null, null, Raw), DoneKey = PlanDone.KeyOf(job) };
+    }
+
+    private static CamJob Planned(CamJob job, double? contourBottom = null)
+    {
+        PlanInput input = Input(job);
+        PlanResult plan = AssistPlanner.Plan(input);
+        job.Contours.AddRange(plan.WithStock(input.Contours));
+        job.Operations.AddRange(plan.Operations.Select(o => o.Kind == JobOpKind.Contour && contourBottom is { } z ? o with { Levels = o.Levels with { BottomZ = z } } : o));
+        return job;
+    }
+
+    private static CamJob Next(CamJob job, params ModelTurn[] turns)
+    {
+        job = CamFixtures.Add(job);
+        CamFixtures.SetTurns(job, turns);
+        CamFixtures.Confirm(job);
+        job.WorkOffset = CamFixtures.NextFree(job);
+        job.Zero = new JobZero(ZeroPoint.Center, ZeroLevel.Top);
+        return job;
+    }
+
+    /// <summary>O trabalho da última fixação com a sobra da anterior, como a tela mostra.</summary>
+    private static CamJob WithLeftover(CamJob job) => CamFixtureChain.Compute(job, null, null, Raw).Items[CamFixtures.Index(job)].Job;
+
+    [Fact]
+    public void Na_mesma_fixacao_o_que_o_plano_ja_fez_nao_volta()
+    {
+        PlanResult plan = AssistPlanner.Plan(Again(Planned(Block())));
+        Assert.Empty(plan.Operations);
+        Assert.Equal(["Faceamento (op. 1 desta fixação)", "Contorno da peça (op. 2 desta fixação)"], plan.AlreadyDone);
+        Assert.Equal(["Não fazer de novo", "Facear, fresa Ø16"], plan.Strategies[0].Options.Select(o => o.Title));
+
+        PlanInput repeat = Choose(Again(Planned(Block())), PlanOptionIds.Face);
+        Assert.Equal([JobOpKind.Facing], AssistPlanner.Plan(repeat).Operations.Select(o => o.Kind));
+    }
+
+    [Fact]
+    public void Virada_a_sobra_de_baixo_e_faceada_e_o_contorno_pronto_nao_volta()
+    {
+        CamJob job = Next(Planned(Block()), ModelTurn.Flip);
+        PlanInput input = Input(WithLeftover(job)) with { Done = PlanDone.Read(job, Drawing(job), null, null, Raw), DoneKey = PlanDone.KeyOf(job) };
+        Assert.Equal(2, input.StockAbove!.Value, 3);
+        PlanResult plan = AssistPlanner.Plan(input);
+        Assert.Equal([JobOpKind.Facing], plan.Operations.Select(o => o.Kind));
+        Assert.Equal(["Contorno da peça (fixação 1, op. 2)"], plan.AlreadyDone);
+
+        // sem facear, há material em cima: continua pedindo para conferir, como antes
+        PlanResult without = AssistPlanner.Plan(Choose(input, PlanOptionIds.NoFace));
+        Assert.Equal([JobOpKind.Contour], without.Operations.Select(o => o.Kind));
+        Assert.Contains("faceie antes", without.Strategies[^1].Check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contorno_que_parou_antes_do_fundo_continua_no_plano_da_peca_virada()
+    {
+        CamJob job = Next(Planned(Block(), contourBottom: -13), ModelTurn.Flip);
+        PlanResult plan = AssistPlanner.Plan(Input(WithLeftover(job)) with { Done = PlanDone.Read(job, Drawing(job), null, null, Raw), DoneKey = PlanDone.KeyOf(job) });
+        Assert.Equal([JobOpKind.Facing, JobOpKind.Contour], plan.Operations.Select(o => o.Kind));
+        Assert.Contains("parou 7 mm antes do fim", plan.Strategies[^1].Check, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Faceamento_raso_volta_com_o_motivo()
+    {
+        CamJob job = Planned(Block());
+        job.Operations[0] = job.Operations[0] with { Levels = job.Operations[0].Levels with { BottomZ = 1 } };
+        PlanResult plan = AssistPlanner.Plan(Again(job));
+        Assert.Equal(PlanOptionIds.Face, plan.Strategies[0].Chosen);
+        Assert.Equal(JobOpKind.Facing, plan.Operations[0].Kind);
+    }
 }
