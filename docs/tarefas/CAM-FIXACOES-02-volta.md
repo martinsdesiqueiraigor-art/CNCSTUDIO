@@ -26,9 +26,8 @@ A sobra de uma fixação chega na seguinte com a forma que ficou, no CAM, e o Co
 
 **Testes:**
 - Novos: `CamFixacoes2Tests` (5 no Core) e um caso em `FixacoesViewTests` (janela real, fotos 1280×720); `CodeFixacoesTests` (16 no Core) e `CodeFixacoesViewTests` (2 na janela real).
-- Suíte do Core: 3.888 aprovados, **2 reprovados**, 2 ignorados (já eram), mais os 21 novos. Os 8 G-codes de referência não mudaram.
-- **Os 2 reprovados esperam autorização do Igor.** Em `CamFixacoesTests`, `Programa_unico_para_com_m00_na_posicao_de_parada_e_chama_tudo_de_novo` e `Siemens_para_com_m0_e_o_zero_da_maquina_sem_corretor` pedem o `G55` colado no `M00`. Com a linha aprovada, o `G55` fica uma linha abaixo. Até lá, a verificação do PR fica vermelha.
-- Nenhum teste antigo foi alterado.
+- Suíte do Core: 3.888 aprovados, 2 ignorados (já eram), mais os 21 novos. Os 8 G-codes de referência não mudaram. Os 2 que reprovavam foram ajustados (abaixo) e passaram.
+- **Testes antigos alterados (2), com autorização do Igor na conversa em 29/12/2026.** Em `CamFixacoesTests`, `Programa_unico_para_com_m00_na_posicao_de_parada_e_chama_tudo_de_novo` e `Siemens_para_com_m0_e_o_zero_da_maquina_sem_corretor` pediam o `G55` colado no `M00`; agora esperam a linha do giro entre os dois.
 - A versão Web compila; ela usa o mesmo Core, e a tela dela não mudou.
 
 **Não conferido:**
