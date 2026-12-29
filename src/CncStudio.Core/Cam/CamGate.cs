@@ -43,9 +43,12 @@ public sealed record CamGate(string Kind, string Title, bool CanGenerate, bool N
             return new CamGate("bad", graves == 1 ? "1 aviso grave trava o G-code" : $"{graves} avisos graves travam o G-code", true, true);
         }
 
-        string open = CamWarnings.Summary(warnings.Where(w => w.Level is CamWarningLevel.Check or CamWarningLevel.NotChecked));
+        // lote B2: o centro sem confirmação aparece pelo nome, não só na contagem
+        bool center = warnings.Any(w => w.Text == CamRotaryCenter.NotChecked);
+        string open = CamWarnings.Summary(warnings.Where(w => w.Level is CamWarningLevel.Check or CamWarningLevel.NotChecked && w.Text != CamRotaryCenter.NotChecked));
         string rest = open.Length > 0 ? " · " + open : "";
         return graves > 0 ? new CamGate("bad", (graves == 1 ? "Liberado com 1 aviso grave" : $"Liberado com {graves} avisos graves") + rest, true, false)
+            : center ? new CamGate("pending", "Pode gerar, centro não conferido" + rest, true, false)
             : open.Length > 0 ? new CamGate("pending", "Pode gerar" + rest, true, false)
             : new CamGate("ok", $"Pronto para gerar · {operations} {(operations == 1 ? "operação" : "operações")}", true, false);
     }

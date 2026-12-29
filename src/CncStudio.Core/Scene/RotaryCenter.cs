@@ -111,7 +111,9 @@ public sealed record RotaryCenter(RotaryCenterSource Source, RotaryPartFrame? Fr
                 };
             }
 
-            if (Has(known, l) && !SameCenter(written!, known!, l))
+            // lote B2: centro confirmado no trabalho vale mais que o do perfil, que só sugere; o sentido do giro continua conferido
+            bool own = RotaryProgramHeader.Confirmed(program, l) && Has(known, l) && Of(written!, l).Reversed == Of(known!, l).Reversed;
+            if (Has(known, l) && !own && !SameCenter(written!, known!, l))
             {
                 return new RotaryCenter(source, frame)
                 {

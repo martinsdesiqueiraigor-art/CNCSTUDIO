@@ -193,7 +193,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// (<see cref="CamJobStock.NeedsVersion2"/>, <see cref="CamJobProgram.NeedsVersion3"/>). Versão 4 quando tem peça STEP ou furação
     /// com lista de contornos (M3D, <see cref="CamJobPart.NeedsVersion4"/>).
     /// </summary>
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
 
     public string Name { get; set; } = "TRABALHO";
 
@@ -210,6 +210,15 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
     /// abre como <see cref="JobZero.Legacy"/> ("Origem do desenho (como antes)") e gera igual.
     /// </summary>
     public JobZero? Zero { get; set; }
+
+    /// <summary>
+    /// Lote B2: o centro do giro é o do trabalho e precisa de confirmação (<see cref="CamRotaryCenter"/>). Falso = trabalho antigo com giro:
+    /// vale o centro do perfil, gera como antes e fica "não conferido". O trabalho novo da tela nasce com verdadeiro.
+    /// </summary>
+    public bool AsksCenter { get; set; }
+
+    /// <summary>Lote B2: centro do giro de cada eixo, medido do zero do programa. Vazio = não informado.</summary>
+    public IReadOnlyList<JobRotaryCenter> Centers { get; set; } = [];
 
     public bool Coolant { get; set; } = true;
 
@@ -276,7 +285,7 @@ public sealed class CamJob : ICamTreeJob<CamOperationSpec>
         {
             Name = Name, Dialect = Dialect, ProgramNumber = ProgramNumber, WorkOffset = WorkOffset, Zero = Zero, Coolant = Coolant, Stock = Stock,
             StockShape = StockShape, PartHeight = PartHeight, LeftoverMin = LeftoverMin, PartStep = PartStep, PartMesh = PartMesh, FinePart = FinePart, Fixture = Fixture,
-            Material = Material, NewOpValues = NewOpValues,
+            Material = Material, NewOpValues = NewOpValues, AsksCenter = AsksCenter, Centers = Centers,
         };
         copy.Contours.AddRange(Contours);
         copy.Operations.AddRange(Operations);
@@ -556,7 +565,7 @@ public static class CamJobBuilder
         };
         string program = CamPost.Generate(placed, options);
         // SIM-UNICA-01: o centro de cada eixo que gira a peça vai no programa, para o Code simular sem depender do perfil ativo
-        foreach (string note in Scene.RotaryProgramHeader.Notes(placed, machine).Reverse())
+        foreach (string note in Scene.RotaryProgramHeader.Notes(placed, CamRotaryCenter.InProgram(job, machine), CamRotaryCenter.ConfirmedAxes(job)).Reverse())
         {
             program = Scene.RotaryProgramHeader.Insert(program, note, job.Dialect == CamDialect.Fanuc);
         }
@@ -627,10 +636,17 @@ public static class CamJobBuilder
             return new OperationResult(null, "O desbaste de resto usa a estratégia Adaptativo.");
         }
 
+        if (CamRotaryCenter.Blocks(job, s) is { } noCenter)
+        {
+            return new OperationResult(null, noCenter);
+        }
+
+        // Lote B2: o giro é em torno do centro do trabalho; as operações saem no referencial interno e vão para o zero depois
+        machine = CamRotaryCenter.InDrawing(job, machine);
         OperationResult result;
         if (s.Kind == JobOpKind.WrapText)
         {
-            result = Wrap(s, machine);
+            result = Wrap(s, machine, CamJobZero.Position(job)?.Z ?? 0);
         }
         else
         {
@@ -923,7 +939,7 @@ public static class CamJobBuilder
         return (null, firstProblem);
     }
 
-    private static OperationResult Wrap(CamOperationSpec s, MachineProfile? machine)
+    private static OperationResult Wrap(CamOperationSpec s, MachineProfile? machine, double zeroZ)
     {
         if (machine is null)
         {
@@ -942,6 +958,6 @@ public static class CamJobBuilder
             return new OperationResult(null, "A altura das letras precisa ser maior que zero.");
         }
 
-        return RotaryWrap.Engrave("Texto no cilindro", s.Tool, machine, w.Axis, RotaryWrap.TextStrokes(text, w.LetterHeight), w.Setup);
+        return RotaryWrap.Engrave("Texto no cilindro", s.Tool, machine, w.Axis, RotaryWrap.TextStrokes(text, w.LetterHeight), w.Setup, zeroZ);
     }
 }

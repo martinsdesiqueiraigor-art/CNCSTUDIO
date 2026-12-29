@@ -39,16 +39,54 @@ public static class CamJobJson
             throw new FormatException("Zero da peça inválido no arquivo.");
         }
 
+        if (o["center"] is JsonObject center)
+        {
+            return JobZero.AtCenter(CenterZeroFrom(center));
+        }
+
         ZeroPoint? point = o["point"] is null ? null : Named<ZeroPoint>(Str(o, "point"), "ponto do zero");
         ZeroLevel? level = o["z"] is null ? null : Named<ZeroLevel>(Str(o, "z"), "Z0 do zero");
         return point is null && level is null ? null : new JobZero(point, level);
+    }
+
+    private static void Add(JsonObject o, string name, JsonNode? value)
+    {
+        if (value is not null)
+        {
+            o[name] = value;
+        }
+    }
+
+    private static string AxisName(JsonObject o) => Str(o, "axis") is "A" or "B" ? Str(o, "axis") : throw new FormatException("Eixo do centro do giro inválido no arquivo.");
+
+    private static double? OptionalNum(JsonObject o, string name) => o[name] is null ? null : Num(o, name);
+
+    private static CenterZero CenterZeroFrom(JsonObject o) => new(AxisName(o), Named<ZeroEnd>(Str(o, "end"), "ponta do zero"))
+    {
+        Chuck = o["chuck"] is null ? null : Named<ZeroEnd>(Str(o, "chuck"), "lado da placa"),
+        Horizontal = OptionalNum(o, "h"),
+        Z = OptionalNum(o, "z"),
+        Confirmed = Bool(o, "confirmed"),
+    };
+
+    private static JobRotaryCenter RotaryCenterFrom(JsonNode? node)
+    {
+        JsonObject o = node as JsonObject ?? throw new FormatException("Centro do giro inválido no arquivo.");
+        if (o["from"] is not JsonArray { Count: 3 } from || from.Any(v => v is not JsonValue n || !n.TryGetValue(out double d) || !double.IsFinite(d)))
+        {
+            throw new FormatException("Centro do giro inválido no arquivo.");
+        }
+
+        double? h = OptionalNum(o, "h"), z = OptionalNum(o, "z");
+        return new JobRotaryCenter(AxisName(o), h, z, new Geometry.Point3((double)from[0]!, (double)from[1]!, (double)from[2]!), Bool(o, "confirmed") && h is not null && z is not null);
     }
 
     public static string ToJson(CamJob job)
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = JobGeometry.NeedsVersion10(job) ? 10
+        int version = CamRotaryCenter.NeedsVersion11(job) ? 11
+            : JobGeometry.NeedsVersion10(job) ? 10
             : JobGeometry.NeedsVersion9(job) ? 9
             : JobGeometry.NeedsVersion8(job) ? 8
             : CamJobInfo.NeedsVersion7(job) ? 7
@@ -89,11 +127,35 @@ public static class CamJobJson
                 z["z"] = level.ToString();
             }
 
+            if (zero.Center is { } c)
+            {
+                var center = new JsonObject { ["axis"] = c.Axis, ["end"] = c.End.ToString(), ["confirmed"] = c.Confirmed };
+                Add(center, "chuck", c.Chuck?.ToString());
+                Add(center, "h", c.Horizontal);
+                Add(center, "z", c.Z);
+                z["center"] = center;
+            }
+
             root["zero"] = z;
         }
         else if (job.Zero is { AsBefore: true } && version >= 3)
         {
             root["zero"] = ZeroAsBefore;
+        }
+
+        // lote B2 (versão 11): o centro do giro do trabalho; "asks" falso = antigo, com o centro do perfil
+        if (version >= 11)
+        {
+            var axes = new JsonArray();
+            foreach (JobRotaryCenter c in job.Centers)
+            {
+                var o = new JsonObject { ["axis"] = c.Axis, ["from"] = new JsonArray(c.From.X, c.From.Y, c.From.Z), ["confirmed"] = c.Confirmed };
+                Add(o, "h", c.Horizontal);
+                Add(o, "z", c.Z);
+                axes.Add((JsonNode)o);
+            }
+
+            root["rotaryCenter"] = new JsonObject { ["asks"] = job.AsksCenter, ["axes"] = axes };
         }
 
         root["coolant"] = job.Coolant;
@@ -724,6 +786,17 @@ public static class CamJobJson
                 }
 
                 job.Operations.Add(spec);
+            }
+
+            // lote B2: arquivo antigo que já gira a peça fica com o centro do perfil ("não conferido"); os outros pedem o centro
+            if (version >= 11 && root["rotaryCenter"] is JsonObject rc)
+            {
+                job.AsksCenter = Bool(rc, "asks");
+                job.Centers = [.. Arr(rc, "axes").Select(RotaryCenterFrom)];
+            }
+            else
+            {
+                job.AsksCenter = version >= 11 || !CamRotaryCenter.AnyTurn(job);
             }
 
             // CAM-ARVORE-01: grupo estragado não impede de abrir: as operações dele ficam soltas, com aviso

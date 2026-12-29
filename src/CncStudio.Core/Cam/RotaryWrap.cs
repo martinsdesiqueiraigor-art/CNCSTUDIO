@@ -17,9 +17,10 @@ public static class RotaryWrap
     /// Operação com os traços desenrolados. <paramref name="strokes"/> em (u, v) mm; v = 0 é a posição angular <see cref="WrapSetup.StartAngle"/>.
     /// O avanço de cada trecho é corrigido: o controle trata graus como milímetros no vetor do movimento, então F sai maior ou menor
     /// para a superfície andar em <see cref="WrapSetup.SurfaceFeed"/>. O eixo vem do perfil (A gira em torno de X, B em torno de Y), na mesa.
+    /// <paramref name="zeroZ"/>: Z do zero do programa no referencial do perfil, só para o aviso dizer o Z como sai no programa.
     /// </summary>
     public static OperationResult Engrave(string name, CamTool tool, MachineProfile machine, string letter,
-        IReadOnlyList<IReadOnlyList<(double U, double V)>> strokes, WrapSetup w)
+        IReadOnlyList<IReadOnlyList<(double U, double V)>> strokes, WrapSetup w, double zeroZ = 0)
     {
         if (machine.Mode != RotaryOutputMode.Calculated)
         {
@@ -107,7 +108,7 @@ public static class RotaryWrap
         var warnings = new List<string>
         {
             $"Gravação enrolada: A e {(a ? "X" : "Y")} andam juntos. O avanço de cada trecho foi corrigido para o controle tratar graus como milímetros; confira no ar, com avanço baixo.",
-            string.Create(CultureInfo.GetCultureInfo("pt-BR"), $"Ferramenta de ponta fina na vertical, sobre a linha de centro do cilindro: a superfície fica em Z{surfaceZ:0.###} (centro do eixo Z{axis.PivotZ:0.###} + raio {radius:0.###})."),
+            string.Create(CultureInfo.GetCultureInfo("pt-BR"), $"Ferramenta de ponta fina na vertical, sobre a linha de centro do cilindro: a superfície fica em Z{surfaceZ - zeroZ:0.###} (centro do eixo Z{axis.PivotZ - zeroZ:0.###} + raio {radius:0.###})."),
         };
         return new OperationResult(new CamOperation(name, tool, moves, null, warnings), null);
     }

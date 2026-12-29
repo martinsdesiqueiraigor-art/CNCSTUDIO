@@ -240,7 +240,7 @@ public sealed partial class CamStockTimeline
         // CAM-ACHADOS-01: o Ø de cada T é o da operação (como o pacote leva ao Code), não o do comentário da troca; sem isso uma
         // broca cujo nome não traz "D9" virava a fresa padrão Ø10 no bruto e a peça × bruto acusava gouge falso no furo
         MachineSettings settings = CamHandoffCode.ApplyDiameters(
-            MachineSettings.Default with { Machine = MachineKind.Mill, PartFrame = RotaryPartFrame.From(machine) }, handoff);
+            MachineSettings.Default with { Machine = MachineKind.Mill, PartFrame = RotaryPartFrame.From(CamRotaryCenter.InProgram(job, machine)) }, handoff);
         var options = new PostOptions(job.Dialect, job.Name, InternalProgramNumber, InternalWorkOffset, job.Coolant, machine);
 
         var built = new List<JobOpResult>(CamJobBuilder.BuildOperations(job, machine));
