@@ -350,6 +350,33 @@ public static class CamRotaryCenter
             : $"Quina mais distante do bruto: {One(r.Radius)} mm do centro. Girando, o bruto chega a Z{One(r.Top)}; com {N(Gap)} mm de folga, Z{One(r.WithGap)}.") + box;
     }
 
+    /// <summary>
+    /// O giro positivo aparece no sentido anti-horário? Vista da ponta direita no eixo A (Y para a direita) e da frente no B (X para a
+    /// direita), as mesmas da tela. O perfil invertido troca o sentido.
+    /// </summary>
+    public static bool Counterclockwise(string axis, bool reversed) => (axis != "B") != reversed;
+
+    /// <summary>Seta do giro positivo em volta da linha: arco e ponta, pelo mesmo giro que a simulação usa.</summary>
+    public static IReadOnlyList<IReadOnlyList<Point3>> TurnArrow(string axis, bool reversed, Point3 center, double radius)
+    {
+        bool b = axis == "B";
+        double sign = reversed ? -1 : 1;
+        // o ponto de cima da linha, girado de um ângulo positivo; r = distância à linha
+        Point3 On(double degrees, double r)
+        {
+            double a = degrees * Math.PI / 180 * sign, side = r * Math.Sin(a), up = r * Math.Cos(a);
+            return b ? new Point3(center.X + side, center.Y, center.Z + up) : new Point3(center.X, center.Y - side, center.Z + up);
+        }
+
+        var arc = new List<Point3>();
+        for (int d = -60; d <= 180; d += 10)
+        {
+            arc.Add(On(d, radius));
+        }
+
+        return [arc, [On(160, radius * 1.22), arc[^1], On(160, radius * 0.78)]];
+    }
+
     /// <summary>"Y0 Z-25" (ou "falta").</summary>
     public static string Text(RotaryCenterState s)
     {

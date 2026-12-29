@@ -1,4 +1,5 @@
 using CncStudio.Core.Cam;
+using CncStudio.Core.Execution;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Scene;
 
@@ -256,5 +257,31 @@ public class LoteB2CentroTests
         Assert.Null(good.Problem);
         RotaryPartFrame frame = good.States[1].Path!.PartFrame!;
         Assert.Equal((40, -25), (frame.AY, frame.AZ));
+    }
+
+    [Theory]
+    [InlineData("A", false)]
+    [InlineData("A", true)]
+    [InlineData("B", false)]
+    [InlineData("B", true)]
+    public void Seta_segue_o_giro_da_simulacao(string axis, bool reversed)
+    {
+        MachineProfile m = Machine(3, -25, axis);
+        m.Axes[0].Reversed = reversed;
+        bool b = axis == "B";
+        Point3 center = b ? new Point3(3, 0, -25) : new Point3(0, 3, -25);
+        double[] turn = RotaryPartFrame.From(m)!.ToMachineMatrix(Point3.Origin, b ? new RotaryAngles(0, 10, 0) : new RotaryAngles(10, 0, 0));
+        IReadOnlyList<Point3> arc = CamRotaryCenter.TurnArrow(axis, reversed, center, 8)[0];
+        for (int i = 1; i < arc.Count; i++)
+        {
+            Point3 p = arc[i - 1]; // cada trecho da seta é um giro positivo de 10 graus
+            Assert.Equal((turn[0] * p.X) + (turn[4] * p.Y) + (turn[8] * p.Z) + turn[12], arc[i].X, 6);
+            Assert.Equal((turn[1] * p.X) + (turn[5] * p.Y) + (turn[9] * p.Z) + turn[13], arc[i].Y, 6);
+            Assert.Equal((turn[2] * p.X) + (turn[6] * p.Y) + (turn[10] * p.Z) + turn[14], arc[i].Z, 6);
+        }
+
+        // na vista pela ponta: de cima (arco[6]) o ponto vai para a esquerda = anti-horário
+        double side = b ? arc[7].X - center.X : arc[7].Y - center.Y;
+        Assert.Equal(side < 0, CamRotaryCenter.Counterclockwise(axis, reversed));
     }
 }

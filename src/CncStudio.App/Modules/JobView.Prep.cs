@@ -377,6 +377,11 @@ public partial class JobView
             remark();
         }
 
+        foreach ((_, Action draw) in _centerViews)
+        {
+            draw();
+        }
+
         UpdateStockSummary();
     }
 

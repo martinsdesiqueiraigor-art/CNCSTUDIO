@@ -503,8 +503,27 @@ public partial class JobView
         setupRow.Children.OfType<TextBlock>().First().FontWeight = Avalonia.Media.FontWeight.SemiBold;
         TreeViewItem setup = UiKit.StateItem(setupRow, new TreeTag("fixture", 0));
         setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("bruto", "Bruto:", StockText(), hasPart ? partPending : null, "Clique para abrir na Preparação."), new TreeTag("stock", 0)));
-        setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Origem:", CamJobInfo.OriginTitle(_job).Replace("Origem ", "", StringComparison.Ordinal),
-            zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação."), new TreeTag("zero", 0)));
+        if (TurnsPart)
+        {
+            // lote B2: o lado com o zero e o centro do giro; o cartão abre ao lado do 3D
+            TreeViewItem side = UiKit.StateItem(CamTree.InfoRow("zero", $"Lado 1 · {CamJobInfo.WorkOffsetName(_job)}", "", zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null), new TreeTag("zero", 0));
+            side.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Zero:", CamJobInfo.OriginTitle(_job).Replace($"Origem {CamJobInfo.WorkOffsetName(_job)}: ", "", StringComparison.Ordinal)), new TreeTag("zero", 1)));
+            MachineProfile? profile = MachineSource?.Invoke();
+            foreach (string axis in _job.Zero?.Center is { } c ? [c.Axis] : CamRotaryCenter.Axes(_job))
+            {
+                RotaryCenterState s = CamRotaryCenter.State(_job, axis, profile);
+                string state = s.Confirmed ? "✓" : CamRotaryCenter.StateText(s).Text;
+                side.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", $"Centro do giro {axis}:", s.Filled ? $"{CamRotaryCenter.Text(s)} {state}" : state, s.Confirmed ? null : "Centro do giro " + state), new TreeTag("zero", 2)));
+            }
+
+            setup.Items.Add(side);
+        }
+        else
+        {
+            setup.Items.Add(UiKit.StateItem(CamTree.InfoRow("zero", "Origem:", CamJobInfo.OriginTitle(_job).Replace("Origem ", "", StringComparison.Ordinal),
+                zeroProblems.Count > 0 ? string.Join(" · ", zeroProblems) : null, "Clique para abrir na Preparação."), new TreeTag("zero", 0)));
+        }
+
         setup.IsExpanded = _setupOpen;
         setup.Expanded += (_, _) => _setupOpen = true;
         setup.Collapsed += (_, _) => _setupOpen = false;

@@ -160,6 +160,7 @@ public sealed class MillJobSceneView : Grid
         });
         Children.Add(_inspect = new InspectOverlay(_gl));
         Children.Add(_hoverLabel);
+        Children.Add(_axisLabels = new AxisLabelOverlay(_gl));
         _whole.Click += (_, _) => PickStep(StockStep.Whole);
         _before.Click += (_, _) => PickStep(StockStep.Before);
         _after.Click += (_, _) => PickStep(StockStep.After);
@@ -484,6 +485,17 @@ public sealed class MillJobSceneView : Grid
         }
     }
 
+    private readonly AxisLabelOverlay _axisLabels;
+    private float[] _axisLines = [];
+
+    /// <summary>Lote B2: linha de giro do 4º eixo, seta do sentido positivo e o rótulo com o centro. Vazio apaga. Só mostra.</summary>
+    public void SetRotaryAxis(IEnumerable<IReadOnlyList<Point3>> lines, IReadOnlyList<(Point3 At, string Text)> labels)
+    {
+        _axisLines = Segments(lines);
+        _axisLabels.Show(labels);
+        Rebuild();
+    }
+
     private SolidMesh? _hoverFaces;
     private float[] _hoverLines = [];
     private int _hoverVersion;
@@ -784,6 +796,11 @@ public sealed class MillJobSceneView : Grid
         if (!LeftoverMode && _operationLines.Length > 0)
         {
             scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _operationLines, _operationColor)] };
+        }
+
+        if (!LeftoverMode && _axisLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _axisLines, 0xF08A24)] };
         }
 
         if (_loops.Length > 0)
