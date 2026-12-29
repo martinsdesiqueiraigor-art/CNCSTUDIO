@@ -17,7 +17,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Soma | 73 | 28 | 4 | 3 | 38 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 409 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407. C7 e N16 a N20, no PR 408. C8, no PR 409. N21 e N22, na FUNDO-BANCO-01, em rascunho.
+- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 410 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407. C7 e N16 a N20, no PR 408. C8, no PR 409. N21 e N22, no PR 410.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
@@ -55,8 +55,9 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N18 | Corrigido (PR 408) | Média | Furo inclinado até 8° era tratado como reto no CAM e no Assist. O limite agora é 0,5°, e o aviso diz o Ø e o ângulo | Prova da PECA-EXATA-01B, 29/12 |
 | N19 | Corrigido (PR 408) | Baixa | Furo de lado (a 90°) era chamado de inclinado. Agora o aviso diz o lado | Prova da PECA-EXATA-01B, 29/12 |
 | N20 | Corrigido (PR 408) | Média | Aviso grave falso que travava o Gerar: "o programa não é a trajetória calculada: falta um rápido", quando a fresa entra pelo furo da broca (F3, furo Ø24). O programa está certo; a leitura do conferidor pulava um rápido válido logo depois da troca de ferramenta. Dali em diante, o corte na peça ficava sem conferir. Vem da CONFERIDOR-01 | Teste do PR 408 no Windows, 29/12 |
-| N21 | Corrigido (FUNDO-BANCO-01, em rascunho) | Média | Na simulação vista por baixo, furo passante e janela apareciam fechados, só com o contorno. O fundo do bruto era desenhado sempre inteiro. Só o desenho: o cálculo do material estava certo | Teste do PR 409 no Windows, 29/12 |
-| N22 | Corrigido (FUNDO-BANCO-01, em rascunho) | Alta | Com duas janelas do programa abertas, a última a gravar devolvia a configuração inteira ao que ela leu ao abrir. Perdia o banco ativo e também podia perder zeros (G54 a G59), setups e máquinas mudados na outra. Agora cada janela grava só o que mudou | Teste do PR 409 no Windows, 29/12 |
+| N21 | Corrigido (PR 410) | Média | Na simulação vista por baixo, furo passante e janela apareciam fechados, só com o contorno. O fundo do bruto era desenhado sempre inteiro. Só o desenho: o cálculo do material estava certo | Teste do PR 409 no Windows, 29/12 |
+| N22 | Corrigido (PR 410) | Alta | Com duas janelas do programa abertas, a última a gravar devolvia a configuração inteira ao que ela leu ao abrir. Perdia o banco ativo e também podia perder zeros (G54 a G59), setups e máquinas mudados na outra. Agora cada janela grava só o que mudou | Teste do PR 409 no Windows, 29/12 |
+| N23 | Aberto | Baixa | Com o contorno feito em duas metades, uma em cada fixação, a medida do bruto da fixação seguinte sai maior: 94 × 144 no lugar de 90 × 140 na F3. A forma da sobra está certa, só a medida erra, e para o lado mais seguro | Prova da PECA-INTEIRA-01, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 
