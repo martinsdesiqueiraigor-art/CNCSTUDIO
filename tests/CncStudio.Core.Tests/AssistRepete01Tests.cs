@@ -301,6 +301,17 @@ public class AssistRepete01Tests
         Assert.NotEqual(key, PlanDone.KeyOf(CamFixtures.Open(job, 1)));
     }
 
+    [Fact]
+    public void Fixacao_nova_ainda_sem_zero_tambem_e_conferida()
+    {
+        CamJob job = Next(Planned(), ModelTurn.Flip);
+        string key = PlanDone.KeyOf(job);
+        job.Zero = new JobZero(null, null);
+        AllAre(PartDoneState.Done, Read(job), job);
+        Assert.Null(job.Zero.Point); // o trabalho não ganha zero sozinho
+        Assert.Equal(key, PlanDone.KeyOf(job)); // escolher o zero depois não vence o plano
+    }
+
     // ---- S2: o plano
 
     private static PlanResult Plan(CamJob job, Dictionary<string, string>? choices = null)

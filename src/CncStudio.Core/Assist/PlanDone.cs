@@ -74,7 +74,7 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
         for (int k = 0; k < until.Count; k++)
         {
             CamJob one = until[k];
-            text.Append(CultureInfo.InvariantCulture, $"[{k}|{string.Join(',', CamFixtures.Place(job, k).Turns)}|{one.PartStep?.Summary}|{one.Zero}");
+            text.Append(CultureInfo.InvariantCulture, $"[{k}|{string.Join(',', CamFixtures.Place(job, k).Turns)}|{one.PartStep?.Summary}");
             if (k == 0)
             {
                 text.Append(CultureInfo.InvariantCulture, $"|{one.Stock}|{one.StockShape}"); // o bruto das outras é a sobra: sai destas contas
@@ -127,6 +127,13 @@ public sealed record PlanDone(IReadOnlyDictionary<int, PartDone> Parts, string? 
             }
 
             open = chain.Items[index].Job;
+        }
+
+        if (CamJobZero.Position(open) is null)
+        {
+            // o zero só desloca o programa, não muda a peça nem o bruto: a fixação recém-criada, ainda sem zero, também é conferida
+            open = open.Copy();
+            open.Zero = new JobZero(ZeroPoint.Center, ZeroLevel.Top);
         }
 
         CamStockTimeline timeline = CamStockTimeline.Compute(open, machine, bank, cancellationToken: cancel);
