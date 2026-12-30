@@ -3,6 +3,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.VisualTree;
 using CncStudio.App.Graphics;
 using CncStudio.App.Modules;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
 using CncStudio.Core.Geometry;
@@ -135,6 +136,67 @@ public class CamAssist01ViewTests
         Assert.Equal(JobOpKind.Pocket, op.Kind);
         Assert.Equal(-10, op.Levels.BottomZ, 2);
         Assert.Empty(Orange(w));
+        w.Close();
+    });
+
+    /// <summary>Aplica o plano do Assist na fixação aberta, como a tela: profundidades do modelo e saída de 0,5 mm.</summary>
+    private static void Plan(JobView view, RealWindow w, PlanDone done, double contour)
+    {
+        CamJob job = w.Get<CamJob>("_job");
+        ToolBank bank = view.BanksSource!()[0];
+        StepPlanDrawing d = view.StepPlan!;
+        StockSolid stock = CamJobStock.Check(job).Solid!;
+        var input = new PlanInput(d.Contours, d.Thickness, AssistLibrary.Defaults().Materials[3], bank.Tools)
+        {
+            Depths = d.Depths, PartThickness = d.Thickness, Pockets = d.Pockets, Recesses = d.Recesses, Steps = d.Steps, Windows = d.Windows, PartMesh = d.Mesh,
+            OutlineProblem = d.OutlineProblem, Regions = d.Regions, RegionOf = d.RegionOf, Choices = new Dictionary<string, string>(), JobOperations = job.Operations,
+            Stock = new JobStock(stock.MinX, stock.MinY, stock.SizeX, stock.SizeY, -stock.MinZ), StockAbove = stock.MaxZ, Done = done, DoneKey = view.PlanDoneKey,
+        };
+        PlanResult plan = AssistPlanner.Plan(input);
+        PlanReviewResult review = PlanReview.Review(plan, input, null, PlanReview.DepthsOf(plan).ToDictionary(x => x.Key, x => x.Label == "Contorno da peça" ? contour : x.Presumed),
+            ReleaseStrategy.HeldBySetup, new PlanHeights(50, 2, 0), exit: 0.5);
+        Assert.Null(review.Error);
+        view.AddStepPlan(plan.WithStock(input.Contours), review.Operations!);
+    }
+
+    private static Task Read(RealWindow w) => RealWindow.Until(() => w.Peek("_regionDone") is not null && !(bool)w.Get<object>("_chainPending"), "regiões lidas");
+
+    private static string[] Named(JobView view, RealWindow w, RegionState state) =>
+        [.. view.NamedRegions.Regions.Zip(w.Get<IReadOnlyList<RegionMark>>("_marks")).Where(m => m.Second.State == state).Select(m => m.First.Name).Order(StringComparer.Ordinal)];
+
+    private static string Row(JobView view, RealWindow w, string name) =>
+        w.Get<Dictionary<TreeViewItem, TextBlock>>("_markTexts")[w.Get<Dictionary<TreeViewItem, int>>("_regionRows").First(r => view.NamedRegions.Regions[r.Value].Name == name).Key].Text!;
+
+    [Fact]
+    public Task Verde_e_o_que_a_fixacao_1_usinou_e_amarelo_o_que_abre_por_outro_lado() => RealWindow.Run(async () =>
+    {
+        (JobView view, RealWindow w) = await Open();
+        w.Get<CamJob>("_job").StockShape = new JobStockShape(StockShapeKind.Margins) { XMinus = 2, XPlus = 2, YMinus = 2, YPlus = 2, ZTop = 2, ZBottom = 2 };
+        w.Get<CamJob>("_job").Zero = new JobZero(ZeroPoint.Center, ZeroLevel.Top);
+        w.Call("Refresh", null, false, true, null);
+        await Read(w);
+        Assert.Equal(["Furo Ø6", "Rebaixo Ø16 nº 1"], Named(view, w, RegionState.OtherSide));
+        Assert.Empty(Named(view, w, RegionState.Done));
+        Click(w, Wall(w, Region(view, "Bolsão 1"))); // abre a lista de regiões
+        Assert.Equal("abre por baixo", Row(view, w, "Rebaixo Ø16 nº 1"));
+        Assert.Equal("abre pelo lado X−", Row(view, w, "Furo Ø6"));
+
+        Plan(view, w, PlanDone.None, 23);
+        await Read(w);
+        string[] cut = Named(view, w, RegionState.Done);
+        Assert.Equal(10, cut.Length);
+        Assert.Contains("Bolsão 1", cut);
+        Assert.Equal(["Furo Ø6", "Rebaixo Ø16 nº 1"], Named(view, w, RegionState.OtherSide));
+
+        w.Call("AddFixture");
+        await RealWindow.Until(() => view.StepPlan is not null, "peça da fixação 2");
+        w.Call("Turn", (IReadOnlyList<ModelTurn>)[ModelTurn.Flip]);
+        await RealWindow.Until(() => view.StepPlan is not null, "peça virada");
+        CamFixtures.Confirm(w.Get<CamJob>("_job"));
+        w.Call("Refresh", null, false, true, null);
+        await Read(w);
+        Assert.Equal(cut, Named(view, w, RegionState.Done));
+        Assert.Equal(["Furo Ø6"], Named(view, w, RegionState.OtherSide));
         w.Close();
     });
 }

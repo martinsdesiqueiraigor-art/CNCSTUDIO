@@ -55,6 +55,7 @@ public partial class JobView
         _job.PartMesh = null; // CAM-3D-01
         ForgetFinePart();
         ForgetHoles();
+        ForgetRegionMarks();
         ClearFaces();
         _partEdges.Clear();
         _partAnalysis++;
@@ -319,6 +320,7 @@ public partial class JobView
         _partList = null;
         ClearMeasure();
         ForgetHoles();
+        ForgetRegionMarks();
         ClearFaces();
         _partEdges.Clear();
         int mine = ++_partAnalysis;
@@ -374,11 +376,13 @@ public partial class JobView
         {
             int[] chosen = _partFeatures is { } f ? [.. PaintedFaces().SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
             // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
+            Scene3D.SetRegions(_partFeatures is not null && _limitPick is null && _marks.Count > 0, _partFeatures is { } g ? MarkedTriangles(RegionState.Done, g) : [], _partFeatures is { } h ? MarkedTriangles(RegionState.OtherSide, h) : []);
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
             Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops(), .. LimitEdges()]);
         }
         else
         {
+            Scene3D.SetRegions(false, [], []);
             Scene3D.SetPart(null, []);
             Scene3D.SetLoops([]);
         }

@@ -462,6 +462,7 @@ public partial class JobView
         (CamGeoRow row, IReadOnlyList<PartItem> items) = _pickRows[item];
         bool chosen = IsRowChosen(item, items), hovered = _hovered.Count > 0 && items.All(_hovered.Contains), used = _used.Count > 0 && items.All(_used.Contains);
         row.Show(chosen, hovered, used ? _usedBy + 1 : null);
+        StyleRegionRow(item, row, chosen, hovered);
         item.Background = hovered ? CamColors.SelectBgBrush : chosen ? CamColors.AccentBgBrush : used ? CamColors.SelectBgBrush : Brushes.Transparent;
         item.BorderBrush = hovered ? CamColors.HoverBrush : chosen ? CamColors.AccentBrush : used ? CamColors.SelectBrush : Brushes.Transparent;
     }

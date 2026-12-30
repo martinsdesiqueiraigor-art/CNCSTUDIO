@@ -1009,6 +1009,7 @@ public partial class JobView : UserControl
         StartTimes();
         StartStock();
         ReadFinePart();
+        ReadRegionMarks();
         UpdateStatus();
         if (props && _tab == 0)
         {

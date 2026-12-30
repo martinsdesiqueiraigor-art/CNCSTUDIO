@@ -153,13 +153,19 @@ public partial class JobView
         AddSection(part, RegionSection, "Regiões a usinar", regions.Count, node =>
         {
             _regionRows.Clear();
+            _markTexts.Clear();
             foreach ((int i, PartRegion r) in regions.Index())
             {
-                TreeViewItem item = PickRow(r.Name, PartRegions.ShortText(regions, r), RegionItems(list, features, r));
-                _regionRows[item] = i;
+                TreeViewItem item = PickRow(r.Name, "", RegionItems(list, features, r));
+                var text = new TextBlock { Text = PartRegions.ShortText(regions, r), FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(8, 0, 6, 0) };
+                DockPanel.SetDock(text, Dock.Right);
+                _pickRows[item].Row.Children.Insert(0, text);
+                (_regionRows[item], _markTexts[item]) = (i, text);
                 StyleRow(item);
                 node.Items.Add(item);
             }
+
+            OrderRegionRows();
         });
     }
 
@@ -207,6 +213,11 @@ public partial class JobView
         PartRegion r = regions[at];
         PropsPanel.Children.Add(new TextBlock { Text = $"{r.Name} · {PartRegions.MeasuresText(regions, r)}", FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         PropsPanel.Children.Add(RegionNameLine.Create("Abre " + PartRegions.OpensText(regions, r), r.Name, r.AutoName, typed => RenameRegion(at, typed)));
+        if (MarkOf(at) is { Why.Length: > 0 } mark)
+        {
+            PropsPanel.Children.Add(UiKit.StatusNote(mark.Why, mark.State == RegionState.Done ? "ok" : "pending"));
+        }
+
         return true;
     }
 }
