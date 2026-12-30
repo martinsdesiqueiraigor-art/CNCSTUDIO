@@ -5,7 +5,7 @@ Objetivo: um plano só, do bruto à peça pronta, dividido pelas fixações na m
 Ler: `docs/ARQUITETURA.md`, `docs/tarefas/PECA-EXATA-01B2-volta.md`, `docs/tarefas/CAM-FIXACOES-02-volta.md`
 Imagens: `docs/mockups/PECA-INTEIRA-01-1-preparar.png`, `-2-fixacao-1.png`, `-3-fixacao-2.png` e `-4-fixacao-3.png` (tela real com a F3, com a mudança montada por cima)
 
-**Situação em 29/12:** ficha, imagens e as três recomendações aprovadas pelo Igor. PR 1 (01A) em rascunho, com o relatório em `PECA-INTEIRA-01A-volta.md`. Falta o teste no `.exe`.
+**Situação em 29/12:** ficha, imagens e as três recomendações aprovadas pelo Igor. PR 1 (01A, PR 411) mesclado no `dev` por ordem do Igor, com o relatório em `PECA-INTEIRA-01A-volta.md`. O teste na tela foi dispensado por ele: os 5 passos no `.exe` não foram vistos.
 **Peça-teste:** só a F3, com bruto de 144 × 94 × 34 (2 mm de sobra em cada lado, em cima e embaixo).
 
 ## O que foi conferido (rodado no programa em 29/12, sem mudar nada nele)

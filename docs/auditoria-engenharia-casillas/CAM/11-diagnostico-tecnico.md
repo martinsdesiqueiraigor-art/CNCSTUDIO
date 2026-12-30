@@ -26,7 +26,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | A9 | Rampa e hélice existem. A prumo continua como opção, com aviso |
 | A14 | Trava na fresa, com liberação consciente. No torno o Validar só avisa |
 | A17 | Vale para o acabamento 3D de peça STEP. As outras operações seguem com 0,05 mm |
-| C9 | Na peça em STEP ou STL o Assist faceia primeiro (PECA-INTEIRA-01A, em rascunho). No DXF ele ainda não sugere, e o Revisar mostra o rápido no bruto |
+| C9 | Na peça em STEP ou STL o Assist faceia primeiro (PECA-INTEIRA-01A, PR 411). No DXF ele ainda não sugere, e o Revisar mostra o rápido no bruto |
 | D5 | O nível Z entrou na F1, em Fanuc. Siemens e resto 3D seguem sem referência |
 | B16 | Só o Code web, que está de lado |
 | B17, C5 | Batida em morsa e porta-ferramenta: parada em 28/12. O Code diz "não conferido", e a morsa do Assist também (PR 400) |
@@ -57,7 +57,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N20 | Corrigido (PR 408) | Média | Aviso grave falso que travava o Gerar: "o programa não é a trajetória calculada: falta um rápido", quando a fresa entra pelo furo da broca (F3, furo Ø24). O programa está certo; a leitura do conferidor pulava um rápido válido logo depois da troca de ferramenta. Dali em diante, o corte na peça ficava sem conferir. Vem da CONFERIDOR-01 | Teste do PR 408 no Windows, 29/12 |
 | N21 | Corrigido (PR 410) | Média | Na simulação vista por baixo, furo passante e janela apareciam fechados, só com o contorno. O fundo do bruto era desenhado sempre inteiro. Só o desenho: o cálculo do material estava certo | Teste do PR 409 no Windows, 29/12 |
 | N22 | Corrigido (PR 410) | Alta | Com duas janelas do programa abertas, a última a gravar devolvia a configuração inteira ao que ela leu ao abrir. Perdia o banco ativo e também podia perder zeros (G54 a G59), setups e máquinas mudados na outra. Agora cada janela grava só o que mudou | Teste do PR 409 no Windows, 29/12 |
-| N23 | Corrigido (PECA-INTEIRA-01A, em rascunho) | Baixa | Com o contorno feito em duas metades, uma em cada fixação, a medida do bruto da fixação seguinte sai maior: 94 × 144 no lugar de 90 × 140 na F3. A forma da sobra está certa, só a medida erra, e para o lado mais seguro | Prova da PECA-INTEIRA-01, 29/12 |
+| N23 | Corrigido (PECA-INTEIRA-01A, PR 411) | Baixa | Com o contorno feito em duas metades, uma em cada fixação, a medida do bruto da fixação seguinte sai maior: 94 × 144 no lugar de 90 × 140 na F3. A forma da sobra está certa, só a medida erra, e para o lado mais seguro | Prova da PECA-INTEIRA-01, 29/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 

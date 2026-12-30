@@ -44,7 +44,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 **Ordem do Assist na fresa** (Igor, 29/12). Os passos 3 a 6 ainda pedem ficha e imagem; isto registra a ordem, não manda começar:
 1. Não repetir o que já foi usinado (ASSIST-REPETE-01). **Feito, no `dev`.**
 2. Etapa 2 da PECA-EXATA-01: um reconhecimento só para o CAM e o Assist, cada região com nome fixo, igual nos dois, e o porquê de cada escolha. **Feito, no `dev`**, em dois PRs (ficha `docs/tarefas/PECA-EXATA-01B.md`), os dois testados no `.exe`: a leitura da peça (PR 408) e a peça virada, os nomes e o porquê nas telas (PR 409).
-3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação. **Ficha e imagens aprovadas em 29/12 (`docs/tarefas/PECA-INTEIRA-01.md`), em três PRs. O primeiro, com o faceamento, está em rascunho e falta o teste no `.exe`.**
+3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação. **Ficha e imagens aprovadas em 29/12 (`docs/tarefas/PECA-INTEIRA-01.md`), em três PRs. O primeiro, com o faceamento, é o PR 411, no `dev` sem o teste no `.exe`, dispensado pelo Igor.**
 4. Regras da oficina, que o usuário vê, edita e apaga.
 5. Comparar dois planos da mesma peça.
 6. Sugerir o **chanfro**. Só depende da leitura exata das faces do STEP (etapa 3 da PECA-EXATA-01), que dá o lugar e a medida; a malha da etapa 2 não basta. Entra quando ela estiver no produto.

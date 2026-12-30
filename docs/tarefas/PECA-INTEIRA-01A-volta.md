@@ -26,6 +26,8 @@
 - Batida na morsa continua não conferida.
 - A broca Ø6 do banco da F3 fica para o PR 2, que é quem usa a fixação 3.
 
+**Teste na tela dispensado:** em 29/12 o Igor mandou mesclar sem o teste no `.exe`. Os 5 passos abaixo ainda não foram vistos no Windows.
+
 **Como validar no `.exe`** (com `tests/pecas-teste/F3/F3.step` e o banco da F3):
 1. No Trabalho fresa, abrir a F3 e pôr o bruto com 2 mm de sobra em cada lado, em cima e embaixo. No Assist, Sugerir. Esperado: "1. Faceamento" com "Facear, fresa Ø16 · recomendada", e os dois cartões dos furos Ø8 dizendo de qual rebaixo é cada um.
 2. Clicar em "Não facear" e voltar para "Facear". Esperado: o plano é refeito, e sem facear aparece o aviso dos 2 mm.
