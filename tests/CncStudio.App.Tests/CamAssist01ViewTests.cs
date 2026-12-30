@@ -94,6 +94,7 @@ public class CamAssist01ViewTests
         Assert.Equal(pocket.Faces.Order(), Orange(w));
         Click(w, floor);
         Assert.Equal([floor], Orange(w));
+        Assert.False(w.Get<Dictionary<TreeViewItem, int>>("_regionRows").ContainsKey((TreeViewItem)w.Get<TreeView>("SetupTree").SelectedItem!)); // a árvore vai para a linha da face
         Assert.Empty(w.Get<HashSet<int>>("_pickedRegions"));
         w.Close();
     });
@@ -197,6 +198,39 @@ public class CamAssist01ViewTests
         await Read(w);
         Assert.Equal(cut, Named(view, w, RegionState.Done));
         Assert.Equal(["Furo Ø6"], Named(view, w, RegionState.OtherSide));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Cada_fixacao_lembra_as_suas_regioes() => RealWindow.Run(async () =>
+    {
+        (JobView view, RealWindow w) = await Open();
+        string[] Picked() => [.. w.Get<HashSet<int>>("_pickedRegions").Select(r => view.NamedRegions.Regions[r].Name).Order(StringComparer.Ordinal)];
+        await Read(w);
+        Click(w, Wall(w, Region(view, "Bolsão 1")));
+        Click(w, Region(view, "Furo Ø6").Faces[0], ctrl: true); // a amarela pode ser escolhida, e o painel diz por que pede outra fixação
+        Assert.Equal(["Bolsão 1", "Furo Ø6"], Picked());
+        await Task.Delay(300);
+        Assert.Contains("Furo Ø6: abre pelo lado X−: nesta posição a ferramenta não chega nela. Deite a peça noutra fixação.", Texts(w.Get<StackPanel>("OpPanel")), StringComparison.Ordinal);
+
+        w.Call("AddFixture");
+        await RealWindow.Until(() => view.StepPlan is not null, "peça da fixação 2");
+        Assert.Empty(Picked());
+        w.Call("Turn", (IReadOnlyList<ModelTurn>)[ModelTurn.Flip]);
+        await RealWindow.Until(() => view.StepPlan is not null, "peça virada");
+        CamFixtures.Confirm(w.Get<CamJob>("_job"));
+        w.Call("Refresh", null, false, true, null);
+        Click(w, Region(view, "Rebaixo Ø16 nº 1").Faces[0]);
+        Assert.Equal(["Rebaixo Ø16 nº 1"], Picked());
+
+        w.Call("OpenFixture", 0, null);
+        w.Call("OpenFixture", 1, null); // ida e volta antes de a peça ser lida: a escolha da 1 não se perde
+        await RealWindow.Until(() => view.StepPlan is not null, "fixação 2 de novo");
+        Assert.Equal(["Rebaixo Ø16 nº 1"], Picked());
+        w.Call("OpenFixture", 0, null);
+        await RealWindow.Until(() => view.StepPlan is not null, "fixação 1 de novo");
+        Assert.Equal(["Bolsão 1", "Furo Ø6"], Picked());
+        Assert.Equal(Region(view, "Bolsão 1").Faces.Concat(Region(view, "Furo Ø6").Faces).Order(), Orange(w));
         w.Close();
     });
 }

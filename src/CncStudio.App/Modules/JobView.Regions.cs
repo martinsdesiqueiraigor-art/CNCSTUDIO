@@ -66,6 +66,48 @@ public partial class JobView
         _regionRow = region is { } at && !_pickedRegions.Contains(at) ? _pickedRegions.Select(r => (int?)r).FirstOrDefault() : region;
     }
 
+    /// <summary>
+    /// CAM-ASSIST-01: as regiões escolhidas em cada fixação (índice da fixação), enquanto o trabalho está aberto. Guarda a região e não o número
+    /// dela: ao virar a peça a leitura é outra, e ela é achada pelo lugar. Não vai para o arquivo.
+    /// </summary>
+    private Dictionary<int, IReadOnlyList<PartRegion>> _fixtureRegions = [];
+
+    private void RememberRegions()
+    {
+        if (_partFeatures is not null) // com a peça ainda sendo lida, vale o que já estava guardado
+        {
+            IReadOnlyList<PartRegion> regions = NamedRegions.Regions;
+            _fixtureRegions[CamFixtures.Index(_job)] = [.. _pickedRegions.Order().Select(r => regions[r])];
+        }
+    }
+
+    private void ForgetRemovedFixtures()
+    {
+        int count = CamFixtures.Count(_job);
+        foreach (int gone in _fixtureRegions.Keys.Where(k => k >= count).ToList())
+        {
+            _fixtureRegions.Remove(gone);
+        }
+    }
+
+    /// <summary>A peça desta fixação foi lida: volta a escolha dela.</summary>
+    private void RestoreRegions()
+    {
+        if (_partSelection.Count > 0 || !_fixtureRegions.TryGetValue(CamFixtures.Index(_job), out IReadOnlyList<PartRegion>? kept))
+        {
+            return;
+        }
+
+        IReadOnlyList<PartRegion> regions = NamedRegions.Regions;
+        foreach (PartRegion r in kept)
+        {
+            if (PartRegions.Find(regions, r.Kind, r.Diameter, r.Depth, r.Place) is { } at)
+            {
+                SetRegion(at, true);
+            }
+        }
+    }
+
     /// <summary>O que fica em laranja: as faces escolhidas e, da região inteira, também as paredes.</summary>
     private IEnumerable<int> PaintedFaces() => _pickedRegions.Count == 0 ? _partSelection : _partSelection.Union(_pickedRegions.SelectMany(r => NamedRegions.Regions[r].Faces));
 
@@ -205,6 +247,11 @@ public partial class JobView
         if (chosen.Count > 1)
         {
             PropsPanel.Children.Add(new TextBlock { Text = $"{chosen.Count} regiões: {PartRegions.And([.. chosen.Select(r => regions[r].Name)])}", FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            foreach (int other in chosen.Where(c => MarkOf(c)?.State == RegionState.OtherSide))
+            {
+                PropsPanel.Children.Add(UiKit.StatusNote($"{regions[other].Name}: {CamWarning.LowerFirst(MarkOf(other)!.Why)}", "pending"));
+            }
+
             return true;
         }
 

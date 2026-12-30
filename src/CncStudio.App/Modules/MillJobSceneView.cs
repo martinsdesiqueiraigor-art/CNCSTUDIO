@@ -629,7 +629,7 @@ public sealed class MillJobSceneView : Grid
     private void PlaceRegionLegend()
     {
         _regionLegend.IsVisible = _hasRegions && !_failed && !LeftoverMode && ShownPart != PartDisplay.Hidden;
-        _regionLegend.Margin = new Thickness(8, 8, 8, _stepBar.IsVisible ? 48 : 8);
+        _regionLegend.Margin = new Thickness(8, 8, 8, _stepBar.IsVisible ? 76 : 8);
     }
 
     private int[] _operationFaces = [];

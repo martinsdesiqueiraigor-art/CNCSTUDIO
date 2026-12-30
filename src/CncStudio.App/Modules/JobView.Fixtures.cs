@@ -253,7 +253,11 @@ public partial class JobView
         (string Path, TriangleMesh Raw, TriangleMesh Placed)? mesh = _partMesh;
         byte[]? file = _partStepFile;
         string? beside = _partFoundBeside;
+        RememberRegions();
+        var remembered = _fixtureRegions;
         Fill(next);
+        _fixtureRegions = remembered;
+        ForgetRemovedFixtures();
         _partFoundBeside = beside;
         (_placeFace, _placeTarget) = (null, null);
         if (mesh is { } m)
@@ -276,6 +280,7 @@ public partial class JobView
             return;
         }
 
+        RememberRegions();
         CamFixtures.SetTurns(_job, turns);
         if (_partMesh is { } m)
         {

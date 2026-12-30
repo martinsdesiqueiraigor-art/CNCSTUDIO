@@ -262,7 +262,7 @@ public partial class JobView
             Open(RowKey(row));
         }
 
-        TreeViewItem? found = _pickRows.FirstOrDefault(p => whole ? p.Value.Items.Count == row.Items.Count && p.Value.Items[0] == row.Items[0] : p.Value.Items.Count == 1 && p.Value.Items[0] == item).Key;
+        TreeViewItem? found = _pickRows.Where(p => !IsRegionRow(p.Key)).FirstOrDefault(p => whole ? p.Value.Items.Count == row.Items.Count && p.Value.Items[0] == row.Items[0] : p.Value.Items.Count == 1 && p.Value.Items[0] == item).Key;
         found ??= _sections.TryGetValue(item.Group.ToString(), out (TreeViewItem Item, Action Fill) section) ? section.Item : null; // linha além do limite
         if (found is not null)
         {

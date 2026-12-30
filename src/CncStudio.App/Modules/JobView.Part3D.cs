@@ -56,6 +56,7 @@ public partial class JobView
         ForgetFinePart();
         ForgetHoles();
         ForgetRegionMarks();
+        _fixtureRegions = [];
         ClearFaces();
         _partEdges.Clear();
         _partAnalysis++;
@@ -340,6 +341,7 @@ public partial class JobView
         (_stepPlanFor, _stepPlan) = (features, plan);
         ReadHoles(features, placed);
         KeepPlaceFace(features);
+        RestoreRegions();
         // STEP-OPS: operação cuja face não é achada neste STEP fica Incompleta até Reselecionar (salvar continua livre)
         int pending = CamJobFromGeometry.Reconcile(_job, features);
         Refresh(keep: true);
