@@ -174,7 +174,7 @@ public partial class JobView
     private void StartLimitPick(int i)
     {
         _limitPick = i;
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         Errors.Text = "";
         _partOpen = true;

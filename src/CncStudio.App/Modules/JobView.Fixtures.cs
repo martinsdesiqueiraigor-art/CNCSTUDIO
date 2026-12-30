@@ -293,7 +293,7 @@ public partial class JobView
             return false;
         }
 
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         _placeTarget = null;
         _placeFace = null;
@@ -554,7 +554,7 @@ public partial class JobView
             }
 
             (_placeFace, _placeTarget) = (null, null);
-            _partSelection.Clear();
+            ClearFaces();
             ShowPartInScene();
             BuildProps();
         }

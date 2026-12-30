@@ -55,7 +55,7 @@ public partial class JobView
         _job.PartMesh = null; // CAM-3D-01
         ForgetFinePart();
         ForgetHoles();
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         _partAnalysis++;
     }
@@ -319,7 +319,7 @@ public partial class JobView
         _partList = null;
         ClearMeasure();
         ForgetHoles();
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         int mine = ++_partAnalysis;
         ShowPartInScene();
@@ -372,7 +372,7 @@ public partial class JobView
 
         if (_partMesh is { } m && _job.PartStep?.Path == m.Path)
         {
-            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
+            int[] chosen = _partFeatures is { } f ? [.. PaintedFaces().SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
             // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
             Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops(), .. LimitEdges()]);
@@ -384,7 +384,10 @@ public partial class JobView
         }
     }
 
-    /// <summary>Clique no 3D: escolhe a face (Ctrl soma) e abre o menu da face perto do clique.</summary>
+    /// <summary>
+    /// Clique no 3D: escolhe a região da face (CAM-ASSIST-01); outro clique no mesmo lugar, só a face, com o menu dela perto do clique. Ctrl
+    /// soma ou tira. Face fora de região e aresta: elas mesmas.
+    /// </summary>
     private void OnPartClicked(object? sender, SceneClickEventArgs e)
     {
         if (_partFeatures is not { } features || _partMesh is not { } m)
@@ -405,12 +408,20 @@ public partial class JobView
             return;
         }
 
-        if (!e.Additive)
+        int? region = face is null || _inspect ? null : RegionOfFace(face.Id); // conferindo, a escolha é a face medida
+        if (e.Additive)
         {
-            bool same = (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id))
-                || (edge is not null && _partEdges.Count == 1 && _partSelection.Count == 0 && _partEdges.Contains(edge.Id));
-            _partSelection.Clear();
+            // região em que já há face escolhida sozinha: o Ctrl segue nas faces dela
+            region = region is { } r && !_pickedRegions.Contains(r) && NamedRegions.Regions[r].Faces.Any(_partSelection.Contains) ? null : region;
+        }
+        else
+        {
+            bool again = region is { } r && OnlyRegion(r);
+            bool same = _pickedRegions.Count == 0 && (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id)
+                || edge is not null && _partEdges.Count == 1 && _partSelection.Count == 0 && _partEdges.Contains(edge.Id));
+            ClearFaces();
             _partEdges.Clear();
+            region = again || same ? null : region;
             if (same)
             {
                 face = null;
@@ -418,10 +429,16 @@ public partial class JobView
             }
         }
 
-        if (face is not null && !_partSelection.Remove(face.Id))
+        if (region is { } whole)
+        {
+            clicked = SetRegion(whole, !_pickedRegions.Contains(whole));
+        }
+        else if (face is not null && !_partSelection.Remove(face.Id))
         {
             _partSelection.Add(face.Id);
         }
+
+        ShowRowOf(region);
 
         if (edge is not null && !_partEdges.Remove(edge.Id))
         {
@@ -436,7 +453,8 @@ public partial class JobView
         // STEP-CONT-01: com a operação do 3D aberta, ela continua no painel (Trocar seleção, + Adicionar); senão o painel mostra a escolha
         ChoiceChanged(clicked, fromPart: true);
 
-        if (!_inspect && face is not null && _partSelection.Contains(face.Id)) // conferindo, o menu cobriria a medida; as operações seguem no painel
+        // conferindo, o menu cobriria a medida; na região, o segundo clique. As operações seguem no painel
+        if (!_inspect && region is null && face is not null && _partSelection.Contains(face.Id))
         {
             ShowPartMenu(features, face);
         }
@@ -520,7 +538,7 @@ public partial class JobView
         }
 
         StartNewOps(before);
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         Refresh(op: made.Count > 0 ? made[0] : -1);
         ShowPartInScene();

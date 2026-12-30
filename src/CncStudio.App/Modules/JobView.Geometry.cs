@@ -238,7 +238,7 @@ public partial class JobView
         }
 
         StartNewOps(before);
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         Refresh(op: made[0]);
         ShowPartInScene();
@@ -388,7 +388,7 @@ public partial class JobView
             return;
         }
 
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         BuildProps();
         ShowSelectedPath();

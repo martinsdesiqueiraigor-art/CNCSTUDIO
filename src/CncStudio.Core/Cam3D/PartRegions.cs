@@ -315,7 +315,7 @@ public static class PartRegions
     private static string By(PartRegion region) => (region.Kind == RegionKind.Window ? "pela " : "pelo ") + region.Name;
 
     /// <summary>"a", "a e b", "a, b e c".</summary>
-    internal static string And(IReadOnlyList<string> parts) => parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " e " + parts[^1];
+    public static string And(IReadOnlyList<string> parts) => parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " e " + parts[^1];
 
     /// <summary>A mesma região noutra leitura da peça (outra posição, ou o arquivo aberto de novo): mesmo tipo, Ø e lugar; null = não achada.</summary>
     public static int? Find(IReadOnlyList<PartRegion> regions, RegionKind kind, double diameter, double depth, Point3 place) => regions.Index()
