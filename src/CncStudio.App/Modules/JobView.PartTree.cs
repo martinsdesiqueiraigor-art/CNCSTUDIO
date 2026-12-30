@@ -242,16 +242,16 @@ public partial class JobView
             return null;
         }
 
-        if (RevealRegion() is { } region)
-        {
-            Dispatcher.UIThread.Post(() => region.BringIntoView(), DispatcherPriority.Background);
-            return region;
-        }
-
         _partOpen = true;
         if (SetupTree.Items.Count > 0 && SetupTree.Items[0] is TreeViewItem part)
         {
             part.IsExpanded = true;
+        }
+
+        if (RevealRegion() is { } region)
+        {
+            Dispatcher.UIThread.Post(() => region.BringIntoView(), DispatcherPriority.Background);
+            return region;
         }
 
         Open(item.Kind == GeoKind.Face ? "faces" : "arestas");
@@ -262,7 +262,7 @@ public partial class JobView
             Open(RowKey(row));
         }
 
-        TreeViewItem? found = _pickRows.FirstOrDefault(p => whole ? p.Value.Items.Count == row.Items.Count && p.Value.Items[0] == row.Items[0] : p.Value.Items.Count == 1 && p.Value.Items[0] == item).Key;
+        TreeViewItem? found = _pickRows.Where(p => !IsRegionRow(p.Key)).FirstOrDefault(p => whole ? p.Value.Items.Count == row.Items.Count && p.Value.Items[0] == row.Items[0] : p.Value.Items.Count == 1 && p.Value.Items[0] == item).Key;
         found ??= _sections.TryGetValue(item.Group.ToString(), out (TreeViewItem Item, Action Fill) section) ? section.Item : null; // linha além do limite
         if (found is not null)
         {
@@ -335,15 +335,20 @@ public partial class JobView
 
     private void Choose(IReadOnlyList<PartItem> items, bool add, bool region = false)
     {
-        _regionRow = region;
-        bool remove = add && items.All(IsChosen);
+        int? whole = region ? RegionOfRow(items) : null;
+        bool remove = add && (whole is { } r ? _pickedRegions.Contains(r) : items.All(IsChosen));
         if (!add)
         {
-            _partSelection.Clear();
+            ClearFaces();
             _partEdges.Clear();
         }
 
-        foreach (PartItem i in items)
+        if (whole is { } at)
+        {
+            SetRegion(at, !remove);
+        }
+
+        foreach (PartItem i in whole is null ? items : [])
         {
             HashSet<int> set = i.Kind == GeoKind.Face ? _partSelection : _partEdges;
             if (remove)
@@ -356,22 +361,29 @@ public partial class JobView
             }
         }
 
+        ShowRowOf(whole);
         ChoiceChanged(items[0], fromPart: false);
     }
 
     /// <summary>A seta do teclado levou a árvore a uma linha de geometria: ela vira a escolha.</summary>
     private void ChooseSelectedRow()
     {
-        if (Rows.SelectedItem is { } item && _pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) && !row.Items.All(IsChosen))
+        if (Rows.SelectedItem is { } item && _pickRows.TryGetValue(item, out (CamGeoRow Row, IReadOnlyList<PartItem> Items) row) && !IsRowChosen(item, row.Items))
         {
-            _regionRow = IsRegionRow(item);
-            _partSelection.Clear();
+            ClearFaces();
             _partEdges.Clear();
             foreach (PartItem i in row.Items)
             {
                 (i.Kind == GeoKind.Face ? _partSelection : _partEdges).Add(i.Id);
             }
 
+            int? region = IsRegionRow(item) ? RegionOfRow(row.Items) : null;
+            if (region is { } at)
+            {
+                SetRegion(at, true);
+            }
+
+            ShowRowOf(region);
             StyleRows();
         }
     }
@@ -383,7 +395,6 @@ public partial class JobView
     private void ChoiceChanged(PartItem? last, bool fromPart)
     {
         // com mudança à espera, escolher na peça nunca tira a operação do painel
-        _regionRow &= !fromPart;
         bool keepOp = Pending || fromPart && SelectedOp() is { } op && op < _job.Operations.Count && _job.Operations[op] is { Geometry: not null, Kind: not JobOpKind.Rough3D } or { Kind: JobOpKind.Finish3D };
         if (!keepOp && _partList is not null)
         {
@@ -449,8 +460,9 @@ public partial class JobView
     private void StyleRow(TreeViewItem item)
     {
         (CamGeoRow row, IReadOnlyList<PartItem> items) = _pickRows[item];
-        bool chosen = items.All(IsChosen), hovered = _hovered.Count > 0 && items.All(_hovered.Contains), used = _used.Count > 0 && items.All(_used.Contains);
+        bool chosen = IsRowChosen(item, items), hovered = _hovered.Count > 0 && items.All(_hovered.Contains), used = _used.Count > 0 && items.All(_used.Contains);
         row.Show(chosen, hovered, used ? _usedBy + 1 : null);
+        StyleRegionRow(item, row, chosen, hovered);
         item.Background = hovered ? CamColors.SelectBgBrush : chosen ? CamColors.AccentBgBrush : used ? CamColors.SelectBgBrush : Brushes.Transparent;
         item.BorderBrush = hovered ? CamColors.HoverBrush : chosen ? CamColors.AccentBrush : used ? CamColors.SelectBrush : Brushes.Transparent;
     }
@@ -586,7 +598,7 @@ public partial class JobView
         PropsPanel.Children.Add(Caps("CRIAR OPERAÇÃO COM ESTA ESCOLHA"));
         ChoiceOperations();
         PropsPanel.Children.Add(Caps("ESCOLHA"));
-        PropsPanel.Children.Add(Note("Clique troca a escolha. Ctrl + clique soma ou tira. Vale igual na árvore e na peça. Esc limpa."));
+        PropsPanel.Children.Add(Note("Clique troca a escolha. Na peça, o clique escolhe a região e outro clique no mesmo lugar, só a face. Ctrl + clique soma ou tira. Esc limpa."));
         PropsPanel.Children.Add(Note("Medidas lidas da malha: confira no desenho."));
 
         void Fact(string name, double value)

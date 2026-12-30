@@ -32,7 +32,7 @@ public partial class JobView
 
     private void ClearPartChoice()
     {
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         ChoiceChanged(null, fromPart: false);
     }

@@ -20,6 +20,8 @@
 - Se o lado com sobremetal for acabado por outra operação que não o contorno, a medida pode continuar com o sobremetal. O erro é para o lado mais seguro.
 - O campo "Deixar sobremetal nesta fixação" é das telas novas, em outra ficha.
 
+**Depois da entrega:** PR 412 no `dev` em 29/12 (0e3ba0b), por ordem do Igor e sem os passos abaixo no `.exe`.
+
 **Como validar no `.exe`** (com `tests/pecas-teste/F3/F3.step` e o banco da F3):
 1. Abrir a F3 com 2 mm de bruto em cada lado, em cima e embaixo. Aplicar o plano do Assist com o contorno em 23. Em Propriedades do contorno, pôr Sobremetal 0,5.
 2. Criar a fixação 2, girar 180° em torno do X e confirmar. Aplicar com o contorno em 8 e pôr Sobremetal 0,5 nele.
