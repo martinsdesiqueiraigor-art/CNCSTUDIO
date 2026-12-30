@@ -12,6 +12,7 @@
 - **Peça virada:** o que não abre por cima aparece numa lista, com o nome, por onde abre agora e se já foi usinado.
 - **Peça deitada:** quando a borda lida não cobre a peça toda, o contorno fica fora do plano, com o motivo.
 - **Já usinado (STEP ou STL):** o que uma operação desta fixação ou das anteriores já fez fica fora do plano, com quem fez. Precisa de duas provas: a operação e a simulação sem material ali. Com uma só, a parte continua sugerida, com aviso. Dá para mandar fazer de novo.
+- **Faceamento (STEP ou STL):** com sobra em cima no bruto do Trabalho, é a primeira operação, em qualquer fixação. Cobre o bruto todo e passa 1 mm em cada lado. Usa a maior fresa de facear ou de topo do armário com o cadastro completo, e dá para recusar. A altura vem do bruto, sem digitar. O "já usinado" conta com essa sobra fora: na peça virada, o que foi feito antes não volta.
 - **Comprimento de corte:** ferramenta que não alcança o fundo não entra; a tela diz quantos milímetros faltam. Vale para DXF e STEP.
 - **Furo passante:** a ponta da broca desce além do fundo, mais a saída que você digita na revisão (uma para todos os furos). Vale quando a profundidade é igual à espessura da peça; mais fundo que isso fica como digitado.
 - **Bolsão de canto pequeno e canal:** desbaste adaptativo, com a fresa maior no desbaste e a que entra no canto só no resto. Largura de corte sugerida: 15% do diâmetro.
@@ -22,7 +23,7 @@
 - **Teste rápido:** sugere o corte e a fixação pela medida da peça.
 
 ## Limites
-- O plano de fresa é só 2D. Não sugere faceamento nem chanfro, que o CAM já faz.
+- O plano de fresa é só 2D. Não sugere chanfro, que o CAM já faz. No DXF também não sugere faceamento.
 - O plano de torno não vê rosca nem canal de alívio: eles são acrescentados no CAM. Tubo, furo com rebaixo e segunda fixação ficam fora.
 - Os dados de torno dos materiais começam vazios.
 - "Já usinado" compara o programado e o simulado. Não sabe se a peça foi cortada de verdade nem a medida real. No plano por DXF não há essa conferência.

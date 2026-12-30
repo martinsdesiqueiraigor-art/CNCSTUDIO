@@ -86,9 +86,12 @@ public sealed record PlanReviewResult(IReadOnlyList<CamOperationSpec>? Operation
 /// </summary>
 public static class PlanReview
 {
-    /// <summary>Profundidades presumidas do plano, agrupadas por tipo e nome da operação, na ordem em que aparecem.</summary>
+    /// <summary>
+    /// Profundidades presumidas do plano, agrupadas por tipo e nome da operação, na ordem em que aparecem. O faceamento não entra: ele vai do
+    /// topo do bruto ao topo da peça, medidas que já estão no Trabalho.
+    /// </summary>
     public static IReadOnlyList<PlanDepth> DepthsOf(PlanResult plan) =>
-        plan.Operations.Select((o, i) => (Op: o, Index: i)).GroupBy(x => (x.Op.Kind, x.Op.Label))
+        plan.Operations.Select((o, i) => (Op: o, Index: i)).Where(x => x.Op.Kind != JobOpKind.Facing).GroupBy(x => (x.Op.Kind, x.Op.Label))
             .Select(g => new PlanDepth(g.First().Index, g.Key.Label, g.Key.Kind, Depth(g.First().Op), g.Select(x => x.Index).ToList()))
             .OrderBy(d => d.Key).ToList();
 
@@ -257,6 +260,24 @@ public static class PlanReview
 
         IReadOnlyDictionary<int, int> ts = PlanMagazine.Of(plan, positions);
         List<CamOperationSpec> ops = plan.Operations.Select(o => o.Tool.F is { } f && ts.TryGetValue(f, out int t) ? o with { Tool = o.Tool with { Number = t } } : o).ToList();
+        var facing = new List<string>();
+        for (int i = 0; i < ops.Count; i++)
+        {
+            // PECA-INTEIRA-01: o topo do faceamento é o do bruto; a distância de aproximação digitada vale acima dele
+            if (ops[i] is { Kind: JobOpKind.Facing } face)
+            {
+                double above = face.Levels.TopZ;
+                CamLevels levels = face.Levels with { SafeZ = heights!.SafeZ, ClearanceZ = heights.ClearanceZ + above, TopZ = heights.TopZ + above, BottomZ = heights.TopZ };
+                if (heights.SafeZ <= levels.ClearanceZ)
+                {
+                    return new PlanReviewResult(null, $"Alturas Z: o bruto vai até Z{levels.TopZ:0.##}, e o Z seguro ({heights.SafeZ:0.##}) precisa ficar acima da aproximação do faceamento ({levels.ClearanceZ:0.##}).");
+                }
+
+                ops[i] = face with { Levels = levels };
+                facing.Add($"\"{face.Label}\": tira {above:0.##} mm, do topo do bruto (Z{levels.TopZ:0.##}) ao da peça (Z{levels.BottomZ:0.##}). A aproximação dele fica em Z{levels.ClearanceZ:0.##}.");
+            }
+        }
+
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double value))
@@ -375,6 +396,11 @@ public static class PlanReview
                 typed.Add("heights");
             }
 
+            if (ops[i].Kind == JobOpKind.Facing)
+            {
+                typed.Add("heights");
+            }
+
             bool rpmTyped = ops[i].Tool.F is { } toolF && rpmFor.ContainsKey(toolF);
             if (rpmTyped)
             {
@@ -384,7 +410,7 @@ public static class PlanReview
             ops[i] = ops[i] with { Origin = new OpOrigin(OpOrigin.Assist, rpmTyped || AssistPlanner.CutFromCabinet(plan.Operations[i], current.Tools) ? null : cut, []).WithTyped([.. typed]) };
         }
 
-        List<string> notes = [.. helixNotes];
+        List<string> notes = [.. facing, .. helixNotes];
         if (ops.Count > 0)
         {
             notes.Add(current.MaxSpindleRpm is { } limit
