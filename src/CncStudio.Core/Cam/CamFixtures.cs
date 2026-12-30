@@ -368,7 +368,8 @@ public static class CamFixtures
 
     /// <summary>
     /// Sobra da fixação como bloco, já virada para a seguinte: quanto há de material além da peça pronta em cada lado. As medidas saem do
-    /// material simulado; um lado a menos de duas células da peça pronta ou do bruto fica exato nele. Null = sem bruto ou nada sobrou.
+    /// material simulado; um lado a menos de duas células da parede do contorno, da peça pronta ou do bruto fica exato nele. Null = sem bruto
+    /// ou nada sobrou.
     /// </summary>
     public static JobStockShape? Leftover(CamJob job, CamStockTimeline? timeline, IReadOnlyList<ModelTurn> turns) =>
         LeftoverBox(job, timeline) is { } box ? Leftover(job, box, turns) : null;
@@ -417,11 +418,22 @@ public static class CamFixtures
                 }
 
                 double cell = map.CellSize, near = cell * 2;
-                low[0] = Snap(map.OriginX + (c0 * cell) + zero.X, near, stock.MinX, part.MinX, false);
-                high[0] = Snap(map.OriginX + ((c1 + 1) * cell) + zero.X, near, stock.MaxX, part.MaxX, true);
-                low[1] = Snap(map.OriginY + (r0 * cell) + zero.Y, near, stock.MinY, part.MinY, false);
-                high[1] = Snap(map.OriginY + ((r1 + 1) * cell) + zero.Y, near, stock.MaxY, part.MaxY, true);
                 high[2] = Math.Min(high[2], Math.Round(top + zero.Z, 3));
+                (var from, var to) = (new Point3(stock.MinX, stock.MinY, low[2]), new Point3(stock.MaxX, stock.MaxY, high[2]));
+                IReadOnlyList<LeftoverWall> walls = LeftoverWall.Of(job);
+                low[0] = -Snap(new Point3(-1, 0, 0), -(map.OriginX + (c0 * cell) + zero.X), -stock.MinX, -part.MinX);
+                high[0] = Snap(new Point3(1, 0, 0), map.OriginX + ((c1 + 1) * cell) + zero.X, stock.MaxX, part.MaxX);
+                low[1] = -Snap(new Point3(0, -1, 0), -(map.OriginY + (r0 * cell) + zero.Y), -stock.MinY, -part.MinY);
+                high[1] = Snap(new Point3(0, 1, 0), map.OriginY + ((r1 + 1) * cell) + zero.Y, stock.MaxY, part.MaxY);
+
+                // SOBRA-FIXACAO-01: a medida que o contorno deixou vale mais que a grade. Sem ela, na dúvida, o lado mais para fora: bloco
+                // maior que o de verdade não esconde batida
+                double Snap(Point3 side, double v, double whole, double finished)
+                {
+                    double at = LeftoverWall.Reach(walls, side, v, near, from, to)
+                        ?? walls.Where(w => w.Side.DistanceTo(side) < 1e-6).Select(w => w.At).Append(whole).Append(finished).Where(x => Math.Abs(x - v) <= near).DefaultIfEmpty(v).Max();
+                    return Math.Min(at, whole);
+                }
             }
         }
 
@@ -445,14 +457,6 @@ public static class CamFixtures
             }
 
             return false;
-        }
-
-        // na dúvida, o lado mais para fora: bloco maior que o de verdade não esconde batida
-        static double Snap(double v, double near, double stock, double part, bool high)
-        {
-            double[] close = [.. new[] { stock, part }.Where(x => Math.Abs(x - v) <= near)];
-            double at = close.Length == 0 ? v : high ? close.Max() : close.Min();
-            return high ? Math.Min(at, stock) : Math.Max(at, stock);
         }
     }
 

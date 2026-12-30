@@ -16,14 +16,18 @@ public sealed class CarriedStock
 {
     private readonly Func<Point3, bool> _has;
 
-    private CarriedStock(Func<Point3, bool> has, string key)
+    private CarriedStock(Func<Point3, bool> has, string key, IReadOnlyList<LeftoverWall> walls)
     {
         _has = has;
+        Walls = walls;
         Key = key;
     }
 
     /// <summary>Muda quando a forma muda.</summary>
     public string Key { get; }
+
+    /// <summary>As paredes que os contornos já deixaram, na posição desta fixação.</summary>
+    internal IReadOnlyList<LeftoverWall> Walls { get; }
 
     /// <summary>Tem material neste ponto (coordenadas do trabalho desta fixação)?</summary>
     public bool Has(double x, double y, double z) => _has(new Point3(x, y, z));
@@ -41,6 +45,8 @@ public sealed class CarriedStock
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes($"{job.Carried?.Key}|{stock}|{low}|{high}|{string.Join(',', turns)}|{before}|{after}"));
+        IReadOnlyList<LeftoverWall> walls = LeftoverWall.Of(job);
+        hash.AppendData(Encoding.UTF8.GetBytes(string.Join('|', walls)));
         Func<Point3, bool>? cut = null;
         double cell = 0;
         bool simple = job.Carried is null && stock.Kind == StockSolidKind.Box;
@@ -99,7 +105,7 @@ public sealed class CarriedStock
 
             p = new Point3(Math.Clamp(p.X, low.X + inset, high.X - inset), Math.Clamp(p.Y, low.Y + inset, high.Y - inset), Math.Clamp(p.Z, low.Z + inset, high.Z - inset));
             return (cut is null || cut(p)) && whole(p);
-        }, Convert.ToHexString(hash.GetHashAndReset()));
+        }, Convert.ToHexString(hash.GetHashAndReset()), [.. walls.Select(w => w.Moved(v => Turned(v, turns), from, to))]);
     }
 
     /// <summary>A sobra em cubinhos, nas coordenadas do trabalho menos <paramref name="zero"/>. O que já foi usinado sai com a cor de usinado.</summary>
