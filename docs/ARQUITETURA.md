@@ -1,6 +1,6 @@
 # Arquitetura do Casillas
 
-Descreve o `dev` até o PR 397 (28/12/2026). Como é feito hoje e para onde vai. O que fazer e em que ordem: [PLANO-MESTRE](PLANO-MESTRE.md).
+Descreve o `dev` até o PR 415 (31/12/2026), igual à `main`. Como é feito hoje e para onde vai. O que fazer e em que ordem: [PLANO-MESTRE](PLANO-MESTRE.md).
 O detalhe técnico, com arquivo e linha, está na [auditoria](auditoria-engenharia-casillas/README.md), que é a foto de 27/12.
 
 ## Hoje
@@ -33,7 +33,7 @@ flowchart TB
 | Conferidor | Rápido no material, corte na peça, programa igual ao percurso, descida a prumo | Core `Cam/PathCheck*.cs` |
 | Bancos | Ferramentas de fresa e de torno, separadas | Core `Cam/ToolBank*.cs`; arquivos no PC do usuário |
 | STEP | Lê o STEP e entrega triângulos | `src/CncStudio.Step` (OpenCASCADE) |
-| Code web | O mesmo Core no navegador. **De lado por decisão do Igor** | `src/CncStudio.Web` |
+| Code web | O mesmo Core no navegador, sem as tabelas de idioma do .NET (`InvariantGlobalization`): erro de formato só aparece lá (PR 415). **De lado por decisão do Igor** | `src/CncStudio.Web` |
 
 ## Regras que não se quebram
 1. **Uma simulação só** para Code e CAM, montada por `SimulationFactory`.
@@ -53,11 +53,12 @@ flowchart TB
 | Simulação | Montagem única no Code, na conferência e no Validar (PR 397) | Um caminho só, sem exceção | O bruto por operação do CAM (`CamStockTimeline`) ainda monta o simulador por conta própria, com as mesmas regras |
 | Conferidor | No CAM da fresa, no Code do Windows e no Assist (PRs 392 e 393) | Tudo o que se move é conferido | Morsa e porta-ferramenta (parado), corte em face girada, CAM do torno |
 | Trava do Gerar | Na fresa | Decidir se vale no torno | Decisão do Igor |
+| Várias fixações na fresa | A sobra passa de uma fixação para a outra com a forma que ficou (`CarriedStock`). O programa leva uma linha com o giro, e o Code vira a peça no M00 (PRs 404 a 406, 412) | Também no torno em dois lados | Estudo, sem ordem |
 | 4º eixo no CAM | O programa leva o centro do eixo; o Code gira a peça | O 3D do CAM também gira | Ficha em duas etapas, sem ordem ainda |
 | Material entre operações | Entra no cálculo só no resto 2D, no resto 3D e em "começar no material" | Toda operação pode receber o que sobrou | Ficha grande |
-| Faceamento no Assist | Primeira operação do plano quando o bruto sobe acima da peça (`PlanInput.StockAbove`). O retângulo do bruto entra como contorno a mais (`PlanResult.StockOutline`), e o já usinado é lido sem a sobra (`PlanDone.Faced`) | O plano da peça inteira, dividido por fixação | PECA-INTEIRA-01A |
-| Reconhecimento da peça | Furos, rebaixos e regiões com nome fixo numa regra só (`HoleRecognizer`, `PartRegions`), com a malha. CAM e Assist mostram os mesmos nomes; o digitado fica no trabalho (`RegionNames`, campo `regionNames`) | Um reconhecimento só, com o mesmo nome nas duas telas | Feito na PECA-EXATA-01B (C8) |
-| Situação das regiões no CAM | `RegionMarks` junta por onde a região abre e a leitura do já usinado (`PlanDone`), lida fora da tela a cada mudança; `JobView` pinta a árvore e o 3D e guarda a escolha de cada fixação só na memória | O painel do Assist no CAM analisa as regiões escolhidas | CAM-ASSIST-01 |
+| Faceamento no Assist | Primeira operação do plano quando o bruto sobe acima da peça (`PlanInput.StockAbove`). O retângulo do bruto entra como contorno a mais (`PlanResult.StockOutline`), e o já usinado é lido sem a sobra (`PlanDone.Faced`) (PR 411) | O plano da peça inteira, dividido por fixação | Os outros dois PRs da PECA-INTEIRA-01; no DXF, ainda não sugere |
+| Reconhecimento da peça | Furos, rebaixos e regiões com nome fixo numa regra só (`HoleRecognizer`, `PartRegions`), com a malha. CAM e Assist mostram os mesmos nomes; o digitado fica no trabalho (`RegionNames`, campo `regionNames`) | Um reconhecimento só, com o mesmo nome nas duas telas | Nada. Feito na PECA-EXATA-01B (PRs 408 e 409, C8) |
+| Situação das regiões no CAM | `RegionMarks` junta por onde a região abre e a leitura do já usinado (`PlanDone`), lida fora da tela a cada mudança; `JobView` pinta a árvore e o 3D e guarda a escolha de cada fixação só na memória (CAM-ASSIST-01, PR 413) | O painel do Assist no CAM analisa as regiões escolhidas | O painel, que não começou |
 | Superfície do CAD | Triângulos, mais finos no acabamento 3D de STEP (PR 396) | Faces exatas junto dos triângulos | A ponte em C++ passou no teste (PR 395), mas nada no produto a usa |
 | Banco no Core | O bloqueio de ferramenta fora do banco está só na tela | O Core também recusa | Achado A16 |
 | Configuração do usuário | Um arquivo só, gravado por troca (`GuardedTextFile`), com cópia da última abertura boa e aviso se estragar (PR 399) | Continua assim | Nada |

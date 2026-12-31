@@ -1,6 +1,6 @@
 # Plano mestre do Casillas
 
-**Primeiro documento a ler.** Atualizado em 29/12/2026, com o `dev` até o PR 410. Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
+**Primeiro documento a ler.** Atualizado em 31/12/2026, com o `dev` até o PR 415 e a `main` igual a ele (PR 416). Como o programa é feito: [ARQUITETURA](ARQUITETURA.md).
 
 ## Objetivo
 Casillas para Windows pronto para distribuir: **Code**, **CAM** e **Assist** num programa só, com o que ele mostra conferido por simulação e provado em peça real.
@@ -11,13 +11,13 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 | | Funciona | Falta | Detalhe |
 |---|---|---|---|
 | **Code** | Editor, simulação de fresa, torno e 4º eixo, setup, ciclos, DNC, conta e licença. Acusa rápido no material, também com a peça girada | DNC com cabo e máquina | [code-desktop](produtos/code-desktop.md) |
-| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas; a sobra passa de uma para a outra com a forma que ficou. Na fresa, aviso grave trava o Gerar | Duas morsas ao mesmo tempo. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
-| **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco. Na peça em STEP ou STL, não repete o que uma operação anterior já fez. Lê também bolsão aberto, degrau de um lado, rebaixo com furo e janela passante. Cada região tem nome fixo, o mesmo do CAM, e cada cartão diz o porquê da ferramenta | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
+| **CAM** | Fresa 2D, furação, desbaste 3D (rampa, hélice, camadas), acabamento 3D, resto. Torno a partir de desenho, STEP ou STL. 3+2 e 4º eixo, com o Z no limite antes de cada giro do 4º eixo e o centro do giro confirmado em cada trabalho, um zero só ou um G5x por lado. Várias fixações na morsa, com M00 entre elas; a sobra passa de uma para a outra com a forma que ficou. Um clique no 3D escolhe a região inteira, com cor por situação. Na fresa, aviso grave trava o Gerar | Duas morsas ao mesmo tempo. Peça girar no 3D do CAM (N3). Conferidor no torno | [cam](produtos/cam.md) |
+| **Assist** | Sugere operações de fresa e torno, compara estratégias, orçamento de fresa. Usa as ferramentas do banco. Na peça em STEP ou STL, faceia primeiro e não repete o que uma operação anterior já fez. Lê também bolsão aberto, degrau de um lado, rebaixo com furo e janela passante. Cada região tem nome fixo, o mesmo do CAM, e cada cartão diz o porquê da ferramenta | Revisar os dados de corte, que são rascunho | [assist](produtos/assist.md) |
 
 - **Defeitos da auditoria (27/12):** 73 achados, 28 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 24 (N1 a N24). Corrigidos: N1, N2, N9 a N12 e N14 a N22. C7 e N16 a N20 entraram no `dev` com o PR 408, e o C8 com o PR 409. N21 e N22 entraram com o PR 410. O N23, achado em 29/12, entrou com o PR 411. O N24, achado no mesmo dia, entrou com o PR 412 (SOBRA-FIXACAO-01), sem o teste no `.exe`, dispensado pelo Igor.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
-- **Publicado:** a `main` recebeu o `dev` até o PR 413 no PR 414 (30/12). O Code web parou de simular nessa publicação; o conserto é a WEB-CULTURA-01, que vai para a `main` logo em seguida.
-- Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
+- **Publicado em 30/12:** a `main` recebeu o `dev` até o PR 413 no PR 414. O Code web parou de simular nessa publicação; o conserto (WEB-CULTURA-01, PR 415) foi para a `main` no PR 416, e a web voltou a simular. Instalador atual: `code-v1.3.0.544`.
+- **Publicado sem teste na tela do Windows:** PRs 411 e 412, dispensados pelo Igor.
 
 ## Próximos passos
 **Ordem aprovada pelo Igor em 29/12/2026. Cada passo ainda pede a ordem dele para começar.**
@@ -36,7 +36,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
    - Siemens com mais zeros: depois do G57 vem o G505, até o G599 (Igor, 29/12), no CAM e no Code juntos. **Feito (CAM-FIXACOES-03), no mesmo PR.** Falta conferir numa máquina Siemens.
    - Duas morsas ao mesmo tempo (G54 e G55), juntando as operações da mesma ferramenta.
 3. **Validar na tela:** roteiros da F1 e da T1 no Windows, com STEP real e dados de corte revisados pelo Igor.
-4. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia.
+4. **Publicar:** levar o `dev` para a `main`, com o texto de novidades em dia. Feito em 30/12 (PRs 414 e 416), antes de fechar o passo 3; repete a cada lote. Antes de publicar, abrir um programa na web compilada: os testes do Core não pegam erro que só aparece no navegador.
 5. **Validar em máquina:** F1 e T1 no ar, depois em alumínio, medindo as peças. Siemens só conta como validado depois de rodar numa máquina Siemens.
 6. **Melhorar o produto:** simulação dentro do CAM (com a peça girada, N3), contorno aberto e acabamento 3D completo. O Assist tem ordem própria, abaixo.
 7. **Preparar a distribuição:** a lista abaixo.
@@ -44,7 +44,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 **Ordem do Assist na fresa** (Igor, 29/12). Os passos 3 a 6 ainda pedem ficha e imagem; isto registra a ordem, não manda começar:
 1. Não repetir o que já foi usinado (ASSIST-REPETE-01). **Feito, no `dev`.**
 2. Etapa 2 da PECA-EXATA-01: um reconhecimento só para o CAM e o Assist, cada região com nome fixo, igual nos dois, e o porquê de cada escolha. **Feito, no `dev`**, em dois PRs (ficha `docs/tarefas/PECA-EXATA-01B.md`), os dois testados no `.exe`: a leitura da peça (PR 408) e a peça virada, os nomes e o porquê nas telas (PR 409).
-3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação. **Ficha e imagens aprovadas em 29/12 (`docs/tarefas/PECA-INTEIRA-01.md`), em três PRs. O primeiro, com o faceamento, é o PR 411, no `dev` sem o teste no `.exe`, dispensado pelo Igor.** As 9 telas do Assist dentro do CAM foram aprovadas em 29/12 e entram em 6 partes. A parte 1, escolher regiões inteiras no 3D com as cores por fixação, é a CAM-ASSIST-01, em rascunho.
+3. Plano da peça inteira: comparar com o bruto, ver por onde cada região abre e separar por fixação na morsa. Depois, por giro do 4º eixo. Inclui sugerir o **faceamento**: com sobra em cima, é a primeira operação. **Ficha e imagens aprovadas em 29/12 (`docs/tarefas/PECA-INTEIRA-01.md`), em três PRs. O primeiro, com o faceamento, é o PR 411, no `dev` sem o teste no `.exe`, dispensado pelo Igor.** As 9 telas do Assist dentro do CAM foram aprovadas em 29/12 e entram em 6 partes. A parte 1, escolher regiões inteiras no 3D com as cores por fixação, é a CAM-ASSIST-01 (PR 413): **feita, testada no `.exe` e na `main`.** A parte 2, o painel do Assist na fresa, não começou.
 4. Regras da oficina, que o usuário vê, edita e apaga.
 5. Comparar dois planos da mesma peça.
 6. Sugerir o **chanfro**. Só depende da leitura exata das faces do STEP (etapa 3 da PECA-EXATA-01), que dá o lugar e a medida; a malha da etapa 2 não basta. Entra quando ela estiver no produto.
@@ -64,7 +64,7 @@ O CAM já faz faceamento e chanfro. O Assist sugere o faceamento na peça em STE
 - [ ] Assist: Igor revisar os dados de corte e das morsas, hoje rascunho.
 - [ ] Manual do CAM fresa: Igor revisar.
 - [ ] DNC: testar com cabo e máquina, ou avisar que não foi testado.
-- [ ] Texto de novidades em dia ([novidades-desktop](novidades-desktop.md), parado em 22/12).
+- [ ] Texto de novidades em dia ([novidades-desktop](novidades-desktop.md)): escrito até o PR 416, falta o Igor revisar.
 
 ## Parado por decisão do Igor
 Só volta quando ele pedir.
@@ -75,9 +75,8 @@ Só volta quando ele pedir.
 | Code web: não recebe trabalho novo | 27/12 |
 | Atualização automática dentro do programa | 23/12 |
 | Code avisar que o suporte bate quando o Setup salvo difere do programa | 23/12 |
-| Torno em dois lados | 23/12 |
 
-**Sem ordem ainda:** usar as faces exatas do STEP (a ponte em C++ passou no teste), a trava do Gerar no torno e afastar a mesa em X e Y antes de girar.
+**Sem ordem ainda:** torno em dois lados (reaberto pelo Igor em 29/12, só estudo, sem código), usar as faces exatas do STEP (a ponte em C++ passou no teste), a trava do Gerar no torno e afastar a mesa em X e Y antes de girar.
 
 ## Como manter
 - **Todo PR que muda um produto atualiza este plano e a lista de defeitos no mesmo PR.** Defeito corrigido leva o número do PR; defeito novo ganha o próximo N. Mudou uma parte do programa, muda também a ARQUITETURA.

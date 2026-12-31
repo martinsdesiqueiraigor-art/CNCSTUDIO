@@ -1,7 +1,8 @@
 # Code web
 
 **O que é:** editor e simulador de programas CNC no navegador, no PC e no celular. Pode ser instalado como app (PWA).
-**Onde roda:** https://code.casillas.com.br (publicado pela `main`). O programa fica no aparelho e não vai para nenhum servidor.
+**Onde roda:** https://code.casillas.com.br (publicado pela `main`; última publicação em 30/12/2026, PR 416).
+**Situação:** no ar, sem trabalho novo por decisão do Igor (27/12). O produto a distribuir é o programa do Windows. O programa fica no aparelho e não vai para nenhum servidor.
 
 ## Pronto
 - **Editar:** cores por movimento, busca e troca, ir para linha, troca de ferramenta anterior e próxima, renumerar, formatar, marcas de erro e aviso na margem, tamanho da fonte.
@@ -20,10 +21,10 @@ Fanuc, Siemens e **MCS série 500** (torno). O controle vem da extensão e do te
 ## O que o simulador entende (vale para a web e para o desktop)
 **Fresa e geral**
 - Movimento: G00, G01, G02, G03 nos planos G17/G18/G19, por centro (I/J/K) ou raio (R no Fanuc, CR= no Siemens).
-- Modos: G90/G91, G20/G21 (G70/G71 no Siemens), G54 a G59 no Fanuc. No Siemens, G500, TRANS/ATRANS, e G58/G59 como deslocamento programável.
+- Modos: G90/G91, G20/G21 (G70/G71 no Siemens), G54 a G59 no Fanuc. No Siemens, G500, TRANS/ATRANS, G505 a G599, e G58/G59 como deslocamento programável.
 - Furação Fanuc: G73, G81 a G86 e G89, com G98/G99, Q e repetição K. O G84 e o G85 seguem o ciclo; o G86 é desenhado como furo direto.
 - Furação Siemens: CYCLE81, CYCLE82 e CYCLE83, inclusive com MCALL.
-- Compensação G41/G42 com o diâmetro da ferramenta; cantos `,R` e `,C` no Fanuc, RND e CHR no Siemens.
+- Compensação G41/G42 com o diâmetro da ferramenta, com erro ao trocar de lado sem G40 e aviso de rasgo ou degrau menor que a fresa; cantos `,R` e `,C` no Fanuc, RND e CHR no Siemens.
 - G04 conta no tempo. G28, G30 e G53 não têm movimento desenhado.
 - Número sem ponto no Fanuc (`X10`): 10 mm por padrão; pode ser 0,010 mm.
 
@@ -42,9 +43,13 @@ Fanuc, Siemens e **MCS série 500** (torno). O controle vem da extensão e do te
 - No torno, a pastilha corta pela forma quando a ferramenta está cadastrada ou vem no cabeçalho. Sem isso, o corte é só pela ponta.
 - A rosca no 3D aparece em anéis, sem a hélice.
 - Tempo estimado sem aceleração da máquina.
+- A web não tem os zeros de peça, os limites de curso nem o rápido da máquina do desktop: o resultado pode ser diferente (B16).
+- Algumas mensagens mostram 0.5 em vez de 0,5 (desde o PR 415).
+- A publicação não depende dos testes (D3). Em 30/12 o PR 414 deixou a web sem simular até o PR 416.
 - Aba aberta durante uma publicação pode misturar versão velha e nova: recarregar a página.
 
 ## Falta conferir
+- A simulação num celular de verdade e no Safari, depois do PR 416. No Chromium, F1, T1 e 4º eixo simulam.
 - Cadastro, teclado e toque em mais celulares.
 - MCS: referência do bedame no canal (hoje desenhado pelo centro).
 
