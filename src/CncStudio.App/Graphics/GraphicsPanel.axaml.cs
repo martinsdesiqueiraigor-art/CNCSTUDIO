@@ -1251,8 +1251,8 @@ public partial class GraphicsPanel : UserControl
     public ControlPanelOverlay CommandPanel => PanelOverlay;
 
     /// <summary>
-    /// Painel do comando no ponto da simulação: movimentos já executados = os anteriores ao atual (a posição é a mesma que o X/Z
-    /// de baixo mostra e a falta é o movimento atual); no fim, todos.
+    /// Painel do comando no ponto da simulação: a posição é a da ferramenta, também no meio do movimento (CODE-TELA-01), e a falta é
+    /// até o fim dele; no fim do programa, todos os movimentos estão executados.
     /// </summary>
     private void UpdateCommandPanel(GraphicsFrame frame)
     {
@@ -1263,7 +1263,7 @@ public partial class GraphicsPanel : UserControl
         }
 
         int executed = frame.IsFinished ? path.Moves.Count : Math.Clamp(frame.MoveIndex, 0, path.Moves.Count);
-        PanelOverlay.Show(CncStudio.Core.Panel.ControlPanel.At(path, executed, PanelDialect));
+        PanelOverlay.Show(CncStudio.Core.Panel.ControlPanel.At(path, executed, PanelDialect, frame.ToolPosition));
     }
 
     private void UpdateCoordinates(GraphicsFrame frame)
