@@ -16,7 +16,7 @@ Tudo abaixo foi testado só em simulação e na tela. **Nenhum programa rodou em
 
 - **Defeitos da auditoria (27/12):** 73 achados, 28 corrigidos. Os 8 críticos estão corrigidos. Dos altos, 1 segue aberto (D3), 1 está em parte e 1 parado. Depois dela apareceram mais 24 (N1 a N24). Corrigidos: N1, N2, N9 a N12 e N14 a N22. C7 e N16 a N20 entraram no `dev` com o PR 408, e o C8 com o PR 409. N21 e N22 entraram com o PR 410. O N23, achado em 29/12, entrou com o PR 411. O N24, achado no mesmo dia, entrou com o PR 412 (SOBRA-FIXACAO-01), sem o teste no `.exe`, dispensado pelo Igor.
 - **A lista única de defeitos, com a situação de cada um:** [diagnóstico técnico](auditoria-engenharia-casillas/CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
-- **Publicado:** a `main` vai até o PR 389, instalador 1.3.0.540. Os PRs 391 a 410 estão só no `dev`. Eles passaram na tela do Windows, e a parte do PR 395 é um teste à parte, que nenhuma tela usa.
+- **Publicado:** a `main` recebeu o `dev` até o PR 413 no PR 414 (30/12). O Code web parou de simular nessa publicação; o conserto é a WEB-CULTURA-01, que vai para a `main` logo em seguida.
 - Os arquivos de `produtos/` descrevem até 22/12. Cada um se atualiza na próxima ficha do produto.
 
 ## Próximos passos
