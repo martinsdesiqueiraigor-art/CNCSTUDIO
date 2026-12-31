@@ -57,6 +57,7 @@ public partial class GraphicsPanel : UserControl
         Mode2D.Click += (_, _) => SetMode(ViewMode.TwoD);
         Mode2D3D.Click += (_, _) => SetMode(ViewMode.TwoDPlus3D);
         Mode3D.Click += (_, _) => SetMode(ViewMode.ThreeD);
+        InitBar();
         IsoView.Click += (_, _) => ChooseView(SceneView.Isometric);
         TopView.Click += (_, _) => ChooseView(SceneView.Top);
         FrontView.Click += (_, _) => ChooseView(SceneView.Front);
@@ -333,8 +334,13 @@ public partial class GraphicsPanel : UserControl
 
     private void UpdateDimensions()
     {
+        bool offered = DimensionsToggle.IsVisible;
         DimensionsToggle.IsVisible = _show3D && Dimensions.HasDimensions && _shownFixture?.Pose is null;
         Dimensions.IsVisible = _show3D && Dimensions.HasDimensions && _shownFixture?.Pose is null && DimensionsToggle.IsChecked == true;
+        if (offered != DimensionsToggle.IsVisible)
+        {
+            FitBar(); // CODE-TELA-01: o botão Cotas muda a largura da barra
+        }
     }
 
     /// <summary>Setup do programa (fixações e ferramentas desenhadas no 3D). Vale na próxima trajetória.</summary>
@@ -955,6 +961,7 @@ public partial class GraphicsPanel : UserControl
         TopView.IsChecked = _viewChoice == SceneView.Top;
         FrontView.IsChecked = _viewChoice == SceneView.Front;
         SideView.IsChecked = _viewChoice == SceneView.Side;
+        FitBar();
     }
 
     private void ShowGl(bool on, bool glOnly = false)
@@ -963,6 +970,7 @@ public partial class GraphicsPanel : UserControl
         ViewsGrid.ColumnDefinitions = new ColumnDefinitions(!on ? "*,0,0" : glOnly ? "0,0,*" : "*,6,*");
         Gl.IsVisible = on;
         ViewsSplitter.IsVisible = on && !glOnly;
+        UpdateCube();
         UpdateDimensions();
         if (on && !Gl.GlReady)
         {

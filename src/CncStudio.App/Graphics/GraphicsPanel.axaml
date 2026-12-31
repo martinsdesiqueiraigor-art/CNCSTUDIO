@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:g="using:CncStudio.App.Graphics"
              xmlns:controls="using:CncStudio.App.Controls"
+             xmlns:modules="using:CncStudio.App.Modules"
              x:Class="CncStudio.App.Graphics.GraphicsPanel">
   <UserControl.Resources>
     <!-- Ícones da barra do gráfico (quadro = vista; barra cheia = o lado que se vê) -->
@@ -88,6 +89,21 @@
       <Setter Property="FontSize" Value="12" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- CODE-TELA-01: a barra encolhe para caber -->
+    <Style Selector="StackPanel.textOnly PathIcon">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.iconOnly TextBlock, Button.iconOnly TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="CheckBox.quick">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="5,0,8,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Border.sepv">
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="18" />
@@ -97,84 +113,6 @@
   </UserControl.Styles>
 
   <DockPanel>
-    <!-- Barra do gráfico numa linha: modo, menu Ver, vistas e ferramentas (só ícones) -->
-    <WrapPanel x:Name="GraphicsToolbar" DockPanel.Dock="Top" Margin="0,4" VerticalAlignment="Center">
-      <Border x:Name="ModeSeg" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal">
-          <ToggleButton x:Name="Mode2D" Classes="seg" Content="2D" ToolTip.Tip="Só o desenho 2D" />
-          <ToggleButton x:Name="Mode2D3D" Classes="seg" Content="2D + 3D" IsChecked="True"
-                        ToolTip.Tip="Desenho 2D ao lado do 3D pela placa de vídeo (no torno, o perfil ZX)" />
-          <ToggleButton x:Name="Mode3D" Classes="seg" Content="3D"
-                        ToolTip.Tip="Só o 3D: arraste para girar, botão direito desloca, roda aproxima" />
-        </StackPanel>
-      </Border>
-
-      <Button x:Name="ViewMenuButton" Content="Mostrar ▾" Padding="10,3" MinHeight="28" FontSize="12" Margin="0,0,6,0"
-              ToolTip.Tip="O que aparece no gráfico">
-        <Button.Flyout>
-          <Flyout Placement="BottomEdgeAlignedLeft">
-            <StackPanel Spacing="2" MinWidth="210">
-              <CheckBox x:Name="PathCheck" Content="Trajetória" IsChecked="True"
-                        ToolTip.Tip="Trajetória no 2D e no 3D" />
-              <RadioButton x:Name="PathFullRadio" Content="Completa" GroupName="PathExtent" IsChecked="True" Margin="20,0,0,0"
-                           IsEnabled="{Binding #PathCheck.IsChecked}"
-                           ToolTip.Tip="O programa inteiro, do começo ao fim" />
-              <RadioButton x:Name="PathFollowRadio" Content="Acompanhando a usinagem" GroupName="PathExtent" Margin="20,0,0,0"
-                           IsEnabled="{Binding #PathCheck.IsChecked}"
-                           ToolTip.Tip="Só o que a ferramenta já percorreu" />
-              <CheckBox x:Name="RapidsCheck" Content="Rápidos (G00)" IsChecked="True"
-                        ToolTip.Tip="Mostrar os avanços rápidos junto da trajetória" />
-              <CheckBox x:Name="ToolCheck" Content="Ferramenta" IsChecked="True" />
-              <CheckBox x:Name="SolidCheck" Content="Sólido" IsChecked="True" ToolTip.Tip="Material da peça" />
-              <CheckBox x:Name="TransparentCheck" Content="Material transparente"
-                        ToolTip.Tip="3D: peça translúcida para ver a ferramenta por dentro" />
-              <CheckBox x:Name="SectionCheck" Content="Meia seção" IsChecked="False" IsVisible="False"
-                        ToolTip.Tip="Torno: peça com 1/4 removido (vê o perfil e o furo por dentro)" />
-              <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
-                        ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
-              <CheckBox x:Name="StrongColorsCheck" Content="Cores fortes" Margin="20,0,0,0"
-                        IsEnabled="{Binding #TechnicalCheck.IsChecked}"
-                        ToolTip.Tip="3D, modo técnico: cores mais fortes, o corte de cada ferramenta bem visível no bruto" />
-              <CheckBox x:Name="HighDetailCheck" Content="HD"
-                        ToolTip.Tip="3D em alta definição: peça do torno mais redonda e grade mais fina na fresa (mais lenta)" />
-              <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
-              <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
-              <TextBlock x:Name="LegendText" FontSize="12">
-                <Run Text="- - G00" Foreground="{DynamicResource LegendG00}" />
-                <Run Text="  ── G01" Foreground="{DynamicResource LegendG01}" />
-                <Run Text="  ── G02" Foreground="{DynamicResource LegendG02}" />
-                <Run Text="  ── G03" Foreground="{DynamicResource LegendG03}" />
-              </TextBlock>
-            </StackPanel>
-          </Flyout>
-        </Button.Flyout>
-      </Button>
-
-      <StackPanel x:Name="ViewIcons" Orientation="Horizontal" VerticalAlignment="Center">
-        <ToggleButton x:Name="IsoView" Classes="gicon" ToolTip.Tip="Vista isométrica"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewIso}" /><TextBlock Classes="glabel" Text="Iso" /></StackPanel></ToggleButton>
-        <ToggleButton x:Name="TopView" Classes="gicon" ToolTip.Tip="Vista de topo"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewTop}" /><TextBlock Classes="glabel" Text="Topo" /></StackPanel></ToggleButton>
-        <ToggleButton x:Name="FrontView" Classes="gicon" ToolTip.Tip="Vista de frente"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewFront}" /><TextBlock Classes="glabel" Text="Frente" /></StackPanel></ToggleButton>
-        <ToggleButton x:Name="SideView" Classes="gicon" ToolTip.Tip="Vista de lado"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewSide}" /><TextBlock Classes="glabel" Text="Lado" /></StackPanel></ToggleButton>
-      </StackPanel>
-      <Border Classes="sepv" />
-      <Button x:Name="FitButton" Classes="gicon" ToolTip.Tip="Ajustar: enquadra a peça inteira"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Classes="glabel" Text="Ajustar" /></StackPanel></Button>
-      <ToggleButton x:Name="DimensionsToggle" Classes="gicon" IsChecked="True" IsVisible="False"
-                    ToolTip.Tip="Cotas do bruto no 3D (Ø e comprimento no torno; X, Y e Z na fresa)"><TextBlock Classes="glabel" Text="Cotas" /></ToggleButton>
-      <ToggleButton x:Name="MeasureToggle" Classes="gicon"
-                    ToolTip.Tip="Medir: clique em dois pontos (encaixa nos pontos da trajetória). Esc sai."><PathIcon Data="{StaticResource IconMeasure}" /></ToggleButton>
-      <!-- DESK-TEMA-01: Estatísticas e Setup na barra do gráfico (imagem 01); Setup abre ferramentas/zeros ou bruto -->
-      <Border Classes="sepv" />
-      <Button x:Name="StatsButton" Classes="gicon" ToolTip.Tip="Estatísticas do programa (tempos, ferramentas, percursos); clique de novo volta ao gráfico"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconStats}" /><TextBlock Classes="glabel" Text="Estatísticas" /></StackPanel></Button>
-      <Button x:Name="SetupButton" Classes="gicon" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBlock}" /><TextBlock Classes="glabel" Text="Setup ▾" /></StackPanel>
-        <Button.Flyout>
-          <MenuFlyout Placement="BottomEdgeAlignedRight">
-            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas (Setup)…" />
-            <MenuItem x:Name="StockMenuItem" Header="Setup de Usinagem…" />
-          </MenuFlyout>
-        </Button.Flyout>
-      </Button>
-    </WrapPanel>
-
     <!-- Faixa de baixo: linha de informações pequena + uma linha com reprodução, progresso e velocidade -->
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource RibbonBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,1,0,0" Padding="8,6">
       <StackPanel Spacing="3">
@@ -245,7 +183,7 @@
     </Border>
 
     <!-- 2D (vistas fixas e torno ZX) e 3D pela placa de vídeo lado a lado, com divisor ajustável -->
-    <Grid>
+    <Grid x:Name="GraphArea" ClipToBounds="True">
       <Grid x:Name="ViewsGrid" ColumnDefinitions="*,0,0">
         <g:GraphicsView x:Name="View" Grid.Column="0" />
         <GridSplitter x:Name="ViewsSplitter" Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource SubtleBorder}" IsVisible="False" />
@@ -256,14 +194,100 @@
         </Panel>
       </Grid>
       <!-- UI-C2: painel do comando (como na web), por cima do 2D e do 3D -->
-      <g:ControlPanelOverlay x:Name="PanelOverlay" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" ZIndex="5" />
+      <Canvas ZIndex="7"><g:ControlPanelOverlay x:Name="PanelOverlay" /></Canvas>
+      <!-- CODE-TELA-01: botões da vista por cima do gráfico (imagem docs/mockups/CODE-TELA-01.png) -->
+      <Border x:Name="GraphicsToolbar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" ZIndex="6" Padding="5,2" CornerRadius="9"
+              Background="{DynamicResource RibbonBackground}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="ModeSeg" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="4" ClipToBounds="True" Margin="0,0,6,0" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <ToggleButton x:Name="Mode2D" Classes="seg" Content="2D" ToolTip.Tip="Só o desenho 2D" />
+              <ToggleButton x:Name="Mode2D3D" Classes="seg" Content="2D + 3D" IsChecked="True"
+                            ToolTip.Tip="Desenho 2D ao lado do 3D pela placa de vídeo (no torno, o perfil ZX)" />
+              <ToggleButton x:Name="Mode3D" Classes="seg" Content="3D"
+                            ToolTip.Tip="Só o 3D: arraste para girar, botão direito desloca, roda aproxima" />
+            </StackPanel>
+          </Border>
+          <StackPanel x:Name="ViewIcons" Orientation="Horizontal" VerticalAlignment="Center">
+            <ToggleButton x:Name="IsoView" Classes="gicon" ToolTip.Tip="Vista isométrica"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewIso}" /><TextBlock Classes="glabel" Text="Iso" /></StackPanel></ToggleButton>
+            <ToggleButton x:Name="TopView" Classes="gicon" ToolTip.Tip="Vista de topo"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewTop}" /><TextBlock Classes="glabel" Text="Topo" /></StackPanel></ToggleButton>
+            <ToggleButton x:Name="FrontView" Classes="gicon" ToolTip.Tip="Vista de frente"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewFront}" /><TextBlock Classes="glabel" Text="Frente" /></StackPanel></ToggleButton>
+            <ToggleButton x:Name="SideView" Classes="gicon" ToolTip.Tip="Vista de lado"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconViewSide}" /><TextBlock Classes="glabel" Text="Lado" /></StackPanel></ToggleButton>
+          </StackPanel>
+          <Button x:Name="FitButton" Classes="gicon" ToolTip.Tip="Ajustar: enquadra a peça inteira"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconFit}" /><TextBlock Classes="glabel" Text="Ajustar" /></StackPanel></Button>
+          <Border Classes="sepv" />
+          <ToggleButton x:Name="MeasureToggle" Classes="gicon"
+                        ToolTip.Tip="Medir: clique em dois pontos (encaixa nos pontos da trajetória). Esc sai."><PathIcon Data="{StaticResource IconMeasure}" /></ToggleButton>
+          <ToggleButton x:Name="DimensionsToggle" Classes="gicon" IsChecked="True" IsVisible="False"
+                        ToolTip.Tip="Cotas do bruto no 3D (Ø e comprimento no torno; X, Y e Z na fresa)"><TextBlock Classes="glabel" Text="Cotas" /></ToggleButton>
+          <StackPanel x:Name="QuickChecks" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Classes="sepv" />
+            <CheckBox Classes="quick" Content="Trajetória" IsChecked="{Binding #PathCheck.IsChecked, Mode=TwoWay}" ToolTip.Tip="Trajetória no 2D e no 3D" />
+            <CheckBox Classes="quick" Content="Rápidos" IsChecked="{Binding #RapidsCheck.IsChecked, Mode=TwoWay}" ToolTip.Tip="Mostrar os avanços rápidos (G00) junto da trajetória" />
+            <CheckBox Classes="quick" Content="Ferramenta" IsChecked="{Binding #ToolCheck.IsChecked, Mode=TwoWay}" ToolTip.Tip="Mostrar a ferramenta" />
+          </StackPanel>
+          <Button x:Name="ViewMenuButton" Content="Mostrar ▾" Padding="10,3" MinHeight="28" FontSize="12" Margin="4,0,0,0"
+                  ToolTip.Tip="O que aparece no gráfico">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedLeft">
+                <StackPanel Spacing="2" MinWidth="210">
+                  <CheckBox x:Name="PathCheck" Content="Trajetória" IsChecked="True"
+                            ToolTip.Tip="Trajetória no 2D e no 3D" />
+                  <RadioButton x:Name="PathFullRadio" Content="Completa" GroupName="PathExtent" IsChecked="True" Margin="20,0,0,0"
+                               IsEnabled="{Binding #PathCheck.IsChecked}"
+                               ToolTip.Tip="O programa inteiro, do começo ao fim" />
+                  <RadioButton x:Name="PathFollowRadio" Content="Acompanhando a usinagem" GroupName="PathExtent" Margin="20,0,0,0"
+                               IsEnabled="{Binding #PathCheck.IsChecked}"
+                               ToolTip.Tip="Só o que a ferramenta já percorreu" />
+                  <CheckBox x:Name="RapidsCheck" Content="Rápidos (G00)" IsChecked="True"
+                            ToolTip.Tip="Mostrar os avanços rápidos junto da trajetória" />
+                  <CheckBox x:Name="ToolCheck" Content="Ferramenta" IsChecked="True" />
+                  <CheckBox x:Name="SolidCheck" Content="Sólido" IsChecked="True" ToolTip.Tip="Material da peça" />
+                  <CheckBox x:Name="TransparentCheck" Content="Material transparente"
+                            ToolTip.Tip="3D: peça translúcida para ver a ferramenta por dentro" />
+                  <CheckBox x:Name="SectionCheck" Content="Meia seção" IsChecked="False" IsVisible="False"
+                            ToolTip.Tip="Torno: peça com 1/4 removido (vê o perfil e o furo por dentro)" />
+                  <CheckBox x:Name="TechnicalCheck" Content="Modo técnico"
+                            ToolTip.Tip="3D: corte pintado com a cor de cada ferramenta" />
+                  <CheckBox x:Name="StrongColorsCheck" Content="Cores fortes" Margin="20,0,0,0"
+                            IsEnabled="{Binding #TechnicalCheck.IsChecked}"
+                            ToolTip.Tip="3D, modo técnico: cores mais fortes, o corte de cada ferramenta bem visível no bruto" />
+                  <CheckBox x:Name="HighDetailCheck" Content="HD"
+                            ToolTip.Tip="3D em alta definição: peça do torno mais redonda e grade mais fina na fresa (mais lenta)" />
+                  <CheckBox x:Name="LightBgCheck" Content="Fundo claro" ToolTip.Tip="3D: fundo claro, como nos programas de CAM" />
+                  <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,4" />
+                  <TextBlock x:Name="LegendText" FontSize="12">
+                    <Run Text="- - G00" Foreground="{DynamicResource LegendG00}" />
+                    <Run Text="  ── G01" Foreground="{DynamicResource LegendG01}" />
+                    <Run Text="  ── G02" Foreground="{DynamicResource LegendG02}" />
+                    <Run Text="  ── G03" Foreground="{DynamicResource LegendG03}" />
+                  </TextBlock>
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+      </Border>
+      <modules:ViewCube x:Name="Cube" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,52,8,0" ZIndex="5" IsVisible="False" />
+      <!-- Estatísticas e Setup: a janela põe os dois no cabeçalho -->
+      <StackPanel x:Name="HeaderButtons" IsVisible="False">
+      <Button x:Name="StatsButton" Classes="gicon" ToolTip.Tip="Estatísticas do programa (tempos, ferramentas, percursos); clique de novo volta ao gráfico"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconStats}" /><TextBlock Classes="glabel" Text="Estatísticas" /></StackPanel></Button>
+      <Button x:Name="SetupButton" Classes="gicon" ToolTip.Tip="Setup do programa: ferramentas, zeros e bruto"><StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBlock}" /><TextBlock Classes="glabel" Text="Setup ▾" /></StackPanel>
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuItem x:Name="ToolsMenuItem" Header="Ferramentas (Setup)…" />
+            <MenuItem x:Name="StockMenuItem" Header="Setup de Usinagem…" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+      </StackPanel>
       <!-- CODE-FIXACOES-01: parado no M00 -->
       <Border x:Name="StopNote" IsVisible="False" IsHitTestVisible="False" ZIndex="6" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="10"
               Background="#F22A2412" BorderBrush="#E3B341" BorderThickness="1" CornerRadius="6" Padding="12,8">
         <TextBlock x:Name="StopNoteText" FontSize="12" Foreground="#E6EDF3" TextWrapping="Wrap" MaxWidth="560" />
       </Border>
       <!-- SIM-FLUIDA-01: cálculo demorado com a simulação parada -->
-      <Border x:Name="BusyNote" IsVisible="False" IsHitTestVisible="False" ZIndex="6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="10"
+      <Border x:Name="BusyNote" IsVisible="False" IsHitTestVisible="False" ZIndex="6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="10,52,10,10"
               Background="#E6161B22" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="6" Padding="14,8">
         <TextBlock Text="Calculando…" FontSize="13" Foreground="#E6EDF3" />
       </Border>

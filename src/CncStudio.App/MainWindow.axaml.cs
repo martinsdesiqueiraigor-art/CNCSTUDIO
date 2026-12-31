@@ -583,6 +583,7 @@ public partial class MainWindow : Window
         TabScroll.IsVisible = !collapsed;
         DialectCombo.IsVisible = !collapsed;
         EditorTools.IsVisible = !collapsed;
+        EditorStripHost.IsVisible = !collapsed;
         EditorMoreButton.IsVisible = !collapsed;
         CollapseEditorButton.Content = collapsed ? "▶" : "◀";
         ToolTip.SetTip(CollapseEditorButton, collapsed ? "Mostrar o editor (F4)" : "Recolher o editor (F4)");
