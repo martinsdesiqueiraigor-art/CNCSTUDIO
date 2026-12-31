@@ -36,8 +36,9 @@ public sealed partial class MachineExecutor
     private WorkPlane _plane = WorkPlane.XY;
     private bool _incremental;
     private double _unitScale = 1;             // 25,4 em polegadas
-    private Point3 _workOffset;                // G54–G59
-    private int _workOffsetCode = 54;          // 54–59 (0 = G500 no Siemens)
+    private Point3 _workOffset;                // G54–G59 (Siemens: G54–G57 e G505–G599)
+    private Point3 _sideShift;                 // parte do zero ativo que é a distância até o Lado 1
+    private int _workOffsetCode = 54;          // 54–59, 505–599 no Siemens (0 = G500)
     private readonly List<MachineModal> _modals = [];
     private readonly Dictionary<MachineModal, int> _modalIds = [];
     private Point3 _frame;                     // TRANS/ATRANS (Siemens)
@@ -74,6 +75,7 @@ public sealed partial class MachineExecutor
         }
 
         _workOffset = OffsetFor(54);
+        _sideShift = SideShiftOf(54);
         _position = settings.StartPosition + Offset;
         _startUnknown = settings.StartUnknown;
         _variables.SystemVariables = ReadSystemVariable;
@@ -118,7 +120,7 @@ public sealed partial class MachineExecutor
         FinishRun();
         PostProcess();
         _moves.TrimExcess();
-        return new ToolPath(_moves, _diagnostics, _messages, _dwells, _machine, _modals, _settings.PartFrame);
+        return new ToolPath(_moves, _diagnostics, _messages, _dwells, _machine, _modals, _settings.PartFrame, _stops);
     }
 
     internal Expressions.VariableStore Variables => _variables;
@@ -277,7 +279,31 @@ public sealed partial class MachineExecutor
             ExecuteDwell(block, words);
         }
 
+        if (words.Stop && !_lathe && !_capturing)
+        {
+            StopForFixture(block.LineNumber);
+        }
+
         HandleProgramFlowWords(block, words);
+    }
+
+    // ───────────────────────── M00 ─────────────────────────
+
+    private readonly List<ProgramStop> _stops = [];
+
+    /// <summary>
+    /// CODE-FIXACOES-01: no M00 a peça pode ser virada. Com a troca escrita no programa, a posição de antes não vale na fixação nova: o
+    /// primeiro movimento reto dela começa no próprio destino.
+    /// </summary>
+    private void StopForFixture(int line)
+    {
+        FlushArrival();
+        FixtureNote? note = _settings.FixtureNotes.GetValueOrDefault(line);
+        _stops.Add(new ProgramStop(line, note, _workOffsetCode, _workOffset, note?.Step is { } step ? OffsetFor(step.Code) : _workOffset));
+        if (note?.Step is not null)
+        {
+            _startUnknown = _xUnknown = _yUnknown = _zUnknown = true;
+        }
     }
 
     // ───────────────────────── Tempo de espera ─────────────────────────
@@ -517,6 +543,7 @@ public sealed partial class MachineExecutor
         public sbyte? CompensationSide { get; set; }   // G40 = 0, G41 = +1, G42 = −1
         public bool SuppressMotion { get; set; }     // G04, G53, G28...: eixos do bloco não são destino
         public bool MachineHome { get; set; }        // DESK-01: G28/G30/G53 (com Z, o Z vai a uma altura de máquina desconhecida)
+        public bool Stop { get; set; }               // M00
         public bool EndsProgram { get; set; }
         public bool CallSubprogram { get; set; }     // M98
         public bool ReturnFromSubprogram { get; set; } // M99 / M17
@@ -601,7 +628,9 @@ public sealed partial class MachineExecutor
                 if (!_rotaryWarned)
                 {
                     _rotaryWarned = true;
-                    Warning(line, word, $"Eixo rotativo {word.Letter}: o ângulo aparece no painel e no 3D, o corte do material com a peça girada é simulado em voxels (aproximado; não prova colisão).");
+                    Warning(line, word, _settings.PartFrame is null
+                        ? $"Eixo rotativo {word.Letter}: o ângulo aparece no painel. Sem o centro do eixo, o corte com a peça girada não é simulado."
+                        : $"Eixo rotativo {word.Letter}: o ângulo aparece no painel e no 3D, o corte do material com a peça girada é simulado em voxels (aproximado; não prova colisão).");
                 }
 
                 break;
@@ -670,6 +699,7 @@ public sealed partial class MachineExecutor
                 w.SuppressMotion = true;
                 return;
             case >= 54 and <= 59: w.WorkOffsetCode = code; return;
+            case >= 505 and <= 599 when siemens: w.WorkOffsetCode = code; return;
             case 500 when siemens: w.WorkOffsetCode = 0; return;
             case 80: w.CycleCancel = true; return;
             case 81 when !siemens: w.Cycle = DrillCycle.Drill; return;
@@ -722,7 +752,10 @@ public sealed partial class MachineExecutor
         int code = (int)word.Value;
         switch (code)
         {
-            case 0 or 1 or 3 or 4 or 5 or 7 or 8 or 9 or 19:
+            case 0:
+                w.Stop = true;
+                return;
+            case 1 or 3 or 4 or 5 or 7 or 8 or 9 or 19:
                 return;
             case 6:
                 w.ToolChange = true;
@@ -794,7 +827,10 @@ public sealed partial class MachineExecutor
             if (w.Rotary && !_lathe)
             {
                 // Bloco só com eixo rotativo: a mesa gira parada. Vira um movimento de comprimento zero (um passo na simulação)
-                AddMove(new Move(_position, _position, isArc ? MotionMode.Linear : _motion, block.LineNumber, _feed, _activeTool));
+                AddMove(new Move(_position, _position, isArc ? MotionMode.Linear : _motion, block.LineNumber, _feed, _activeTool)
+                {
+                    PositionUnknown = _zAtMachineHome || _xUnknown || _yUnknown || _zUnknown,
+                });
             }
 
             return;
@@ -1131,7 +1167,7 @@ public sealed partial class MachineExecutor
     private int CurrentModalId()
     {
         var now = new MachineModal(_plane, _incremental, _unitScale != 1, _workOffsetCode, _compensationSide,
-            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary);
+            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary) { SideShift = _sideShift, Stage = _stops.Count };
         if (!_modalIds.TryGetValue(now, out int id))
         {
             id = _modals.Count;
@@ -1144,6 +1180,13 @@ public sealed partial class MachineExecutor
 
     private void SetCompensation(int line, sbyte side)
     {
+        // CAM-LOTE-B1 (B5): o comando pode aceitar a troca direta, mas o percurso dela depende da máquina e não é conferido aqui
+        if (!_lathe && side != 0 && _compensationSide != 0 && side != _compensationSide)
+        {
+            (string from, string to) = side < 0 ? ("G41", "G42") : ("G42", "G41");
+            Error(line, 0, 0, $"{from} para {to} sem G40 no meio: o Casillas não confere essa troca. Ponha G40 antes de trocar de lado.");
+        }
+
         _compensationSide = side;
         if (side == 0 || _lathe) // torno: raio do inserto é pequeno, desenha o programado
         {
@@ -1186,10 +1229,15 @@ public sealed partial class MachineExecutor
     {
         _workOffsetCode = code;
         _workOffset = code == 0 ? Point3.Origin : OffsetFor(code);
+        _sideShift = SideShiftOf(code);
     }
 
     private Point3 OffsetFor(int code) =>
-        _settings.WorkOffsets.TryGetValue(code, out Point3 offset) ? offset : Point3.Origin;
+        _settings.SideOffsets.TryGetValue(code, out WorkOffsetShift? side) ? Table(side.Base) + side.Shift : Table(code);
+
+    private Point3 Table(int code) => _settings.WorkOffsets.TryGetValue(code, out Point3 offset) ? offset : Point3.Origin;
+
+    private Point3 SideShiftOf(int code) => _settings.SideOffsets.TryGetValue(code, out WorkOffsetShift? side) ? side.Shift : Point3.Origin;
 
     // ───────────────────────── Validação ─────────────────────────
 

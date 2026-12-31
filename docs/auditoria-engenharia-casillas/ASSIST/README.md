@@ -1,5 +1,7 @@
 # Assist: índice e estado das funções
 
+> **Foto de 27/12/2026.** Parte dos defeitos citados aqui já foi corrigida: ver a [situação de cada um](../CAM/11-diagnostico-tecnico.md#situação-dos-achados-em-28122026).
+
 Commit auditado: 0d5765b
 
 O Assist lê a peça aberta no CAM, sugere operações de fresa ou torno, pede a revisão do usuário e entrega as operações ao CAM. Ele não gera G-code: quem gera é o CAM. Existe só no programa de computador; não achamos a tela dele no `src/CncStudio.Web`.

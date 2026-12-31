@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using CncStudio.App.Settings;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App.Modules;
@@ -28,6 +29,12 @@ public partial class JobView
     private string _opTab = "ferramenta";
     private string _curTab = "ferramenta";
     private readonly Dictionary<string, (string Tab, TextBox Box)> _fieldBoxes = [];
+    private readonly Dictionary<string, (string Tab, Control Box)> _fieldLists = [];
+
+    /// <summary>Todos os campos da operação no painel: os de digitar e as listas que podem ficar sem escolha.</summary>
+    private Dictionary<string, (string Tab, Control Box)> FieldControls => _fieldBoxes
+        .Select(f => KeyValuePair.Create(f.Key, (f.Value.Tab, (Control)f.Value.Box)))
+        .Concat(_fieldLists).ToDictionary();
 
     /// <summary>O painel do que está escolhido na árvore; quem chama é o <see cref="BuildProps"/>.</summary>
     private void BuildPanel()
@@ -41,9 +48,11 @@ public partial class JobView
         _restFill = null;
         _restResult = null;
         _lapSummary = null;
+        _layersLine = null;
         PropsPanel.Children.Clear();
         _opTabs = null;
         _fieldBoxes.Clear();
+        _fieldLists.Clear();
         _fixtureKind = null;
         _bankCombo = null;
         AvisosBox.ShownElsewhere(_validarOpen);
@@ -82,6 +91,12 @@ public partial class JobView
         if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" })
         {
             ZeroProps();
+            return;
+        }
+
+        if (Rows.SelectedItem?.Tag is TreeTag { Kind: "side" } side && side.Index <= _job.Sides.Count)
+        {
+            SideProps(side.Index);
             return;
         }
 
@@ -209,12 +224,10 @@ public partial class JobView
                 // o chanfro tem um passe só: o fundo é o topo menos a profundidade do chanfro
                 Num(i, "Z fundo", "mm", s.Levels.BottomZ, (x, v) => x with { Levels = x.Levels with { BottomZ = v } });
                 if ((s.Kind != JobOpKind.Drilling || s.MissingFields.Contains("Passe em Z")) // a furação desce pelo ciclo: não usa o passe
-                    && s.Surface3D is not { Rest: not null }) // CAM-RESTO3D-01: no resto 3D ele fica na Estratégia
+                    && s.Kind != JobOpKind.Rough3D) // CAM-RESTO3D-01, CAM-DESBASTE-ENTRADAS-01: no resto e no desbaste 3D ele fica na Estratégia
                 {
-                    StepField();
+                    Num(i, CamNewOpValues.StepField, "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
                 }
-
-                void StepField() => Num(i, "Passe em Z", "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } });
             }
 
             // CAM-FURO-02: furo passante, a ponta passa do fundo (Fusion: Drill tip through bottom + Break-through depth)
@@ -365,7 +378,7 @@ public partial class JobView
                     Pick(i, "Percurso", ["Linhas em X", "Voltas no contorno"], sf.ContourLoops ? 1 : 0, (x, n) => CamSurface3D.WithLoops(x, n == 1), rebuild: true);
                 }
 
-                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada nível, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") + " Passe em Z: o das Alturas." : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                PropsPanel.Children.Add(new TextBlock { Text = zLevels ? "Voltas em altura fixa, de cima para baixo. Nas partes rasas entram voltas extras, até o passo lateral máximo." : (s.Kind == JobOpKind.Rough3D && sf.ContourLoops ? "Em cada camada, voltas que acompanham a peça, sem subir entre elas. " : "Superfície: a peça 3D. ") + (s.Kind == JobOpKind.Rough3D ? (s.ContourIndex >= 0 ? "Área em XY: o limite (dentro dele, fora da peça vai até o fundo)." : "Área em XY: o bruto do trabalho (fora da peça vai até o fundo).") : "Direção: ao longo de X."), Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 string? StepError(double v) => v <= 0 ? "O passo lateral precisa ser maior que zero." : s.Tool.Diameter > 0 && v > s.Tool.Diameter ? "O passo lateral vai até o Ø da ferramenta." : null;
                 if (zLevels)
                 {
@@ -379,12 +392,15 @@ public partial class JobView
 
                 if (s.Kind == JobOpKind.Rough3D)
                 {
+                    // CAM-DESBASTE-ENTRADAS-01: o mesmo valor do "Passe em Z" das outras operações, com as camadas que ele dá
+                    Num(i, CamNewOpValues.StepField, "mm", s.Levels.StepDown, (x, v) => x with { Levels = x.Levels with { StepDown = v } },
+                        check: v => v <= 0 ? "A descida máxima por camada precisa ser maior que zero." : null, caption: "Descida máx. por camada");
+                    PropsPanel.Children.Add(_layersLine = new TextBlock { Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = i });
+                    FillLayers();
+                    RoughEntryFields(i, s, sf);
+                    PlungeLimitField(i, sf);
                     Num(i, CamJobInfo.Surface3DWallField, "mm", sf.WallStock, (x, v) => x with { Surface3D = x.Surface3D! with { WallStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
                     Num(i, CamJobInfo.Surface3DFloorField, "mm", sf.FloorStock, (x, v) => x with { Surface3D = x.Surface3D! with { FloorStock = v } }, check: v => v < 0 ? "Não pode ser negativa." : null);
-                    if (sf.ContourLoops)
-                    {
-                        Num(i, CamJobInfo.RampAngleField, "°", sf.LoopRampAngle, (x, v) => x with { Surface3D = x.Surface3D! with { LoopRampAngle = v } }, check: v => v is <= 0 or >= 90 ? "O ângulo da rampa precisa ser maior que zero e menor que 90°." : null);
-                    }
 
                     // CAM-SUPERF-01: passada que segue a superfície depois dos níveis
                     Section("Passada na superfície");
@@ -399,6 +415,7 @@ public partial class JobView
                 else
                 {
                     Num(i, CamJobInfo.Surface3DToleranceField, "mm", sf.Tolerance, (x, v) => x with { Surface3D = x.Surface3D! with { Tolerance = v } }, check: v => v <= 0 ? "A tolerância precisa ser maior que zero." : null);
+                    PlungeLimitField(i, sf);
                 }
 
                 string shape = sf.ToolType switch
@@ -512,6 +529,18 @@ public partial class JobView
         line.IsVisible = line.Text.Length > 0;
     }
 
+    private TextBlock? _layersLine;
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: as camadas de verdade do desbaste 3D, com o que está digitado agora.</summary>
+    private void FillLayers()
+    {
+        if (_layersLine is { Tag: int index } line && index < _job.Operations.Count)
+        {
+            line.Text = CamSurface3D.LayersText(Shown(index)) ?? "";
+            line.IsVisible = line.Text.Length > 0;
+        }
+    }
+
     private void Section(string title) => CamShell.AddSection(PropsPanel, title);
 
     private static readonly string[] TabOrder = ["ferramenta", "corte", "alturas", "estrategia"];
@@ -525,7 +554,7 @@ public partial class JobView
         }
 
         CamOperationSpec spec = Shown(op);
-        KeyValuePair<string, (string Tab, TextBox Box)> hit = _fieldBoxes
+        KeyValuePair<string, (string Tab, Control Box)> hit = FieldControls
             .Where(f => (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key)) && CamJobInfo.Counts(spec, f.Key))
             .OrderBy(f => Array.IndexOf(TabOrder, f.Value.Tab))
             .FirstOrDefault();
@@ -536,7 +565,7 @@ public partial class JobView
     }
 
     /// <summary>Abre a aba do campo e põe o cursor nele depois que a tela terminar de montar.</summary>
-    private void FocusField(string tab, TextBox box)
+    private void FocusField(string tab, Control box)
     {
         _opTabs?.Select(tab);
         Dispatcher.UIThread.Post(() =>
@@ -573,7 +602,7 @@ public partial class JobView
         HashSet<string> changed = [.. _fields.Where(f => _original.TryGetValue(f.Label, out string? o) && o != f.Now()).Select(f => f.Tab)];
         foreach (string tab in _fields.Select(f => f.Tab).Distinct())
         {
-            List<string> bad = [.. _fieldBoxes.Where(f => f.Value.Tab == tab
+            List<string> bad = [.. FieldControls.Where(f => f.Value.Tab == tab
                 && (spec.MissingFields.Contains(f.Key) || spec.InvalidFields.Contains(f.Key))
                 && CamJobInfo.Counts(spec, f.Key)).Select(f => f.Key)];
             string? why = bad.Count == 0 ? null : "falta: " + string.Join(", ", bad);
@@ -794,6 +823,97 @@ public partial class JobView
         WatchTyping(box, () => (box.Text ?? "") != value, Commit);
     }
 
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: a entrada do desbaste 3D e só os campos que ela usa. Nasce sem escolha.</summary>
+    private void RoughEntryFields(int i, CamOperationSpec s, Surface3DParams sf)
+    {
+        RoughEntryKind[] kinds = [RoughEntryKind.Ramp, RoughEntryKind.Helix, RoughEntryKind.Plunge];
+        string[] names = ["Rampa", "Hélice", "A prumo"];
+        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Escolha a entrada…", ItemsSource = names };
+        bool missing = s.MissingFields.Contains(CamJobInfo.RoughEntryField) || sf.Entry is null;
+        combo.SelectedIndex = missing ? -1 : Array.IndexOf(kinds, sf.Entry!.Value);
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (combo.SelectedIndex >= 0)
+            {
+                RoughEntryKind kind = kinds[combo.SelectedIndex];
+                Edit(i, x => CamSurface3D.WithEntry(x, kind), rebuild: true);
+            }
+        };
+        (Grid field, Action<string?> mark) = CamShell.DashedField(combo);
+        mark(missing ? "Falta Entrada: escolha como a fresa desce no material." : null);
+        var caption = new TextBlock { Text = CamJobInfo.RoughEntryField, TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 };
+        var stack = new StackPanel { Spacing = 2 };
+        stack.Children.Add(caption);
+        stack.Children.Add(field);
+        PropsPanel.Children.Add(stack);
+        TrackCombo(CamJobInfo.RoughEntryField, combo, n => names[n], caption);
+        if (_opTabs is not null)
+        {
+            _fieldLists[CamJobInfo.RoughEntryField] = (_curTab, combo);
+        }
+
+        if (missing)
+        {
+            return;
+        }
+
+        if (sf.Entry == RoughEntryKind.Helix)
+        {
+            Num(i, CamJobInfo.HelixDiameterField, "mm", sf.HelixDiameter, (x, v) => x with { Surface3D = x.Surface3D! with { HelixDiameter = v } },
+                check: v => v <= s.Tool.Diameter ? "O Ø da hélice precisa ser maior que o diâmetro da ferramenta." : null, caption: "Diâmetro da hélice");
+        }
+
+        if (sf.Entry is RoughEntryKind.Ramp or RoughEntryKind.Helix)
+        {
+            Num(i, CamJobInfo.RampAngleField, "°", sf.LoopRampAngle, (x, v) => x with { Surface3D = x.Surface3D! with { LoopRampAngle = v } },
+                check: v => v is <= 0 or >= 90 ? "O ângulo da rampa precisa ser maior que zero e menor que 90°." : null);
+        }
+
+        string along = sf.ContourLoops ? "volta" : "linha";
+        PropsPanel.Children.Add(new TextBlock
+        {
+            Text = sf.Entry switch
+            {
+                RoughEntryKind.Helix => $"Onde a hélice não couber, entra em rampa na {along}, com o mesmo ângulo. Com lado aberto, entra por fora do bruto.",
+                RoughEntryKind.Ramp => $"Desce em rampa ao longo da {along}. Com lado aberto, entra por fora do bruto.",
+                _ => "Desce reto no material: a fresa precisa cortar no centro.",
+            },
+            Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+    }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: campo opcional; vazio = avisa toda descida a prumo no material.</summary>
+    private void PlungeLimitField(int i, Surface3DParams sf)
+    {
+        const string label = CamSurface3D.PlungeLimitName;
+        double value = sf.PlungeLimit;
+        var box = new TextBox { Text = value > 0 ? Fmt(value) : "", MinHeight = 26, Watermark = "avisa" };
+        (Grid field, Action<string?> mark) = CamShell.DashedField(box);
+        void Commit()
+        {
+            string typed = (box.Text ?? "").Trim();
+            double v = typed.Length == 0 ? 0 : ParseNum(typed);
+            string? why = typed.Length > 0 && !(v > 0) ? $"{label}: digite um valor maior que zero, ou deixe vazio. Até lá, avisa sempre." : null;
+            mark(why);
+            if (why is not null)
+            {
+                Errors.Text = "• " + why;
+                v = 0;
+            }
+
+            if (Math.Abs(v - value) > 1e-9)
+            {
+                value = v;
+                Edit(i, x => x with { Surface3D = x.Surface3D! with { PlungeLimit = v } });
+            }
+        }
+
+        PropsPanel.Children.Add(Row(label, field, "mm", out TextBlock side));
+        Track(label, () => value > 0 ? Fmt(value) : "", SideMark(box, side, "mm"));
+        WatchTyping(box, () => (box.Text ?? "").Trim() != (value > 0 ? Fmt(value) : ""), Commit);
+        PropsPanel.Children.Add(new TextBlock { Text = "Até esse valor, descer a prumo no material não pede conferência. Vazio: avisa sempre.", Opacity = 0.65, FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+    }
+
     private void Pick(int i, string label, string[] options, int selected, Func<CamOperationSpec, int, CamOperationSpec> apply, bool rebuild = false)
     {
         var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -937,7 +1057,8 @@ public partial class JobView
     /// </summary>
     private void FixtureProps()
     {
-        PropsPanel.Children.Add(new TextBlock { Text = "Fixação", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        PropsPanel.Children.Add(new TextBlock { Text = ManyFixtures ? $"Fixação {CamFixtures.Index(_job) + 1}" : "Fixação", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.Bold });
+        FixtureHead();
         JobFixture? fx = _job.Fixture;
         PropsPanel.Children.Add(UiKit.StatusNote(
             fx is null
@@ -1026,7 +1147,7 @@ public partial class JobView
             PropsPanel.Children.Add(note);
         }
 
-        // valor de arquivo antigo fora da faixa ou da lista: gera como antes, só avisa (adendo de 08/11)
+        // número de arquivo antigo fora da faixa: gera como antes, só avisa (adendo de 08/11)
         foreach (string warning in CamJobProgram.Warnings(_job))
         {
             PropsPanel.Children.Add(UiKit.StatusNote("Aviso: " + warning, "pending"));
@@ -1085,7 +1206,7 @@ public partial class JobView
             offset.Items.Add(new ComboBoxItem { Content = "G" + code.ToString(CultureInfo.InvariantCulture) });
         }
 
-        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e sem tracejado (só o aviso)
+        // valor do arquivo fora da lista (ex.: G58 com Siemens): aparece como item "do arquivo", escolhido e tracejado, até escolher outro
         int index = _job.WorkOffset is { } g ? offsets.ToList().IndexOf(g) : -1;
         if (_job.WorkOffset is { } fileOffset && index < 0)
         {
@@ -1095,7 +1216,7 @@ public partial class JobView
 
         offset.SelectedIndex = index;
         (Grid offsetField, Action<string?> offsetMark) = CamShell.DashedField(offset);
-        offsetMark(_job.WorkOffset is null ? "Falta este valor. Sem ele, Gerar e Enviar ficam travados." : null);
+        offsetMark(_job.WorkOffset is not { } chosen ? "Falta este valor. Sem ele, Gerar e Enviar ficam travados." : CamJobProgram.WorkOffsetError(chosen, _job.Dialect));
         offset.SelectionChanged += (_, _) =>
         {
             if (offset.SelectedIndex >= 0 && offset.SelectedIndex < offsets.Count && offsets[offset.SelectedIndex] != _job.WorkOffset)

@@ -48,11 +48,11 @@ public class ViseCheckTests
     [Fact]
     public void Contorno_mais_raso_ou_fora_do_plano_nao_entra()
     {
-        Assert.Contains("ok Nenhuma operação do plano entra", Text(Run(Vise5, contourDepth: 30)));
-        Assert.Contains("ok Nenhuma operação do plano entra", Text(Run(Vise5, release: ReleaseStrategy.OmitContour)));
+        Assert.Contains("pending Entrada no mordente: não conferida", Text(Run(Vise5, contourDepth: 30)));
+        Assert.Contains("pending Entrada no mordente: não conferida", Text(Run(Vise5, release: ReleaseStrategy.OmitContour)));
         Assert.Contains("entra 0,5 mm", Text(Run(Vise5, contourDepth: 30.5)));
         // com sobra maior que a fresa e a entrada dela, o contorno passa antes da face
-        Assert.Contains("ok Nenhuma operação do plano entra", Text(Run(new ViseEntry("Grande", 300, 40, 300, 300, 60), stock: Stock(60))));
+        Assert.Contains("pending Entrada no mordente: não conferida", Text(Run(new ViseEntry("Grande", 300, 40, 300, 300, 60), stock: Stock(60))));
     }
 
     [Fact]

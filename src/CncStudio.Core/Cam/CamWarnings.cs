@@ -1,4 +1,5 @@
 using System.Globalization;
+using CncStudio.Core.Geometry;
 
 namespace CncStudio.Core.Cam;
 
@@ -8,11 +9,14 @@ public enum CamWarningLevel
     /// <summary>Falta para gerar: o programa não sai sem isto.</summary>
     Missing,
 
-    /// <summary>Grave: o CAM calculou que bate, quebra ou corta errado. Só avisa: não trava nada que já não travasse.</summary>
+    /// <summary>Grave: o CAM calculou que bate, quebra ou corta errado. Trava o Gerar até a pessoa liberar (CONFERIDOR-01).</summary>
     Grave,
 
     /// <summary>Conferir: pode dar errado, ou o CAM não conseguiu conferir. Mensagem sem classe definida cai aqui.</summary>
     Check,
+
+    /// <summary>CONFERIDOR-01: uma pergunta do conferidor ficou sem resposta, com o motivo. Não trava, mas tira o verde.</summary>
+    NotChecked,
 
     /// <summary>Lembrete: só explica como a operação funciona (recolhido na tela).</summary>
     Reminder,
@@ -33,6 +37,15 @@ public sealed record CamWarning(CamWarningLevel Level, string Text, string? Targ
     public string Place { get; init; } = "Trabalho";
 
     public string? Detail { get; init; }
+
+    /// <summary>CONFERIDOR-01: a pergunta do conferidor que esta linha responde; null = não é do percurso.</summary>
+    public PathQuestion? Question { get; init; }
+
+    /// <summary>Linha do programa gerado (base 1), quando se sabe.</summary>
+    public int? Line { get; init; }
+
+    /// <summary>Onde, em coordenadas do programa, quando se sabe.</summary>
+    public Point3? Point { get; init; }
 
     public int? Operation => Operations.Count > 0 ? Operations[0] : null;
 
@@ -70,6 +83,12 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 
     public IReadOnlyList<CamHolderResult>? Holder { get; init; }
 
+    /// <summary>
+    /// CONFERIDOR-01: o resultado do conferidor (<see cref="PathCheck.Run"/>); as respostas dele valem no lugar de
+    /// <see cref="RapidsInStock"/> e <see cref="Holder"/>.
+    /// </summary>
+    public PathReport? Path { get; init; }
+
     /// <summary>Sobra no fim do programa (null = quem chama não confere sobra: nenhuma linha).</summary>
     public CamLeftoverCheck? Leftover { get; init; }
 
@@ -84,10 +103,13 @@ public sealed record CamWarningInput(CamJob Job, JobBuild Build)
 
     /// <summary>O bruto por operação ainda não voltou: o desbaste de resto sem trajetória espera por ele, não é falta.</summary>
     public bool StockPending { get; init; }
+
+    /// <summary>STEP-PRECISAO-01: dizer que o acabamento 3D de peça em STL tem a precisão do arquivo.</summary>
+    public bool StlPrecision { get; init; }
 }
 
 /// <summary>
-/// CAM-AVISOS-01: a lista única de mensagens da fresa, já classificada e em ordem (falta, grave, conferir, lembrete, conferido).
+/// CAM-AVISOS-01: a lista única de mensagens da fresa, já classificada e em ordem (falta, grave, conferir, não conferido, lembrete, conferido).
 /// A regra e a tabela aprovadas estão em <c>docs/tarefas/CAM-AVISOS-01.md</c>. Só informa: nada aqui muda o G-code.
 /// </summary>
 public static partial class CamWarnings
@@ -100,6 +122,9 @@ public static partial class CamWarnings
 
     /// <summary><see cref="CamWarning.Target"/> que leva à rotação.</summary>
     public const string SpindleTarget = "spindle";
+
+    /// <summary><see cref="CamWarning.Target"/> que abre o armário (falta um dado da ferramenta).</summary>
+    public const string CabinetTarget = "cabinet";
 
     public const string ChooseTool = "Escolha a ferramenta no armário";
 
@@ -137,10 +162,15 @@ public static partial class CamWarnings
         int[] incomplete = [.. NotGenerated(input)];
         list.AddRange(Simulated(input, incomplete));
         list.AddRange(Program(input));
+        list.AddRange(OfFixture(input.Job, input.Machine));
         list.AddRange(OperationNotes(input, incomplete.Length > 0 ? incomplete[0] : int.MaxValue));
         list.AddRange(input.Reminders.Select(r => new CamWarning(CamWarningLevel.Reminder, r)));
         return Sort(list);
     }
+
+    /// <summary>CAM-FIXACOES-01: o que conferir na fixação aberta por causa das outras.</summary>
+    public static IEnumerable<CamWarning> OfFixture(CamJob job, MachineProfile? machine) =>
+        CamFixtures.Warnings(job, machine).Select(f => f.Operation is { } at ? Op(CamWarningLevel.Check, at, f.Text) : new CamWarning(CamWarningLevel.Check, f.Text, "place"));
 
     /// <summary>Lembrete igual em várias operações vira uma linha; depois ordena por classe e operação (o resto fica na ordem em que entrou).</summary>
     private static List<CamWarning> Sort(List<CamWarning> list) =>
@@ -155,16 +185,18 @@ public static partial class CamWarnings
     public static int Count(IEnumerable<CamWarning> list, CamWarningLevel level, int? operation = null) =>
         list.Count(w => w.Level == level && (operation is not { } i || w.Operations.Contains(i)));
 
-    /// <summary>"1 grave · 1 falta para gerar · 4 para conferir"; vazio quando não há nada disso (lembrete não conta).</summary>
+    /// <summary>"1 grave · 1 falta para gerar · 4 para conferir · 2 não conferidos"; vazio quando não há nada disso (lembrete não conta).</summary>
     public static string Summary(IEnumerable<CamWarning> list)
     {
         var all = list.ToList();
         int grave = Count(all, CamWarningLevel.Grave), missing = Count(all, CamWarningLevel.Missing), check = Count(all, CamWarningLevel.Check);
+        int blind = Count(all, CamWarningLevel.NotChecked);
         return string.Join(" · ", new[]
         {
             grave == 0 ? null : grave == 1 ? "1 grave" : $"{grave} graves",
             missing == 0 ? null : missing == 1 ? "1 falta para gerar" : $"{missing} faltas para gerar",
             check == 0 ? null : $"{check} para conferir",
+            blind == 0 ? null : blind == 1 ? "1 não conferido" : $"{blind} não conferidos",
         }.OfType<string>());
     }
 
@@ -181,7 +213,7 @@ public static partial class CamWarnings
         }
 
         StockCheck stock = CamJobStock.Check(job);
-        string? problem = stock.NotDefined ? CamJobInfo.StockMissing
+        string? problem = stock.NotDefined ? CamFixtures.Index(job) > 0 ? CamFixtures.StockPending : CamJobInfo.StockMissing
             : CamJobStock.IncompleteReason(stock) is { } why ? CamJobStock.IncompletePrefix + ": " + why
             : CamJobStock.PartFit(job, stock);
         if (problem is not null)
@@ -193,10 +225,25 @@ public static partial class CamWarnings
             yield return new CamWarning(CamWarningLevel.Ok, "Peça e bruto informados");
         }
 
+        foreach (string f in CamFixtures.OwnProblems(job))
+        {
+            yield return new CamWarning(CamWarningLevel.Missing, f, "place");
+        }
+
         IReadOnlyList<string> zero = CamJobZero.Problems(job);
         foreach (string z in zero)
         {
             yield return new CamWarning(CamWarningLevel.Missing, z, "zero");
+        }
+
+        if (CamRotaryCenter.Unchecked(job))
+        {
+            yield return new CamWarning(CamWarningLevel.NotChecked, CamRotaryCenter.NotChecked, "zero");
+        }
+
+        if (CamJobSides.Reminder(job) is { } sides)
+        {
+            yield return new CamWarning(CamWarningLevel.Reminder, sides, "zero");
         }
 
         if (job.Fixture is null)
@@ -238,9 +285,9 @@ public static partial class CamWarnings
         field is CamJobInfo.ToolNumberField or CamJobInfo.DiameterField or CamJobInfo.SpindleField or CamJobInfo.TipAngleField or ToolBankPick.FeedZField
         || field == ToolBankPick.FeedXYField(s);
 
-    /// <summary>Desbaste de resto esperando o material das operações anteriores: não é falta, a trajetória ainda vai sair.</summary>
+    /// <summary>Desbaste de resto esperando o material das operações anteriores, ou acabamento 3D esperando a leitura fina da peça: não é falta, a trajetória ainda vai sair.</summary>
     private static bool WaitsStock(CamWarningInput input, JobOpResult r) =>
-        input.StockPending && CamJobBuilder.WaitsRest(r);
+        CamJobBuilder.WaitsFine(r) || (input.StockPending && CamJobBuilder.WaitsRest(r));
 
     /// <summary>Operações ligadas sem trajetória: a simulação para na primeira delas.</summary>
     private static IEnumerable<int> NotGenerated(CamWarningInput input) =>
@@ -282,7 +329,8 @@ public static partial class CamWarnings
             else if (i < input.Build.Items.Count && !input.Build.Items[i].Ok)
             {
                 ok = false;
-                if (!WaitsStock(input, input.Build.Items[i]))
+                // o centro do giro é falta do trabalho e já saiu uma vez
+                if (!WaitsStock(input, input.Build.Items[i]) && (input.Build.Items[i].Error is not { } e || !CamRotaryCenter.IsProblem(e)))
                 {
                     yield return Op(CamWarningLevel.Missing, i, input.Build.Items[i].Error ?? "Não foi possível gerar");
                 }
@@ -476,6 +524,14 @@ public static partial class CamWarnings
     /// <param name="stop">Primeira operação sem trajetória: daí em diante não há material simulado.</param>
     private static IEnumerable<CamWarning> OperationNotes(CamWarningInput input, int stop)
     {
+        if (input.Job.PartStep is { } file && CamJobPart.IsStl(file.Path) && input.StlPrecision)
+        {
+            foreach (int i in Enumerable.Range(0, input.Job.Operations.Count).Where(i => input.Job.Operations[i].Enabled && CamFinePart.Applies(input.Job.Operations[i])))
+            {
+                yield return Op(CamWarningLevel.Check, i, CamSurface3D.StlPrecision);
+            }
+        }
+
         CamLeftoverResult? end = input.Leftover is { TopOnly: false, End: { } done } ? done : null;
         foreach (JobOpResult r in input.Build.Items.Where(r => !r.Skipped && r.Result?.Operation is not null))
         {
@@ -490,7 +546,7 @@ public static partial class CamWarnings
 
                 yield return s is { Kind: JobOpKind.Drilling, Drill: { TipThrough: true } d } && w == CamJobInfo.DrillThroughNote(d, s.Tool.Diameter)
                     ? Op(CamWarningLevel.Check, r.Index, $"A broca passa {d.BelowBottom(s.Tool.Diameter).ToString("0.##", Br)} mm abaixo do fundo: confira a mesa e o calço")
-                    : Op(Classify(w, left == false), r.Index, w);
+                    : Op(WithinPlungeLimit(input, r.Index, s, w) ? CamWarningLevel.Reminder : Classify(w, left == false), r.Index, w);
             }
         }
 
@@ -512,12 +568,20 @@ public static partial class CamWarnings
         }
     }
 
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: o aviso de entrada a prumo vira lembrete quando a operação tem limite e a simulação não achou descida acima dele.
+    /// </summary>
+    private static bool WithinPlungeLimit(CamWarningInput input, int index, CamOperationSpec s, string text) =>
+        s.Surface3D is { PlungeLimit: > 0, Rest: null }
+        && (text.StartsWith("Entrada a prumo em ", StringComparison.Ordinal) || text.StartsWith("Passada na superfície depois dos níveis", StringComparison.Ordinal))
+        && input.Path?[PathQuestion.Plunge] is { Unchecked: null } plunge && plunge.Findings.All(f => f.Operation != index);
+
     /// <summary>Começo dos textos que só explicam a operação (L1 a L9 e L14 da ficha).</summary>
     private static readonly string[] ReminderStarts =
     [
         "Desbaste adaptativo: simule antes de rodar", "Bolsão sem ilhas:", "Bolsão com ilhas:", "Bolsão em zigue-zague:",
         "Desbaste por níveis com fresa", "Área em XY = ", "Bruto = prisma do tamanho do modelo", "A descida de cada trecho é vertical sobre material já retirado",
-        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Chanfro: considera ponta afiada", "Desbaste de resto: ", Cam3D.SurfaceRest.Prefix, Cam3D.SurfaceZLevels.Note,
+        "Fresa esférica D", "Limite: contorno ", CamSurface3D.FacesWarning, "Entrada em rampa de ", "Entrada em hélice ", "Chanfro: considera ponta afiada", "Desbaste de resto: ", Cam3D.SurfaceRest.Prefix, Cam3D.SurfaceZLevels.Note,
         "A ferramenta é mais larga que a peça",
     ];
 

@@ -6,7 +6,9 @@ using Avalonia.Input;
 using CncStudio.App.Dialogs;
 using CncStudio.App.Settings;
 using CncStudio.Core;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 using CncStudio.Core.Setup;
 
 namespace CncStudio.App.Modules;
@@ -78,19 +80,19 @@ public partial class JobView : UserControl
                 return;
             }
 
-            _job.Dialect = DialectCombo.SelectedIndex == 1 ? CamDialect.Siemens : CamDialect.Fanuc;
-            // trocar o controle é escolha de agora: G5x fora da lista do novo controle (ex.: G58 no Siemens) fica vazio, para escolher de novo
-            if (_job.WorkOffset is { } g && CamJobProgram.WorkOffsetError(g, _job.Dialect) is not null)
-            {
-                _job.WorkOffset = null;
-            }
-
+            // trocar o controle é escolha de agora: G5x que o novo controle não tem fica vazio em todas as fixações, para escolher de novo
+            CamJobProgram.SetDialect(_job, DialectCombo.SelectedIndex == 1 ? CamDialect.Siemens : CamDialect.Fanuc);
             Refresh(keep: true);
         };
         ActualThemeVariantChanged += (_, _) => Refresh(keep: true, props: false);
         Rows.Changed += () =>
         {
             if (!_busy && HoldSelection())
+            {
+                return;
+            }
+
+            if (!_busy && FixtureRowClicked())
             {
                 return;
             }
@@ -115,8 +117,8 @@ public partial class JobView : UserControl
 
             if (!_busy)
             {
-                // Zero da fixação: o lugar dele é o cartão Zero da Preparação
-                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0)
+                // Zero da fixação: o lugar dele é o cartão Zero da Preparação; com giro (lote B2), o painel ao lado do 3D, que mostra o eixo
+                if (Rows.SelectedItem?.Tag is TreeTag { Kind: "zero" } && _tab != 0 && !TurnsPart)
                 {
                     SetTab(0);
                     PrepOrigin.BringIntoView();
@@ -132,6 +134,10 @@ public partial class JobView : UserControl
                 BuildProps();
                 UpdatePreview();
                 UpdatePalette();
+                if ((_job.SideZeros || ManyFixtures) && View3DButton.IsChecked == true)
+                {
+                    ShowRotaryAxis(); // a face do lado escolhido
+                }
             }
         };
         Preview.ContourPicked += (_, index) =>
@@ -152,7 +158,7 @@ public partial class JobView : UserControl
             if (!CheckFresh() && _build.Ok && _build.Program.Length > 0)
             {
                 // CAM-13: Siemens vai com .mpf (o Code abre como Siemens) e o pacote fica na memória da aba (nada no G-code)
-                string name = CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect);
+                string name = CamHandoffCode.ProgramFileName(AloneBase, _job.Dialect);
                 if (OpenWithPackage is { } open)
                 {
                     // UX-04h C: o banco ativo acrescenta tipo, raio, ângulo, corte e suporte do T achado sem conflito (nada mais muda)
@@ -170,19 +176,15 @@ public partial class JobView : UserControl
                 }
             }
         };
-        // um zero só no Core: o programa gerado é o da fixação 1
-        Bar.GenerateButton.Content = "Gerar G-code da fixação 1";
-        Bar.GenerateButton.Click += (_, _) =>
+        Bar.GenerateText = GenerateLabel;
+        Bar.GenerateButton.Click += async (_, _) =>
         {
             if (!LicenseGate.Check("gerar o G-code"))
             {
                 return;
             }
 
-            Refresh(keep: true, props: false);
-            SetTab(2);
-            Output.CaretIndex = 0;
-            Output.Focus();
+            await GenerateAsync();
         };
         CopyButton.Click += async (_, _) =>
         {
@@ -191,9 +193,9 @@ public partial class JobView : UserControl
                 return;
             }
 
-            if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && CopyText is not null)
+            if (!CheckFresh() && Out.Ok && Out.Program.Length > 0 && CopyText is not null)
             {
-                await CopyText(_build.Program);
+                await CopyText(Out.Program);
             }
         };
         // CODE-CAM-01b: salvar o programa com o pacote do CAM ao lado (o mesmo do "Enviar ao Code"); travado junto com o Copiar
@@ -211,10 +213,10 @@ public partial class JobView : UserControl
                 return;
             }
 
-            if (!CheckFresh() && _build.Ok && _build.Program.Length > 0 && SaveProgram is { } save)
+            if (!CheckFresh() && Out.Ok && Out.Program.Length > 0 && SaveProgram is { } save)
             {
-                string program = _build.Program;
-                string? saved = await save(CamHandoffCode.ProgramFileName(FileBase(), _job.Dialect), program, CamHandoff.Create(_job, program, MachineSource?.Invoke(), ActiveBank));
+                string program = Out.Program;
+                string? saved = await save(CamHandoffCode.ProgramFileName(OneProgram ? FileBase() : AloneBase, _job.Dialect), program, HandoffOut(program));
                 if (saved is not null)
                 {
                     Errors.Text = "• " + SavedNote(saved);
@@ -358,11 +360,62 @@ public partial class JobView : UserControl
         }
     }
 
+    /// <summary>O plano numerou só os contornos de desenho: volta para o índice deles no trabalho.</summary>
+    public IEnumerable<CamOperationSpec> FromPlan(IEnumerable<CamOperationSpec> operations)
+    {
+        IReadOnlyList<int> map = PlanContourMap;
+        return operations.Select(o => o with
+        {
+            ContourIndex = o.ContourIndex >= 0 && o.ContourIndex < map.Count ? map[o.ContourIndex] : o.ContourIndex,
+            ContourIndices = o.ContourIndices?.Select(c => c >= 0 && c < map.Count ? map[c] : c).ToList(),
+        });
+    }
+
+    /// <summary>
+    /// CONFERIDOR-01: cópia do trabalho como ele ficaria com o plano do Assist, para conferir antes de aplicar. O trabalho não muda.
+    /// <paramref name="contours"/>: os lidos do STEP; null = plano pelo desenho.
+    /// </summary>
+    public PlanPreview PreviewPlan(IReadOnlyList<Contour>? contours, IReadOnlyList<CamOperationSpec> operations, JobFixture? fixture, string? material, double thickness)
+    {
+        CamJob copy = CopyJob();
+        copy.Fixture ??= fixture;
+        CamJobStock.FillFromPlan(copy, material, thickness);
+        int first = copy.Operations.Count;
+        if (contours is null)
+        {
+            copy.Operations.AddRange(FromPlan(operations));
+        }
+        else
+        {
+            AddStepPlan(copy, contours, operations);
+        }
+
+        return new PlanPreview(copy, first, MachineSource?.Invoke(), PlacedPart);
+    }
+
     /// <summary>Contornos para o Assist por desenho, na ordem de <see cref="PlanContourMap"/>.</summary>
     public IReadOnlyList<Contour> PlanContours => [.. PlanContourMap.Select(i => _job.Contours[i])];
 
-    /// <summary>Operações do trabalho, só para ler (o Assist vê quais T do magazine já estão ocupados; ASSIST-BANCO-01).</summary>
-    public IReadOnlyList<CamOperationSpec> PlanOperations => _job.Operations;
+    /// <summary>
+    /// Operações do trabalho, só para ler (o Assist vê quais T do magazine já estão ocupados; ASSIST-BANCO-01). De todas as fixações: elas
+    /// saem no mesmo programa, e o banco da peça precisa das ferramentas de todas (ASSIST-REPETE-01).
+    /// </summary>
+    public IReadOnlyList<CamOperationSpec> PlanOperations => [.. CamFixtures.All(_job).SelectMany(j => j.Operations)];
+
+    /// <summary>ASSIST-REPETE-01: muda quando muda o que já foi usinado até a fixação aberta.</summary>
+    public string PlanDoneKey => PlanDone.KeyOf(_job);
+
+    /// <summary>ASSIST-REPETE-01: quais partes da peça lida já estão prontas, simulando fora da tela numa cópia do trabalho.</summary>
+    public Task<PlanDone> ReadPlanDone(StepPlanDrawing drawing, CancellationToken cancel)
+    {
+        CamJob copy = _job.Copy();
+        MachineProfile? machine = MachineSource?.Invoke()?.Clone();
+        ToolBank? bank = ActiveBank;
+        TriangleMesh? raw = _partMesh is { } m && _job.PartStep?.Path == m.Path ? m.Raw : null;
+        byte[]? file = _partStepFile;
+        CamFixtureChain? before = _chain;
+        return Task.Run(() => PlanDone.Read(copy, drawing, machine, bank, raw, one => ReadFineFor(one, file, raw), before, cancel), cancel);
+    }
 
     /// <summary>Caixa do bruto para o Assist (espessura): bloco absoluto ou bloco por sobra completo; cilindro e tubo, null.</summary>
     public JobStock? Stock => CamJobStock.BlockBox(_job);
@@ -611,7 +664,7 @@ public partial class JobView : UserControl
     private void LoadBlank()
     {
         _validarOpen = false;
-        LoadJob(new CamJob { NewOpValues = _newOpsOfPc });
+        LoadJob(new CamJob { NewOpValues = _newOpsOfPc, AsksCenter = true });
         JobPath = null;
         View3DButton.IsChecked = false;
         SetTab(1);
@@ -622,14 +675,34 @@ public partial class JobView : UserControl
     private void LoadJob(CamJob j)
     {
         _jobId++;
+        Fill(j);
+        Refresh();
+        _saved.Mark(CamJobJson.ToJson(_job));
+        // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
+        if (_job.PartStep is { FileProblem: null })
+        {
+            _ = LoadPartMesh(open3D: true);
+        }
+    }
+
+    /// <summary>Passa tudo do trabalho dado para o da tela.</summary>
+    private void Fill(CamJob j)
+    {
+        _job.Fixtures = j.Fixtures;
         _job.Name = j.Name;
         _job.Dialect = j.Dialect;
         _job.ProgramNumber = j.ProgramNumber;
         _job.WorkOffset = j.WorkOffset;
         _job.Zero = j.Zero;
+        _job.AsksCenter = j.AsksCenter;
+        _job.Centers = j.Centers;
+        _job.SideZeros = j.SideZeros;
+        _job.Sides = j.Sides;
+        _sideNoted.Clear();
         _programTypedError = null;
         _job.Coolant = j.Coolant;
         _job.SetStock(j.Stock, j.StockShape);
+        _job.Carried = j.Carried;
         // STEP do bruto: só confere se o arquivo ainda está no lugar (nunca lê ao abrir)
         _stepMesh = null;
         CamJobStock.VerifyStepFile(_job, File.Exists);
@@ -638,6 +711,7 @@ public partial class JobView : UserControl
         SetLeftoverView(false);
         _job.PartHeight = j.PartHeight;
         _job.LeftoverMin = j.LeftoverMin;
+        _job.RegionNames = j.RegionNames;
         _job.Material = j.Material;
         _job.NewOpValues = j.NewOpValues;
         // M3D-1: peça STEP confere se o arquivo está no lugar; a leitura vem logo depois do Refresh (STEP-OPS, em segundo plano)
@@ -657,13 +731,6 @@ public partial class JobView : UserControl
         _undo.Clear();
         ShowUndo();
         _pinnedPaths = [];
-        Refresh();
-        _saved.Mark(CamJobJson.ToJson(_job));
-        // STEP-OPS: trabalho com peça STEP abre no 3D (lê o arquivo em segundo plano; some o 3D se o arquivo não está no lugar)
-        if (_job.PartStep is { FileProblem: null })
-        {
-            _ = LoadPartMesh(open3D: true);
-        }
     }
 
     /// <summary>Fixação do Trabalho aberto: o Assist lê daqui (fonte única).</summary>
@@ -697,7 +764,7 @@ public partial class JobView : UserControl
             return false;
         }
 
-        if (CamJobInfo.SaveBlockers(_job) is { Count: > 0 } blockers)
+        if (CamFixtures.All(_job).SelectMany(CamJobInfo.SaveBlockers).ToList() is { Count: > 0 } blockers)
         {
             // o arquivo guardaria o número antigo que não aparece na tela (CAM-12): só salva com todos os campos preenchidos
             Errors.Text = "• Não foi salvo. Preencha antes:\n" + string.Join("\n", blockers.Select(b => "• " + b));
@@ -907,10 +974,12 @@ public partial class JobView : UserControl
             NameBox.Text = _job.Name;
             DialectCombo.SelectedIndex = _job.Dialect == CamDialect.Siemens ? 1 : 0;
             MachineProfile? machine = MachineSource?.Invoke();
+            StartChain(); // antes do programa: a sobra da fixação anterior é o bruto desta
             _build = BuildNow(machine);
             _builtWith = DataStamp.OfMachine(machine);
             // peça, bruto e fixação: o item continua selecionado depois de refazer a árvore (o editor fica aberto)
-            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or NewOpsKind } kt ? kt.Kind : null;
+            string? keepItem = keep && Rows.SelectedItem?.Tag is TreeTag { Kind: "stock" or "part" or "fixture" or "zero" or "side" or NewOpsKind } kt ? kt.Kind : null;
+            int keepSide = Rows.SelectedItem?.Tag is TreeTag { Kind: "side" } st ? st.Index : 0;
             bool keepChoice = keep && ShowsChoice;
             BuildTree(keepOp, keepContour, keepGroup);
             if (keepChoice && FirstChosen() is { } chosen)
@@ -920,7 +989,7 @@ public partial class JobView : UserControl
 
             if (keepItem is not null)
             {
-                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem);
+                Rows.SelectedItem = Rows.Items.FirstOrDefault(x => x.Tag is TreeTag t && t.Kind == keepItem && (t.Kind != "side" || t.Index == keepSide));
             }
         }
         finally
@@ -939,6 +1008,8 @@ public partial class JobView : UserControl
         ShowBuildOutput();
         StartTimes();
         StartStock();
+        ReadFinePart();
+        ReadRegionMarks();
         UpdateStatus();
         if (props && _tab == 0)
         {
@@ -968,6 +1039,9 @@ public partial class JobView : UserControl
 
     private const string CabinetBlockedTitle = "Código CNC: não gerado (operação sem ferramenta do armário; veja a barra)";
 
+    /// <summary>Título da aba Código NC sem o que a conferência acrescenta.</summary>
+    private string _codeTitle = "";
+
     private void ShowBuildOutput()
     {
         ShowWarnings();
@@ -982,15 +1056,15 @@ public partial class JobView : UserControl
 
         bool deep = DepthBlocked;
         bool blocked = deep || CabinetErrors().Count > 0;
-        bool gcode = !_startPending && !blocked && _build.Ok && _build.Program.Length > 0;
-        Output.Text = gcode ? _build.Program : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
-        int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
+        bool gcode = !ProgramPending && !blocked && Out.Ok && Out.Program.Length > 0;
+        Output.Text = gcode ? Out.Program : _chainPending ? "(calculando as fixações: o programa sai em seguida)" : FinePending ? "(lendo a peça na precisão do acabamento 3D: o programa sai em seguida)" : _startPending ? "(calculando o material: o programa sai quando o bruto por operação terminar)" : "";
+        int ready = ReadyCount;
         CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
-        CodeTitle.Text = _startPending ? StartPendingTitle
+        CodeTitle.Text = _codeTitle = ProgramPending ? PendingTitle
             : deep ? "Código CNC: não gerado (passe em Z maior que o corte da fresa; veja o console)"
             : blocked ? CabinetBlockedTitle
             : gcode ? $"Código CNC ({(_job.Dialect == CamDialect.Siemens ? "Siemens" : "Fanuc")}) · gerado a partir de {ready} operaç{(ready == 1 ? "ão" : "ões")}" : "Código CNC: não gerado";
-        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: _startPending);
+        ShowBar();
         CopyButton.IsEnabled = gcode;
         ProgramChanged?.Invoke();
     }
@@ -1025,12 +1099,13 @@ public partial class JobView : UserControl
         int zeroProblems = CamJobZero.Problems(_job).Count;
         if (zeroProblems > 0)
         {
-            StatusIncomplete.Text = (incomplete == 0 && stockNote is null && programProblems == 0 ? "⚠ " : StatusIncomplete.Text + " · ") + "zero da peça incompleto";
+            StatusIncomplete.Text = (incomplete == 0 && stockNote is null && programProblems == 0 ? "⚠ " : StatusIncomplete.Text + " · ") + (CamJobZero.Problems(_job).All(CamRotaryCenter.IsProblem) ? "centro do giro pendente" : "zero da peça incompleto");
         }
 
         bool clean = incomplete == 0 && stockNote is null && programProblems == 0 && zeroProblems == 0;
         StatusIncomplete.Foreground = clean ? CamColors.MutedBrush : UiKit.Status("pending").Fg;
         // UX-04g: o número e o G5x digitados, ou "falta" (Siemens: só o G5x); nada inventado
+        StatusFixture.Text = $"Fixação {CamFixtures.Index(_job) + 1} de {CamFixtures.Count(_job)}";
         StatusProgram.Text = CamJobProgram.StatusText(_job);
         // UX-04f PR 2: selo da Máquina (✓, ✓ com fuso não verificado, aviso de controle diferente ou sem perfil)
         MachineProfile? machine = MachineSource?.Invoke();
@@ -1074,11 +1149,11 @@ public partial class JobView : UserControl
             return true;
         }
 
-        if (_startPending)
+        if (ProgramPending)
         {
             // CAM-AR-01b: programa ainda sem o material das operações anteriores: não sai
             CopyButton.IsEnabled = false;
-            CodeTitle.Text = StartPendingTitle;
+            CodeTitle.Text = PendingTitle;
             return true;
         }
 
@@ -1087,8 +1162,8 @@ public partial class JobView : UserControl
             return false;
         }
 
-        bool gcode = _build.Ok && _build.Program.Length > 0;
-        int ready = _build.Items.Count(x => !x.Skipped && x.Ok);
+        bool gcode = Out.Ok && Out.Program.Length > 0;
+        int ready = ReadyCount;
         var items = new List<JobBarItem> { new("pending", stale + " Clique aqui para refazer o programa.", () => Refresh(keep: true)) };
         items.AddRange(BarItems());
         Bar.Update(items, ready, gcode && ready > 0, gcode);
@@ -1101,7 +1176,7 @@ public partial class JobView : UserControl
     /// <summary>
     /// O que a barra mostra, tirado da lista única (CAM-AVISOS-01), uma linha por falta de verdade, com o mesmo destino do Validar. Trava
     /// só o que já travava: o que falta para gerar e o passe em Z do desbaste adaptativo maior que o corte (CAM-ADAPT-01c). A fixação não
-    /// definida só avisa. O resto dos graves não entra aqui: o programa sai.
+    /// definida só avisa. CONFERIDOR-01: os outros graves aparecem, mas não impedem de enviar ao Code: simular ajuda a entender o aviso.
     /// </summary>
     private List<JobBarItem> BarItems()
     {
@@ -1112,6 +1187,11 @@ public partial class JobView : UserControl
         {
             string text = w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text;
             items.Add(new JobBarItem(w.Operations.Count > 0 ? "bad" : "pending", text, Go(w) ?? (() => { })) { Plain = true });
+        }
+
+        foreach (CamWarning w in _warnings.Where(w => w.Level == CamWarningLevel.Grave && !Deep(w)))
+        {
+            items.Add(new JobBarItem("bad", w.Operations.Count > 0 ? $"{w.Tag} · {CamWarning.LowerFirst(w.Text)}" : w.Text, Go(w) ?? OpenValidar, Blocking: false) { Plain = true });
         }
 
         if (_warnings.FirstOrDefault(w => w.Target == "fixation") is { } fixture)
@@ -1177,6 +1257,7 @@ public partial class JobView : UserControl
                 [.. _build.Items.Where(x => !x.Skipped && x.Result?.Operation is not null).Select(x => (x.Index, x.Result!.Operation!.Name))],
                 _job.Operations.Select((o, k) => (o, k)).Where(x => x.o.Kind is JobOpKind.Rough3D or JobOpKind.Finish3D or JobOpKind.WrapText).Select(x => x.k).ToHashSet(),
                 CamJobZero.Position(_job) ?? default);
+            ShowRotaryAxis();
             ShowSelectedPath();
         }
 

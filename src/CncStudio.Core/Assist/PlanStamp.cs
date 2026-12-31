@@ -16,7 +16,7 @@ namespace CncStudio.Core.Assist;
 /// Zero negativo vale como zero; NaN e infinitos são diferenciados entre si.
 /// </para>
 /// </summary>
-public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "", string Choices = "")
+public sealed record PlanStamp(string Drawing, string Thickness, string Material, string Tools, string Spindle = "", string Choices = "", string Done = "", string Names = "", string Above = "")
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -104,6 +104,21 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             drawing.Append('#').Append(index.ToString(Inv)).Append(':').Append(N(depth));
         }
 
+        foreach (int recess in (input.Recesses ?? new HashSet<int>()).Order())
+        {
+            drawing.Append("=rebaixo").Append(recess.ToString(Inv));
+        }
+
+        foreach (int window in (input.Windows ?? new HashSet<int>()).Order())
+        {
+            drawing.Append("=janela").Append(window.ToString(Inv));
+        }
+
+        if (input.OutlineProblem is not null)
+        {
+            drawing.Append("=sem contorno");
+        }
+
         // furo passante ou cego depende da espessura da peça no modelo
         if (input.PartThickness is { } part)
         {
@@ -115,7 +130,9 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
             : "(nenhum)";
         string tools = string.Join(';', input.Tools.Select(t => string.Join('|', t.Number, t.Type, V(t.Diameter), t.Flutes, V(t.CuttingLength), V(t.StickOut), V(t.TipAngle), V(t.CornerRadius), V(t.Rpm), V(t.FeedXY), V(t.FeedZ), t.Active, t.Name)));
         return new PlanStamp(drawing.ToString(), N(input.Thickness), material, tools, input.MaxSpindleRpm is { } max ? N(max) : "(não informado)",
-            string.Join(';', (input.Choices ?? new Dictionary<string, string>()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")));
+            string.Join(';', (input.Choices ?? new Dictionary<string, string>()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}")), input.DoneKey,
+            string.Join('|', (input.Regions ?? []).Index().Where(r => r.Item.AutoName is not null).Select(r => $"{r.Index}={r.Item.Name}")),
+            input.ToFace is { } above ? $"{N(input.Stock!.X)},{N(input.Stock.Y)},{N(input.Stock.Width)},{N(input.Stock.Length)},{N(above)}" : "");
     }
 
     /// <summary>Nomes (em português) do que mudou de <paramref name="planned"/> para este registro.</summary>
@@ -150,6 +167,21 @@ public sealed record PlanStamp(string Drawing, string Thickness, string Material
         if (Choices != planned.Choices)
         {
             changed.Add("estratégia");
+        }
+
+        if (Done != planned.Done)
+        {
+            changed.Add("o que já foi usinado");
+        }
+
+        if (Names != planned.Names)
+        {
+            changed.Add("nome de região");
+        }
+
+        if (Above != planned.Above)
+        {
+            changed.Add("a sobra do bruto em cima da peça");
         }
 
         return changed;
@@ -192,7 +224,7 @@ public static class PlanValidity
         // O Assist sempre aponta cada operação (furo, bolsão ou contorno) para um contorno do desenho: não existe "todos os círculos" (-1)
         foreach (CamOperationSpec op in plan.Operations)
         {
-            if (op.ContourIndex < 0 || op.ContourIndex >= current.Contours.Count)
+            if (op.ContourIndex < 0 || op.ContourIndex >= current.Contours.Count + (op.Kind == JobOpKind.Facing && plan.StockOutline is not null ? 1 : 0))
             {
                 return "Uma operação do plano aponta para um contorno que não existe mais no desenho. Sugira o plano de novo.";
             }

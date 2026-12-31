@@ -106,7 +106,7 @@ public sealed record RotaryPartFrame(double AY, double AZ, bool AReversed, doubl
     }
 
     // Produto a * b de matrizes 4x4 em ordem de colunas
-    private static double[] Multiply(double[] a, double[] b)
+    internal static double[] Multiply(double[] a, double[] b)
     {
         var r = new double[16];
         for (int col = 0; col < 4; col++)

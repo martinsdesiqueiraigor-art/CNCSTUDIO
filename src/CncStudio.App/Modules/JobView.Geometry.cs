@@ -37,7 +37,7 @@ public partial class JobView
 
             if (!ReferenceEquals(_stepPlanFor, f))
             {
-                _stepPlan = StepPlanSource.FromMesh(f, m.Placed.Bounds);
+                _stepPlan = StepPlanSource.FromMesh(f, m.Placed.Bounds, _job.PartStep.Turns);
                 _stepPlanFor = f;
             }
 
@@ -54,15 +54,16 @@ public partial class JobView
         }
 
         Snap();
-        int offset = _job.Contours.Count;
-        _job.Contours.AddRange(contours);
         int first = _job.Operations.Count;
-        foreach (CamOperationSpec o in operations)
-        {
-            _job.Operations.Add(StepPlanSource.Shift(o, offset));
-        }
-
+        AddStepPlan(_job, contours, operations);
         Refresh(op: first);
+    }
+
+    private static void AddStepPlan(CamJob job, IReadOnlyList<Contour> contours, IReadOnlyList<CamOperationSpec> operations)
+    {
+        int offset = job.Contours.Count;
+        job.Contours.AddRange(contours);
+        job.Operations.AddRange(operations.Select(o => StepPlanSource.Shift(o, offset)));
     }
 
     // UI-PRO-P3a-2: geometria da operação na árvore (só leitura). Passar o mouse numa linha acende no 3D só aquela parte.
@@ -237,7 +238,7 @@ public partial class JobView
         }
 
         StartNewOps(before);
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         Refresh(op: made[0]);
         ShowPartInScene();
@@ -387,7 +388,7 @@ public partial class JobView
             return;
         }
 
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         BuildProps();
         ShowSelectedPath();

@@ -157,6 +157,9 @@ public sealed class TriangleMesh
         ModelTurn.YPlus90 => new Point3(p.Z, p.Y, -p.X),
         ModelTurn.YMinus90 => new Point3(-p.Z, p.Y, p.X),
         ModelTurn.Flip => new Point3(p.X, -p.Y, -p.Z),
+        ModelTurn.FlipY => new Point3(-p.X, p.Y, -p.Z),
+        ModelTurn.ZPlus90 => new Point3(-p.Y, p.X, p.Z),
+        ModelTurn.ZMinus90 => new Point3(p.Y, -p.X, p.Z),
         _ => throw new ArgumentOutOfRangeException(nameof(turn)),
     };
 

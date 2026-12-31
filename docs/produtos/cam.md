@@ -6,10 +6,12 @@
 
 ## Pronto: fresa
 - **Entrada:** DXF, STEP e STL. As faces e arestas do STEP viram operações.
+- **Regiões a usinar (STEP ou STL):** na árvore, em Peça, cada degrau, bolsão, rebaixo, janela e furo aparece com o mesmo nome do Assist e por onde abre. Clicar na linha ou na peça escolhe a região inteira; outro clique no mesmo lugar da peça escolhe só a face, com o menu de operações. Renomear, no painel, vale nas duas telas.
+- **Cores das regiões (CAM-ASSIST-01):** laranja, escolhida nesta fixação; verde, já usinada, pela leitura do Assist; amarelo, abre por outro lado e pede outra fixação; cinza, disponível. Sem certeza, a árvore diz "confira" e a região não fica verde. Cada fixação lembra as suas regiões enquanto o trabalho está aberto; a escolha não vai para o arquivo.
 - **Operações 2D:** Faceamento, Contorno, Bolsão com ilhas, Desbaste adaptativo, Desbaste de resto, Chanfro, Furação e Furação reconhecida no STEP.
 - **Volta na parede do adaptativo:** sai também quando o canto do bolsão tem o raio da fresa. Se a fresa não entra em algum canto, a operação avisa que sobra material na parede.
 - **3D:** desbaste por níveis e acabamento por varredura.
-- **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla.
+- **Rotativo:** texto no cilindro, face girada no 4º eixo e 3+2 na mesa dupla. No 4º eixo, o Z sobe ao limite da máquina antes de cada giro (menos dentro do texto no cilindro).
 - **Preparação:** máquina, peça, bruto (bloco, cilindro, tubo ou STEP), zero de 9 pontos.
 - **Validar:** bruto, zero, operações, ferramentas, passe em Z e G00 no material, com "Ir ao campo". O que não dá para conferir aparece com "!", nunca com ✓. Só informa, não trava.
 - **Porta-ferramenta:** o Validar acusa a operação em que ele encosta no material, quando o banco tem o Ø do porta e o balanço.
@@ -50,7 +52,8 @@
 - Chanfro com ponta plana sai menor que o digitado.
 - Canal e sangramento não compensam o raio de canto do bedame.
 - O perfil do torno pelo 3D avisa o trecho que não é de revolução (rasgo, furo transversal) e o deixa de fora.
-- Não existem ainda: 2ª fixação, macho e mandrilhar próprios, ranhura, rosca fresada. Lista em `docs/transicao/CAM-operacoes-faltam.md`.
+- Várias fixações: o Code gira a peça no M00 quando abre o programa inteiro (o CAM grava a linha `FIXACAO 2: GIRO X-90, ...` depois do M00); "Enviar ao Code" manda só a fixação aberta.
+- Não existem ainda: macho e mandrilhar próprios, ranhura, rosca fresada. Lista em `docs/transicao/CAM-operacoes-faltam.md`.
 
 ## Falta conferir
 - Roteiros no `.exe`: `docs/testes/F1-roteiro.md` e `docs/testes/T1-roteiro.md` (partes H, J e K nunca vistas no Windows).

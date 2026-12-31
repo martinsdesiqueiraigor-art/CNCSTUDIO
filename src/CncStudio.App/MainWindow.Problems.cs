@@ -72,7 +72,7 @@ public partial class MainWindow
     }
 
     private List<ParseDiagnostic> OrderedProblems() =>
-        [.. (CurrentAnalysis?.Diagnostics ?? []).OrderBy(d => d.Severity switch { DiagnosticSeverity.Error => 0, DiagnosticSeverity.Warning => 1, _ => 2 }).ThenBy(d => d.LineNumber)];
+        [.. AllProblems().OrderBy(d => d.Severity switch { DiagnosticSeverity.Error => 0, DiagnosticSeverity.Warning => 1, _ => 2 }).ThenBy(d => d.LineNumber)];
 
     private void OpenProblemsCard(Control anchor, DiagnosticSeverity severity)
     {

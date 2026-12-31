@@ -607,6 +607,8 @@
             <ToggleButton x:Name="DiagnosticsExpand" Classes="tool" Content="▸ abrir" FontSize="11" Margin="6,0,0,0"
                           ToolTip.Tip="Abrir ou fechar a lista de erros e avisos" />
           </StackPanel>
+          <!-- CONFERIDOR-01: o que o conferidor do percurso já olhou neste programa -->
+          <TextBlock x:Name="PathBriefText" DockPanel.Dock="Bottom" FontSize="12" Margin="8,4" TextWrapping="Wrap" IsVisible="False" />
           <ListBox x:Name="DiagnosticsList" FontSize="12" Background="{DynamicResource PanelBackground}" IsVisible="False" />
         </DockPanel>
       </Grid>

@@ -5,6 +5,11 @@ public static class DiagnosticAdvice
 {
     private static readonly (string Contains, string Advice)[] Known =
     [
+        ("G00 entra no material", "Suba até sair do material antes do G00, ou troque por G01 com avanço. Confira também o bruto e o Ø da ferramenta no Setup."),
+        ("G00 pode entrar no material: confira o centro", "O programa não diz onde a peça gira, então o centro foi suposto no zero da peça. Escreva a linha \"4O EIXO\" no programa ou ative o perfil da máquina para conferir de verdade."),
+        ("G00 pode entrar no material", "O programa não diz onde o bruto está, então a posição foi deduzida do corte. Informe o bruto no Setup para conferir de verdade."),
+        ("4º eixo: ", "Confira o centro do eixo no perfil de máquina ativo e na linha \"4O EIXO\" do programa: a peça tem de girar no mesmo lugar na simulação e na máquina."),
+        ("a prumo em material cheio", "Confira se a ferramenta corta no centro. Se não, entre em rampa ou hélice, ou faça um furo antes."),
         ("Tempo de espera (G04) sem duração", "Escreva o tempo depois do G04, por exemplo G04 P1000 (1 segundo) ou G04 X1."),
         ("sem rotação do fuso", "Defina a rotação (S) e ligue o fuso (M03 ou M04) antes da espera em rotações."),
         ("não é um endereço válido", "Esta letra não existe no comando: confira a digitação. Para variável use #, por exemplo #101."),

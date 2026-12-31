@@ -1,0 +1,300 @@
+{
+ "format": "casillas-job",
+ "version": 7,
+ "name": "CUBO EIXO B",
+ "dialect": "Fanuc",
+ "programNumber": 2002,
+ "workOffset": 54,
+ "zero": {
+  "point": "Drawing",
+  "z": "Top"
+ },
+ "coolant": true,
+ "fixture": {
+  "kind": "morsa",
+  "description": "Morsa, pe\u00e7a 2 mm acima do mordente"
+ },
+ "partHeight": 50,
+ "stockShape": {
+  "kind": "Margins",
+  "xMinus": 0,
+  "xPlus": 0,
+  "yMinus": 0,
+  "yPlus": 0,
+  "zTop": 0,
+  "zBottom": 0,
+  "offsetX": 0,
+  "offsetY": 0,
+  "offsetZ": 0
+ },
+ "partStep": {
+  "path": "CUBO-AB.stl",
+  "box": {
+   "minX": -40,
+   "minY": -40,
+   "minZ": -50,
+   "maxX": 40,
+   "maxY": 40,
+   "maxZ": 0
+  },
+  "volume": 301086.053,
+  "turns": [],
+  "topAtZero": false
+ },
+ "contours": [
+  [
+   [
+    -16.0,
+    -20.0,
+    16.0,
+    -20.0
+   ],
+   [
+    16.0,
+    -20.0,
+    20.0,
+    -16.0,
+    16.0,
+    -16.0,
+    1
+   ],
+   [
+    20.0,
+    -16.0,
+    20.0,
+    16.0
+   ],
+   [
+    20.0,
+    16.0,
+    16.0,
+    20.0,
+    16.0,
+    16.0,
+    1
+   ],
+   [
+    16.0,
+    20.0,
+    -16.0,
+    20.0
+   ],
+   [
+    -16.0,
+    20.0,
+    -20.0,
+    16.0,
+    -16.0,
+    16.0,
+    1
+   ],
+   [
+    -20.0,
+    16.0,
+    -20.0,
+    -16.0
+   ],
+   [
+    -20.0,
+    -16.0,
+    -16.0,
+    -20.0,
+    -16.0,
+    -16.0,
+    1
+   ]
+  ],
+  [
+   [
+    -3.0,
+    -18.0,
+    3.0,
+    -18.0
+   ],
+   [
+    3.0,
+    -18.0,
+    7.0,
+    -14.0,
+    3.0,
+    -14.0,
+    1
+   ],
+   [
+    7.0,
+    -14.0,
+    7.0,
+    14.0
+   ],
+   [
+    7.0,
+    14.0,
+    3.0,
+    18.0,
+    3.0,
+    14.0,
+    1
+   ],
+   [
+    3.0,
+    18.0,
+    -3.0,
+    18.0
+   ],
+   [
+    -3.0,
+    18.0,
+    -7.0,
+    14.0,
+    -3.0,
+    14.0,
+    1
+   ],
+   [
+    -7.0,
+    14.0,
+    -7.0,
+    -14.0
+   ],
+   [
+    -7.0,
+    -14.0,
+    -3.0,
+    -18.0,
+    -3.0,
+    -14.0,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    28,
+    3,
+    28,
+    0,
+    28,
+    1
+   ]
+  ],
+  [
+   [
+    3,
+    -28,
+    3,
+    -28,
+    0,
+    -28,
+    1
+   ]
+  ]
+ ],
+ "operations": [
+  {
+   "kind": "Pocket",
+   "enabled": true,
+   "label": "BOLSAO TOPO",
+   "contour": 0,
+   "tool": {
+    "number": 2,
+    "diameter": 6,
+    "rpm": 12000,
+    "feedXY": 1500,
+    "feedZ": 400,
+    "name": "Topo D6",
+    "f": 2
+   },
+   "levels": {
+    "safe": 25,
+    "clearance": 2,
+    "top": 0,
+    "bottom": -8,
+    "stepDown": 4
+   },
+   "pocketParams": {
+    "stepOver": 60,
+    "finish": 0,
+    "lead": 1,
+    "entry": "Ramp",
+    "strategy": "Rings",
+    "rampAngle": 3,
+    "helixDiameter": 0,
+    "helixPitch": 0
+   }
+  },
+  {
+   "kind": "Pocket",
+   "enabled": true,
+   "label": "BOLSAO FACE B-90",
+   "contour": 1,
+   "tool": {
+    "number": 2,
+    "diameter": 6,
+    "rpm": 12000,
+    "feedXY": 1500,
+    "feedZ": 400,
+    "name": "Topo D6",
+    "f": 2
+   },
+   "levels": {
+    "safe": 25,
+    "clearance": 2,
+    "top": 0,
+    "bottom": -5,
+    "stepDown": 2.5
+   },
+   "pocketParams": {
+    "stepOver": 60,
+    "finish": 0,
+    "lead": 1,
+    "entry": "Ramp",
+    "strategy": "Rings",
+    "rampAngle": 3,
+    "helixDiameter": 0,
+    "helixPitch": 0
+   },
+   "face": {
+    "axis": "B",
+    "angle": -90,
+    "axisToFace": 40
+   }
+  },
+  {
+   "kind": "Drilling",
+   "enabled": true,
+   "label": "FUROS FACE B-90",
+   "contour": -1,
+   "tool": {
+    "number": 7,
+    "diameter": 6,
+    "rpm": 5000,
+    "feedXY": 400,
+    "feedZ": 400,
+    "name": "Broca D6",
+    "f": 7
+   },
+   "levels": {
+    "safe": 25,
+    "clearance": 2,
+    "top": 0,
+    "bottom": -12,
+    "stepDown": 12
+   },
+   "contours": [
+    2,
+    3
+   ],
+   "drill": {
+    "cycle": "Peck",
+    "peck": 3,
+    "dwell": 0,
+    "tipAngle": 118
+   },
+   "face": {
+    "axis": "B",
+    "angle": -90,
+    "axisToFace": 40
+   }
+  }
+ ]
+}

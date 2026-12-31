@@ -106,11 +106,11 @@ public class CamGeom01Tests
     public void Aresta_aberta_ou_em_pe_nao_vira_limite_e_escolher_de_novo_nao_junta_contornos()
     {
         CamJob job = Trabalho();
-        int before = job.Contours.Count;
+        int before = job.Contours.Count, limit = job.Operations[Desbaste3D].ContourIndex; // a F1 já vem com o limite Ø40 do desenho
         MeshEdge open = NoLugar.Edges.First(e => !e.Closed), side = NoLugar.Edges.First(e => e.Closed && e.Points.Max(p => p.Z) - e.Points.Min(p => p.Z) > 1);
         Assert.Contains("aberta", CamJobFromGeometry.SetLimit(job, Desbaste3D, open), StringComparison.Ordinal);
         Assert.Contains("deitada", CamJobFromGeometry.SetLimit(job, Desbaste3D, side), StringComparison.Ordinal);
-        Assert.Equal((before, -1), (job.Contours.Count, job.Operations[Desbaste3D].ContourIndex));
+        Assert.Equal((before, limit), (job.Contours.Count, job.Operations[Desbaste3D].ContourIndex));
 
         for (int k = 0; k < 2; k++)
         {

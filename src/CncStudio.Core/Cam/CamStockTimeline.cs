@@ -88,6 +88,9 @@ public sealed class CamStockState
     internal HeightMap.Snapshot? MapSnapshot { get; set; }
 
     internal ulong[]? VoxelSnapshot { get; set; }
+
+    /// <summary>CAM-FIXACOES-02: a forma de verdade depois da operação (<see cref="CamStockTimeline.Solid"/>).</summary>
+    internal ulong[]? SolidSnapshot { get; set; }
 }
 
 /// <summary>
@@ -149,6 +152,14 @@ public sealed partial class CamStockTimeline
 
     public bool UsesVoxels => Voxels is not null;
 
+    /// <summary>
+    /// CAM-FIXACOES-02: com sobra de outra fixação, a forma de verdade em cubinhos, para o 3D e o volume: mostra o bolsão que ficou de lado
+    /// ou embaixo. As contas continuam no <see cref="Map"/>, que só vê de cima. Null = o <see cref="Map"/> já mostra tudo.
+    /// </summary>
+    public VoxelStock? Solid { get; private init; }
+
+    private ulong[]? InitialSolid { get; init; }
+
     /// <summary>Perfil de cada ferramenta usado no corte (para desenhar a ferramenta igual).</summary>
     public Func<int, ToolProfile> Profiles { get; }
 
@@ -173,7 +184,7 @@ public sealed partial class CamStockTimeline
 
         if (index < 0)
         {
-            Apply(_initialMap, _initialVoxels);
+            Apply(_initialMap, _initialVoxels, InitialSolid);
             return true;
         }
 
@@ -186,17 +197,22 @@ public sealed partial class CamStockTimeline
         {
             if (States[i].Status == CamStockStatus.Ready)
             {
-                Apply(States[i].MapSnapshot, States[i].VoxelSnapshot);
+                Apply(States[i].MapSnapshot, States[i].VoxelSnapshot, States[i].SolidSnapshot);
                 return true;
             }
         }
 
-        Apply(_initialMap, _initialVoxels);
+        Apply(_initialMap, _initialVoxels, InitialSolid);
         return true;
     }
 
-    private void Apply(HeightMap.Snapshot? map, ulong[]? voxels)
+    private void Apply(HeightMap.Snapshot? map, ulong[]? voxels, ulong[]? solid)
     {
+        if (Solid is not null && solid is not null)
+        {
+            Solid.Restore(solid);
+        }
+
         if (Map is not null && map is not null)
         {
             Map.Restore(map);
@@ -224,8 +240,10 @@ public sealed partial class CamStockTimeline
         }
 
         bool voxels = NeedsVoxels(job, solid!);
-        (HeightMap? map, VoxelStock? stock) = Material(solid!, zero, voxels, maxCellsPerSide);
-        string stockKey = $"{(voxels ? "voxel" : "mapa")}|{maxCellsPerSide}|{solid}|{zero}";
+        (HeightMap? map, VoxelStock? stock) = Material(solid!, zero, voxels, maxCellsPerSide, job.Carried);
+        VoxelStock? real = map is null ? null : job.Carried?.Voxels(solid!, zero, maxCellsPerSide);
+        ulong[]? initialSolid = real?.TakeSnapshot();
+        string stockKey = $"{(voxels ? "voxel" : "mapa")}|{maxCellsPerSide}|{solid}|{zero}|{job.Carried?.Key}";
 
         // perfil das ferramentas como o pacote do CAM leva ao Code (tipo, raio de canto, ângulo); sem banco, topo reto
         CamHandoff handoff = CamHandoff.Create(job, "", machine, bank);
@@ -240,14 +258,14 @@ public sealed partial class CamStockTimeline
         // CAM-ACHADOS-01: o Ø de cada T é o da operação (como o pacote leva ao Code), não o do comentário da troca; sem isso uma
         // broca cujo nome não traz "D9" virava a fresa padrão Ø10 no bruto e a peça × bruto acusava gouge falso no furo
         MachineSettings settings = CamHandoffCode.ApplyDiameters(
-            MachineSettings.Default with { Machine = MachineKind.Mill, PartFrame = RotaryPartFrame.From(machine) }, handoff);
+            MachineSettings.Default with { Machine = MachineKind.Mill, PartFrame = RotaryPartFrame.From(CamRotaryCenter.InProgram(job, machine)) }, handoff);
         var options = new PostOptions(job.Dialect, job.Name, InternalProgramNumber, InternalWorkOffset, job.Coolant, machine);
 
         var built = new List<JobOpResult>(CamJobBuilder.BuildOperations(job, machine));
         HeightMap.Snapshot? initialMap = map?.TakeSnapshot();
         ulong[]? initialVoxels = stock?.TakeSnapshot();
         var states = new List<CamStockState>(built.Count);
-        double initialVolume = VolumeOf(map, stock);
+        double initialVolume = real?.ExactVolume() ?? VolumeOf(map, stock);
         double volume = initialVolume;
         bool reuse = previous is not null && previous.StockKey == stockKey && previous.Problem is null;
         Func<int, double> lastDiameters = _ => ProgramAnalysis.DefaultToolDiameter;
@@ -315,7 +333,7 @@ public sealed partial class CamStockTimeline
             {
                 var again = new CamStockState(i, CamStockStatus.Ready, null)
                 {
-                    Key = key, MapSnapshot = before.MapSnapshot, VoxelSnapshot = before.VoxelSnapshot, Path = before.Path,
+                    Key = key, MapSnapshot = before.MapSnapshot, VoxelSnapshot = before.VoxelSnapshot, SolidSnapshot = before.SolidSnapshot, Path = before.Path,
                     RemovedVolume = before.RemovedVolume, Volume = before.Volume, Reused = true, Start = startOf.Start, StartNote = startOf.Note,
                     RapidHits = before.RapidHits, RapidPoint = before.RapidPoint, Wall = before.Wall, WallNote = before.WallNote,
                 };
@@ -335,21 +353,18 @@ public sealed partial class CamStockTimeline
                 ? new VoxelSimulator(stock, path, profiles)
                 : new MaterialSimulator(map!, path.Moves, profiles, SimulationFactory.RotatedMoveSkipper(path));
 
-            // o construtor do simulador volta ao bruto inteiro: recoloca o bruto da operação anterior
-            if (last is not null)
-            {
-                if (map is not null)
-                {
-                    map.Restore(last.MapSnapshot!);
-                }
-                else
-                {
-                    stock!.Restore(last.VoxelSnapshot!);
-                }
-            }
+            // o construtor do simulador volta ao bloco inteiro: recoloca o bruto da operação anterior (ou a sobra da outra fixação)
+            map?.Restore(last?.MapSnapshot ?? initialMap!);
+            stock?.Restore(last?.VoxelSnapshot ?? initialVoxels!);
 
             simulation.RunToEnd();
-            double now = VolumeOf(map, stock);
+            double now = real is null ? VolumeOf(map, stock) : 0;
+            if (real is not null)
+            {
+                real.Restore(initialSolid!);
+                now = initialVolume - real.CutAbove(map!, initialMap!);
+            }
+
             IReadOnlyList<int> rapids = simulation.RapidCollisions;
             Point3? rapidPoint = rapids.Count > 0 && rapids[0] < path.Moves.Count
                 ? simulation.RapidCollisionLine(rapids[0]) == path.Moves[rapids[0]].LineNumber ? path.Moves[rapids[0]].End : path.Moves[rapids[0]].Start : null;
@@ -364,7 +379,7 @@ public sealed partial class CamStockTimeline
 
             states.Add(new CamStockState(i, CamStockStatus.Ready, null)
             {
-                Key = key, Path = path, MapSnapshot = after, VoxelSnapshot = stock?.TakeSnapshot(),
+                Key = key, Path = path, MapSnapshot = after, VoxelSnapshot = stock?.TakeSnapshot(), SolidSnapshot = real?.TakeSnapshot(),
                 RemovedVolume = Math.Max(0, volume - now), Volume = now, Elapsed = watch.Elapsed, Start = startOf.Start, StartNote = startOf.Note,
                 RapidHits = rapids.Count, RapidPoint = rapidPoint, Wall = wall,
                 WallNote = wall is { } w ? CamJobValidation.WallText(job.Operations[i], w, cuttingLength!.Value) : null,
@@ -373,7 +388,7 @@ public sealed partial class CamStockTimeline
         }
 
         Func<int, ToolProfile> drawProfiles = SimulationFactory.MillProfiles(null, lastDiameters, package);
-        var timeline = new CamStockTimeline(states, null, map, stock, stockKey, drawProfiles, initialVolume, built, initialMap, initialVoxels);
+        var timeline = new CamStockTimeline(states, null, map, stock, stockKey, drawProfiles, initialVolume, built, initialMap, initialVoxels) { Solid = real, InitialSolid = initialSolid };
         return timeline;
     }
 
@@ -416,7 +431,7 @@ public sealed partial class CamStockTimeline
                 : (item, start, null);
         }
 
-        OperationResult again = CamJobBuilder.BuildOne(job, spec with { Levels = start.Levels }, machine);
+        OperationResult again = CamJobBuilder.BuildOne(job, spec with { Levels = start.Levels }, machine, i);
         return again.Ok
             ? (new JobOpResult(i, false, again), start, CamStockStart.AdjustedNote(i, start))
             : (item, start, CamStockStart.KeptNote(i, again.Error ?? "não gerou com as alturas novas"));
@@ -447,7 +462,7 @@ public sealed partial class CamStockTimeline
         HeightMap view = TopBefore(map, initialMap, stock, initialVoxels, last);
         CamOperationSpec spec = job.Operations[i];
         var rest = RestStock.From(view, zero);
-        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine));
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { PocketParams = spec.PocketParams! with { RestMaterial = rest } }, machine, i));
     }
 
     /// <summary>
@@ -504,7 +519,7 @@ public sealed partial class CamStockTimeline
         RestArea3D? previous = Enumerable.Range(0, i).Where(k => CamRest3D.SourceOf(job, k) == source).Select(k => built[k].RestArea).LastOrDefault(a => a is not null);
         var area = RestArea3D.From(map, left, source, job.Operations[source], zero, previous);
         Surface3DParams p = spec.Surface3D!;
-        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { Surface3D = p with { Rest = p.Rest! with { Area = area, Cancel = cancel } } }, machine)) { RestArea = area };
+        return new JobOpResult(i, false, CamJobBuilder.BuildOne(job, spec with { Surface3D = p with { Rest = p.Rest! with { Area = area, Cancel = cancel } } }, machine, i)) { RestArea = area };
     }
 
     /// <summary>
@@ -599,7 +614,7 @@ public sealed partial class CamStockTimeline
         job.Operations.Any(s => s.Enabled && (s.Face is not null || s.Kind == JobOpKind.WrapText))
         || (solid.Kind is StockSolidKind.Cylinder or StockSolidKind.Tube && solid.Axis != StockAxis.Z);
 
-    private static (HeightMap? Map, VoxelStock? Voxels) Material(StockSolid s, Point3 zero, bool voxels, int maxCellsPerSide)
+    private static (HeightMap? Map, VoxelStock? Voxels) Material(StockSolid s, Point3 zero, bool voxels, int maxCellsPerSide, CarriedStock? carried)
     {
         // referencial do programa: o sólido do trabalho menos o zero (a mesma conta que desloca as operações)
         double x0 = s.MinX - zero.X, x1 = s.MaxX - zero.X, y0 = s.MinY - zero.Y, y1 = s.MaxY - zero.Y, z0 = s.MinZ - zero.Z, z1 = s.MaxZ - zero.Z;
@@ -621,6 +636,11 @@ public sealed partial class CamStockTimeline
                 };
             }
 
+            else if (carried is not null)
+            {
+                shape = (x, y, z) => carried.Has(x + zero.X, y + zero.Y, z + zero.Z);
+            }
+
             (int perSide, long total) = SimulationFactory.VoxelLimits(maxCellsPerSide);
             return (null, new VoxelStock(box, VoxelStock.ChooseVoxelSize(box, perSide, total), shape));
         }
@@ -635,6 +655,7 @@ public sealed partial class CamStockTimeline
             });
         }
 
+        carried?.LoadTop(map, zero);
         return (map, null);
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Trajectory;
 
@@ -165,9 +166,21 @@ internal static class PathPostProcessing
 
             // Trecho compensado: do movimento de ativação até o último antes do G40
             int start = i;
-            while (i < moves.Count && tags[i].CompensationSide != 0)
+            while (i < moves.Count && tags[i].CompensationSide == tags[start].CompensationSide)
             {
                 i++;
+            }
+
+            // CAM-LOTE-B1 (B5): troca de lado sem G40 (já é erro na linha): o trecho seguinte entra no lado novo a partir de onde este parou
+            if (i < moves.Count && tags[i].CompensationSide != 0)
+            {
+                CompensateRun(moves, tags, start, i, -1, output, warn, error);
+                if (!moves[i].IsArc && output.Count > 0)
+                {
+                    moves[i] = moves[i] with { Start = new Point3(output[^1].End.X, output[^1].End.Y, moves[i].Start.Z) };
+                }
+
+                continue;
             }
 
             int exitIndex = i < moves.Count ? i : -1; // primeiro movimento com G40 (saída)
@@ -231,6 +244,13 @@ internal static class PathPostProcessing
         for (int k = 1; k < contour.Count; k++)
         {
             joins[k] = Join(contour[k - 1], contour[k], side, r, warn);
+        }
+
+        // CAM-LOTE-B1 (B6): trecho que o aparo dos cantos virou ao contrário não tem espaço para a ferramenta
+        foreach (Element e in contour.Where(Reversed))
+        {
+            warn(e.Source.LineNumber, string.Create(CultureInfo.GetCultureInfo("pt-BR"),
+                $"A ferramenta de Ø{2 * r:0.###} não cabe neste trecho com G41/G42: rasgo mais estreito que ela ou degrau menor que o raio. Pode cortar além do contorno."));
         }
 
         // Ativação: do ponto atual até o início compensado do primeiro elemento
@@ -350,6 +370,22 @@ internal static class PathPostProcessing
 
         warn(next.Source.LineNumber, "Canto interno sem interseção com o raio da ferramenta (possível interferência).");
         return [new Move(previous.End, next.Start, MotionMode.Linear, next.Source.LineNumber, next.Source.Feed, next.Source.Tool) { ModalId = next.Source.ModalId }];
+    }
+
+    /// <summary>O trecho compensado anda no sentido contrário do programado (interferência). Justo na medida da ferramenta não conta.</summary>
+    private static bool Reversed(Element e)
+    {
+        if (e.IsArc)
+        {
+            double programmed = Math.Abs(e.Source.Sweep);
+            double turn = Math.Atan2(e.End.Y - e.CenterY, e.End.X - e.CenterX) - Math.Atan2(e.Start.Y - e.CenterY, e.Start.X - e.CenterX);
+            double sweep = (((e.CounterClockwise ? turn : -turn) % (2 * Math.PI)) + (2 * Math.PI)) % (2 * Math.PI);
+            // o aparo só encurta: arco maior que o programado passou do começo dele e deu a volta
+            return programmed < (2 * Math.PI) - 1e-6 && sweep > programmed + 1e-6 && ((2 * Math.PI) - sweep) * e.Radius > 1e-3;
+        }
+
+        (double dx, double dy, _) = Direction(e.Source.Start, e.Source.End);
+        return ((e.End.X - e.Start.X) * dx) + ((e.End.Y - e.Start.Y) * dy) < -1e-3;
     }
 
     private static Move BuildOffsetMove(Element element, Point3 start)

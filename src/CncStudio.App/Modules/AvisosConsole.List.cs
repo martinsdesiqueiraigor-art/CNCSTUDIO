@@ -128,6 +128,7 @@ public sealed partial class AvisosConsole
     {
         IReadOnlyList<CamWarning> list = _list!;
         int grave = CamWarnings.Count(list, CamWarningLevel.Grave), check = CamWarnings.Count(list, CamWarningLevel.Check), reminders = CamWarnings.Count(list, CamWarningLevel.Reminder);
+        check += CamWarnings.Count(list, CamWarningLevel.NotChecked);
         bool open = Expanded;
         _arrow.Text = open ? "▾" : "▸";
         _title.Text = "Avisos";
@@ -147,7 +148,7 @@ public sealed partial class AvisosConsole
             _state.Text = CamWarnings.Summary(list.Where(w => w.Level == CamWarningLevel.Grave)) + (_calculating ? " · calculando o material…" : "");
             _graveTag.Text = worst.Tag;
             _graveText.Text = worst.Text;
-            _checkCount.Text = CamWarnings.Summary(list.Where(w => w.Level == CamWarningLevel.Check));
+            _checkCount.Text = CamWarnings.Summary(list.Where(w => w.Level is CamWarningLevel.Check or CamWarningLevel.NotChecked));
         }
 
         _reminderButton.IsVisible = reminders > 0 && (!_elsewhere || open);
@@ -162,7 +163,7 @@ public sealed partial class AvisosConsole
 
         if (open)
         {
-            foreach (CamWarning w in list.Where(w => w.Level is CamWarningLevel.Grave or CamWarningLevel.Check || (_remindersOpen && w.Level == CamWarningLevel.Reminder)))
+            foreach (CamWarning w in list.Where(w => w.Level is CamWarningLevel.Grave or CamWarningLevel.Check or CamWarningLevel.NotChecked || (_remindersOpen && w.Level == CamWarningLevel.Reminder)))
             {
                 _rows.Children.Add(ListRow(w));
             }

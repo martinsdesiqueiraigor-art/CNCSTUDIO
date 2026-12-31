@@ -1,0 +1,379 @@
+{
+  "format": "casillas-job",
+  "version": 13,
+  "name": "REPETE",
+  "dialect": "Fanuc",
+  "programNumber": 1,
+  "workOffset": 54,
+  "zero": {
+    "point": "Center",
+    "z": "Top"
+  },
+  "rotaryCenter": {
+    "asks": true,
+    "axes": []
+  },
+  "sides": {
+    "on": false,
+    "list": []
+  },
+  "coolant": true,
+  "fixture": {
+    "kind": "morsa",
+    "description": "Morsa, pe\u00E7a 2 mm acima do mordente"
+  },
+  "partHeight": 20,
+  "stockShape": {
+    "kind": "Margins",
+    "xMinus": 3,
+    "xPlus": 3,
+    "yMinus": 3,
+    "yPlus": 3,
+    "zTop": 0,
+    "zBottom": 0,
+    "offsetX": 0,
+    "offsetY": 0,
+    "offsetZ": 0
+  },
+  "partStep": {
+    "path": "REPETE.stl",
+    "box": {
+      "minX": 0,
+      "minY": 0,
+      "minZ": -20,
+      "maxX": 200,
+      "maxY": 40,
+      "maxZ": 0
+    },
+    "volume": 129131.8100817359,
+    "turns": [],
+    "topAtZero": true
+  },
+  "contours": [
+    [
+      [
+        200,
+        0,
+        200,
+        40
+      ],
+      [
+        200,
+        40,
+        0,
+        40
+      ],
+      [
+        0,
+        40,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        200,
+        0
+      ]
+    ],
+    [
+      [
+        25,
+        19.999999999999996,
+        25,
+        19.999999999999996,
+        20,
+        19.999999999999996,
+        1
+      ]
+    ],
+    [
+      [
+        75,
+        20,
+        75,
+        20,
+        60,
+        20,
+        1
+      ]
+    ],
+    [
+      [
+        105,
+        20,
+        105,
+        20,
+        100,
+        20,
+        1
+      ]
+    ],
+    [
+      [
+        195,
+        20.000000000000004,
+        195,
+        20.000000000000004,
+        180,
+        20.000000000000004,
+        1
+      ]
+    ],
+    [
+      [
+        185,
+        19.999999999999996,
+        185,
+        19.999999999999996,
+        180,
+        19.999999999999996,
+        1
+      ]
+    ]
+  ],
+  "operations": [
+    {
+      "kind": "Drilling",
+      "enabled": true,
+      "label": "Furo \u00D810 \u00D7 20",
+      "contour": 1,
+      "tool": {
+        "number": 1,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 400,
+        "feedZ": 400,
+        "name": "Broca 10",
+        "f": 5
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -20,
+        "stepDown": 5
+      },
+      "drill": {
+        "cycle": "Drill",
+        "peck": 0,
+        "dwell": 0,
+        "through": true,
+        "exit": 0,
+        "tipAngle": 118
+      }
+    },
+    {
+      "kind": "Drilling",
+      "enabled": true,
+      "label": "Furo \u00D810 \u00D7 8",
+      "contour": 3,
+      "tool": {
+        "number": 1,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 400,
+        "feedZ": 400,
+        "name": "Broca 10",
+        "f": 5
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -8,
+        "stepDown": 5
+      },
+      "drill": {
+        "cycle": "Drill",
+        "peck": 0,
+        "dwell": 0,
+        "tipAngle": 118
+      }
+    },
+    {
+      "kind": "Pocket",
+      "enabled": true,
+      "label": "Bols\u00E3o 1",
+      "contour": 4,
+      "tool": {
+        "number": 2,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 3056,
+        "feedZ": 1222,
+        "name": "Fresa 10",
+        "f": 1
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -8,
+        "stepDown": 8
+      },
+      "pocketParams": {
+        "stepOver": 60,
+        "finish": 0.1,
+        "lead": 2
+      },
+      "geometry": {
+        "loops": "Auto",
+        "owned": [
+          4
+        ],
+        "refs": [
+          {
+            "kind": "Face",
+            "shape": "Plane",
+            "center": [
+              180,
+              20,
+              -8
+            ],
+            "dir": [
+              0,
+              0,
+              1
+            ],
+            "size": 626.5257
+          }
+        ],
+        "border": "Closed"
+      }
+    },
+    {
+      "kind": "Pocket",
+      "enabled": true,
+      "label": "Bols\u00E3o 2",
+      "contour": 2,
+      "tool": {
+        "number": 2,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 3056,
+        "feedZ": 1222,
+        "name": "Fresa 10",
+        "f": 1
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -20,
+        "stepDown": 10
+      },
+      "pocketParams": {
+        "stepOver": 60,
+        "finish": 0.1,
+        "lead": 2
+      }
+    },
+    {
+      "kind": "Drilling",
+      "enabled": true,
+      "label": "Furo \u00D810 \u00D7 20",
+      "contour": 5,
+      "tool": {
+        "number": 1,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 400,
+        "feedZ": 400,
+        "name": "Broca 10",
+        "f": 5
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -20,
+        "stepDown": 5
+      },
+      "drill": {
+        "cycle": "Drill",
+        "peck": 0,
+        "dwell": 0,
+        "through": true,
+        "exit": 0,
+        "tipAngle": 118
+      }
+    },
+    {
+      "kind": "Contour",
+      "enabled": true,
+      "label": "Contorno da pe\u00E7a",
+      "contour": 0,
+      "tool": {
+        "number": 2,
+        "diameter": 10,
+        "rpm": 9549,
+        "feedXY": 3056,
+        "feedZ": 1222,
+        "name": "Fresa 10",
+        "f": 1
+      },
+      "levels": {
+        "safe": 50,
+        "clearance": 2,
+        "top": 0,
+        "bottom": -20,
+        "stepDown": 10
+      },
+      "contourParams": {
+        "side": "Outside",
+        "climb": true,
+        "comp": false,
+        "allowance": 0,
+        "lead": 3
+      }
+    }
+  ],
+  "fixtures": {
+    "split": false,
+    "list": [
+      {
+        "turns": [
+          "Flip"
+        ],
+        "confirmed": true,
+        "job": {
+          "format": "casillas-job",
+          "version": 4,
+          "name": "REPETE",
+          "dialect": "Fanuc",
+          "programNumber": 1,
+          "workOffset": 55,
+          "zero": {
+            "point": "Center",
+            "z": "Top"
+          },
+          "coolant": true,
+          "fixture": {
+            "kind": "morsa",
+            "description": "Morsa, pe\u00E7a 2 mm acima do mordente"
+          },
+          "partHeight": 20,
+          "partStep": {
+            "path": "REPETE.stl",
+            "box": {
+              "minX": 0,
+              "minY": 0,
+              "minZ": -20,
+              "maxX": 200,
+              "maxY": 40,
+              "maxZ": 0
+            },
+            "volume": 129131.8100817359,
+            "turns": [
+              "Flip"
+            ],
+            "topAtZero": true
+          },
+          "contours": [],
+          "operations": []
+        }
+      }
+    ]
+  }
+}

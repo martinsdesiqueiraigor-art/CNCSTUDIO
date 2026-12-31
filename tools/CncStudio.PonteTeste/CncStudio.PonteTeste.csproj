@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- STEP-PONTE-01: teste da ponte no PC, fora da solução e do Casillas. Publicar (só no workflow da ponte):
+       dotnet publish tools/CncStudio.PonteTeste -c Release -r win-x64 -p:PonteNativa=<CasillasStep.dll> -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ponte-teste</AssemblyName>
+    <RootNamespace>CncStudio.PonteTeste</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CncStudio.Step\CncStudio.Step.csproj" />
+    <EmbeddedResource Include="..\..\tests\pecas-teste\F1\F1.step" LogicalName="F1.step" />
+    <None Include="$(PonteNativa)" Condition="'$(PonteNativa)' != ''" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- As mesmas 33 DLLs que o CncStudio.App tira da publicação: o teste vale só se a ponte funcionar com o que o Casillas leva -->
+  <ItemGroup>
+    <NativeOcctNaoUsada Include="avcodec-57.dll;avformat-57.dll;avutil-55.dll;swscale-4.dll" />
+    <NativeOcctNaoUsada Include="FreeImage.dll;openvr_api.dll;tbb12.dll;jemalloc.dll;vcomp140.dll;brotlienc.dll" />
+    <NativeOcctNaoUsada Include="TKBin.dll;TKBinL.dll;TKBinTObj.dll;TKBinXCAF.dll;TKDECascade.dll;TKDEGLTF.dll" />
+    <NativeOcctNaoUsada Include="TKDEOBJ.dll;TKDEPLY.dll;TKDEVRML.dll;TKFeat.dll;TKFillet.dll;TKMeshVS.dll" />
+    <NativeOcctNaoUsada Include="TKOffset.dll;TKOpenGl.dll;TKRWMesh.dll;TKStd.dll;TKStdL.dll;TKTObj.dll" />
+    <NativeOcctNaoUsada Include="TKXMesh.dll;TKXml.dll;TKXmlL.dll;TKXmlTObj.dll;TKXmlXCAF.dll" />
+  </ItemGroup>
+  <Target Name="TirarNativasOcctNaoUsadas" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_NativaFora Include="@(NativeOcctNaoUsada)" RelativePath="%(Identity)" />
+      <ResolvedFileToPublish Remove="@(_NativaFora)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="CaseInsensitive" />
+    </ItemGroup>
+  </Target>
+
+</Project>

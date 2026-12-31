@@ -26,15 +26,18 @@ public static partial class CamSetupSheet
         var on = job.Operations.Select((s, i) => (Spec: s, Index: i)).Where(o => o.Spec.Enabled).ToList();
 
         HandoffStock? stock = HandoffStock.InProgram(job);
-        var part = new List<(string, string?)>
-        {
+        List<(string, string?)> part =
+        [
             ("Bruto", StockText(stock)),
             ("Material", null),
             ("Máquina", machine?.Name),
             ("Fixação", job.Fixture is { } f ? CamJobInfo.FixtureTitle(f)["Fixação: ".Length..] : null),
             ("Zero", CamJobInfo.OriginTitle(job)),
+            .. CamRotaryCenter.Tilted(job) ? [] : CamRotaryCenter.Axes(job).Select(a => CamRotaryCenter.State(job, a, machine))
+                .Select(c => ($"Centro do giro {c.Axis}", (string?)$"{CamRotaryCenter.Text(c)} ({CamRotaryCenter.StateText(c).Text})")),
+            .. !job.SideZeros ? [] : Enumerable.Range(1, job.Sides.Count).Select(i => (CamJobSides.Title(job, i), (string?)(CamJobSides.ValueText(job, i) is { } value ? value + ", eixo rotativo igual" : "não calculado"))),
             ("Tempo", Total(on.Select(o => times.GetValueOrDefault(o.Index)))),
-        };
+        ];
 
         var tools = new List<string?[]>();
         foreach (CamTool t in on.Select(o => o.Spec.Tool).DistinctBy(t => (t.Number, t.F, t.Name)).OrderBy(t => t.Number))

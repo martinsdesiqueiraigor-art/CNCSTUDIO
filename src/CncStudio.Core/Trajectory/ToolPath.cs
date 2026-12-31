@@ -14,6 +14,13 @@ public sealed class ToolPath
     public ToolPath(IReadOnlyList<Move> moves, IReadOnlyList<ParseDiagnostic> diagnostics,
         IReadOnlyList<ProgramMessage>? messages = null, IReadOnlyList<ProgramDwell>? dwells = null,
         MachineKind machine = MachineKind.Mill, IReadOnlyList<MachineModal>? modals = null, Scene.RotaryPartFrame? partFrame = null)
+        : this(moves, diagnostics, messages, dwells, machine, modals, partFrame, [])
+    {
+    }
+
+    internal ToolPath(IReadOnlyList<Move> moves, IReadOnlyList<ParseDiagnostic> diagnostics,
+        IReadOnlyList<ProgramMessage>? messages, IReadOnlyList<ProgramDwell>? dwells,
+        MachineKind machine, IReadOnlyList<MachineModal>? modals, Scene.RotaryPartFrame? partFrame, IReadOnlyList<ProgramStop> stops)
     {
         PartFrame = partFrame;
         Machine = machine;
@@ -22,6 +29,8 @@ public sealed class ToolPath
         Diagnostics = diagnostics;
         Messages = messages ?? [];
         Dwells = dwells ?? [];
+        Fixtures = ProgramFixtures.Build(Moves, Modals, stops);
+        HasPoses = Fixtures.Any(f => f.Pose is not null);
 
         var all = Bounds3.Empty;
         var cutting = Bounds3.Empty;
@@ -56,8 +65,45 @@ public sealed class ToolPath
     /// <summary>Ângulos no começo do movimento: os do fim do anterior (zero no primeiro).</summary>
     public RotaryAngles RotaryAtStart(int moveIndex) => moveIndex > 0 ? RotaryAt(moveIndex - 1) : default;
 
+    /// <summary>CODE-FIXACOES-01: os trechos entre os M00, em ordem; vazio = o programa não para no meio da usinagem.</summary>
+    public IReadOnlyList<ProgramFixture> Fixtures { get; }
+
+    /// <summary>Alguma fixação muda a peça de posição?</summary>
+    public bool HasPoses { get; }
+
+    /// <summary>A fixação deste movimento (null = programa sem M00). Depois do último vale a última.</summary>
+    public ProgramFixture? FixtureAt(int moveIndex)
+    {
+        for (int i = Fixtures.Count - 1; i > 0; i--)
+        {
+            if (moveIndex >= Fixtures[i].FirstMove)
+            {
+                return Fixtures[i];
+            }
+        }
+
+        return Fixtures.Count > 0 ? Fixtures[0] : null;
+    }
+
+    /// <summary>
+    /// A fixação que o M00 vai abrir, com a simulação parada nele: chegou ao primeiro movimento do trecho e ainda não andou. Null = não está num M00.
+    /// </summary>
+    public ProgramFixture? StopAt(int moveIndex, Point3 toolPosition) =>
+        moveIndex > 0 && moveIndex < Moves.Count && FixtureAt(moveIndex) is { StopLine: > 0 } f && f.FirstMove == moveIndex
+        && toolPosition.DistanceTo(Moves[moveIndex - 1].End) < 1e-9 ? f : null;
+
+    /// <summary>Posição da peça neste movimento, em relação à primeira fixação (null = a mesma).</summary>
+    public PartPose? PoseAt(int moveIndex) => HasPoses ? FixtureAt(moveIndex)?.Pose : null;
+
     // Movimento com a peça girada: pontos levados para a peça parada (só para limites; arcos viram a corda)
     private Move InPartFrame(int index, Move move)
+    {
+        Move turned = InRotaryFrame(index, move);
+        return PoseAt(index) is not { } pose ? turned
+            : new Move(pose.ToFirst(turned.Start), pose.ToFirst(turned.End), move.IsRapid ? MotionMode.Rapid : MotionMode.Linear, move.LineNumber, move.Feed, move.Tool);
+    }
+
+    private Move InRotaryFrame(int index, Move move)
     {
         if (PartFrame is null)
         {
@@ -70,7 +116,7 @@ public sealed class ToolPath
             return move;
         }
 
-        Point3 offset = Modals[move.ModalId].Offset;
+        Point3 offset = Modals[move.ModalId].TurnOffset;
         return new Move(PartFrame.ToPart(move.Start, offset, start), PartFrame.ToPart(move.End, offset, end),
             move.IsRapid ? MotionMode.Rapid : MotionMode.Linear, move.LineNumber, move.Feed, move.Tool);
     }

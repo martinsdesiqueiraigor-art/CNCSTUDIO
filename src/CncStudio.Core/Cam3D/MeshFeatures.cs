@@ -235,6 +235,9 @@ public sealed class MeshFeatures
         return [.. rings.Select(r => Simplify([.. r.Select(i => points[i])])).Where(l => l.Count >= 3).OrderByDescending(l => Math.Abs(AreaXY(l)))];
     }
 
+    /// <summary>Quantos laços a borda da região tem, em qualquer posição (um disco tem um; um anel, dois).</summary>
+    internal int RingCount(MeshFace face) => Rings(face, [], []).Count;
+
     /// <summary>
     /// Laços da borda de uma face plana de fundo com o lado de cada um (CAM-ILHAS-01): olha a região vizinha de cada aresta do laço.
     /// Vizinha toda acima do fundo = parede que <see cref="LoopSide.Up"/> (ilha ou parede); toda abaixo = <see cref="LoopSide.Down"/>
@@ -957,9 +960,12 @@ public sealed class MeshFeatures
 
     // ---------------------------------------------------------------- matemática
 
+    /// <summary>Vértice soldado: dois pontos a menos de 0,0001 mm são o mesmo.</summary>
+    internal static (long, long, long) Key(Point3 p) => ((long)Math.Round(p.X * 1e4), (long)Math.Round(p.Y * 1e4), (long)Math.Round(p.Z * 1e4));
+
     private static int Weld(Dictionary<(long, long, long), int> ids, List<Point3> points, Point3 p)
     {
-        (long, long, long) key = ((long)Math.Round(p.X * 1e4), (long)Math.Round(p.Y * 1e4), (long)Math.Round(p.Z * 1e4));
+        (long, long, long) key = Key(p);
         if (!ids.TryGetValue(key, out int id))
         {
             id = points.Count;
@@ -1093,7 +1099,7 @@ public sealed class MeshFeatures
     }
 
     /// <summary>Möller–Trumbore, dos dois lados; distância ao longo do raio ou −1.</summary>
-    private static double RayTriangle(Point3 o, Point3 d, Point3 a, Point3 b, Point3 c)
+    internal static double RayTriangle(Point3 o, Point3 d, Point3 a, Point3 b, Point3 c)
     {
         Point3 e1 = b - a, e2 = c - a;
         Point3 p = ViewCamera.Cross(d, e2);

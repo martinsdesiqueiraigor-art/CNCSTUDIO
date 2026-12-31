@@ -59,7 +59,7 @@ public sealed class SetupPanel : UserControl
         IEnumerable<(int Number, int Line)> usedTools, (double D, double L) holder, IReadOnlyList<Move> moves,
         IReadOnlyList<WorkOffsetEntry> workOffsets, IReadOnlyList<BankTool>? cabinet = null, double defaultDiameter = 10)
     {
-        _offsets = new OffsetsBlock(workOffsets);
+        _offsets = new OffsetsBlock(workOffsets, dialectName == "Siemens" ? SetupLineMarker.Offsets(programText) : []);
         _lathe = machine == MachineKind.Lathe;
         _moves = moves;
         _tools = new ToolsStep(setup, _lathe, programText, usedTools, holder, cabinet, defaultDiameter);

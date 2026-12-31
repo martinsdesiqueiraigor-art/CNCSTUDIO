@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Execution;
+using CncStudio.Core.Files;
 using System.Text.Json.Serialization;
 using CncStudio.Core.Geometry;
 using CncStudio.Core.Setup;
@@ -184,7 +186,7 @@ public sealed class AppSettings
     public IReadOnlyList<ToolBank> Banks { get; set; } = [];
 
     public static string ToolBankFolderPath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio", "ferramentas");
+        Path.Combine(Folder, "ferramentas");
 
     /// <summary>A tabela antiga no formato da migração do Core (sem mudá-la).</summary>
     public List<LegacyToolRow> LegacyToolRows() =>
@@ -361,43 +363,104 @@ public sealed class AppSettings
     /// <summary>Velocidade de rápido (G00) em mm/min, usada na estimativa de tempo.</summary>
     public double RapidRate { get; set; } = 10_000;
 
-    public static string FilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio", "config.json");
+    /// <summary>Pasta das configurações e dos bancos. Só os testes trocam, para nunca tocar nos arquivos do usuário.</summary>
+    public static string Folder { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CncStudio");
 
-    /// <summary>Carrega do disco; se não existir ou estiver corrompido, usa os padrões.</summary>
+    public static string FilePath => Path.Combine(Folder, "config.json");
+
+    /// <summary>
+    /// Carrega do disco. Sem arquivo, usa os padrões. Arquivo ilegível (lote A, D2): fica guardado ao lado, vale a cópia da última
+    /// abertura boa, e <see cref="LoadProblem"/> traz o aviso para a tela.
+    /// </summary>
     public static AppSettings Load()
     {
-        try
+        AppSettings? settings = null;
+        GuardedRead read = GuardedTextFile.Read(FilePath, text =>
         {
-            if (File.Exists(FilePath))
+            AppSettings? found = JsonSerializer.Deserialize<AppSettings>(text, JsonOptions);
+            JsonObject? asRead = found?.ToNode(); // antes de acertar: o que o programa acerta ao abrir também é mudança a gravar
+            found?.Normalize();
+            settings = found;
+            if (found is not null)
             {
-                AppSettings? settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
-                if (settings is not null)
-                {
-                    settings.Normalize();
-                    return settings;
-                }
+                found._known = asRead!;
             }
-        }
-        catch (Exception)
-        {
-            // Arquivo inválido: segue com os padrões (não vale travar o programa por isso)
-        }
 
-        return new AppSettings();
+            return found is not null;
+        });
+        settings ??= new AppSettings();
+        settings._known ??= settings.ToNode();
+        settings.LoadProblem = ProblemText(read);
+        settings._keepFile = !read.SafeToWrite;
+        return settings;
     }
 
-    /// <summary>Salva no disco. Falhas são ignoradas (ex.: pasta sem permissão).</summary>
-    public void Save()
+    /// <summary>Aviso para mostrar uma vez ao abrir (null = configuração lida sem problema).</summary>
+    [JsonIgnore]
+    public string? LoadProblem { get; private set; }
+
+    /// <summary>O arquivo ilegível não pôde ser copiado: nada é gravado por cima dele nesta abertura.</summary>
+    private bool _keepFile;
+
+    private static string? ProblemText(GuardedRead read)
+    {
+        if (read.State is GuardedReadState.Ok or GuardedReadState.Missing)
+        {
+            return null;
+        }
+
+        string now = read.State == GuardedReadState.Recovered
+            ? "O Casillas usou a cópia da última vez que ele abriu certo. O que mudou depois disso não está nela: confira os zeros (G54 a G59), os setups, a máquina e a biblioteca do Assist."
+            : "Não havia cópia boa, e o Casillas abriu com a configuração de fábrica. Zeros (G54 a G59), setups, máquinas e biblioteca do Assist precisam ser refeitos ou importados.";
+        string kept = read.KeptAs is { } file
+            ? $"O arquivo com problema foi guardado em:\n{file}"
+            : $"Não foi possível guardar uma cópia do arquivo com problema. Para não apagá-lo, nada será gravado na configuração até você fechar o Casillas, copiar o arquivo e abrir de novo:\n{FilePath}";
+        return $"O arquivo de configuração não pôde ser lido.\n\n{now}\n\n{kept}";
+    }
+
+    /// <summary>O que esta janela leu ou gravou por último: a diferença para agora é o que ela mudou (<see cref="SharedSettings"/>).</summary>
+    private JsonObject? _known;
+
+    // Listas e mapas em que cada janela pode mudar um item sem desfazer o da outra
+    private static readonly Dictionary<string, string> ListKeys = new()
+    {
+        [nameof(Setups)] = nameof(SetupEntry.Key),
+        [nameof(WorkOffsets)] = nameof(WorkOffsetEntry.Code),
+        [nameof(MachineProfiles)] = nameof(MachineProfile.Name),
+    };
+
+    private static readonly HashSet<string> Maps = [nameof(CycleValues)];
+
+    private JsonObject ToNode() => JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
+
+    private static JsonObject? OnDisk()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions)?.ToNode() : null;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            // Sem onde salvar: as configurações valem só nesta sessão
+            return null; // ilegível agora: vale o que esta janela tem, como sempre
+        }
+    }
+
+    /// <summary>
+    /// Salva no disco só o que esta janela mudou, sem desfazer o que outra janela aberta gravou. Inteiro ou nada. Falhas são ignoradas (ex.: pasta sem permissão): as configurações valem só nesta sessão.</summary>
+    public void Save()
+    {
+        if (!_keepFile)
+        {
+            SharedSettings.Exclusive(FilePath, () =>
+            {
+                JsonObject mine = ToNode();
+                JsonObject text = _known is { } known && OnDisk() is { } disk ? SharedSettings.Merge(known, mine, disk, ListKeys, Maps) : mine;
+                if (GuardedTextFile.TryWrite(FilePath, text.ToJsonString(JsonOptions)))
+                {
+                    _known = mine;
+                }
+            });
         }
     }
 
@@ -440,6 +503,8 @@ public sealed class AppSettings
     {
         AppSettings copy = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, JsonOptions), JsonOptions)!;
         copy.Banks = Banks; // os bancos são imutáveis e ficam fora do JSON
+        copy._keepFile = _keepFile;
+        copy._known = _known;
         return copy;
     }
 

@@ -21,7 +21,7 @@ public partial class JobView
         var g5x = new TextBlock { Text = "G5x da fixação: " + CamJobInfo.WorkOffsetName(_job), FontSize = 11, Foreground = CamColors.MutedBrush, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(g5x, Dock.Right);
         head.Children.Add(g5x);
-        head.Children.Add(new TextBlock { Text = "Zero da fixação 1", FontSize = 18, FontWeight = FontWeight.Bold });
+        head.Children.Add(new TextBlock { Text = TurnsPart ? "Lado 1" : $"Zero da fixação {CamFixtures.Index(_job) + 1}", FontSize = 18, FontWeight = FontWeight.Bold });
         PropsPanel.Children.Add(head);
         PropsPanel.Children.Add(new TextBlock { Text = CamJobInfo.OriginTitle(_job), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
 
@@ -33,12 +33,22 @@ public partial class JobView
             note.Children.Add(new TextBlock
             {
                 Text = "Incompleto: " + string.Join(" · ", problems) + ".", FontSize = 11, TextWrapping = TextWrapping.Wrap,
-                Foreground = UiKit.Status("pending").Fg, MaxWidth = 300, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = UiKit.Status("pending").Fg, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center,
             });
             PropsPanel.Children.Add(note);
         }
 
-        if (_job.Zero is { AsBefore: true })
+        SideMode();
+        ZeroPlace();
+        if (_job.Zero?.Center is { } center && !CamRotaryCenter.Tilted(_job))
+        {
+            CenterZeroPicker(center);
+        }
+        else if (TurnsPart)
+        {
+            ZeroPicker(); // lote B2: o centro é do trabalho, então o zero pode ser em qualquer ponto da peça
+        }
+        else if (_job.Zero is { AsBefore: true })
         {
             // G3 estado 5: arquivo antigo; nada novo no arquivo até escolher outro zero
             PropsPanel.Children.Add(UiKit.StatusNote("Trabalho aberto de um arquivo antigo. O zero está como \"Origem do desenho (como antes)\": X0 Y0 do desenho, Z0 dos níveis digitados. O programa sai igual.", "pending"));
@@ -65,6 +75,16 @@ public partial class JobView
             ZeroPicker();
         }
 
+        if (CamJobInfo.HasPart(_job) && _job.Zero is not null)
+        {
+            PropsPanel.Children.Add(Boxed(CamRotaryCenter.StockTouch(_job)));
+        }
+
+        if (TurnsPart)
+        {
+            CenterSection();
+        }
+
         if (_job.Zero is null)
         {
             PropsPanel.Children.Add(UiKit.StatusNote("Sem zero, o programa não é gerado nem enviado. Salvar continua livre.", "pending"));
@@ -79,38 +99,17 @@ public partial class JobView
             });
         }
 
-        PropsPanel.Children.Add(UiKit.StatusNote("Origem " + CamJobInfo.OriginState().Text + ": confira na máquina. Um zero por fixação vem em breve.", "pending"));
+        PropsPanel.Children.Add(UiKit.StatusNote("Origem " + CamJobInfo.OriginState().Text + ": confira na máquina.", "pending"));
     }
 
     /// <summary>Grade dos 9 pontos, "Origem do desenho" e Z0 topo/base (G3 estados 1 a 3).</summary>
     private void ZeroPicker()
     {
-        JobZero zero = _job.Zero ?? new JobZero(null, null);
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,16,*"), Margin = new Thickness(0, 6, 0, 0) };
+        JobZero zero = _job.Zero is { Center: null } z ? z with { AsBefore = false } : new JobZero(null, null);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,8,*"), Margin = new Thickness(0, 6, 0, 0) };
         var left = new StackPanel();
-        left.Children.Add(Caps("X E Y NA PEÇA PRONTA"));
-        var cells = new UniformGrid { Rows = 3, Columns = 3, Width = 108, Height = 96 };
-        foreach (ZeroPoint p in CamJobZero.Grid)
-        {
-            bool on = zero.Point == p;
-            var dot = new Button
-            {
-                Width = 20, Height = 20, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(10),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1.5),
-                Background = on ? Accent : Brushes.Transparent, BorderBrush = on ? Accent : Brush.Parse("#5a6675"),
-            };
-            string name = CamJobZero.PointName(p);
-            ToolTip.SetTip(dot, char.ToUpperInvariant(name[0]) + name[1..] + " da peça pronta");
-            ZeroPoint pick = p;
-            dot.Click += (_, _) => SetZero(zero with { Point = pick });
-            cells.Children.Add(dot);
-        }
-
-        var box = new Border
-        {
-            BorderBrush = CamColors.BorderStrongBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(4), Child = cells, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
-        };
+        left.Children.Add(Caps("X E Y"));
+        Border box = PointGrid(zero.Point, " da peça pronta", p => SetZero(zero with { Point = p }));
         (Grid boxField, Action<string?> boxMark) = CamShell.DashedField(box);
         boxMark(zero.Point is null ? "Falta o X e Y do zero. Sem ele, Gerar e Enviar ficam travados." : null);
         left.Children.Add(boxField);
@@ -139,15 +138,46 @@ public partial class JobView
             if (_job.PartHeight is null)
             {
                 PropsPanel.Children.Add(Note("A altura da peça é necessária aqui. Sem ela o zero fica incompleto."));
-                PropsPanel.Children.Add(Choices(Choice("Digitar a altura no cartão Peça pronta", false, () => PrepPart.BringIntoView())));
+                PropsPanel.Children.Add(Choices(Choice("Digitar a altura no cartão Peça pronta", false, () =>
+                {
+                    SetTab(0);
+                    PrepPart.BringIntoView();
+                })));
             }
         }
+    }
+
+    /// <summary>Grade dos 9 pontos: da peça pronta (Lado 1) ou da face de um lado.</summary>
+    private static Border PointGrid(ZeroPoint? chosen, string where, Action<ZeroPoint> pick)
+    {
+        var cells = new UniformGrid { Rows = 3, Columns = 3, Width = 92, Height = 96 };
+        foreach (ZeroPoint p in CamJobZero.Grid)
+        {
+            bool on = chosen == p;
+            var dot = new Button
+            {
+                Width = 20, Height = 20, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(10),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1.5),
+                Background = on ? Accent : Brushes.Transparent, BorderBrush = on ? Accent : Brush.Parse("#5a6675"),
+            };
+            string name = CamJobZero.PointName(p);
+            ToolTip.SetTip(dot, char.ToUpperInvariant(name[0]) + name[1..] + where);
+            dot.Click += (_, _) => pick(p);
+            cells.Children.Add(dot);
+        }
+
+        return new Border
+        {
+            BorderBrush = CamColors.BorderStrongBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(4), Child = cells, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
+        };
     }
 
     /// <summary>Troca o zero da peça (escolha do usuário) e refaz o programa e as setas do 3D.</summary>
     private void SetZero(JobZero zero)
     {
-        _job.Zero = zero.Point is null && zero.Level is null ? null : zero;
+        CamRotaryCenter.Adopt(_job, MachineSource?.Invoke()); // trabalho antigo: guarda o centro medido do zero de antes, para a conta sair certa
+        _job.Zero = zero is { Point: null, Level: null, Center: null } ? null : zero;
         Refresh(keep: true);
     }
 }

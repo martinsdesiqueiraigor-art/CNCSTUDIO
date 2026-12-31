@@ -1,11 +1,13 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
@@ -60,24 +62,119 @@ public sealed partial class AssistView
     /// <summary>Um cartão por parte da peça, com as estratégias lado a lado; clicar escolhe e refaz o plano.</summary>
     private void ShowStrategies(PlanResult plan)
     {
+        if (_useStep && PlanRegionNames?.Invoke().Lost is { Count: > 0 } lost)
+        {
+            DockPanel? row = null;
+            _planSuggested.Children.Add(row = CardHeader(State(RegionNameLine.LostText(lost) + ". O arquivo da peça mudou: dê o nome de novo na região certa.", "pending"), RegionNameLine.Link("Descartar", () =>
+            {
+                DropLostNames?.Invoke();
+                _planSuggested.Children.Remove(row!);
+            })));
+        }
+
         for (int i = 0; i < plan.Strategies.Count; i++)
         {
             PlanChoice part = plan.Strategies[i];
-            var options = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*") };
+            var options = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*"), RowSpacing = 12 };
             for (int k = 0; k < part.Options.Count; k++)
             {
                 Control option = OptionButton(part, part.Options[k]);
-                Grid.SetColumn(option, k * 2);
+                if (k % 3 == 0)
+                {
+                    options.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); // três por linha; com "Não fazer de novo" pode haver quatro
+                }
+
+                Grid.SetColumn(option, k % 3 * 2);
+                Grid.SetRow(option, k / 3);
                 options.Children.Add(option);
             }
 
-            var title = new TextBlock { Text = $"{i + 1}. {part.Title}", FontSize = 14, FontWeight = FontWeight.SemiBold };
-            _planSuggested.Children.Add(Card(new StackPanel
+            var title = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 12, 0) };
+            if (part.Name is { } name)
             {
-                Spacing = 10, Children = { CardHeader(title, part.Chosen is null ? State("fora do plano", "pending") : State("✓ escolhida", "ok")), options },
-            }));
+                title.Inlines = [new Run($"{i + 1}. "), new Run(name) { FontWeight = FontWeight.SemiBold }, new Run(" · " + part.Measures)];
+            }
+            else
+            {
+                (title.Text, title.FontWeight) = ($"{i + 1}. {part.Title}", FontWeight.SemiBold);
+            }
+
+            var card = new StackPanel { Spacing = 10, Children = { CardHeader(title, PartState(part)) } };
+            if (part is { Opens: { } opens, Region: { } region })
+            {
+                card.Children.Add(RegionNameLine.Create(opens, part.Name!, PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.AutoName, RenameRegion is null ? null : typed => RenameFromCard(region, typed)));
+            }
+
+            if (part is { Check: { } check, Skipped: false })
+            {
+                card.Children.Add(State(check, "pending"));
+            }
+
+            card.Children.Add(options);
+            if (part.Why is { } why)
+            {
+                card.Children.Add(new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Inlines = [new Run("Por quê: ") { FontWeight = FontWeight.SemiBold }, new Run(why)] });
+            }
+
+            _planSuggested.Children.Add(Card(card));
         }
     }
+
+    /// <summary>O nome vai para o trabalho e o plano é refeito com ele, com as mesmas escolhas.</summary>
+    private string? RenameFromCard(int region, string typed)
+    {
+        string? before = PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.Name;
+        if (RenameRegion!(region, typed) is { } problem)
+        {
+            return problem;
+        }
+
+        if (PlanRegionNames?.Invoke().Regions.ElementAtOrDefault(region)?.Name != before)
+        {
+            _ = SuggestAgain();
+        }
+
+        return null;
+    }
+
+    private async Task SuggestAgain()
+    {
+        _planSuggested.IsEnabled = false;
+        try
+        {
+            await SuggestPlan();
+        }
+        finally
+        {
+            _planSuggested.IsEnabled = true;
+        }
+    }
+
+    /// <summary>PECA-EXATA-01B (imagem 2, aprovada em 29/12): o que não abre por cima, com o nome, por onde abre agora e se já foi feito.</summary>
+    private void ShowOtherRegions(PlanResult plan)
+    {
+        if (plan.OtherRegions is not { Count: > 0 } others)
+        {
+            return;
+        }
+
+        List<Control[]> rows = [.. others.Select(r => new Control[]
+        {
+            new TextBlock { Text = r.Name, FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }, Cell(r.Opens), State(r.Text, r.State == PlanRegionState.Done ? "ok" : "pending"),
+        })];
+        var title = new TextBlock { Text = PlanRegions.Title(others), FontSize = 14, FontWeight = FontWeight.SemiBold };
+        _planSuggested.Children.Add(Card(new StackPanel { Spacing = 6, Children = { title, Table("1*,1.2*,2.2*", ["Região", "Por onde abre agora", "Situação"], rows) } }));
+    }
+
+    /// <summary>ASSIST-REPETE-01: à direita do título, se a parte entra no plano ou se já foi usinada, e onde.</summary>
+    private static TextBlock PartState(PlanChoice part) => part switch
+    {
+        { Chosen: null } => State("fora do plano", "pending"),
+        { Skipped: true, DoneBy: null } => State("✓ conferido por você, fora do plano", "ok"),
+        { Skipped: true, DoneBy: { } by } => State("✓ já usinado " + (by.Contains(';', StringComparison.Ordinal) ? "antes" : by.StartsWith("fixação", StringComparison.Ordinal) ? "na " + by.Split(',')[0] : "nesta fixação"), "ok"),
+        { DoneBy: not null } => State("repete o que já foi feito", "pending"),
+        _ => State("✓ escolhida", "ok"),
+    };
 
     private Button OptionButton(PlanChoice part, PlanOption option)
     {
@@ -111,23 +208,15 @@ public sealed partial class AssistView
             }
 
             _choices[part.Key] = option.Id;
-            _planSuggested.IsEnabled = false;
-            try
-            {
-                await SuggestPlan();
-            }
-            finally
-            {
-                _planSuggested.IsEnabled = true;
-            }
+            await SuggestAgain();
         };
         return button;
     }
 
-    /// <summary>As escolhas valem para o desenho em que foram feitas: outra peça começa pelas recomendadas.</summary>
+    /// <summary>As escolhas valem para o desenho e o usinado em que foram feitas: outra peça, ou operação nova no Trabalho, começa pelas recomendadas.</summary>
     private void ForgetChoicesOfOtherDrawing(PlanInput input)
     {
-        string drawing = PlanStamp.Of(input).Drawing;
+        string drawing = PlanStamp.Of(input).Drawing + "|" + input.DoneKey;
         if (_choicesDrawing is not null && _choicesDrawing != drawing)
         {
             _choices.Clear();
@@ -169,7 +258,7 @@ public sealed partial class AssistView
         // o que ficou fora por falta de ferramenta: aparece aqui para cadastrar ou trocar a estratégia
         foreach (string left in plan.LeftOut)
         {
-            int cut = new[] { left.IndexOf(": ", StringComparison.Ordinal), left.IndexOf(", ", StringComparison.Ordinal) }.Where(i => i > 0).DefaultIfEmpty(-1).Min();
+            int cut = new[] { left.IndexOf(": ", StringComparison.Ordinal), left.IndexOf(", sem ferramenta", StringComparison.Ordinal) }.Where(i => i > 0).DefaultIfEmpty(-1).Min();
             rows.Add([Cell("—"), Cell("—"), Cell(cut > 0 ? left[..cut] : left), Cell("—"), State(cut > 0 ? left[(cut + 2)..] : "fora do plano", "pending")]);
         }
 
@@ -256,9 +345,13 @@ public sealed partial class AssistView
     /// <summary>Cria o banco da peça e o deixa ativo. Null = gravou (ou não há onde gravar, nos testes); senão, o motivo.</summary>
     private string? CreatePartBank(PlanResult plan, out ToolBank bank)
     {
-        bank = PartBank.Create(PlanPartName?.Invoke() ?? "", plan, PlanCabinet?.Invoke() ?? [], JobToolNumbers(), _extraTools, PlanBanks?.Invoke() ?? []);
+        bank = NewPartBank(plan);
         return SavePartBank?.Invoke(bank);
     }
+
+    /// <summary>O banco da peça como ele será gravado, ainda só na memória.</summary>
+    private ToolBank NewPartBank(PlanResult plan) =>
+        PartBank.Create(PlanPartName?.Invoke() ?? "", plan, PlanCabinet?.Invoke() ?? [], JobToolNumbers(), _extraTools, PlanBanks?.Invoke() ?? []);
 
     private StackPanel PositionBox(PlannedTool t)
     {

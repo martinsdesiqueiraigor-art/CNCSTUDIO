@@ -40,11 +40,28 @@ internal static class Surface3DMemory
 
     private sealed record Entry(Inputs Inputs, OperationResult Result);
 
+    // número da origem, o próprio resto e o limite de descida a prumo (só do aviso) não entram na conta (a sobra já vem em Inputs.Rest)
+    private static Inputs KeyOf(Inputs inputs) => inputs with { Params = inputs.Params with { Rest = null, RestKey = null, PlungeLimit = 0 } };
+
+    /// <summary>O percurso destas entradas já está guardado.</summary>
+    public static bool Has(TriangleMesh mesh, Inputs inputs)
+    {
+        Inputs key = KeyOf(inputs);
+        if (!Known.TryGetValue(mesh, out List<Entry>? entries))
+        {
+            return false;
+        }
+
+        lock (entries)
+        {
+            return entries.Exists(e => e.Inputs.Equals(key));
+        }
+    }
+
     /// <summary>O percurso guardado destas entradas, ou o de <paramref name="make"/>, que passa a ficar guardado. Vale em qualquer thread.</summary>
     public static OperationResult Get(TriangleMesh mesh, Inputs inputs, Func<OperationResult> make)
     {
-        // número da origem e o próprio resto não entram na conta (a sobra já vem em Inputs.Rest)
-        Inputs key = inputs with { Params = inputs.Params with { Rest = null, RestKey = null } };
+        Inputs key = KeyOf(inputs);
         List<Entry> entries = Known.GetValue(mesh, _ => []);
         lock (entries)
         {

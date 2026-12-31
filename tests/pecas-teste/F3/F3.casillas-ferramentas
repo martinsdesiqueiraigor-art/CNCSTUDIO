@@ -1,0 +1,69 @@
+{
+  "format": "casillas-ferramentas",
+  "version": 1,
+  "id": "f3-banco",
+  "name": "F3 aluminio",
+  "machine": "fresa",
+  "tools": [
+    {
+      "number": 1,
+      "name": "Topo D16",
+      "type": "topo",
+      "diameter": 16,
+      "flutes": 3,
+      "cuttingLength": 35,
+      "overallLength": 100,
+      "rpm": 8000,
+      "feedXY": 2400,
+      "feedZ": 600
+    },
+    {
+      "number": 2,
+      "name": "Topo D8",
+      "type": "topo",
+      "diameter": 8,
+      "flutes": 3,
+      "cuttingLength": 32,
+      "overallLength": 100,
+      "rpm": 10000,
+      "feedXY": 1800,
+      "feedZ": 500
+    },
+    {
+      "number": 3,
+      "name": "Topo D6",
+      "type": "topo",
+      "diameter": 6,
+      "flutes": 3,
+      "cuttingLength": 20,
+      "overallLength": 100,
+      "rpm": 12000,
+      "feedXY": 1500,
+      "feedZ": 400
+    },
+    {
+      "number": 4,
+      "name": "Broca D8",
+      "type": "broca",
+      "diameter": 8,
+      "cuttingLength": 60,
+      "overallLength": 130,
+      "tipAngle": 118,
+      "rpm": 3800,
+      "feedXY": 380,
+      "feedZ": 380
+    },
+    {
+      "number": 5,
+      "name": "Broca D20",
+      "type": "broca",
+      "diameter": 20,
+      "cuttingLength": 60,
+      "overallLength": 130,
+      "tipAngle": 118,
+      "rpm": 1500,
+      "feedXY": 250,
+      "feedZ": 250
+    }
+  ]
+}

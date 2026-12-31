@@ -275,7 +275,7 @@ public class CamResto3D01F1Tests
         CamJob job = Resto3D.Load(F1Part.PathOf("F1.casillas-job"), F1Part.Mesh);
         const int dome = 9;
         CamRest3D rest = Resto3D.Open(job, dome);
-        Assert.InRange(rest.Now.Volume, 540, 565);
+        Assert.InRange(rest.Now.Volume, 150, 165); // CAM-DESBASTE-ENTRADAS-01: com a varredura de antes sobravam 552
         Assert.InRange(rest.Predict(Resto3D.T(8)).Volume, 0, 5);
         int i = Assert.Single(CamRest3D.Add(job, dome, rest.Last, [Resto3D.T(8)], 0.05));
         Resto3D.Fill(job, i, 1, 1.5);
@@ -291,6 +291,8 @@ public class CamResto3D01F1Tests
     public void Resto_do_desbaste_da_F1_vem_depois_do_acabamento()
     {
         CamJob job = Resto3D.Load(F1Part.PathOf("F1.casillas-job"), F1Part.Mesh);
+        // CAM-DESBASTE-ENTRADAS-01: na F1 de hoje o desbaste só vale na calota e o acabamento fica dono de tudo; aqui, na peça inteira
+        job.Operations[6] = job.Operations[6] with { ContourIndex = -1 };
         CamRest3D rest = Resto3D.Open(job, 6);
         Assert.InRange(rest.Last, 9, 12);
         int i = Assert.Single(CamRest3D.Add(job, 6, rest.Last, [Resto3D.T(8)], 0.05));

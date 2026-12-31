@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.App.Graphics;
+using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
 using CncStudio.Core.Cam3D;
 using CncStudio.Core.Geometry;
@@ -41,7 +42,7 @@ public partial class JobView
         ("X +90°", ModelTurn.XPlus90), ("X −90°", ModelTurn.XMinus90), ("Y +90°", ModelTurn.YPlus90), ("Y −90°", ModelTurn.YMinus90), ("Virar", ModelTurn.Flip),
     ];
 
-    private static string TurnName(ModelTurn t) => PartTurns.First(p => p.Turn == t).Label;
+    private static string TurnName(ModelTurn t) => CamFixtures.TurnName(t);
 
     /// <summary>Esquece a malha e a seleção (trabalho aberto ou peça trocada).</summary>
     private void ForgetPartMesh()
@@ -52,8 +53,11 @@ public partial class JobView
         ClearMeasure();
         EndLimitPick();
         _job.PartMesh = null; // CAM-3D-01
+        ForgetFinePart();
         ForgetHoles();
-        _partSelection.Clear();
+        ForgetRegionMarks();
+        _fixtureRegions = [];
+        ClearFaces();
         _partEdges.Clear();
         _partAnalysis++;
     }
@@ -70,7 +74,7 @@ public partial class JobView
     /// <summary>Volta para DXF: só sem operações na peça STEP (senão, trabalho novo).</summary>
     private void UseDxfPart()
     {
-        if (CamJobPart.CannotSwitch(_job, toStep: false) is { } why)
+        if ((ManyFixtures ? "A peça tem várias fixações: para trocar por um desenho, comece um trabalho novo." : CamJobPart.CannotSwitch(_job, toStep: false)) is { } why)
         {
             Errors.Text = "• " + why;
             return;
@@ -87,7 +91,7 @@ public partial class JobView
     {
         JobPartStep part = _job.PartStep!;
         var file = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
-        var change = new Button { Content = "trocar", Padding = new Thickness(8, 2), FontSize = 11, IsEnabled = !_partReading };
+        var change = new Button { Content = "trocar", Padding = new Thickness(8, 2), FontSize = 11, IsEnabled = !_partReading && !ManyFixtures };
         change.Click += async (_, _) => await ImportPartStep();
         DockPanel.SetDock(change, Dock.Right);
         file.Children.Add(change);
@@ -108,7 +112,7 @@ public partial class JobView
 
         card.Children.Add(Caps("ORIENTAÇÃO"));
         card.Children.Add(Note(part.Turns.Count == 0 ? "Como veio no arquivo." : "Giros: " + string.Join(", ", part.Turns.Select(TurnName)) + "."));
-        bool canTurn = _partMesh is not null && !_partReading && _job.Contours.Count == 0;
+        bool canTurn = _partMesh is not null && !_partReading && _job.Contours.Count == 0 && !ManyFixtures;
         var turns = new List<Control>();
         foreach ((string label, ModelTurn turn) in PartTurns)
         {
@@ -120,7 +124,11 @@ public partial class JobView
         var top = new CheckBox { Content = "Topo da peça em Z 0 (como o DXF)", IsChecked = part.TopAtZero, IsEnabled = canTurn, FontSize = 12 };
         top.IsCheckedChanged += (_, _) => TurnPart(part.Turns, top.IsChecked == true);
         card.Children.Add(top);
-        if (_job.Contours.Count > 0)
+        if (ManyFixtures)
+        {
+            card.Children.Add(Note("Com várias fixações, a peça gira no cartão da fixação (a primeira fica como está)."));
+        }
+        else if (_job.Contours.Count > 0)
         {
             card.Children.Add(Note("Já há operações feitas nas faces: girar mudaria o lugar delas. Para girar, comece um trabalho novo."));
         }
@@ -157,18 +165,18 @@ public partial class JobView
     /// <summary>Gira a peça (só sem contornos ainda) e refaz o resumo com a malha já lida.</summary>
     private void TurnPart(IReadOnlyList<ModelTurn> turns, bool topAtZero)
     {
-        if (_partMesh is not { } m || _job.PartStep is not { } part || _job.Contours.Count > 0)
+        if (_partMesh is not { } m || _job.PartStep is not { } part || _job.Contours.Count > 0 || ManyFixtures)
         {
             return;
         }
 
         _job.PartStep = CamJobPart.Import(part.Path, m.Raw, turns, topAtZero);
-        SetPartMesh(part.Path, m.Raw);
+        SetPartMesh(part.Path, m.Raw, _partStepFile);
         Refresh(keep: true);
     }
 
     /// <summary>Lê a peça fora da tela (não trava): STL pelo Core (em mm, CAM-ACHADOS-02), STEP pelo OpenCASCADE.</summary>
-    private static async Task<(TriangleMesh? Mesh, string? Error, double Seconds)> ReadPartStep(string path)
+    private static async Task<(TriangleMesh? Mesh, byte[]? Step, string? Error, double Seconds)> ReadPartStep(string path)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -176,15 +184,19 @@ public partial class JobView
             if (CamJobPart.IsStl(path))
             {
                 StlResult stl = await Task.Run(() => StlReader.Read(File.ReadAllBytes(path)));
-                return (stl.Mesh, stl.Error, clock.Elapsed.TotalSeconds);
+                return (stl.Mesh, null, stl.Error, clock.Elapsed.TotalSeconds);
             }
 
-            StepResult r = await Task.Run(() => StepMeshReader.Read(File.ReadAllBytes(path)));
-            return (r.Mesh, r.Error, clock.Elapsed.TotalSeconds);
+            (byte[] file, StepResult r) = await Task.Run(() =>
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                return (bytes, StepMeshReader.Read(bytes));
+            });
+            return (r.Mesh, file, r.Error, clock.Elapsed.TotalSeconds);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return (null, "não foi possível ler o arquivo (" + e.Message + ")", clock.Elapsed.TotalSeconds);
+            return (null, null, "não foi possível ler o arquivo (" + e.Message + ")", clock.Elapsed.TotalSeconds);
         }
     }
 
@@ -205,7 +217,7 @@ public partial class JobView
         _partReading = true;
         Refresh(keep: true);
         Errors.Text = "• Lendo o STEP da peça… (a tela continua livre)";
-        (TriangleMesh? raw, string? error, double seconds) = await ReadPartStep(path);
+        (TriangleMesh? raw, byte[]? file, string? error, double seconds) = await ReadPartStep(path);
         _partReading = false;
         if (raw is null)
         {
@@ -215,7 +227,7 @@ public partial class JobView
         }
 
         JobPartStep? before = _job.PartStep;
-        if (before is not null && _job.Contours.Count > 0)
+        if (before is not null && (_job.Contours.Count > 0 || ManyFixtures))
         {
             // localizar de novo com operações feitas: mantém os giros; o arquivo tem de ser a mesma peça (mesma caixa)
             JobPartStep again = CamJobPart.Import(path, raw, before.Turns, before.TopAtZero);
@@ -248,7 +260,7 @@ public partial class JobView
             height = $" Altura da peça: {_job.PartHeight.Value.ToString("0.###", Br)} mm (do STEP).";
         }
 
-        SetPartMesh(path, raw);
+        SetPartMesh(path, raw, file);
         Refresh(keep: true);
         // DESK-01: abre o 3D já com a peça enquadrada
         View3DButton.IsChecked = true;
@@ -265,7 +277,7 @@ public partial class JobView
 
         _partReading = true;
         Refresh(keep: true);
-        (TriangleMesh? raw, string? error, double seconds) = await ReadPartStep(part.Path);
+        (TriangleMesh? raw, byte[]? file, string? error, double seconds) = await ReadPartStep(part.Path);
         _partReading = false;
         string message;
         if (raw is null)
@@ -280,7 +292,7 @@ public partial class JobView
         {
             if (_job.PartStep?.Path == part.Path)
             {
-                SetPartMesh(part.Path, raw);
+                SetPartMesh(part.Path, raw, file);
             }
 
             message = $"• {(CamJobPart.IsStl(part.Path) ? "STL" : "STEP")} da peça lido em {seconds.ToString("0.0", Br)} s.";
@@ -297,25 +309,27 @@ public partial class JobView
     }
 
     /// <summary>Guarda a malha na posição e lê as faces em segundo plano (para o clique).</summary>
-    private async void SetPartMesh(string path, TriangleMesh raw)
+    private async void SetPartMesh(string path, TriangleMesh raw, byte[]? stepFile)
     {
         JobPartStep part = _job.PartStep!;
         TriangleMesh placed = CamJobPart.Place(raw, part.Turns, part.TopAtZero);
         _partMesh = (path, raw, placed);
         // CAM-3D-01: as operações 3D cortam esta malha (já na posição do trabalho)
         _job.PartMesh = placed;
+        StartFinePart(stepFile);
         _partFeatures = null;
         _partList = null;
         ClearMeasure();
         ForgetHoles();
-        _partSelection.Clear();
+        ForgetRegionMarks();
+        ClearFaces();
         _partEdges.Clear();
         int mine = ++_partAnalysis;
         ShowPartInScene();
-        (MeshFeatures features, PartGeometryList list) = await Task.Run(() =>
+        (MeshFeatures features, PartGeometryList list, StepPlanDrawing plan) = await Task.Run(() =>
         {
             MeshFeatures read = MeshFeatures.Analyze(placed);
-            return (read, PartGeometryList.Of(read));
+            return (read, PartGeometryList.Of(read), StepPlanSource.FromMesh(read, placed.Bounds, part.Turns)); // o plano também: as regiões demoram um pouco
         });
         if (mine != _partAnalysis)
         {
@@ -324,13 +338,21 @@ public partial class JobView
 
         _partFeatures = features;
         _partList = list;
+        (_stepPlanFor, _stepPlan) = (features, plan);
         ReadHoles(features, placed);
+        KeepPlaceFace(features);
+        RestoreRegions();
         // STEP-OPS: operação cuja face não é achada neste STEP fica Incompleta até Reselecionar (salvar continua livre)
         int pending = CamJobFromGeometry.Reconcile(_job, features);
         Refresh(keep: true);
         if (pending > 0)
         {
             Errors.Text = $"• {pending} operação(ões) do 3D não acharam a face neste STEP e ficaram Incompletas: selecione a face no 3D e use Trocar seleção em Geometria (Reselecionar).";
+        }
+
+        if (NamedRegions.Lost is { Count: > 0 } lost)
+        {
+            Errors.Text = (Errors.Text?.Length > 0 ? Errors.Text + "\n" : "") + $"• {RegionNameLine.LostText(lost)}. Confira em Peça › Regiões a usinar.";
         }
     }
 
@@ -354,19 +376,24 @@ public partial class JobView
 
         if (_partMesh is { } m && _job.PartStep?.Path == m.Path)
         {
-            int[] chosen = _partFeatures is { } f ? [.. _partSelection.SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
+            int[] chosen = _partFeatures is { } f ? [.. PaintedFaces().SelectMany(i => f.Faces[i].Triangles).Distinct()] : [];
             // laranja = o que está sendo escolhido agora; a operação escolhida na árvore vai na cor dela
+            Scene3D.SetRegions(_partFeatures is not null && _limitPick is null && _marks.Count > 0, _partFeatures is { } g ? MarkedTriangles(RegionState.Done, g) : [], _partFeatures is { } h ? MarkedTriangles(RegionState.OtherSide, h) : []);
             Scene3D.SetPart(m.Placed, chosen, HighlightedEdges());
             Scene3D.SetLoops([.. SceneLoops(), .. CompareFocusLoops(), .. HoleLoops(), .. LimitEdges()]);
         }
         else
         {
+            Scene3D.SetRegions(false, [], []);
             Scene3D.SetPart(null, []);
             Scene3D.SetLoops([]);
         }
     }
 
-    /// <summary>Clique no 3D: escolhe a face (Ctrl soma) e abre o menu da face perto do clique.</summary>
+    /// <summary>
+    /// Clique no 3D: escolhe a região da face (CAM-ASSIST-01); outro clique no mesmo lugar, só a face, com o menu dela perto do clique. Ctrl
+    /// soma ou tira. Face fora de região e aresta: elas mesmas.
+    /// </summary>
     private void OnPartClicked(object? sender, SceneClickEventArgs e)
     {
         if (_partFeatures is not { } features || _partMesh is not { } m)
@@ -382,17 +409,25 @@ public partial class JobView
             return;
         }
 
-        if (Measure(face, edge, TouchPoint(features, e, edge), e.Shift))
+        if (Measure(face, edge, TouchPoint(features, e, edge), e.Shift) || PickPlaceFace(face))
         {
             return;
         }
 
-        if (!e.Additive)
+        int? region = face is null || _inspect ? null : RegionOfFace(face.Id); // conferindo, a escolha é a face medida
+        if (e.Additive)
         {
-            bool same = (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id))
-                || (edge is not null && _partEdges.Count == 1 && _partSelection.Count == 0 && _partEdges.Contains(edge.Id));
-            _partSelection.Clear();
+            // região em que já há face escolhida sozinha: o Ctrl segue nas faces dela
+            region = region is { } r && !_pickedRegions.Contains(r) && NamedRegions.Regions[r].Faces.Any(_partSelection.Contains) ? null : region;
+        }
+        else
+        {
+            bool again = region is { } r && OnlyRegion(r);
+            bool same = _pickedRegions.Count == 0 && (face is not null && _partSelection.Count == 1 && _partEdges.Count == 0 && _partSelection.Contains(face.Id)
+                || edge is not null && _partEdges.Count == 1 && _partSelection.Count == 0 && _partEdges.Contains(edge.Id));
+            ClearFaces();
             _partEdges.Clear();
+            region = again || same ? null : region;
             if (same)
             {
                 face = null;
@@ -400,10 +435,16 @@ public partial class JobView
             }
         }
 
-        if (face is not null && !_partSelection.Remove(face.Id))
+        if (region is { } whole)
+        {
+            clicked = SetRegion(whole, !_pickedRegions.Contains(whole));
+        }
+        else if (face is not null && !_partSelection.Remove(face.Id))
         {
             _partSelection.Add(face.Id);
         }
+
+        ShowRowOf(region);
 
         if (edge is not null && !_partEdges.Remove(edge.Id))
         {
@@ -418,7 +459,8 @@ public partial class JobView
         // STEP-CONT-01: com a operação do 3D aberta, ela continua no painel (Trocar seleção, + Adicionar); senão o painel mostra a escolha
         ChoiceChanged(clicked, fromPart: true);
 
-        if (!_inspect && face is not null && _partSelection.Contains(face.Id)) // conferindo, o menu cobriria a medida; as operações seguem no painel
+        // conferindo, o menu cobriria a medida; na região, o segundo clique. As operações seguem no painel
+        if (!_inspect && region is null && face is not null && _partSelection.Contains(face.Id))
         {
             ShowPartMenu(features, face);
         }
@@ -502,7 +544,7 @@ public partial class JobView
         }
 
         StartNewOps(before);
-        _partSelection.Clear();
+        ClearFaces();
         _partEdges.Clear();
         Refresh(op: made.Count > 0 ? made[0] : -1);
         ShowPartInScene();

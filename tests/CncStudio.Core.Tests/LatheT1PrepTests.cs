@@ -220,11 +220,14 @@ public class LatheT1PrepTests
     }
 
     [Fact]
-    public void Aviso_de_valor_do_arquivo_fora_da_lista_nao_trava()
+    public void Numero_do_arquivo_fora_da_faixa_so_avisa_e_zero_fora_da_lista_trava()
     {
-        Assert.Empty(LatheJobProgram.Warnings(CamDialect.Fanuc, 1002, 54));
-        Assert.Single(LatheJobProgram.Warnings(CamDialect.Siemens, null, 58));
-        Assert.Single(LatheJobProgram.Warnings(CamDialect.Fanuc, 12345, 54));
+        Assert.Empty(LatheJobProgram.Warnings(CamDialect.Fanuc, 1002));
+        Assert.Single(LatheJobProgram.Warnings(CamDialect.Fanuc, 12345));
+        // autorizado pelo Igor em 29/12/2026: antes o G58 no Siemens só avisava
+        Assert.Equal(["G58 não serve no Siemens: escolha de G54 a G57 ou G505 a G599."], LatheJobProgram.Problems(CamDialect.Siemens, null, 58, true));
+        Assert.Empty(LatheJobProgram.Problems(CamDialect.Siemens, null, 505, true));
+        Assert.True(LatheJobProgram.IsProgramProblem(LatheJobProgram.Problems(CamDialect.Siemens, null, 58, true)[0]));
         Assert.True(LatheJobProgram.IsProgramProblem(LatheJobProgram.CoolantMissing));
         Assert.True(LatheJobProgram.IsProgramProblem(CamJobProgram.WorkOffsetMissing));
         Assert.False(LatheJobProgram.IsProgramProblem("Nenhuma operação"));

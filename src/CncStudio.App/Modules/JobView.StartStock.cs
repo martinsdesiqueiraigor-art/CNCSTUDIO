@@ -90,11 +90,11 @@ public partial class JobView
     }
 
     /// <summary>
-    /// CAM-ARVORE-02: desbaste de resto esperando o bruto das operações anteriores. Até o cálculo voltar não é erro nem falta: a trajetória
+    /// CAM-ARVORE-02: desbaste de resto esperando o bruto das operações anteriores, ou acabamento 3D esperando a leitura fina da peça. Até o cálculo voltar não é erro nem falta: a trajetória
     /// ainda vai sair.
     /// </summary>
-    private bool WaitsStock(int index) => _startPending && index < _build.Items.Count && index < _job.Operations.Count
-        && _job.Operations[index].Enabled && CamJobBuilder.WaitsRest(_build.Items[index]);
+    private bool WaitsStock(int index) => index < _build.Items.Count && index < _job.Operations.Count && _job.Operations[index].Enabled
+        && ((_startPending && CamJobBuilder.WaitsRest(_build.Items[index])) || CamJobBuilder.WaitsFine(_build.Items[index]));
 
     /// <summary>O bruto por operação voltou (ou falhou): refaz o programa a partir dele, sem simular na tela.</summary>
     private void ApplyStartBuild()

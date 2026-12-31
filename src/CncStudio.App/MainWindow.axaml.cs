@@ -10,6 +10,7 @@ using CncStudio.App.Dialogs;
 using CncStudio.App.Highlighting;
 using CncStudio.App.Settings;
 using CncStudio.Core;
+using CncStudio.Core.Cam;
 using CncStudio.Core.Dialects;
 using CncStudio.Core.Editing;
 using CncStudio.Core.Execution;
@@ -675,9 +676,9 @@ public partial class MainWindow : Window
     /// Dispara parse + trajetória numa thread de fundo. Se o texto mudar antes de
     /// terminar, a análise antiga é cancelada e o resultado dela é descartado.
     /// </summary>
-    /// <summary>Giro da mesa (A/B) do perfil de máquina ativo, para o desenho e o bruto usarem a peça parada; null sem eixo rotativo.</summary>
-    private CncStudio.Core.Scene.RotaryPartFrame? ActivePartFrame() =>
-        CncStudio.Core.Scene.RotaryPartFrame.From(_settings.MachineProfiles.FirstOrDefault(m => m.Name == _settings.ActiveMachineProfile));
+    /// <summary>Cópia do perfil de máquina ativo (a análise roda fora da tela): o centro do 4º eixo sai dele quando o programa não traz.</summary>
+    private CncStudio.Core.Cam.MachineProfile? ActiveMachine() =>
+        _settings.MachineProfiles.FirstOrDefault(m => m.Name == _settings.ActiveMachineProfile)?.Clone();
 
     private async void StartAnalysis()
     {
@@ -693,7 +694,8 @@ public partial class MainWindow : Window
         string? folder = _active.FilePath is not null
             ? Path.GetDirectoryName(_active.FilePath)
             : Path.Combine(AppContext.BaseDirectory, "samples", "macros");
-        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(folder)) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(folder));
+        CncStudio.Core.Cam.MachineProfile? profile = ActiveMachine();
         AnalysisStatus.Text = "Analisando…";
 
         try
@@ -701,7 +703,7 @@ public partial class MainWindow : Window
             // Parse, trajetória e figuras do backplot: tudo fora da thread de UI
             (ProgramAnalysis analysis, List<PathPolyline> figures) = await Task.Run(() =>
             {
-                ProgramAnalysis result = ProgramAnalyzer.Analyze(text, dialect, machine, cancellation.Token);
+                ProgramAnalysis result = ProgramAnalyzer.AnalyzeTurned(text, dialect, machine, profile, cancellation.Token);
                 List<PathPolyline> pathPolylines = PathPolylineBuilder.Build(
                     result.ToolPath.Moves, PathPolylineBuilder.ScreenTolerance(result.ToolPath));
                 return (result, pathPolylines);
@@ -731,7 +733,6 @@ public partial class MainWindow : Window
     {
         Graphics.PanelDialect = CurrentDialect;
         _figures = figures;
-        Graphics.Stock = EffectiveStock(analysis);
         Graphics.Setup = _settings.WithToolKinds(SimSetup(analysis), _active.Text.Text);
 
         // Troca de fresa para torno (ou o contrário): reenquadra (a área gráfica escolhe a vista)
@@ -760,25 +761,34 @@ public partial class MainWindow : Window
             FollowCaret();
         }
 
+        StartPathCheck(analysis);
         RefreshDiagnostics();
+        RefreshAnalysisStatus(analysis);
+    }
 
-        string extra = analysis.Diagnostics.Count > MaxDiagnosticsShown
+    private void RefreshAnalysisStatus(ProgramAnalysis analysis)
+    {
+        IReadOnlyList<ParseDiagnostic> problems = AllProblems();
+        string extra = problems.Count > MaxDiagnosticsShown
             ? $" (mostrando {MaxDiagnosticsShown})"
             : "";
         string tools = analysis.ToolPath.Tools.Count == 0
             ? ""
             : " · ferramentas " + string.Join(", ", analysis.ToolPath.Tools.Select(t => $"T{t}"));
-        string machineName = lathe ? "Torno" : "Fresa";
+        string machineName = analysis.ToolPath.Machine == MachineKind.Lathe ? "Torno" : "Fresa";
         if (_settings.Machine == "Auto")
         {
             machineName += " (automático)";
         }
 
+        string Count(DiagnosticSeverity severity, string name) =>
+            problems.Count(d => d.Severity == severity) is var n && n == 1 ? $"1 {name}" : $"{n} {name}s";
+
         MachineChipText.Text = machineName;
         AnalysisStatus.Text =
             $"{machineName} · {analysis.BlockCount} blocos · {analysis.ToolPath.Moves.Count} movimentos{tools} · " +
             $"tempo estimado {DurationFormat.Format(analysis.Statistics.TotalTime)} · " +
-            $"{analysis.ErrorCount} erros · {analysis.WarningCount} avisos{extra} · " +
+            $"{Count(DiagnosticSeverity.Error, "erro")} · {Count(DiagnosticSeverity.Warning, "aviso")}{extra} · " +
             $"análise em {analysis.Elapsed.TotalMilliseconds:0} ms";
 
         // DESK-01: "Outro bruto" com comentário BRUTO no programa: aviso fixo, como no Code web
@@ -791,7 +801,7 @@ public partial class MainWindow : Window
     /// <summary>Lista de avisos/erros conforme o filtro, com a contagem nos botões.</summary>
     private void RefreshDiagnostics()
     {
-        IReadOnlyList<ParseDiagnostic> all = CurrentAnalysis?.Diagnostics ?? [];
+        IReadOnlyList<ParseDiagnostic> all = AllProblems();
         _problemMarks?.Update(all); // DESK-MARCAS-01
         int errors = all.Count(d => d.Severity == DiagnosticSeverity.Error);
         int warnings = all.Count(d => d.Severity == DiagnosticSeverity.Warning); // AVISOS-01: informação não conta
@@ -800,14 +810,15 @@ public partial class MainWindow : Window
 
         bool showErrors = ShowErrorsToggle.IsChecked == true;
         bool showWarnings = ShowWarningsToggle.IsChecked == true;
-        var filtered = all
+        var filtered = OrderedProblems() // o grave primeiro
             .Where(d => d.Severity == DiagnosticSeverity.Error ? showErrors : showWarnings)
             .ToList();
 
         DiagnosticsList.ItemsSource = filtered.Take(MaxDiagnosticsShown).Select(d => new DiagnosticItem(d)).ToList();
         DiagnosticsHint.Text = filtered.Count > MaxDiagnosticsShown
             ? $"mostrando {MaxDiagnosticsShown} de {filtered.Count}"
-            : all.Count == 0 ? "nenhum problema encontrado" : "clique para ir à linha";
+            : all.Count == 0 ? (_pathLocked ? "percurso não conferido" : _pathChecking ? "conferindo o percurso…" : "nenhum problema encontrado") : "clique para ir à linha";
+        ShowPathBrief();
     }
 
     // ───────────────────────── Navegação ─────────────────────────
@@ -881,7 +892,8 @@ public partial class MainWindow : Window
         Dialect dialect = CurrentDialect;
         string? filePath = _active.FilePath;
         string fileName = filePath is null ? "sem título" : Path.GetFileName(filePath);
-        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath))) with { PartFrame = ActivePartFrame() };
+        MachineSettings machine = ProgramTools.WithProgram(_active.Setup, text, autoFilled: false).ApplyTo(MachineForProgram(filePath is null ? null : Path.GetDirectoryName(filePath)));
+        CncStudio.Core.Cam.MachineProfile? profile = ActiveMachine();
         // DESK-01: só o banco ativo da máquina do programa (o T1 da fresa não entra na folha do torno)
         Func<int, (double, string)?> sheetTools = SheetToolOf(CurrentAnalysis?.ToolPath.Machine ?? MachineKind.Mill);
         string? stock = CurrentStockDescription;
@@ -895,7 +907,7 @@ public partial class MainWindow : Window
 
             string path = await Task.Run(() =>
             {
-                ProgramAnalysis analysis = stale ? ProgramAnalyzer.Analyze(text, dialect, machine) : current!;
+                ProgramAnalysis analysis = stale ? ProgramAnalyzer.AnalyzeTurned(text, dialect, machine, profile) : current!;
                 List<PathPolyline> drawing = stale
                     ? PathPolylineBuilder.Build(analysis.ToolPath.Moves, PathPolylineBuilder.ScreenTolerance(analysis.ToolPath))
                     : figures;
@@ -1343,7 +1355,7 @@ public partial class MainWindow : Window
     {
         public override string ToString()
         {
-            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
+            string kind = Diagnostic.Severity switch { DiagnosticSeverity.Error => PathProblems.IsPath(Diagnostic) ? "GRAVE" : "ERRO ", DiagnosticSeverity.Info => "INFO ", _ => "AVISO" };
             return $"{kind}  Linha {Diagnostic.LineNumber}: {Diagnostic.Message}";
         }
     }

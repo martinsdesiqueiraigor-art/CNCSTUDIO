@@ -19,22 +19,31 @@ namespace CncStudio.Core.Scene;
 ///
 /// Cada quadrado depende das células a até 2 de distância (ver <see cref="HeightMap.HaloCells"/>).
 /// As arestas vivas (o alto e o pé de cada parede) saem junto, em <see cref="SolidMesh.Edges"/>.
+///
+/// FUNDO-01: onde o corte atravessou (ou o bruto redondo não tem material), a peça fica aberta: não há piso
+/// nem fundo, então furo passante e janela aparecem vazados também por baixo.
 /// </summary>
 internal sealed class HeightMapContour
 {
     // Margem (fração da distância entre centros) que mantém o ponto da parede longe dos centros
     private const double MinCrossing = 0.15, MaxCrossing = 0.85;
 
+    // Sobra de até este tanto acima do fundo é furo passante (a mesma folga do HeightMap)
+    private const double ThroughTolerance = 1e-3;
+
     private readonly HeightMap _map;
     private readonly ScenePalette _palette;
     private readonly int _columns, _rows;
     private readonly double _size, _ox, _oy, _top, _bottom, _flatTolerance;
+    private readonly float _floor, _through;
     private readonly int[] _ci = new int[4], _rj = new int[4];
     private readonly float[] _hh = new float[4];
     private readonly Crossing[] _cross = new Crossing[4];
     private readonly Point3[] _poly = new Point3[8];
     private readonly int[] _polyEdge = new int[8];
     private SolidMesh _mesh = SolidMesh.Create(1);
+    private bool _open;                 // o bloco tem parte atravessada: o fundo sai por quadrado
+    private double _runFrom, _runTo;    // trecho de fundo inteiro ainda não desenhado na linha atual
 
     private struct Crossing
     {
@@ -53,6 +62,8 @@ internal sealed class HeightMapContour
         _top = map.TopZ;
         _bottom = map.BottomZ;
         _flatTolerance = Math.Max(1e-4, map.CellSize * 0.01);
+        _floor = (float)_bottom;
+        _through = (float)(_bottom + ThroughTolerance);
     }
 
     /// <summary>
@@ -68,24 +79,84 @@ internal sealed class HeightMapContour
         _mesh = SolidMesh.Create((c1 - iFirst) * (r1 - jFirst) * 2);
         _mesh.UseExplicitEdges();
 
+        _open = HasThrough(iFirst, c1, jFirst, r1);
         for (int j = jFirst; j < r1; j++)
         {
+            _runFrom = _runTo = ClampX(Cx(iFirst));
             for (int i = iFirst; i < c1; i++)
             {
                 Dual(i, j);
             }
+
+            EndBottomRun(j);
         }
 
-        // Fundo do bloco (o mesmo retângulo que os quadrados dual do bloco cobrem)
-        double xa = ClampX(Cx(iFirst)), xb = ClampX(Cx(c1)), ya = ClampY(Cy(jFirst)), yb = ClampY(Cy(r1));
+        if (!_open)
+        {
+            // Fundo do bloco inteiro (o mesmo retângulo que os quadrados dual do bloco cobrem)
+            BottomQuad(ClampX(Cx(iFirst)), ClampX(Cx(c1)), ClampY(Cy(jFirst)), ClampY(Cy(r1)));
+        }
+
+        return _mesh;
+    }
+
+    // ── Fundo ──
+
+    private bool HasThrough(int iFirst, int iLast, int jFirst, int jLast)
+    {
+        for (int j = jFirst; j <= jLast; j++)
+        {
+            for (int i = iFirst; i <= iLast; i++)
+            {
+                if (H(i, j) <= _floor)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void BottomQuad(double xa, double xb, double ya, double yb) =>
         _mesh.AddQuad(new Point3(xa, ya, _bottom), new Point3(xb, ya, _bottom), new Point3(xb, yb, _bottom), new Point3(xa, yb, _bottom),
             new Point3(0, 0, -1), _palette.Stock);
-        return _mesh;
+
+    // Quadrado com material inteiro no fundo: junta com o anterior da linha, para a malha não crescer à toa
+    private void SolidBottom(double x0, double x1, int j)
+    {
+        if (!_open)
+        {
+            return;
+        }
+
+        if (x0 != _runTo)
+        {
+            EndBottomRun(j);
+            _runFrom = x0;
+        }
+
+        _runTo = x1;
+    }
+
+    private void EndBottomRun(int j)
+    {
+        if (_runTo > _runFrom)
+        {
+            BottomQuad(_runFrom, _runTo, ClampY(Cy(j)), ClampY(Cy(j + 1)));
+        }
+
+        _runFrom = _runTo;
     }
 
     // ── Grade ──
 
-    private float H(int column, int row) => _map[Math.Clamp(column, 0, _columns - 1), Math.Clamp(row, 0, _rows - 1)];
+    // Atravessado vale exatamente o fundo, sem depender do arredondamento
+    private float H(int column, int row)
+    {
+        float h = _map[Math.Clamp(column, 0, _columns - 1), Math.Clamp(row, 0, _rows - 1)];
+        return h <= _through ? _floor : h;
+    }
 
     private double Cx(int column) => _ox + (column + 0.5) * _size;
 
@@ -192,14 +263,15 @@ internal sealed class HeightMapContour
         if (max - min <= _flatTolerance)
         {
             // Plano (a grande maioria): um quadrado só; diferenças de menos de 1% da célula não aparecem.
-            // No fundo de um bruto redondo ou tubo não há material: não desenha nada
-            if (_map.HasEmptyCells && max <= _bottom)
+            // Atravessado, ou fora de um bruto redondo ou tubo: não há material, não desenha nada
+            if (max <= _floor)
             {
                 return;
             }
 
             _mesh.AddQuad(new Point3(x0, y0, max), new Point3(x1, y0, max), new Point3(x1, y1, max), new Point3(x0, y1, max),
                 up, ColorOf(max, _ci[maxCorner], _rj[maxCorner]));
+            SolidBottom(x0, x1, j);
             Borders(i, j, max, max, max, max, hasCrossing: false);
             return;
         }
@@ -262,17 +334,19 @@ internal sealed class HeightMapContour
             uint color = ColorOf(level, _ci[cell], _rj[cell]);
             if (li == 0)
             {
-                if (_map.HasEmptyCells && level <= _bottom)
+                if (level <= _floor)
                 {
-                    continue;   // fora do bruto redondo (ou no furo do tubo): só as paredes sobem dali
+                    continue;   // atravessado, ou fora do bruto redondo: só as paredes sobem dali
                 }
 
+                SolidBottom(x0, x1, j);
                 _mesh.AddQuad(new Point3(x0, y0, level), new Point3(x1, y0, level), new Point3(x1, y1, level), new Point3(x0, y1, level), up, color);
                 continue;
             }
 
             // Altura e cor do que fica ao pé da parede (o nível logo abaixo neste quadrado)
             float below = levels[li - 1];
+            bool overThrough = li == 1 && below <= _floor;   // o fundo da peça só existe debaixo deste trecho
             int belowCell = 0;
             for (int k = 0; k < 4; k++)
             {
@@ -282,7 +356,7 @@ internal sealed class HeightMapContour
                 }
             }
 
-            uint wallColor = _map.HasEmptyCells && below <= _bottom && _map.CutBy(Math.Clamp(_ci[belowCell], 0, _columns - 1), Math.Clamp(_rj[belowCell], 0, _rows - 1)) == 0
+            uint wallColor = _map.HasEmptyCells && below <= _floor && _map.CutBy(Math.Clamp(_ci[belowCell], 0, _columns - 1), Math.Clamp(_rj[belowCell], 0, _rows - 1)) == 0
                 ? _palette.Stock   // parede lateral do bruto redondo
                 : ColorOf(below, _ci[belowCell], _rj[belowCell]);
             bool saddle = inn[0] == inn[2] && inn[1] == inn[3] && inn[0] != inn[1];
@@ -297,7 +371,12 @@ internal sealed class HeightMapContour
                         _poly[0] = Corner(k);
                         _poly[1] = At(_cross[k], level);
                         _poly[2] = At(_cross[prev], level);
-                        EmitTop(3, level, up, color);
+                        EmitFlat(3, level, up, color);
+                        if (overThrough)
+                        {
+                            EmitFlat(3, _bottom, new Point3(0, 0, -1), _palette.Stock);
+                        }
+
                         EmitWall(_cross[k], _cross[prev], below, level, wallColor);
                     }
                 }
@@ -322,7 +401,12 @@ internal sealed class HeightMapContour
                 }
             }
 
-            EmitTop(n, level, up, color);
+            EmitFlat(n, level, up, color);
+            if (overThrough)
+            {
+                EmitFlat(n, _bottom, new Point3(0, 0, -1), _palette.Stock);
+            }
+
             for (int v = 0; v < n; v++)
             {
                 int w = (v + 1) % n;
@@ -340,8 +424,8 @@ internal sealed class HeightMapContour
 
     private Point3 At(Crossing c, double z) => new(ClampX(c.X), ClampY(c.Y), z);
 
-    // Topo do polígono em _poly[0..n) à altura z (os cantos vêm com z = 0: ajustado aqui)
-    private void EmitTop(int n, double z, Point3 up, uint color)
+    // Polígono plano em _poly[0..n) à altura z, topo ou fundo (os cantos vêm com z = 0: ajustado aqui)
+    private void EmitFlat(int n, double z, Point3 normal, uint color)
     {
         Span<Point3> pts = stackalloc Point3[8];
         for (int k = 0; k < n; k++)
@@ -349,7 +433,7 @@ internal sealed class HeightMapContour
             pts[k] = new Point3(_poly[k].X, _poly[k].Y, z);
         }
 
-        _mesh.AddPolygon(pts[..n], up, color);
+        _mesh.AddPolygon(pts[..n], normal, color);
     }
 
     // Parede entre dois pontos de cruzamento (o lado "dentro" fica à esquerda de p → q)

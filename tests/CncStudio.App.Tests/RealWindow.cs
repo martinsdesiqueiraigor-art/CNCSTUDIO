@@ -26,6 +26,18 @@ internal sealed class RealWindow
         _window.Show();
     }
 
+    /// <summary>A própria janela do programa (ex.: a principal), também fora da área visível.</summary>
+    public RealWindow(Window window)
+    {
+        _view = window;
+        _window = window;
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Position = new PixelPoint(-9000, -9000);
+        window.Show();
+    }
+
     /// <summary>Roda o teste na thread da tela.</summary>
     public static Task Run(Func<Task> test) => Ui.Value.InvokeAsync(test);
 

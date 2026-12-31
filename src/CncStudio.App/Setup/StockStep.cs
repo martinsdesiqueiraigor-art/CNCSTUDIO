@@ -195,7 +195,7 @@ public sealed class StockStep : StackPanel
         for (int i = 0; i < lines.Length; i++)
         {
             string code = System.Text.RegularExpressions.Regex.Replace(lines[i], @"\([^)]*\)|;.*$", "");
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, @"(?<![A-Z0-9.])G0*(5[4-9])(?![0-9.])", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(code, @"(?<![A-Z0-9.])G0*(5(?:[4-9]|0[5-9]|[1-9][0-9]))(?![0-9.])", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             {
                 string g = "G" + m.Groups[1].Value;
                 if (!found.Any(f => f.Code == g))
@@ -207,7 +207,7 @@ public sealed class StockStep : StackPanel
 
         if (found.Count == 0)
         {
-            return "O programa não chama G54–G59: vale o zero ativo na máquina.";
+            return "O programa não chama zero de peça (G54–G59 ou, no Siemens, G505–G599): vale o zero ativo na máquina.";
         }
 
         return "Zero do programa: " + string.Join(", ", found.Select(f => $"{f.Code} (linha {f.Line})")) + ".";

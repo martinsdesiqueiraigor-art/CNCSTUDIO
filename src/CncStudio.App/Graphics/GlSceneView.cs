@@ -206,6 +206,11 @@ public sealed class GlSceneView : OpenGlControlBase, ICustomHitTest
         double aspect = Bounds.Height > 1 ? Bounds.Width / Bounds.Height : 1;
         // DESK-3D-01: o "ajustar" enquadra a peça, não a placa nem a morsa (sem peça, a cena toda)
         Bounds3 part = CodeViews ? SceneCamera.PartBounds(_snapshot.Objects) : Bounds3.Empty;
+        if (_snapshot.Pose is { } pose)
+        {
+            part = pose.FromFirst(part); // CODE-FIXACOES-01: a peça como está presa nesta fixação
+        }
+
         Camera = SceneCamera.Fit(only ?? (part.IsEmpty ? _snapshot.Bounds : part), view, aspect, Camera.FieldOfView, _snapshot.IsLathe);
         Orthographic = CodeViews && view != SceneView.Isometric;
         _fitReach = Camera.Distance;

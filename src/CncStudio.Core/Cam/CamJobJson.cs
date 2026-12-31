@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.Core.Cam;
 
@@ -38,16 +39,132 @@ public static class CamJobJson
             throw new FormatException("Zero da peça inválido no arquivo.");
         }
 
+        if (o["center"] is JsonObject center)
+        {
+            return JobZero.AtCenter(CenterZeroFrom(center));
+        }
+
         ZeroPoint? point = o["point"] is null ? null : Named<ZeroPoint>(Str(o, "point"), "ponto do zero");
         ZeroLevel? level = o["z"] is null ? null : Named<ZeroLevel>(Str(o, "z"), "Z0 do zero");
         return point is null && level is null ? null : new JobZero(point, level);
     }
 
+    private static RegionName? RegionNameFrom(JsonNode? node)
+    {
+        double? Number(string key) => node is JsonObject o && o[key] is JsonValue v && v.TryGetValue(out double d) && double.IsFinite(d) ? d : null;
+        string? Text(string key) => node is JsonObject o && o[key] is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
+        return Text("name") is { Length: <= RegionNames.MaxLength } name && Text("kind") is { } kind && !int.TryParse(kind, out _) && System.Enum.TryParse(kind, false, out RegionKind known) && System.Enum.IsDefined(known)
+            && Number("x") is { } x && Number("y") is { } y && Number("z") is { } z && Number("diameter") is { } diameter && Number("depth") is { } depth
+            ? new RegionName(name, known, new Geometry.Point3(x, y, z), diameter, depth) : null;
+    }
+
+    private static void Add(JsonObject o, string name, JsonNode? value)
+    {
+        if (value is not null)
+        {
+            o[name] = value;
+        }
+    }
+
+    private static string AxisName(JsonObject o) => Str(o, "axis") is "A" or "B" ? Str(o, "axis") : throw new FormatException("Eixo do centro do giro inválido no arquivo.");
+
+    private static double? OptionalNum(JsonObject o, string name) => o[name] is null ? null : Num(o, name);
+
+    private static CenterZero CenterZeroFrom(JsonObject o) => new(AxisName(o), Named<ZeroEnd>(Str(o, "end"), "ponta do zero"))
+    {
+        Chuck = o["chuck"] is null ? null : Named<ZeroEnd>(Str(o, "chuck"), "lado da placa"),
+        Horizontal = OptionalNum(o, "h"),
+        Z = OptionalNum(o, "z"),
+        Confirmed = Bool(o, "confirmed"),
+    };
+
+    private static JobRotaryCenter RotaryCenterFrom(JsonNode? node)
+    {
+        JsonObject o = node as JsonObject ?? throw new FormatException("Centro do giro inválido no arquivo.");
+        if (o["from"] is not JsonArray { Count: 3 } from || from.Any(v => v is not JsonValue n || !n.TryGetValue(out double d) || !double.IsFinite(d)))
+        {
+            throw new FormatException("Centro do giro inválido no arquivo.");
+        }
+
+        double? h = OptionalNum(o, "h"), z = OptionalNum(o, "z");
+        return new JobRotaryCenter(AxisName(o), h, z, new Geometry.Point3((double)from[0]!, (double)from[1]!, (double)from[2]!), Bool(o, "confirmed") && h is not null && z is not null);
+    }
+
+    private static JobSide SideFrom(JsonNode? node)
+    {
+        JsonObject o = node as JsonObject ?? throw new FormatException("Lado inválido.");
+        return new JobSide(AxisName(o), OptionalInt(o, "workOffset", false), OptionalNum(o, "angle"), o["point"] is null ? null : Enum<ZeroPoint>(Str(o, "point"), "zero do lado"));
+    }
+
     public static string ToJson(CamJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Fixtures is not { } plan)
+        {
+            return ToNode(job).ToJsonString(Indented);
+        }
+
+        // CAM-FIXACOES-01: o arquivo é o da primeira fixação, com as outras dentro. Qual está aberta não vai para o arquivo, nem a sobra
+        // (é refeita ao abrir)
+        IReadOnlyList<CamJob> all = CamFixtures.All(job);
+        JsonObject root = ToNode(all[0], fixtures: true);
+        var list = new JsonArray();
+        for (int k = 1; k < all.Count; k++)
+        {
+            all[k].SetStock(null, null);
+            all[k].RegionNames = []; // são da peça: vão uma vez, na primeira
+            list.Add((JsonNode)new JsonObject
+            {
+                ["turns"] = new JsonArray([.. plan.Places[k].Turns.Select(t => (JsonNode)t.ToString())]),
+                ["confirmed"] = plan.Places[k].Confirmed,
+                ["job"] = ToNode(all[k]),
+            });
+        }
+
+        root["fixtures"] = new JsonObject { ["split"] = plan.Split, ["list"] = list };
+        return root.ToJsonString(Indented);
+    }
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    /// <summary>As fixações além da primeira. Estragada, não abre: gerar sem uma delas faria a peça errada.</summary>
+    private static JobFixturePlan FixturesFrom(JsonObject node, CamJob first, List<string> warnings)
+    {
+        List<CamJob> jobs = [first];
+        List<FixturePlace> places = [FixturePlace.First];
+        foreach (JsonNode? n in Arr(node, "list"))
+        {
+            JsonObject o = n as JsonObject ?? throw new FormatException("Fixação inválida no arquivo.");
+            var turns = new List<Cam3D.ModelTurn>();
+            foreach (JsonNode? t in Arr(o, "turns"))
+            {
+                turns.Add(t is JsonValue v && v.TryGetValue(out string? name) && !int.TryParse(name, out _) && System.Enum.TryParse(name, false, out Cam3D.ModelTurn turn)
+                    && System.Enum.IsDefined(turn) ? turn : throw new FormatException("Giro de fixação inválido no arquivo."));
+            }
+
+            JobLoadResult one = FromJson(o["job"]?.ToJsonString() ?? "");
+            if (one.Job is not { PartStep: not null, Fixtures: null } job)
+            {
+                throw new FormatException($"Fixação {jobs.Count + 1} do arquivo: {one.Error ?? "falta a peça."}");
+            }
+
+            warnings.AddRange(one.Warnings.Select(w => $"Fixação {jobs.Count + 1}: {w}"));
+            jobs.Add(job);
+            places.Add(new FixturePlace(turns, Bool(o, "confirmed")));
+        }
+
+        return new JobFixturePlan(0, jobs, places, Bool(node, "split"));
+    }
+
+    private static JsonObject ToNode(CamJob job, bool fixtures = false)
     {
         // versão 1 enquanto nada do UX-04f nem do UX-04g é usado: o arquivo sai com o mesmo texto de antes
         // BANCO-01 (versão 5): operação com campo vazio é salva com a lista dos vazios (o app antigo não lê e não supõe o valor)
-        int version = JobGeometry.NeedsVersion10(job) ? 10
+        // CAM-FIXACOES-01 (versão 13): várias fixações; o app anterior abriria só com a primeira, sem avisar
+        int version = fixtures ? 13
+            : CamJobSides.NeedsVersion12(job) ? 12
+            : CamRotaryCenter.NeedsVersion11(job) ? 11
+            : JobGeometry.NeedsVersion10(job) ? 10
             : JobGeometry.NeedsVersion9(job) ? 9
             : JobGeometry.NeedsVersion8(job) ? 8
             : CamJobInfo.NeedsVersion7(job) ? 7
@@ -88,11 +205,54 @@ public static class CamJobJson
                 z["z"] = level.ToString();
             }
 
+            if (zero.Center is { } c)
+            {
+                var center = new JsonObject { ["axis"] = c.Axis, ["end"] = c.End.ToString(), ["confirmed"] = c.Confirmed };
+                Add(center, "chuck", c.Chuck?.ToString());
+                Add(center, "h", c.Horizontal);
+                Add(center, "z", c.Z);
+                z["center"] = center;
+            }
+
             root["zero"] = z;
         }
         else if (job.Zero is { AsBefore: true } && version >= 3)
         {
             root["zero"] = ZeroAsBefore;
+        }
+
+        // lote B2 (versão 11): o centro do giro do trabalho; "asks" falso = antigo, com o centro do perfil
+        if (version >= 11)
+        {
+            var axes = new JsonArray();
+            foreach (JobRotaryCenter c in job.Centers)
+            {
+                var o = new JsonObject { ["axis"] = c.Axis, ["from"] = new JsonArray(c.From.X, c.From.Y, c.From.Z), ["confirmed"] = c.Confirmed };
+                Add(o, "h", c.Horizontal);
+                Add(o, "z", c.Z);
+                axes.Add((JsonNode)o);
+            }
+
+            root["rotaryCenter"] = new JsonObject { ["asks"] = job.AsksCenter, ["axes"] = axes };
+            // CAM-ZEROS-01 (versão 12): um G5x por lado; campo vazio não vai para o arquivo
+            if (version >= 12)
+            {
+                var list = new JsonArray();
+                foreach (JobSide s in job.Sides)
+                {
+                    var o = new JsonObject { ["axis"] = s.Axis };
+                    if (s.WorkOffset is { } g)
+                    {
+                        o["workOffset"] = g;
+                    }
+
+                    Add(o, "angle", s.Angle);
+                    Add(o, "point", s.Point?.ToString());
+                    list.Add((JsonNode)o);
+                }
+
+                root["sides"] = new JsonObject { ["on"] = job.SideZeros, ["list"] = list };
+            }
         }
 
         root["coolant"] = job.Coolant;
@@ -129,6 +289,15 @@ public static class CamJobJson
         if (job.NewOpValues.Filled > 0)
         {
             root["newOpValues"] = job.NewOpValues.ToNode();
+        }
+
+        // PECA-EXATA-01B: nomes digitados das regiões (campo opcional: sem eles o arquivo sai igual e a versão não muda)
+        if (job.RegionNames.Count > 0)
+        {
+            root["regionNames"] = new JsonArray([.. job.RegionNames.Select(n => (JsonNode)new JsonObject
+            {
+                ["name"] = n.Name, ["kind"] = n.Kind.ToString(), ["x"] = n.Place.X, ["y"] = n.Place.Y, ["z"] = n.Place.Z, ["diameter"] = n.Diameter, ["depth"] = n.Depth,
+            })]);
         }
 
         if (job.StockShape is { } shape)
@@ -168,7 +337,7 @@ public static class CamJobJson
         }
 
         root["operations"] = ops;
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        return root;
     }
 
     private static readonly (string Key, string Field)[] ShapeKeys =
@@ -517,7 +686,11 @@ public static class CamJobJson
                 // CAM-FURO-02: furo passante (ponta passa do fundo)
                 o["drill"]!["through"] = true;
                 o["drill"]!["exit"] = d.Exit;
-                o["drill"]!["tipAngle"] = d.TipAngle;
+            }
+
+            if (d.TipThrough || d.TipAngle > 0)
+            {
+                o["drill"]!["tipAngle"] = d.TipAngle; // CAM-DESCIDAS-01: o pré-furo confere o cone que a ponta deixa
             }
         }
 
@@ -552,7 +725,29 @@ public static class CamJobJson
             // CAM-DESBASTE-VOLTAS-01: só com as voltas escolhidas
             if (sf.ContourLoops)
             {
-                node["voltasNoContorno"] = new JsonObject { ["anguloRampa"] = sf.LoopRampAngle };
+                node["voltasNoContorno"] = true;
+            }
+
+            // CAM-DESBASTE-ENTRADAS-01: a entrada do desbaste; o Ø e o ângulo digitados saem também quando a entrada de agora não os usa
+            if (sf.Entry is { } entry)
+            {
+                var into = new JsonObject { ["tipo"] = EntryCodes[(int)entry] };
+                if (sf.HelixDiameter > 0)
+                {
+                    into["diametroHelice"] = sf.HelixDiameter;
+                }
+
+                if (sf.LoopRampAngle > 0)
+                {
+                    into["anguloRampa"] = sf.LoopRampAngle;
+                }
+
+                node["entrada"] = into;
+            }
+
+            if (sf.PlungeLimit > 0)
+            {
+                node["limitePrumo"] = sf.PlungeLimit;
             }
 
             // CAM-NIVELZ-01: só com o nível Z escolhido
@@ -699,6 +894,22 @@ public static class CamJobJson
                 job.Operations.Add(spec);
             }
 
+            // lote B2: arquivo antigo que já gira a peça fica com o centro do perfil ("não conferido"); os outros pedem o centro
+            if (version >= 11 && root["rotaryCenter"] is JsonObject rc)
+            {
+                job.AsksCenter = Bool(rc, "asks");
+                job.Centers = [.. Arr(rc, "axes").Select(RotaryCenterFrom)];
+                if (root["sides"] is JsonObject sides)
+                {
+                    job.SideZeros = Bool(sides, "on");
+                    job.Sides = [.. Arr(sides, "list").Select(SideFrom)];
+                }
+            }
+            else
+            {
+                job.AsksCenter = version >= 11 || !CamRotaryCenter.AnyTurn(job);
+            }
+
             // CAM-ARVORE-01: grupo estragado não impede de abrir: as operações dele ficam soltas, com aviso
             if (ReadGroups(root, job) is { } groupNote)
             {
@@ -726,6 +937,16 @@ public static class CamJobJson
             else if (root["leftoverMin"] is not null)
             {
                 warnings.Add("Mínimo de sobra do arquivo ignorado (valor inválido): ficou vazio.");
+            }
+
+            if (root["regionNames"] is { } regionNames)
+            {
+                List<RegionName?> read = regionNames is JsonArray some ? [.. some.Select(RegionNameFrom)] : [null];
+                job.RegionNames = [.. read.OfType<RegionName>()];
+                if (read.Contains(null))
+                {
+                    warnings.Add("Nome de região do arquivo ignorado (formato inválido): vale o nome do programa.");
+                }
             }
 
             job.NewOpValues = CamNewOpValues.FromNode(root["newOpValues"], out IReadOnlyList<string> ignoredValues);
@@ -778,6 +999,11 @@ public static class CamJobJson
             else if (root["fixture"] is not null)
             {
                 warnings.Add("Fixação do arquivo ignorada (formato inválido): ficou como não definida.");
+            }
+
+            if (root["fixtures"] is JsonObject fixtures && Arr(fixtures, "list").Count > 0)
+            {
+                job.Fixtures = FixturesFrom(fixtures, job.PartStep is null ? throw new FormatException("Várias fixações sem a peça 3D no arquivo.") : CamFixtures.Alone(job), warnings);
             }
 
             IReadOnlyList<string> problems = job.Validate();
@@ -907,6 +1133,11 @@ public static class CamJobJson
         return new GeoSource(refs, Enum<LoopFilter>(Str(g, "loops"), "filtro de laços"), owned) { Border = border };
     }
 
+    private static readonly string[] EntryCodes = ["prumo", "rampa", "helice"];
+
+    private static RoughEntryKind EntryFrom(string code) =>
+        Array.IndexOf(EntryCodes, code) is >= 0 and var at ? (RoughEntryKind)at : throw new FormatException("Entrada do desbaste 3D inválida no arquivo.");
+
     private static CamOperationSpec OpFrom(JsonObject o)
     {
         JsonObject t = Obj(o, "tool"), l = Obj(o, "levels");
@@ -997,7 +1228,12 @@ public static class CamJobJson
             spec = spec with { Drill = new DrillSpec(Enum<DrillCycleKind>(Str(d, "cycle"), "ciclo de furação"), Num(d, "peck"), Num(d, "dwell")) };
             if (d["through"] is not null && Bool(d, "through"))
             {
-                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit"), TipAngle = Num(d, "tipAngle") } };
+                spec = spec with { Drill = spec.Drill with { TipThrough = true, Exit = Num(d, "exit") } };
+            }
+
+            if (spec.Drill!.TipThrough || d["tipAngle"] is not null)
+            {
+                spec = spec with { Drill = spec.Drill with { TipAngle = Num(d, "tipAngle") } };
             }
         }
 
@@ -1013,8 +1249,11 @@ public static class CamJobJson
                     BoundaryOffset = sf["folgaLimite"] is not null ? Num(sf, "folgaLimite") : 0,
                     FollowSurface = sf["acompanharSuperficie"] is not null && Bool(sf, "acompanharSuperficie"),
                     FollowStepOver = sf["passoSuperficie"] is not null ? Num(sf, "passoSuperficie") : 0,
-                    ContourLoops = sf["voltasNoContorno"] is JsonObject,
-                    LoopRampAngle = sf["voltasNoContorno"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
+                    ContourLoops = sf["voltasNoContorno"] is not null,
+                    Entry = sf["entrada"] is JsonObject kind ? EntryFrom(Str(kind, "tipo")) : null,
+                    HelixDiameter = sf["entrada"]?["diametroHelice"] is not null && sf["entrada"] is JsonObject helix ? Num(helix, "diametroHelice") : 0,
+                    LoopRampAngle = sf["entrada"]?["anguloRampa"] is not null && sf["entrada"] is JsonObject ramp ? Num(ramp, "anguloRampa") : 0,
+                    PlungeLimit = sf["limitePrumo"] is not null ? Num(sf, "limitePrumo") : 0,
                     ZLevels = sf["nivelZ"] is JsonObject,
                     ZLevelStep = sf["nivelZ"] is JsonObject step ? Num(step, "passoZ") : 0,
                     ZLevelStepOver = sf["nivelZ"] is JsonObject over ? Num(over, "passoLateralMaximo") : 0,
@@ -1022,6 +1261,12 @@ public static class CamJobJson
                     Rest = sf["resto"] is JsonObject rest ? new Rest3DParams((int)Num(rest, "origem"), Num(rest, "minimo")) : null,
                 },
             };
+
+            // CAM-DESBASTE-ENTRADAS-01: trabalho salvo antes da entrada abre Incompleto, pedindo a escolha
+            if (spec is { Kind: JobOpKind.Rough3D, Surface3D: { Rest: null, Entry: null } })
+            {
+                spec = CamJobInfo.SetMissing(spec, CamJobInfo.RoughEntryField, true);
+            }
         }
 
         if (o["wrap"] is JsonObject w)

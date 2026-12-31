@@ -15,6 +15,9 @@ public sealed record PostOptions(CamDialect Dialect, string ProgramName = "CASIL
     /// <summary>Linha de comentário do zero da peça no cabeçalho (UX-04g PR B); null = nenhuma linha (como antes).</summary>
     public string? ZeroNote { get; init; }
 
+    /// <summary>CAM-ZEROS-01: onde fica o zero de cada lado (<see cref="Execution.WorkOffsetHeader"/>); vazio = um zero só.</summary>
+    public IReadOnlyList<string> SideNotes { get; init; } = [];
+
     /// <summary>DESK-01: comentário do bruto ("BRUTO 100 X 80 X 20"), logo depois do zero; null = sem a linha.</summary>
     public string? StockNote { get; init; }
 
@@ -29,6 +32,32 @@ public sealed record PostOptions(CamDialect Dialect, string ProgramName = "CASIL
 public static class CamPost
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>
+    /// CAM-FIXACOES-01: um programa só com várias fixações. Entre uma e outra a máquina para (M00) com o Z no limite e a mesa na posição de
+    /// parada do perfil, e a seguinte chama tudo de novo: G5x, ferramenta, rotação, compensação e refrigeração.
+    /// </summary>
+    /// <param name="blocks">Fixações na ordem: o G5x, o texto do M00 antes dela (null na primeira) e as operações já no zero dela.</param>
+    internal static string GenerateFixtures(IReadOnlyList<(int WorkOffset, string? Stop, string? Step, IReadOnlyList<CamOperation> Operations)> blocks, PostOptions options)
+    {
+        var writer = new Writer(options);
+        writer.Header();
+        foreach ((int offset, string? stop, string? step, IReadOnlyList<CamOperation> operations) in blocks)
+        {
+            if (stop is not null)
+            {
+                writer.Stop(offset, stop, step);
+            }
+
+            foreach (CamOperation op in operations)
+            {
+                writer.Operation(op with { WorkOffset = offset });
+            }
+        }
+
+        writer.Footer([]);
+        return writer.ToString();
+    }
 
     public static string Generate(IReadOnlyList<CamOperation> operations, PostOptions options)
     {
@@ -136,6 +165,26 @@ public static class CamPost
         return result;
     }
 
+    /// <summary>3+2: a operação usa dois eixos rotativos. O programa dela continua como antes do CAM-LOTE-B1 (gira na altura segura).</summary>
+    private static bool IsTilted(CamOperation op) =>
+        op.Drill is { RotaryLetter2: not null } || op.Moves.Where(m => m.RotaryLetter is not null).Select(m => m.RotaryLetter).Distinct().Skip(1).Any();
+
+    /// <summary>O giro parado do começo de uma operação de 4º eixo (um eixo só); null = não gira, ou é 3+2.</summary>
+    private static (string Letter, double Angle)? FirstTurn(CamOperation op)
+    {
+        if (IsTilted(op))
+        {
+            return null;
+        }
+
+        if (op.Drill is { } d)
+        {
+            return d.RotaryLetter is { } drillLetter ? (drillLetter, Math.Round(d.RotaryAngle, 3)) : null;
+        }
+
+        return op.Moves.FirstOrDefault(m => m.RotaryLetter is not null) is { RotaryLetter: { } letter } first ? (letter, Math.Round(first.RotaryAngle, 3)) : null;
+    }
+
     /// <summary>Eixo rotativo pode voltar a 0° no fim: o perfil informa o eixo e 0° está dentro do curso.</summary>
     public static bool CanReturnToZero(MachineProfile? machine, string letter) => machine?.AxisOf(letter) is { } axis && axis.Contains(0);
 
@@ -155,7 +204,8 @@ public static class CamPost
 
         foreach ((int index, string letter) in UnwindsBefore(operations).Where(u => CanReturnToZero(machine, u.Letter)))
         {
-            warnings.Add($"{operations[index].Name}: o eixo {letter} volta a 0° antes desta operação (depois da face girada), na altura segura. NÃO VERIFICADO EM MÁQUINA: rode primeiro no ar.");
+            string where = operations.Take(index).Last(o => o.Drill is { RotaryLetter: not null } || o.Moves.Any(m => m.RotaryLetter is not null)) is var turned && IsTilted(turned) ? "na altura segura" : "com o Z no limite da máquina";
+            warnings.Add($"{operations[index].Name}: o eixo {letter} volta a 0° antes desta operação (depois da face girada), {where}. NÃO VERIFICADO EM MÁQUINA: rode primeiro no ar.");
         }
 
         foreach (IGrouping<int, CamTool> group in operations.Select(o => o.Tool).GroupBy(t => t.Number))
@@ -179,8 +229,78 @@ public static class CamPost
         private MoveKind? _modal;
         private double _feed = double.NaN;
         private double _x = double.NaN, _y = double.NaN, _z = double.NaN;
+        private double _height = double.NaN; // Z em que a ferramenta está de verdade, mesmo quando o próximo bloco repete X, Y e Z
         private Point2? _exact; // posição antes de arredondar (para conferir o arco)
         private readonly Dictionary<string, double> _rot = [];
+        private int _offset = o.WorkOffset; // G5x ativo
+        private bool _tilted; // a última operação que girou era 3+2
+        private bool _atLimit; // o Z acabou de subir ao limite no M00
+
+        /// <summary>
+        /// CAM-LOTE-B1: Z ao limite da máquina. <paramref name="turning"/>: vem um giro do 4º eixo; no Siemens tira também o corretor (D0), para o
+        /// comprimento da ferramenta não entrar na conta do G53.
+        /// </summary>
+        private void RaiseToLimit(bool turning)
+        {
+            Line(_fanuc ? "G91 G28 Z0" : turning ? "G0 G53 Z0 D0" : "G0 G53 Z0");
+            Line("G90");
+        }
+
+        /// <summary>Mesa na posição de parada do perfil, em coordenada de máquina. Eixo vazio não se move. O Z já está no limite.</summary>
+        private void Park()
+        {
+            string x = o.Machine?.ParkX is { } px ? " X" + N(px) : "", y = o.Machine?.ParkY is { } py ? " Y" + N(py) : "";
+            if (x.Length + y.Length > 0)
+            {
+                Line("G0 G53" + x + y);
+            }
+        }
+
+        /// <summary>CAM-FIXACOES-01: parada para trocar a posição da peça. Depois dela nada do que estava ligado vale.</summary>
+        public void Stop(int offset, string text, string? step)
+        {
+            if (o.Coolant)
+            {
+                Line("M9");
+            }
+
+            Line("M5");
+            RaiseToLimit(turning: true);
+            if (o.Machine is { ParkAtStop: true })
+            {
+                Park();
+            }
+
+            Line(_fanuc ? $"M00 ({Clean(text)})" : $"M0 ; {Clean(text)}");
+            if (step is not null)
+            {
+                Comment(Clean(step)); // CODE-FIXACOES-01: a máquina ignora; o Code lê para virar a peça na simulação
+            }
+
+            UseOffset(offset);
+            _tool = -1;
+            _feed = double.NaN;
+            ForgetPosition();
+            _atLimit = true;
+        }
+
+        /// <summary>CAM-ZEROS-01: troca o G5x, sempre com o Z no limite e antes de escrever a próxima posição.</summary>
+        private void UseOffset(int code)
+        {
+            if (code != _offset)
+            {
+                Line($"G{code}");
+                _offset = code;
+            }
+        }
+
+        /// <summary>Depois de uma subida ao limite ou troca, a posição tem de ser escrita de novo.</summary>
+        private void ForgetPosition()
+        {
+            _modal = null;
+            _x = _y = _z = _height = double.NaN;
+            _exact = null;
+        }
 
         public override string ToString() => _sb.ToString();
 
@@ -223,6 +343,11 @@ public static class CamPost
                 Comment(Clean(zero));
             }
 
+            foreach (string side in o.SideNotes)
+            {
+                Comment(Clean(side));
+            }
+
             if (o.StockNote is { } stock)
             {
                 Comment(Clean(stock));
@@ -244,8 +369,13 @@ public static class CamPost
             }
 
             Line("M5");
-            Line(_fanuc ? "G91 G28 Z0" : "G0 G53 Z0");
-            Line("G90");
+            RaiseToLimit(rotary.Count > 0 && !_tilted);
+            if (o.Machine is { ParkAtEnd: true })
+            {
+                Park();
+            }
+
+            UseOffset(o.WorkOffset); // a máquina termina no zero do Lado 1
             // Rotativo a zero só depois de Z na referência; o último eixo usado volta primeiro
             foreach ((string letter, _) in rotary.Reverse())
             {
@@ -267,7 +397,7 @@ public static class CamPost
             }
         }
 
-        private void ChangeTool(CamTool tool, double safeZ)
+        private void ChangeTool(CamTool tool, double safeZ, bool turning = false)
         {
             if (tool.Number == _tool)
             {
@@ -290,8 +420,12 @@ public static class CamPost
                 Line("M5");
             }
 
-            Line(_fanuc ? "G91 G28 Z0" : "G0 G53 Z0");
-            Line("G90");
+            if (!_atLimit)
+            {
+                RaiseToLimit(turning);
+            }
+
+            _atLimit = false;
             string label = tool.Name.Length > 0 ? Clean(tool.Name) : $"FRESA D{N(tool.Diameter).TrimEnd('.')}";
             if (_fanuc)
             {
@@ -307,18 +441,22 @@ public static class CamPost
             Line($"S{(int)Math.Round(tool.SpindleRpm)} M3");
             _tool = tool.Number;
             _rpm = tool.SpindleRpm;
-            _modal = null;
             _feed = double.NaN;
-            _x = _y = _z = double.NaN;
-            _exact = null;
+            ForgetPosition();
             _ = safeZ;
         }
 
-        private void LengthOffset(CamTool tool, Point2 p, double safeZ)
+        /// <param name="again">A mesma ferramenta desce de novo depois de um giro no limite: o Siemens volta ao D1; a refrigeração já está ligada.</param>
+        private void LengthOffset(CamTool tool, Point2 p, double safeZ, bool again = false)
         {
             Line($"G0 X{N(p.X)} Y{N(p.Y)}");
+            if (again && !_fanuc)
+            {
+                Line("D1");
+            }
+
             Line(_fanuc ? $"G43 H{tool.Number} Z{N(safeZ)}" : $"G0 Z{N(safeZ)}");
-            if (o.Coolant)
+            if (o.Coolant && !again)
             {
                 Line("M8");
             }
@@ -327,20 +465,31 @@ public static class CamPost
             _x = Math.Round(p.X, 3);
             _y = Math.Round(p.Y, 3);
             _exact = p;
-            _z = Math.Round(safeZ, 3);
+            _z = _height = Math.Round(safeZ, 3);
         }
 
         public void Operation(CamOperation op)
         {
             Line(_fanuc ? $"({Clean(op.Name)})" : $"; {Clean(op.Name)}");
-            UnwindForFlatOp(op);
+            bool newTool = op.Tool.Number != _tool;
+            bool turned = TurnAtLimit(op, newTool);
+            if (!turned)
+            {
+                RaiseForSameTool(op);
+                UnwindForFlatOp(op);
+            }
+
+            if (op.Moves.Any(m => m.RotaryLetter is not null) || op.Drill is { RotaryLetter: not null })
+            {
+                _tilted = IsTilted(op);
+            }
+
             if (op.Drill is { } drill)
             {
-                Drilling(op.Tool, drill);
+                Drilling(op.Tool, drill, again: turned && !newTool);
                 return;
             }
 
-            bool newTool = op.Tool.Number != _tool;
             ChangeTool(op.Tool, op.Moves.Count > 0 ? op.Moves[0].Z : 0);
 
             // Eixo rotativo andando junto com X/Y/Z no avanço (gravação no cilindro): no Siemens o rotativo entra no avanço de trajetória
@@ -362,10 +511,15 @@ public static class CamPost
             for (int i = 0; i < op.Moves.Count; i++)
             {
                 ToolMove m = op.Moves[i];
-                if (i == 0 && newTool && m.Kind == MoveKind.Rapid)
+                if (i == 0 && (newTool || turned) && m.Kind == MoveKind.Rapid)
                 {
-                    LengthOffset(op.Tool, m.XY, m.Z);
+                    LengthOffset(op.Tool, m.XY, m.Z, again: !newTool);
                     continue;
+                }
+
+                if (i == 0 && m.Kind == MoveKind.Rapid && Math.Round(m.Z, 3) < _height - 1e-9)
+                {
+                    Move(m with { Z = _height }, op.Tool); // anda na altura em que está, depois desce reto
                 }
 
                 Move(m, op.Tool);
@@ -374,6 +528,63 @@ public static class CamPost
             if (continuous is not null)
             {
                 Line("FGROUP(X,Y,Z)");
+            }
+        }
+
+        /// <summary>
+        /// CAM-LOTE-B1 (A5): giro do 4º eixo com o Z no limite da máquina. Sobe (ou aproveita a subida da troca de ferramenta), gira e deixa a
+        /// posição por escrever: quem chama posiciona X e Y e só então desce, com a compensação de comprimento de novo. Falso = o ângulo não
+        /// muda, ou é 3+2 (que segue como antes).
+        /// </summary>
+        private bool TurnAtLimit(CamOperation op, bool newTool)
+        {
+            (string Letter, double Angle)? turn = FirstTurn(op);
+            bool usesRotary = op.Drill is { RotaryLetter: not null } || op.Moves.Any(m => m.RotaryLetter is not null);
+            bool changes = turn is { } t ? !_rot.TryGetValue(t.Letter, out double current) || Math.Abs(current - t.Angle) > 1e-9
+                : !usesRotary && !_tilted && _rot.Values.Any(a => Math.Abs(a) > 1e-9);
+            // CAM-ZEROS-01: outro zero também pede o Z no limite, mesmo sem giro
+            changes |= (op.WorkOffset ?? o.WorkOffset) != _offset;
+            // depois de 3+2 os dois eixos voltam do jeito antigo
+            if (!changes || (_tilted && _rot.Values.Count(a => Math.Abs(a) > 1e-9) > 1))
+            {
+                return false;
+            }
+
+            if (newTool)
+            {
+                ChangeTool(op.Tool, 0, turning: true);
+            }
+            else
+            {
+                RaiseToLimit(turning: true);
+                ForgetPosition();
+            }
+
+            if (turn is { } to)
+            {
+                Rotate(to.Letter, to.Angle);
+            }
+            else
+            {
+                UnwindForFlatOp(op);
+            }
+
+            UseOffset(op.WorkOffset ?? o.WorkOffset);
+            return true;
+        }
+
+        /// <summary>
+        /// CAM-DESCIDAS-01: sem troca de ferramenta, a operação começa de onde a anterior parou. Se ela trabalha mais alto, sobe reto antes de
+        /// andar ou girar.
+        /// </summary>
+        private void RaiseForSameTool(CamOperation op)
+        {
+            double start = Math.Round(op.Drill?.SafeZ ?? (op.Moves is [{ Kind: MoveKind.Rapid } first, ..] ? first.Z : double.NaN), 3);
+            if (op.Tool.Number == _tool && start > _height + 1e-9)
+            {
+                Line($"G0 Z{N(start)}");
+                _modal = MoveKind.Rapid;
+                _z = _height = start;
             }
         }
 
@@ -474,7 +685,7 @@ public static class CamPost
             _modal = m.Kind;
             _x = x;
             _y = y;
-            _z = z;
+            _z = _height = z;
         }
 
         // Gira um eixo rotativo em rápido, numa linha própria, só quando o ângulo muda
@@ -512,12 +723,12 @@ public static class CamPost
             }
         }
 
-        private void Drilling(CamTool tool, DrillCycle d)
+        private void Drilling(CamTool tool, DrillCycle d, bool again)
         {
             ChangeTool(tool, d.SafeZ);
             Point2 first = d.Points[0];
-            LengthOffset(tool, first, d.SafeZ);
-            // Na altura segura (acima do cilindro), gira a face para cima antes de descer (3+2: o giratório antes do basculante)
+            LengthOffset(tool, first, d.SafeZ, again);
+            // 3+2: gira na altura segura, o giratório antes do basculante. No 4º eixo o giro já foi feito com o Z no limite (TurnAtLimit)
             if (d.RotaryLetter2 is { } letter2)
             {
                 Rotate(letter2, d.RotaryAngle2);
@@ -577,6 +788,7 @@ public static class CamPost
 
             _modal = null;
             _x = _y = _z = double.NaN;
+            _height = Math.Round(d.SafeZ, 3); // o ciclo volta à altura segura depois de cada furo
             _exact = null;
             _feed = double.NaN;
         }

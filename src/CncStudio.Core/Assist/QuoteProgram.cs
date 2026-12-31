@@ -38,6 +38,14 @@ public sealed record QuoteProgram(QuoteOrigin Origin, string Name, TimeSpan Time
     {
         // a última nota do STEP só diz a medida lida; as outras são o que ficou fora
         IEnumerable<string> notes = (step?.Notes ?? []).Where(n => !n.StartsWith("Lido do STEP", StringComparison.Ordinal));
+        // PECA-EXATA-01B: com a lista das regiões, só falta o que ela diz que falta, pelo nome; as contagens da leitura diriam de novo
+        if (plan.OtherRegions is { } others)
+        {
+            string[] counted = ["furo(s) fechado(s)", "face(s) com a peça por cima", "furo(s) inclinado(s)", "furo(s) de lado", "face(s) voltada(s) para baixo"];
+            notes = notes.Where(n => !counted.Any(c => n.Contains(c, StringComparison.Ordinal)))
+                .Concat(others.Where(r => r.State != PlanRegionState.Done).Select(r => $"{r.Name}, que abre {r.Opens}"));
+        }
+
         return [.. plan.LeftOut.Concat(notes).Select(Short).Concat(contourOmitted ? ["Contorno da peça, tirado na revisão"] : []).Distinct()];
     }
 

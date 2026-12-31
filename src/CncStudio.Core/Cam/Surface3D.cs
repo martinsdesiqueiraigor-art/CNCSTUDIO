@@ -32,8 +32,20 @@ public sealed record Surface3DParams(double StepOver, double Tolerance, double W
     /// <summary>CAM-DESBASTE-VOLTAS-01: no desbaste, voltas no contorno em vez de linhas em X. Campo opcional do arquivo; ausente = linhas.</summary>
     public bool ContourLoops { get; init; }
 
-    /// <summary>CAM-DESBASTE-VOLTAS-01: maior ângulo da entrada em rampa (graus); só vale com <see cref="ContourLoops"/>. Nasce vazio.</summary>
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: como o desbaste desce no material; null = ainda não escolhida (a operação fica Incompleta).</summary>
+    public RoughEntryKind? Entry { get; init; }
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: Ø do furo que a hélice abre (mm); só vale com a entrada em hélice. Nasce vazio.</summary>
+    public double HelixDiameter { get; init; }
+
+    /// <summary>Maior ângulo da entrada em rampa ou hélice (graus); só vale com elas. Nasce vazio.</summary>
     public double LoopRampAngle { get; init; }
+
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: quanto a ferramenta pode descer a prumo no material sem pedir conferência (mm); 0 = não informado, avisa
+    /// sempre. Só muda o aviso, não o percurso.
+    /// </summary>
+    public double PlungeLimit { get; init; }
 
     /// <summary>CAM-NIVELZ-01: no acabamento, voltas em altura fixa em vez da varredura em X. Campo opcional do arquivo; ausente = varredura.</summary>
     public bool ZLevels { get; init; }
@@ -76,10 +88,27 @@ public enum BoundaryContainment
 /// <summary>CAM-3D-01: geração das operações 3D do Trabalho sobre a malha da peça (<see cref="CamJob.PartMesh"/>).</summary>
 public static class CamSurface3D
 {
+    public const string PlungeLimitName = "Limite de descida a prumo";
+
     public const string NoMesh = "Operação 3D: abra a peça 3D (STEP ou STL) do Trabalho; sem a malha da peça não há superfície para cortar.";
 
     /// <summary>CAM-RESTO3D-01: o resto 3D só gera em ordem, com o bruto por operação.</summary>
     public const string RestUnavailable = SurfaceRest.Prefix + "resto indisponível. Ele vem do bruto por operação (grade de alturas): ligue o bruto por operação e defina o bruto (bloco, cilindro ou tubo; não STEP).";
+
+    /// <summary>STEP-PRECISAO-01: não é erro nem falta; a trajetória sai quando a leitura fina voltar.</summary>
+    public const string WaitsFine = "Acabamento 3D: lendo a peça na precisão pedida.";
+
+    /// <summary>STEP-PRECISAO-01: a peça não abriu na precisão pedida (Conferir).</summary>
+    public const string FineNotRead = "A peça não pôde ser lida na precisão pedida: o acabamento usa a malha de 0,05 mm";
+
+    /// <summary>STEP-PRECISAO-01: face escolhida que não existe na malha fina (Conferir).</summary>
+    public const string FineWithoutFace = "Face escolhida não foi achada na malha mais fina da peça: o acabamento usa a malha de 0,05 mm";
+
+    /// <summary>STEP-PRECISAO-01: tolerância menor que a que a malha acompanha (Conferir).</summary>
+    public const string FineLimit = "Tolerância abaixo de 0,01 mm: a malha da peça para em 0,005 mm";
+
+    /// <summary>STEP-PRECISAO-01: peça em STL (Conferir).</summary>
+    public const string StlPrecision = "Peça em STL: a precisão do acabamento é a do arquivo, não só a tolerância digitada";
 
     /// <summary>Distância entre amostras ao longo de cada passada (mm).</summary>
     public const double SampleStep = 0.5;
@@ -91,11 +120,34 @@ public static class CamSurface3D
         return on && !(next.Surface3D.FollowStepOver > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.Surface3DFollowField, true) : next;
     }
 
-    /// <summary>CAM-DESBASTE-VOLTAS-01: troca o percurso do desbaste. Em voltas sem o ângulo da rampa digitado, a operação fica Incompleta.</summary>
-    public static CamOperationSpec WithLoops(CamOperationSpec s, bool on)
+    /// <summary>CAM-DESBASTE-VOLTAS-01: troca o percurso do desbaste; a entrada é a mesma nos dois.</summary>
+    public static CamOperationSpec WithLoops(CamOperationSpec s, bool on) => s with { Surface3D = s.Surface3D! with { ContourLoops = on } };
+
+    /// <summary>CAM-DESBASTE-ENTRADAS-01: escolhe a entrada do desbaste. Sem o ângulo ou o Ø que ela usa, a operação fica Incompleta.</summary>
+    public static CamOperationSpec WithEntry(CamOperationSpec s, RoughEntryKind kind)
     {
-        CamOperationSpec next = s with { Surface3D = s.Surface3D! with { ContourLoops = on } };
-        return on && !(next.Surface3D.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
+        Surface3DParams p = s.Surface3D! with { Entry = kind };
+        CamOperationSpec next = CamJobInfo.SetMissing(s with { Surface3D = p }, CamJobInfo.RoughEntryField, false);
+        next = kind != RoughEntryKind.Plunge && !(p.LoopRampAngle > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.RampAngleField, true) : next;
+        return kind == RoughEntryKind.Helix && !(p.HelixDiameter > 0) ? CamJobInfo.SetMissing(next, CamJobInfo.HelixDiameterField, true) : next;
+    }
+
+    /// <summary>
+    /// CAM-DESBASTE-ENTRADAS-01: as camadas que a descida máxima dá ("De Z2 a Z-10: 5 camadas de 2,4 mm."); null enquanto falta uma altura.
+    /// </summary>
+    public static string? LayersText(CamOperationSpec s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        string[] used = [CamNewOpValues.TopField, CamJobPart.BottomField, CamNewOpValues.StepField];
+        CamLevels l = s.Levels;
+        if (used.Any(f => s.MissingFields.Contains(f) || s.InvalidFields.Contains(f)) || !(l.StepDown > 0) || !(l.TopZ > l.BottomZ))
+        {
+            return null;
+        }
+
+        int n = (int)Math.Ceiling(((l.TopZ - l.BottomZ) / l.StepDown) - 1e-9);
+        string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        return $"De Z{N(l.TopZ)} a Z{N(l.BottomZ)}: {n} {(n == 1 ? "camada" : "camadas")} de {N((l.TopZ - l.BottomZ) / n)} mm.";
     }
 
     /// <summary>CAM-NIVELZ-01: troca a estratégia do acabamento. No nível Z sem os passos digitados, a operação fica Incompleta; os da varredura ficam guardados.</summary>
@@ -162,14 +214,26 @@ public static class CamSurface3D
         OperationResult result;
         if (s.Kind == JobOpKind.Finish3D)
         {
-            (bool[]? faces, string? why) = FacesOnly(s) ? ChosenTriangles(mesh, s.Geometry!) : (null, null);
-            if (why is not null)
+            FinishModel model = ModelOf(job, s, mesh);
+            if (model.Error is { } why)
             {
                 return new OperationResult(null, why);
             }
 
-            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, null) { Region = region, Faces = faces },
-                () => CamSurfaceFinishAdapter.Run(mesh, s, p, region, faces));
+            bool[]? faces = model.Faces;
+            Surface3DParams cutting = p with { Tolerance = model.PathTolerance };
+            var inputs = new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, cutting, null) { Region = region, Faces = faces };
+            if (job.FinePart is { Deferred: true } && !Surface3DMemory.Has(model.Mesh, inputs))
+            {
+                return new OperationResult(null, WaitsFine);
+            }
+
+            result = Surface3DMemory.Get(model.Mesh, inputs, () => CamSurfaceFinishAdapter.Run(model.Mesh, s, cutting, region, faces));
+            if (model.Notes.Count > 0 && result.Operation is { } fine)
+            {
+                result = result with { Operation = fine with { Warnings = [.. fine.Warnings, .. model.Notes] } };
+            }
+
             if (faces is not null && result.Operation is { } cut)
             {
                 int n = s.Geometry!.Refs.Count;
@@ -187,9 +251,12 @@ public static class CamSurface3D
                 area = (b.MinX - grow, b.MinY - grow, b.MaxX + grow, b.MaxY + grow);
             }
 
-            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region, Stock = p.ContourLoops ? solid : null },
-                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null) { Loops = p.ContourLoops ? Loops(p, solid) : null }, shape,
-                    p.CornerRadius, area, region));
+            RoughLoops entry = Entry(p, solid);
+            result = Surface3DMemory.Get(mesh, new Surface3DMemory.Inputs(s.Kind, s.Tool, s.Levels, p, area) { Region = region, Stock = p.ContourLoops || entry.Kind != RoughEntryKind.Plunge ? solid : null },
+                () => SurfaceRoughing.Run(mesh, s.Tool, s.Levels, new RoughParams(p.StepOver, p.FloorStock, p.WallStock, SampleStep, p.FollowSurface ? p.FollowStepOver : null)
+                    {
+                        Loops = p.ContourLoops ? entry : null, LineEntry = entry,
+                    }, shape, p.CornerRadius, area, region));
         }
 
         if (region is not null && result.Operation is { } op)
@@ -204,18 +271,25 @@ public static class CamSurface3D
         return result;
     }
 
-    /// <summary>O bruto do trabalho visto de cima, para o desbaste em voltas saber por onde entrar sem material.</summary>
-    private static RoughLoops Loops(Surface3DParams p, StockSolid? stock)
+    /// <summary>
+    /// A entrada escolhida, com o bruto do trabalho visto de cima para o desbaste saber por onde entrar sem material. A entrada vazia não
+    /// chega aqui pelo Trabalho (a operação está Incompleta); sem ela a descida é a prumo.
+    /// </summary>
+    private static RoughLoops Entry(Surface3DParams p, StockSolid? stock)
     {
+        var entry = new RoughLoops(p.LoopRampAngle) { Kind = p.Entry ?? RoughEntryKind.Plunge, HelixDiameter = p.HelixDiameter };
         if (stock is not { } b)
         {
-            return new RoughLoops(p.LoopRampAngle);
+            return entry;
         }
 
         double cx = (b.MinX + b.MaxX) / 2, cy = (b.MinY + b.MaxY) / 2, outer = b.Diameter / 2, inner = b.Kind == StockSolidKind.Tube ? b.InnerDiameter / 2 : 0;
         bool round = b.Kind is StockSolidKind.Cylinder or StockSolidKind.Tube && b.Axis == StockAxis.Z;
-        return new RoughLoops(p.LoopRampAngle, (b.MinX, b.MinY, b.MaxX, b.MaxY),
-            round ? (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) is var d && d <= outer && d >= inner : null);
+        return entry with
+        {
+            Stock = (b.MinX, b.MinY, b.MaxX, b.MaxY),
+            HasMaterial = round ? (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) is var d && d <= outer && d >= inner : null,
+        };
     }
 
     /// <summary>Começo do texto que diz em quantas faces a operação corta (só explica: é lembrete).</summary>
@@ -230,6 +304,66 @@ public static class CamSurface3D
 
     /// <summary>Faces reconhecidas de cada malha: a análise é a mesma da tela e só é feita uma vez por peça.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TriangleMesh, MeshFeatures> Analyzed = [];
+
+    /// <summary>STEP-PRECISAO-01: a malha e a tolerância do percurso de um acabamento 3D, com os avisos dessa escolha.</summary>
+    internal sealed record FinishModel(TriangleMesh Mesh, double PathTolerance)
+    {
+        public bool[]? Faces { get; init; }
+
+        public string? Error { get; init; }
+
+        public IReadOnlyList<string> Notes { get; init; } = [];
+    }
+
+    /// <summary>
+    /// STEP-PRECISAO-01: em peça STEP, a malha leva metade da tolerância e o percurso a outra metade, para a soma caber no que foi digitado.
+    /// Sem a leitura fina, ou com face que ela não tem, vale a malha de sempre, com aviso.
+    /// </summary>
+    internal static FinishModel ModelOf(CamJob job, CamOperationSpec s, TriangleMesh mesh)
+    {
+        double tolerance = s.Surface3D!.Tolerance;
+        if (job.FinePart is not { } fine || !CamFinePart.Applies(s))
+        {
+            return WithFaces(new FinishModel(mesh, tolerance), s);
+        }
+
+        double deflection = CamFinePart.DeflectionFor(tolerance);
+        string[] limit = tolerance / 2 < CamFinePart.FinestDeflection - 1e-9 ? [FineLimit] : [];
+        var usual = new FinishModel(mesh, tolerance / 2) { Notes = limit };
+        if (deflection >= CamFinePart.BaseDeflection)
+        {
+            return WithFaces(usual, s);
+        }
+
+        if (!fine.Knows(deflection))
+        {
+            return usual with { Error = WaitsFine };
+        }
+
+        if (fine.Find(deflection) is not { } read)
+        {
+            return WithFaces(usual with { Notes = [FineNotRead] }, s);
+        }
+
+        if (fine.Deferred && FacesOnly(s) && !Analyzed.TryGetValue(read, out _))
+        {
+            return usual with { Error = WaitsFine };
+        }
+
+        FinishModel chosen = WithFaces(new FinishModel(read, tolerance / 2) { Notes = limit }, s);
+        return chosen.Error is null ? chosen : WithFaces(usual with { Notes = [FineWithoutFace] }, s);
+    }
+
+    private static FinishModel WithFaces(FinishModel model, CamOperationSpec s)
+    {
+        if (!FacesOnly(s))
+        {
+            return model;
+        }
+
+        (bool[]? faces, string? why) = ChosenTriangles(model.Mesh, s.Geometry!);
+        return model with { Faces = faces, Error = why };
+    }
 
     /// <summary>Um marcador por triângulo da malha: os das faces guardadas na operação; com o motivo, se alguma não é achada.</summary>
     internal static (bool[]? Faces, string? Error) ChosenTriangles(TriangleMesh mesh, GeoSource source)
@@ -487,7 +621,7 @@ public sealed class CamRest3D
             s = ToolBankPick.EmptyTool(s) with
             {
                 Label = "Resto " + name,
-                MissingFields = [.. s.MissingFields.Where(f => f is not (CamJobInfo.Surface3DWallField or CamJobInfo.Surface3DFloorField))],
+                MissingFields = [.. s.MissingFields.Where(f => f is not (CamJobInfo.Surface3DWallField or CamJobInfo.Surface3DFloorField or CamJobInfo.RoughEntryField))],
                 Group = group,
                 Levels = origin.Levels with { StepDown = job.NewOpValues.StepDown ?? origin.Levels.StepDown },
                 Surface3D = s.Surface3D! with { Rest = new Rest3DParams(key, minRest) },

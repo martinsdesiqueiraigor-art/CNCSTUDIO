@@ -132,7 +132,8 @@ public static class ViseCheck
 
         if (!hit)
         {
-            lines.Add(new ViseLine("ok", "Nenhuma operação do plano entra no mordente."));
+            // C5: o degrau de borda aberta passa por fora do bruto e não é visto aqui; sem conferir, não se diz que está livre
+            lines.Add(new ViseLine("pending", "Entrada no mordente: não conferida. Confira se a ferramenta passa livre da morsa."));
         }
 
         return lines;

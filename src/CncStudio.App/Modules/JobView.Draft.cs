@@ -316,7 +316,7 @@ public partial class JobView
     {
         foreach (PanelField f in _fields.Where(f => _original.TryGetValue(f.Label, out string? o) && o != f.Now()))
         {
-            if (_fieldBoxes.TryGetValue(f.Label, out (string Tab, TextBox Box) box))
+            if (FieldControls.TryGetValue(f.Label, out (string Tab, Control Box) box))
             {
                 FocusField(box.Tab, box.Box);
             }
@@ -397,6 +397,8 @@ public partial class JobView
             FillRestResult();
             FillLapSummary();
         }
+
+        FillLayers();
     }
 
     private bool _shownPending;

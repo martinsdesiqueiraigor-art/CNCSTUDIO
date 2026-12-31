@@ -10,6 +10,7 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 - **Editor em abas**, com faixa de ferramentas por tela (Editar, Dividida, Simular), marcas de erro e aviso, busca, renumeração com prévia e foco (F11).
 - **Simulação 2D e 3D** na placa de vídeo, pelo tempo de máquina. Sem placa compatível, o desenho passa para a CPU.
 - **Setup de Usinagem ao lado do programa:** bruto, fixação, posição e ferramentas, com a faixa Conferência e "Gravar no programa". Na fresa, o T sem dados ganha "Do armário…".
+- **Várias fixações com M00 (fresa):** o play para no M00, diz como virar a peça e continua com o que já foi usinado. O giro vem da linha de comentário que o CAM grava; sem ela, o Code avisa que dali em diante a simulação não vale. Morsa, calços, batente e o giro na mão não são conferidos.
 - **Diâmetro da fresa:** vem do programa, do Setup ou do CAM, nunca do número do banco. Um aviso lista os T sem Ø, que usam 10 mm.
 - **Ciclos do torno Fanuc** (a gaveta abre também na tela Editar), estatísticas por ferramenta e por operação, folha de setup e comparar.
 - **Máquina:** ver [dnc.md](dnc.md).
@@ -39,4 +40,4 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 Nenhuma ficha aprovada. A ordem das fichas DESK está em `docs/tarefas/DESK-NOVO-01.md`.
 
 ## Código
-`src/CncStudio.App` (Avalonia), `src/CncStudio.Step` (STEP com OpenCASCADE) e `src/CncStudio.Core`. Versão em `Directory.Build.props`; novidades em `docs/novidades-desktop.md`. Configurações do usuário em `%APPDATA%\CncStudio\config.json`.
+`src/CncStudio.App` (Avalonia), `src/CncStudio.Step` (STEP com OpenCASCADE) e `src/CncStudio.Core`. Versão em `Directory.Build.props`; novidades em `docs/novidades-desktop.md`. Configurações do usuário em `%APPDATA%\CncStudio\config.json`; com duas janelas abertas, cada uma grava só o que mudou nela.

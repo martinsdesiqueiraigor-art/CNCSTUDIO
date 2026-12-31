@@ -25,9 +25,22 @@ public partial class MainWindow
         LicenseBadge.Click += async (_, _) => await OpenAccountAsync();
         _accountTimer.Tick += async (_, _) => await account.CheckAsync();
         ShowLicense();
-        if (!SkipAccountOnOpen)
+        Opened += async (_, _) =>
         {
-            Opened += async (_, _) => await StartAccountAsync();
+            await ShowSettingsProblemAsync(); // um aviso de cada vez: este vem antes da conta
+            if (!SkipAccountOnOpen)
+            {
+                await StartAccountAsync();
+            }
+        };
+    }
+
+    /// <summary>Lote A (D2): config.json ilegível não vira padrão em silêncio.</summary>
+    private async Task ShowSettingsProblemAsync()
+    {
+        if (_settings.LoadProblem is { } problem)
+        {
+            await new Dialogs.ConfirmDialog(problem, ["Entendi"], defaultButton: 0, cancelButton: 0).AskAsync(this);
         }
     }
 
@@ -153,6 +166,7 @@ public partial class MainWindow
         AccountService account = AccountService.Current;
         LicenseStatus s = account.Status;
         LicenseGate.Observe();
+        CheckPathWhenUnlocked();
         string note = account.OfflineNote;
         bool offlineOk = note.Length > 0 && s.FullAccess;
         LicenseBadgeText.Text = offlineOk ? account.Summary + " · " + note : account.Summary;

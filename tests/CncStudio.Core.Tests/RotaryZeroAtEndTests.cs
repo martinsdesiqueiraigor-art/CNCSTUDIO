@@ -49,7 +49,7 @@ public class RotaryZeroAtEndTests
 
     [Theory]
     [InlineData(CamDialect.Fanuc, "G0 A0.", "(EIXO A A ZERO - NAO VERIFICADO EM MAQUINA)", "G91 G28 Z0")]
-    [InlineData(CamDialect.Siemens, "G0 A0", "; EIXO A A ZERO - NAO VERIFICADO EM MAQUINA", "G0 G53 Z0")]
+    [InlineData(CamDialect.Siemens, "G0 A0", "; EIXO A A ZERO - NAO VERIFICADO EM MAQUINA", "G0 G53 Z0 D0")]
     public void Volta_a_zero_depois_de_Z_na_referencia_e_antes_do_M30(CamDialect d, string zero, string comment, string zHome)
     {
         string text = CamPost.Generate([Rotated(90)], new PostOptions(d, Machine: Machine()));

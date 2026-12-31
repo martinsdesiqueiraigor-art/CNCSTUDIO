@@ -84,7 +84,17 @@ public sealed partial class AssistView
         cabinet.Inlines.Add(new Run("Armário geral") { FontWeight = FontWeight.SemiBold });
         cabinet.Inlines.Add(new Run(" (todos os bancos da fresa)" + (plan.Strategies.Count > 0 ? " · Clique na estratégia que prefere. A recomendada já vem marcada." : "")));
         _planSuggested.Children.Add(cabinet);
+        if (plan.AlreadyDone.Count > 0)
+        {
+            var already = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+            already.Inlines!.Add(new Run("Já usinado antes: "));
+            already.Inlines.Add(new Run(plan.AlreadyDone.Count == 1 ? "1 parte fica fora do plano" : $"{plan.AlreadyDone.Count} partes ficam fora do plano") { FontWeight = FontWeight.SemiBold });
+            already.Inlines.Add(new Run(". Confira abaixo; dá para fazer de novo."));
+            _planSuggested.Children.Add(already);
+        }
+
         ShowStrategies(plan);
+        ShowOtherRegions(plan);
 
         if (plan.Ok)
         {
@@ -135,7 +145,7 @@ public sealed partial class AssistView
         }
         else
         {
-            _planSuggested.Children.Add(UiKit.StatusNote(string.Join("\n", plan.Notes)));
+            _planSuggested.Children.Add(UiKit.StatusNote(string.Join("\n", plan.Notes), plan.AlreadyDone.Count > 0 && plan.LeftOut.Count == 0 ? "neutral" : "pending"));
         }
     }
 

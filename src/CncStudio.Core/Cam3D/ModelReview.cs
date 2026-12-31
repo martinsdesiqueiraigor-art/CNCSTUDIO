@@ -16,7 +16,7 @@ public static class FaceDrilling
             return new OperationResult(null, "Escolha furos verticais.");
         }
 
-        if (holes.Any(h => h.Kind != FaceKind.Hole || h.Axis is not { } a || Math.Abs(a.Z) < 0.99))
+        if (!holes.All(HoleRecognizer.IsVertical))
         {
             return new OperationResult(null, "Só furos verticais saem em furação automática.");
         }

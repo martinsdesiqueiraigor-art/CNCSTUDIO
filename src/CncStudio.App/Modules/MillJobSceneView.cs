@@ -158,8 +158,10 @@ public sealed class MillJobSceneView : Grid
             Child = _stepBar,
             [!IsVisibleProperty] = _stepBar[!IsVisibleProperty],
         });
+        Children.Add(_regionLegend);
         Children.Add(_inspect = new InspectOverlay(_gl));
         Children.Add(_hoverLabel);
+        Children.Add(_axisLabels = new AxisLabelOverlay(_gl));
         _whole.Click += (_, _) => PickStep(StockStep.Whole);
         _before.Click += (_, _) => PickStep(StockStep.Before);
         _after.Click += (_, _) => PickStep(StockStep.After);
@@ -170,6 +172,7 @@ public sealed class MillJobSceneView : Grid
             _gl.IsVisible = false;
             _bar.IsVisible = false;
             _legend.IsVisible = false;
+            _regionLegend.IsVisible = false;
             _status.Text = "3D pela placa de vídeo indisponível (" + message + "). Use a vista 2D.";
             _status.IsVisible = true;
         };
@@ -236,7 +239,11 @@ public sealed class MillJobSceneView : Grid
     public bool StepBarVisible
     {
         get => _stepBar.IsVisible;
-        set => _stepBar.IsVisible = value && !_failed;
+        set
+        {
+            _stepBar.IsVisible = value && !_failed;
+            PlaceRegionLegend();
+        }
     }
 
     /// <summary>Os três passos do bruto (só com uma operação escolhida); "Ver sobra" fica sempre na barra.</summary>
@@ -484,6 +491,20 @@ public sealed class MillJobSceneView : Grid
         }
     }
 
+    private readonly AxisLabelOverlay _axisLabels;
+    private float[] _axisLines = [];
+    private IReadOnlyList<(float[] Positions, uint Color)> _sideLines = [];
+
+    /// <summary>Lote B2: linha de giro do 4º eixo, seta do sentido positivo e o rótulo com o centro. Vazio apaga. Só mostra.</summary>
+    public void SetRotaryAxis(IEnumerable<IReadOnlyList<Point3>> lines, IReadOnlyList<(Point3 At, string Text)> labels,
+        IReadOnlyList<(IReadOnlyList<IReadOnlyList<Point3>> Lines, uint Color)>? sides = null)
+    {
+        _axisLines = Segments(lines);
+        _sideLines = [.. (sides ?? []).Select(s => (Segments(s.Lines), s.Color))];
+        _axisLabels.Show(labels);
+        Rebuild();
+    }
+
     private SolidMesh? _hoverFaces;
     private float[] _hoverLines = [];
     private int _hoverVersion;
@@ -593,6 +614,23 @@ public sealed class MillJobSceneView : Grid
     private TriangleMesh? _part;
     private int[] _selected = [];
     private float[] _edgeLines = [];
+
+    private int[] _doneFaces = [];
+    private int[] _elsewhereFaces = [];
+    private bool _hasRegions;
+
+    /// <summary>CAM-ASSIST-01: a legenda das regiões, embaixo à esquerda.</summary>
+    private readonly RegionLegend _regionLegend = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsVisible = false };
+
+    /// <summary>Triângulos das regiões já usinadas (verde) e das que pedem outra fixação (amarelo). Vale no próximo <see cref="SetPart"/>.</summary>
+    public void SetRegions(bool any, int[] done, int[] elsewhere) => (_hasRegions, _doneFaces, _elsewhereFaces) = (any, done, elsewhere);
+
+    /// <summary>A legenda aparece com as cores e sobe quando a barra do bruto está embaixo dela.</summary>
+    private void PlaceRegionLegend()
+    {
+        _regionLegend.IsVisible = _hasRegions && !_failed && !LeftoverMode && ShownPart != PartDisplay.Hidden;
+        _regionLegend.Margin = new Thickness(8, 8, 8, _stepBar.IsVisible ? 76 : 8);
+    }
 
     private int[] _operationFaces = [];
     private float[] _operationLines = [];
@@ -750,8 +788,14 @@ public sealed class MillJobSceneView : Grid
             var objects = scene.Objects.ToList();
             // CAM-VISTA3D-01: as faces da operação escolhida na cor dela; as que estão sendo escolhidas agora (laranja) vencem
             int[] operation = LeftoverMode ? [] : [.. _operationFaces.Except(_selected)];
-            int[] painted = [.. operation, .. _selected];
+            (int[] Triangles, uint Color, string Id)[] marks = LeftoverMode ? [] : [(_doneFaces, RegionLegend.Done, "/usinado"), (_elsewhereFaces, RegionLegend.Elsewhere, "/outra")];
+            int[] painted = [.. operation, .. _selected, .. marks.SelectMany(p => p.Triangles)];
             objects.Add(new SceneObjectState(PartId, role, (painted.Length == 0 ? part : part.Subset(painted, invert: true)).ToSolidMesh(Linear(CamColors.PartBase)), _partVersion, Point3.Origin, true));
+            foreach ((int[] triangles, uint color, string id) in marks.Where(p => p.Triangles.Length > 0))
+            {
+                objects.Add(new SceneObjectState(PartId + id, SceneRole.PaintedFace, part.Subset(triangles).ToSolidMesh(Linear(color)), _partVersion, Point3.Origin, true));
+            }
+
             if (operation.Length > 0)
             {
                 objects.Add(new SceneObjectState(PartId + "/operacao", SceneRole.PaintedFace, part.Subset(operation).ToSolidMesh(Linear(_operationColor)), _partVersion, Point3.Origin, true));
@@ -786,6 +830,16 @@ public sealed class MillJobSceneView : Grid
             scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _operationLines, _operationColor)] };
         }
 
+        if (!LeftoverMode && _axisLines.Length > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, new SceneLinesState(SceneRole.Highlight, _axisLines, 0xF08A24)] };
+        }
+
+        if (!LeftoverMode && _sideLines.Count > 0)
+        {
+            scene = scene with { Lines = [.. scene.Lines, .. _sideLines.Select(l => new SceneLinesState(SceneRole.Highlight, l.Positions, l.Color))] };
+        }
+
         if (_loops.Length > 0)
         {
             scene = scene with { Lines = [.. scene.Lines, .. _loops.Select(l => new SceneLinesState(SceneRole.Highlight, l.Positions, l.Color))] };
@@ -794,6 +848,7 @@ public sealed class MillJobSceneView : Grid
         _partVersion++;
         _scene = scene;
         Present();
+        PlaceRegionLegend();
         bool anyPath = _paths.Any(p => _shown.Contains(p.Operation));
         _legend.IsVisible = !_banner.IsVisible && (LeftoverMode || (_options.Path && _paths.Count > 0));
         _legend.Child = LeftoverMode ? _leftoverKeys : _pathKeys;

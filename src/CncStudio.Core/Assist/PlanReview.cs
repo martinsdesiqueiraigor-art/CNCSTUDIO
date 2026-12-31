@@ -86,9 +86,12 @@ public sealed record PlanReviewResult(IReadOnlyList<CamOperationSpec>? Operation
 /// </summary>
 public static class PlanReview
 {
-    /// <summary>Profundidades presumidas do plano, agrupadas por tipo e nome da operação, na ordem em que aparecem.</summary>
+    /// <summary>
+    /// Profundidades presumidas do plano, agrupadas por tipo e nome da operação, na ordem em que aparecem. O faceamento não entra: ele vai do
+    /// topo do bruto ao topo da peça, medidas que já estão no Trabalho.
+    /// </summary>
     public static IReadOnlyList<PlanDepth> DepthsOf(PlanResult plan) =>
-        plan.Operations.Select((o, i) => (Op: o, Index: i)).GroupBy(x => (x.Op.Kind, x.Op.Label))
+        plan.Operations.Select((o, i) => (Op: o, Index: i)).Where(x => x.Op.Kind != JobOpKind.Facing).GroupBy(x => (x.Op.Kind, x.Op.Label))
             .Select(g => new PlanDepth(g.First().Index, g.Key.Label, g.Key.Kind, Depth(g.First().Op), g.Select(x => x.Index).ToList()))
             .OrderBy(d => d.Key).ToList();
 
@@ -100,7 +103,7 @@ public static class PlanReview
         for (int i = 0; i < plan.Operations.Count; i++)
         {
             CamOperationSpec o = plan.Operations[i];
-            if (o.Kind == JobOpKind.Contour && o.ContourParams is { Side: ContourSide.Outside } && !AssistPlanner.IsStep(o))
+            if (o.Kind == JobOpKind.Contour && o.ContourParams is { Side: ContourSide.Outside } && !AssistPlanner.IsStep(o, plan))
             {
                 return i;
             }
@@ -257,6 +260,24 @@ public static class PlanReview
 
         IReadOnlyDictionary<int, int> ts = PlanMagazine.Of(plan, positions);
         List<CamOperationSpec> ops = plan.Operations.Select(o => o.Tool.F is { } f && ts.TryGetValue(f, out int t) ? o with { Tool = o.Tool with { Number = t } } : o).ToList();
+        var facing = new List<string>();
+        for (int i = 0; i < ops.Count; i++)
+        {
+            // PECA-INTEIRA-01: o topo do faceamento é o do bruto; a distância de aproximação digitada vale acima dele
+            if (ops[i] is { Kind: JobOpKind.Facing } face)
+            {
+                double above = face.Levels.TopZ;
+                CamLevels levels = face.Levels with { SafeZ = heights!.SafeZ, ClearanceZ = heights.ClearanceZ + above, TopZ = heights.TopZ + above, BottomZ = heights.TopZ };
+                if (heights.SafeZ <= levels.ClearanceZ)
+                {
+                    return new PlanReviewResult(null, $"Alturas Z: o bruto vai até Z{levels.TopZ:0.##}, e o Z seguro ({heights.SafeZ:0.##}) precisa ficar acima da aproximação do faceamento ({levels.ClearanceZ:0.##}).");
+                }
+
+                ops[i] = face with { Levels = levels };
+                facing.Add($"\"{face.Label}\": tira {above:0.##} mm, do topo do bruto (Z{levels.TopZ:0.##}) ao da peça (Z{levels.BottomZ:0.##}). A aproximação dele fica em Z{levels.ClearanceZ:0.##}.");
+            }
+        }
+
         foreach (PlanDepth d in DepthsOf(plan))
         {
             if (!depths.TryGetValue(d.Key, out double value))
@@ -299,7 +320,7 @@ public static class PlanReview
                 // ASSIST-STEP-01: a profundidade digitada também precisa caber no comprimento de corte da ferramenta escolhida
                 // (no degrau, aberto em volta, vale também o balanço: desce em passes)
                 if (current.Tools.FirstOrDefault(t => t.Number == op.Tool.F) is { CuttingLength: { } own } used
-                    && (AssistPlanner.IsStep(op) ? Math.Max(own, used.StickOut ?? 0) : own) is var cutting
+                    && (AssistPlanner.IsStep(op, plan) ? Math.Max(own, used.StickOut ?? 0) : own) is var cutting
                     && value + below - (op.Kind == JobOpKind.Drilling ? AssistPlanner.StartDepth(ops, i, current, current.Contours[op.ContourIndex]) : 0) > cutting + 1e-9)
                 {
                     return new PlanReviewResult(null, $"Profundidade de \"{d.Label}\": {(below > 0 ? $"{value:0.##} mm mais {below:0.##} mm de ponta e saída" : $"{value:0.##} mm")} passa do comprimento de corte de F{op.Tool.F} ({cutting:0.##} mm). Digite menos ou cadastre uma ferramenta mais comprida e sugira de novo.");
@@ -317,6 +338,21 @@ public static class PlanReview
                     // Mesma regra do planejador: bicada só se o furo for mais fundo que 3 diâmetros
                     ops[i] = ops[i] with { Drill = value > 3 * op.Tool.Diameter ? drill with { Cycle = DrillCycleKind.Peck, Peck = Math.Round(op.Tool.Diameter, 1) } : drill with { Cycle = DrillCycleKind.Drill, Peck = 0 } };
                 }
+            }
+        }
+
+        // CAM-DESCIDAS-01: as profundidades digitadas decidem de novo se a broca abre espaço para a fresa descer reto até o fundo
+        var helixNotes = new List<string>();
+        for (int i = 0; i < ops.Count; i++)
+        {
+            CamOperationSpec mill = ops[i];
+            if (mill.PocketParams is { Entry: PocketEntry.PreDrill } entry
+                && Enumerable.Range(0, i).Where(k => ops[k].ContourIndex == mill.ContourIndex && PreDrillHole.Opens(ops[k]) && !AssistPlanner.IsCenter(ops[k])).ToList() is { Count: > 0 } drills
+                && drills.All(k => PreDrillHole.Problem(ops[k], k + 1, mill.Tool, mill.Levels.BottomZ) is not null))
+            {
+                (double x0, _, double x1, _) = current.Contours[mill.ContourIndex].BoundsXY();
+                ops[i] = mill with { PocketParams = AssistPlanner.HelixInHole(entry, x1 - x0, mill.Tool.Diameter) };
+                helixNotes.Add($"\"{mill.Label}\": com as profundidades digitadas a broca não abre espaço até o fundo, então a fresa entra em hélice.");
             }
         }
 
@@ -360,6 +396,11 @@ public static class PlanReview
                 typed.Add("heights");
             }
 
+            if (ops[i].Kind == JobOpKind.Facing)
+            {
+                typed.Add("heights");
+            }
+
             bool rpmTyped = ops[i].Tool.F is { } toolF && rpmFor.ContainsKey(toolF);
             if (rpmTyped)
             {
@@ -369,7 +410,7 @@ public static class PlanReview
             ops[i] = ops[i] with { Origin = new OpOrigin(OpOrigin.Assist, rpmTyped || AssistPlanner.CutFromCabinet(plan.Operations[i], current.Tools) ? null : cut, []).WithTyped([.. typed]) };
         }
 
-        var notes = new List<string>();
+        List<string> notes = [.. facing, .. helixNotes];
         if (ops.Count > 0)
         {
             notes.Add(current.MaxSpindleRpm is { } limit

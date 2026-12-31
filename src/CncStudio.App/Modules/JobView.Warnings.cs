@@ -1,24 +1,28 @@
+using CncStudio.Core;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Geometry;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
 /// <summary>
 /// CAM-AVISOS-01: a lista única de avisos da fresa. O Core classifica (<see cref="CamWarnings.List"/>); console, árvore, rodapé, barra e
-/// Validar mostram esta mesma lista. Só informa: o que trava Gerar continua o de antes.
+/// Validar mostram esta mesma lista. CONFERIDOR-01: o que não traz dado do percurso sai como "não conferido".
 /// </summary>
 public partial class JobView
 {
     private IReadOnlyList<CamWarning> _warnings = [];
 
-    /// <summary>De que programa, bruto e banco é a conferência; mudou um deles, ela roda de novo.</summary>
-    private sealed record ChecksKey(string Program, CamDialect Dialect, CamStockTimeline? Timeline, ToolBank? Bank)
+    /// <summary>De que programa, bruto, banco, máquina, peça e fixação é a conferência; mudou um deles, ela roda de novo.</summary>
+    private sealed record ChecksKey(string Program, CamDialect Dialect, CamStockTimeline? Timeline, ToolBank? Bank, DataStamp Machine, TriangleMesh? Part, string? Fixture, IReadOnlyList<Contour> Contours)
     {
         public bool Same(ChecksKey? other) => other is not null && Program == other.Program && Dialect == other.Dialect
-            && ReferenceEquals(Timeline, other.Timeline) && ReferenceEquals(Bank, other.Bank);
+            && ReferenceEquals(Timeline, other.Timeline) && ReferenceEquals(Bank, other.Bank) && ReferenceEquals(Part, other.Part) && Fixture == other.Fixture
+            && DataStamp.StaleMessage(other.Machine, Machine) is null && Contours.SequenceEqual(other.Contours);
     }
 
-    /// <summary>Última conferência pronta: linhas dos G00 no material e o porta (null = não deu para conferir).</summary>
-    private (ChecksKey Key, IReadOnlyList<int>? Rapids, IReadOnlyList<CamHolderResult>? Holder)? _checks;
+    /// <summary>Última conferência pronta (CONFERIDOR-01); sem resultado = não deu para conferir.</summary>
+    private (ChecksKey Key, PathReport? Path)? _checks;
     private ChecksKey? _checksRunning;
     private Task _checksTask = Task.CompletedTask;
 
@@ -27,29 +31,34 @@ public partial class JobView
     {
         StartChecks();
         _warnings = ListWarnings();
+        if (ManyFixtures)
+        {
+            _warnings = [.. _warnings.Concat(OtherWarnings(_warnings)).OrderBy(w => w.Level)];
+        }
+
         AvisosBox.Select(SelectedOp());
         AvisosBox.ShowList(_warnings, w => LeftoverOf(w) is { } region ? () => ShowLeftover(region, end: true) : null, Calculating);
         ShowOpNotes();
+        ShowBar();
     }
 
-    private bool Calculating => _stockBusy || _startPending || _checksRunning is not null;
+    private bool Calculating => _stockBusy || ProgramPending || _checksRunning is not null;
 
     private IReadOnlyList<CamWarning> ListWarnings()
     {
         CamStockTimeline? timeline = FreshTimeline;
-        (ChecksKey Key, IReadOnlyList<int>? Rapids, IReadOnlyList<CamHolderResult>? Holder)? checks = _checks is { } done && done.Key.Same(ChecksNow()) ? done : null;
         return CamWarnings.List(new CamWarningInput(_job, _build)
         {
             Machine = MachineSource?.Invoke(),
             Bank = ActiveBank,
             Compare = _compareOn && timeline is not null ? _compareSummary : null,
-            RapidsInStock = checks?.Rapids,
-            Holder = checks?.Holder,
+            Path = _checks is { } done && done.Key.Same(ChecksNow()) ? done.Path : null,
             Leftover = LeftoverCheck(),
             States = timeline?.States,
             Reminders = [.. ScreenReminders()],
             Calculating = Calculating,
             StockPending = _stockBusy || _startPending,
+            StlPrecision = true,
         });
     }
 
@@ -81,16 +90,16 @@ public partial class JobView
     /// <summary>Bruto por operação do trabalho como está agora (null = calculando, desligado ou com erro).</summary>
     private CamStockTimeline? FreshTimeline => !_stockBusy && _stockTimeline is { } t && t.States.Count == _job.Operations.Count ? t : null;
 
-    private ChecksKey ChecksNow() => new(_build.Ok ? _build.Program : "", _job.Dialect, FreshTimeline, ActiveBank);
+    private ChecksKey ChecksNow() => new(_build.Ok ? _build.Program : "", _job.Dialect, FreshTimeline, ActiveBank, DataStamp.OfMachine(MachineSource?.Invoke()),
+        PlacedPart, _job.Fixture?.Kind, [.. _job.Contours]);
 
     /// <summary>
-    /// CAM-RAPIDO-01 e CAM-SUPORTE-01: simula o programa inteiro (G00 no material) e confere o porta fora da tela, uma vez por mudança, e
-    /// refaz a lista quando termina. Enquanto o bruto por operação calcula, espera: o programa ainda pode mudar com ele.
+    /// CONFERIDOR-01: confere o percurso inteiro (<see cref="PathCheck.Run"/>) fora da tela, uma vez por mudança, e refaz a lista quando termina. Enquanto o bruto por operação calcula, espera: o programa ainda pode mudar com ele.
     /// </summary>
     private void StartChecks()
     {
         ChecksKey now = ChecksNow();
-        if (_stockBusy || _startPending || (now.Program.Length == 0 && now.Timeline is null) || (_checks is { } done && done.Key.Same(now)))
+        if (_stockBusy || ProgramPending || (now.Program.Length == 0 && now.Timeline is null) || (_checks is { } done && done.Key.Same(now)))
         {
             _checksRunning = null;
         }
@@ -103,9 +112,6 @@ public partial class JobView
 
     private async Task RunChecks(ChecksKey key)
     {
-        // cópia das operações feita aqui, na tela: o cálculo roda em outra thread
-        var copy = new CamJob();
-        copy.Operations.AddRange(_job.Operations);
         if (key.Timeline is null)
         {
             await Task.Delay(250); // sem o bruto por operação, a digitação seguida chega aqui: espera parar
@@ -115,44 +121,65 @@ public partial class JobView
             }
         }
 
-        Task<IReadOnlyList<int>?> rapids = Task.Run(() => key.Program.Length == 0 ? null : CamJobValidation.RapidsInStock(key.Program, key.Dialect));
-        Task<IReadOnlyList<CamHolderResult>?> holder = Task.Run<IReadOnlyList<CamHolderResult>?>(() =>
+        PathReport? report = null; // não conferiu: a lista diz "não conferido"
+        try
         {
-            if (key.Timeline is not { } timeline)
-            {
-                return null;
-            }
+            CamJob copy = CopyJob(); // feita aqui, na tela: o cálculo roda em outra thread
+            JobBuild build = _build;
+            MachineProfile? machine = MachineSource?.Invoke();
+            report = await Task.Run(() => PathCheck.Run(copy, build, machine, key.Bank, key.Timeline, key.Part));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+        }
 
-            lock (timeline) // a cena do 3D usa o mesmo material
-            {
-                return timeline.CheckHolder(copy, key.Bank);
-            }
-        });
-        IReadOnlyList<int>? lines = await Quiet(rapids);
-        IReadOnlyList<CamHolderResult>? results = await Quiet(holder);
         if (!ReferenceEquals(_checksRunning, key))
         {
             return; // o trabalho mudou enquanto conferia
         }
 
         _checksRunning = null;
-        _checks = (key, lines, results);
+        _checks = (key, report);
         ShowWarnings();
         if (_validarOpen)
         {
             BuildProps();
         }
+    }
 
-        // não conferiu: a lista diz "não conferido"
-        static async Task<T?> Quiet<T>(Task<T?> task) where T : class
+    // ---------------------------------------------------------------- barra de baixo (CONFERIDOR-01)
+
+    /// <summary>O programa está pronto, mas o percurso dele ainda não foi conferido.</summary>
+    private bool Checking => Out.Ok && Out.Program.Length > 0 && Calculating;
+
+    /// <summary>A barra acompanha a lista. Com mudança à espera do OK ou programa desatualizado, quem manda nela é outro aviso.</summary>
+    private void ShowBar()
+    {
+        if (Pending || DataStamp.StaleMessage(_builtWith, DataStamp.OfMachine(MachineSource?.Invoke())) is not null)
         {
-            try
+            return;
+        }
+
+        bool gcode = !ProgramPending && !DepthBlocked && CabinetErrors().Count == 0 && Out.Ok && Out.Program.Length > 0;
+        int ready = ReadyCount;
+        Bar.GenerateText = GenerateLabel;
+        Bar.SendAlone = CanSendAlone;
+        CamGate? gate = gcode ? CamGate.Of(_warnings, Checking, Released(), ready) : null;
+        if (gate is { CanGenerate: true, NeedsRelease: false } && CamJobSides.ProgramText(_job) is { } zeros)
+        {
+            gate = gate with { Title = gate.Title + " · " + zeros }; // CAM-ZEROS-01
+        }
+
+        Bar.Update(BarItems(), ready, gcode && ready > 0, gcode, busy: ProgramPending, gate: gate);
+        if (gcode)
+        {
+            // o programa aparece na aba Código NC antes do Gerar: o aviso grave vai no título dela
+            bool grave = gate is { Kind: "bad" };
+            CodeTitle.Text = _codeTitle + (gate is { NeedsRelease: true } ? " · " + (CamWarnings.Count(_warnings, CamWarningLevel.Grave) is > 1 and var n ? $"{n} avisos graves não liberados" : "1 aviso grave não liberado") : grave ? " · " + _release!.SheetNote["G-code ".Length..] : "");
+            CodeTitle.ClearValue(Avalonia.Controls.TextBlock.ForegroundProperty);
+            if (grave)
             {
-                return await task;
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                return null;
+                CodeTitle.Foreground = UiKit.Status("bad").Fg;
             }
         }
     }

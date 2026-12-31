@@ -77,6 +77,27 @@ public partial class JobView
             : "Ligue para calcular o bruto depois de cada operação e ver no 3D.");
     }
 
+    /// <summary>Cópia do trabalho para calcular fora da tela.</summary>
+    private CamJob CopyJob()
+    {
+        JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(CamFixtures.Alone(_job)));
+        if (!again.Ok)
+        {
+            throw new InvalidOperationException(again.Error);
+        }
+
+        CamJob copy = again.Job!;
+        copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
+        copy.FinePart = _job.FinePart;
+        copy.Carried = _job.Carried;
+        copy.Contours.Clear();
+        copy.Contours.AddRange(_job.Contours);
+        return copy;
+    }
+
+    /// <summary>A peça 3D na posição do trabalho (null = sem ela).</summary>
+    private TriangleMesh? PlacedPart => _partMesh is { } pm && _job.PartStep?.Path == pm.Path ? pm.Placed : null;
+
     /// <summary>Recalcula o bruto por operação depois de cada mudança (cancela o cálculo anterior; só da operação mudada em diante).</summary>
     private async void StartStock()
     {
@@ -93,20 +114,19 @@ public partial class JobView
             return;
         }
 
+        if (FinePending)
+        {
+            // STEP-PRECISAO-01: falta a trajetória do acabamento 3D; o cálculo começa quando a leitura fina voltar (ReadFinePart)
+            _stockBusy = true;
+            ShowStockStates();
+            return;
+        }
+
         // cópia do trabalho feita aqui, na tela: o cálculo roda em outra thread
         CamJob copy;
         try
         {
-            JobLoadResult again = CamJobJson.FromJson(CamJobJson.ToJson(_job));
-            if (!again.Ok)
-            {
-                throw new InvalidOperationException(again.Error);
-            }
-
-            copy = again.Job!;
-            copy.PartMesh = _job.PartMesh; // CAM-3D-01: a malha não vai para o arquivo
-            copy.Contours.Clear();
-            copy.Contours.AddRange(_job.Contours);
+            copy = CopyJob();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -124,7 +144,7 @@ public partial class JobView
         ToolBank? bank = ActiveBank;
         CamStockTimeline? previous = _stockTimeline;
         // peça STEP na posição (a mesma do 3D); sem ela não há comparação
-        TriangleMesh? partMesh = _partMesh is { } pm && _job.PartStep?.Path == pm.Path ? pm.Placed : null;
+        TriangleMesh? partMesh = PlacedPart;
         _stockProblem = null;
         var cancel = new CancellationTokenSource();
         _stockCancel = cancel;
@@ -449,8 +469,8 @@ public partial class JobView
         Scene3D.StepsVisible = !all && SelectedOp() is not null;
         if (!on || timeline!.States[op!.Value].Status == CamStockStatus.NoState)
         {
-            Scene3D.SetMaterial(null, default);
             ClearCompareScene();
+            ShowWholeStock(version);
             return;
         }
 
@@ -464,9 +484,8 @@ public partial class JobView
 
         if (index < 0 || !timeline.States.Take(index + 1).Any(s => s.Status == CamStockStatus.Ready))
         {
-            // bruto inteiro: o sólido do bruto que o 3D já desenha (desde a CAM-STOCK-01b o ShowAfter(−1) do Core também serve)
-            Scene3D.SetMaterial(null, default);
             ClearCompareScene();
+            ShowWholeStock(version);
             return;
         }
 
@@ -493,6 +512,53 @@ public partial class JobView
             _leftoverShown = result;
             FillCompareTab();
         }
+    }
+
+    private (string Key, StockSolid Box, IReadOnlyList<SceneObjectState> Mesh)? _carriedMesh;
+
+    /// <summary>
+    /// Bruto antes de qualquer operação: o sólido que o 3D já desenha ou, com a sobra de outra fixação que não é um bloco, a forma dela
+    /// (CAM-FIXACOES-02). Aparece mesmo sem zero, sem operação e com o bruto por operação desligado: serve para pôr a peça na posição.
+    /// </summary>
+    private async void ShowWholeStock(int version)
+    {
+        if (_job.Carried is not { } carried || CamJobStock.Check(_job).Solid is not { } box)
+        {
+            Scene3D.SetMaterial(null, default);
+            return;
+        }
+
+        if (_carriedMesh is not { } made || made.Key != carried.Key || made.Box != box)
+        {
+            IReadOnlyList<SceneObjectState>? mesh = null;
+            try
+            {
+                mesh = await Task.Run<IReadOnlyList<SceneObjectState>>(() =>
+                {
+                    var tiles = new VoxelMesh(carried.Voxels(box));
+                    return [.. tiles.Update().Select(i => new SceneObjectState($"material/{i}", SceneRole.Material, tiles.Tile(i), 0, default, true))];
+                });
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // sem a forma, fica o bloco com as medidas
+            }
+
+            if (version != _stockSceneVersion)
+            {
+                return;
+            }
+
+            if (mesh is null)
+            {
+                Scene3D.SetMaterial(null, default);
+                return;
+            }
+
+            _carriedMesh = made = (carried.Key, box, mesh);
+        }
+
+        Scene3D.SetMaterial(made.Mesh, default);
     }
 
     private void ClearCompareScene()
@@ -529,7 +595,7 @@ public partial class JobView
                 return null;
             }
 
-            SimulationScene scene = timeline.Voxels is { } voxels
+            SimulationScene scene = (timeline.Solid ?? timeline.Voxels) is { } voxels
                 ? SimulationScene.ForVoxels(voxels, path, timeline.Profiles)
                 : SimulationScene.ForMill(timeline.Map!, path, timeline.Profiles);
             return [.. scene.Snapshot().Objects.Where(o => o.Role == SceneRole.Material)];

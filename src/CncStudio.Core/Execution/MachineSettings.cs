@@ -46,10 +46,18 @@ public sealed record MachineSettings
     public bool StartUnknown { get; init; }
 
     /// <summary>
-    /// Zeros de peça G54–G59 (código → deslocamento). Não informados = zero.
+    /// Zeros de peça G54–G59, e G505–G599 no Siemens (código → deslocamento). Não informados = zero.
     /// Com todos em zero, o desenho fica nas coordenadas do programa.
     /// </summary>
     public IReadOnlyDictionary<int, Point3> WorkOffsets { get; init; } = new Dictionary<int, Point3>();
+
+    /// <summary>
+    /// CAM-ZEROS-01: zeros de lado escritos no programa (<see cref="WorkOffsetHeader"/>). Valem no lugar da tabela: o zero do Lado 1 mais a distância.
+    /// </summary>
+    public IReadOnlyDictionary<int, WorkOffsetShift> SideOffsets { get; init; } = new Dictionary<int, WorkOffsetShift>();
+
+    /// <summary>CODE-FIXACOES-01: o que está escrito nos M00 do programa (linha → texto e troca de fixação, <see cref="Trajectory.FixtureHeader"/>).</summary>
+    public IReadOnlyDictionary<int, Trajectory.FixtureNote> FixtureNotes { get; init; } = new Dictionary<int, Trajectory.FixtureNote>();
 
     /// <summary>Números sem ponto decimal no Fanuc (eixos, centros, R, Q).</summary>
     public FanucIntegerMode FanucIntegers { get; init; } = FanucIntegerMode.Millimeters;

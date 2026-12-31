@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using CncStudio.Core.Assist;
 using CncStudio.Core.Cam;
+using CncStudio.Core.Cam3D;
 
 namespace CncStudio.App.Modules;
 
@@ -40,6 +41,15 @@ public sealed partial class AssistView
     /// <summary>STEP-OPS S4: a peça STEP do Trabalho fresa lida como desenho (contornos, profundidades reais, avisos); null = sem peça STEP lida.</summary>
     public Func<StepPlanDrawing?>? PlanStepDrawing { get; set; }
 
+    /// <summary>PECA-EXATA-01B: as regiões da peça com os nomes digitados no trabalho, e os nomes que não acharam região.</summary>
+    public Func<(IReadOnlyList<PartRegion> Regions, IReadOnlyList<RegionName> Lost)>? PlanRegionNames { get; set; }
+
+    /// <summary>Grava o nome digitado de uma região no trabalho; devolve por que não serve.</summary>
+    public Func<int, string, string?>? RenameRegion { get; set; }
+
+    /// <summary>Tira do trabalho os nomes que não acharam região.</summary>
+    public Action? DropLostNames { get; set; }
+
     /// <summary>Põe no Trabalho fresa os contornos lidos do STEP e as operações sugeridas (os índices dos contornos acompanham).</summary>
     public Action<IReadOnlyList<Contour>, IReadOnlyList<CamOperationSpec>>? ApplyStepPlan { get; set; }
 
@@ -51,6 +61,16 @@ public sealed partial class AssistView
 
     /// <summary>Operações que o Trabalho fresa já tem (T ocupados no magazine).</summary>
     public Func<IReadOnlyList<CamOperationSpec>>? PlanJobOperations { get; set; }
+
+    /// <summary>ASSIST-REPETE-01: muda quando muda o que o Trabalho fresa já usinou até a fixação aberta; "" = nada.</summary>
+    public Func<string>? PlanDoneKey { get; set; }
+
+    /// <summary>Confere, fora da tela, quais partes da peça já estão prontas.</summary>
+    public Func<StepPlanDrawing, CancellationToken, Task<PlanDone>>? ReadPlanDone { get; set; }
+
+    /// <summary>A última conferência: trocar de estratégia não simula tudo de novo.</summary>
+    private (string Key, StepPlanDrawing Drawing, PlanDone Done)? _planDone;
+    private CancellationTokenSource? _planDoneStop;
 
     /// <summary>Rotação máxima do fuso do perfil de máquina ativo (rpm); null = não informada.</summary>
     public Func<double?>? PlanMaxRpm { get; set; }
@@ -167,7 +187,7 @@ public sealed partial class AssistView
 
                 if (_useStep && PlanStepDrawing?.Invoke() is { } stepDrawing)
                 {
-                    ApplyStepPlan!(stepDrawing.Contours, review.Operations!);
+                    ApplyStepPlan!(plan.WithStock(stepDrawing.Contours), review.Operations!);
                 }
                 else
                 {
@@ -192,7 +212,7 @@ public sealed partial class AssistView
             }
             else
             {
-                _planResult.Text = "Sugira um plano primeiro.";
+                _planResult.Text = _plan is { AlreadyDone.Count: > 0 } ? "Não há operação para revisar. Para repetir uma parte já usinada, escolha a estratégia no cartão dela." : "Sugira um plano primeiro.";
             }
         };
         _secSuggest.Children.Add(new TextBlock { Text = "2 · Sugerir: o Assist propõe as operações", FontWeight = FontWeight.SemiBold });
@@ -204,6 +224,7 @@ public sealed partial class AssistView
         _secReview.Children.Add(_planMissing);
         _secReview.Children.Add(_planToolsPanel);
         _secReview.Children.Add(_planDepthsPanel);
+        _secReview.Children.Add(_pathCard);
         _secReview.Children.Add(WithBack(1, _planApply));
         form.Children.Add(_secPrepare);
         form.Children.Add(_secSuggest);
@@ -339,6 +360,12 @@ public sealed partial class AssistView
                 _planMissing.Children.Add(UiKit.StatusNote("Fora do plano: " + part, "pending"));
             }
 
+            // ASSIST-REPETE-01: já usinado não é falta, é só informação
+            if (plan.AlreadyDone.Count > 0)
+            {
+                _planMissing.Children.Add(Muted("Já usinado, não entra no plano: " + string.Join(" · ", plan.AlreadyDone)));
+            }
+
             const string depth = "Profundidade: ";
             List<string> depths = rest.Where(m => m.StartsWith(depth, StringComparison.Ordinal)).Select(m => m[depth.Length..]).ToList();
             foreach (string m in rest.Where(m => !m.StartsWith(depth, StringComparison.Ordinal)).Concat(depths.Count > 0 ? [depth + string.Join(" · ", depths)] : []))
@@ -352,6 +379,8 @@ public sealed partial class AssistView
         {
             _planMissing.Children.Add(new TextBlock { Text = "Ainda não há plano sugerido.", FontSize = 12, Opacity = 0.7 });
         }
+
+        StartPathCheck();
 
         UpdateSteps();
     }
@@ -432,7 +461,8 @@ public sealed partial class AssistView
     {
         _planDepthsPanel.Children.Add(new TextBlock { Text = "Alturas Z (mm)", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
         _planDepthsPanel.Children.Add(Muted("Topo da peça, aproximação e Z seguro, na coordenada do seu zero-peça. Estas alturas não são conferidas contra morsa, grampos nem castanhas."));
-        CamLevels sample = plan.Operations[0].Levels;
+        // o topo do faceamento é o do bruto; aqui é o da peça, o fundo dele
+        CamLevels sample = plan.Operations.FirstOrDefault(o => o.Kind != JobOpKind.Facing)?.Levels ?? new CamLevels(50, 2, plan.Operations[0].Levels.BottomZ, plan.Operations[0].Levels.BottomZ - 1, 1);
         (string Name, double Presumed)[] fields = [("Z seguro", sample.SafeZ), ("Aproximação", sample.ClearanceZ), ("Topo da peça", sample.TopZ)];
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
@@ -516,7 +546,7 @@ public sealed partial class AssistView
     private void ShowPlanDepths(PlanResult plan, PlanInput input)
     {
         IReadOnlyList<PlanDepth> depths = PlanReview.DepthsOf(plan);
-        if (depths.Count == 0)
+        if (plan.Operations.Count == 0)
         {
             return;
         }
@@ -531,6 +561,16 @@ public sealed partial class AssistView
         }
 
         AddRpmFields(plan, input);
+        if (plan.Operations.FirstOrDefault(o => o.Kind == JobOpKind.Facing) is { } face)
+        {
+            _planDepthsPanel.Children.Add(Muted($"{face.Label}: tira os {(face.Levels.TopZ - face.Levels.BottomZ).ToString("0.##", Br)} mm do bruto que estão acima da peça. A medida é a do bruto no Trabalho; para mudar, mude o bruto."));
+        }
+
+        if (depths.Count == 0)
+        {
+            return;
+        }
+
         _planDepthsPanel.Children.Add(new TextBlock
         {
             Text = _useStep
@@ -627,7 +667,7 @@ public sealed partial class AssistView
         }
 
         MaterialEntry? material = _planMaterial.SelectedIndex >= 0 && _planMaterial.SelectedIndex < _lib.Materials.Count ? _lib.Materials[_planMaterial.SelectedIndex] : null;
-        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, JobOperations = [.. PlanJobOperations?.Invoke() ?? []] }, null);
+        return (new PlanInput(drawing.contours, thick, material, [.. (PlanCabinet?.Invoke() ?? []).Select(c => c.Tool)], MaxSpindleRpm: PlanMaxRpm?.Invoke()) { Depths = step?.Depths, PartThickness = step?.Thickness, Pockets = step?.Pockets, Recesses = step?.Recesses, Steps = step?.Steps, Windows = step?.Windows, Regions = step is null ? null : PlanRegionNames?.Invoke().Regions is { Count: > 0 } named ? named : step.Regions, RegionOf = step?.RegionOf, PartMesh = step?.Mesh, OutlineProblem = step?.OutlineProblem, Choices = new Dictionary<string, string>(_choices), Stock = PlanStockBox, StockAbove = PlanStock?.Invoke()?.MaxZ, JobOperations = [.. PlanJobOperations?.Invoke() ?? []], DoneKey = step is not null ? PlanDoneKey?.Invoke() ?? "" : "" }, null);
     }
 
     private void LoadPlan()
@@ -651,17 +691,18 @@ public sealed partial class AssistView
 
     private void LoadPlanFields()
     {
-        int keep = _planMaterial.SelectedIndex;
-        _planMaterial.Items.Clear();
-        foreach (MaterialEntry m in _lib.Materials)
-        {
-            _planMaterial.Items.Add(m.Name);
-        }
-
-        // Sem material pré-escolhido: o usinador escolhe (o plano não sugere sem material)
-        _planMaterial.SelectedIndex = keep >= 0 && keep < _lib.Materials.Count ? keep : -1;
+        FillPlanMaterials();
         RefreshDrawingText();
         SyncThickness(fill: true);
+    }
+
+    /// <summary>Sem material pré-escolhido: o usinador escolhe (o plano não sugere sem material).</summary>
+    private void FillPlanMaterials()
+    {
+        bool loading = _loadingPlan;
+        _loadingPlan = true; // o plano é conferido depois, com a lista pronta
+        FillMaterials(_planMaterial, [.. _lib.Materials.Select(m => m.Name)]);
+        _loadingPlan = loading;
     }
 
     /// <summary>Relê só o texto do desenho do Trabalho fresa (não mexe no plano, nos campos nem no Aplicar).</summary>
@@ -732,6 +773,7 @@ public sealed partial class AssistView
     private async Task SuggestPlan()
     {
         int run = ++_suggestRun;
+        _planDoneStop?.Cancel();
         _plan = null;
         _planApply.IsEnabled = false;
         ClearPlanTools();
@@ -755,11 +797,33 @@ public sealed partial class AssistView
 
         // ASSIST-STEP-01: o desbaste adaptativo leva segundos para testar; a conta é feita fora da tela, sobre uma cópia das listas
         PlanInput frozen = input with { Contours = [.. input.Contours], Tools = [.. input.Tools] };
-        _planResult.Text = "Calculando o plano…";
         PlanResult plan;
         try
         {
+            if (input.DoneKey.Length > 0 && ReadPlanDone is { } read && PlanStepDrawing?.Invoke() is { } drawing)
+            {
+                if (_planDone is not { } last || last.Key != input.DoneKey || !ReferenceEquals(last.Drawing, drawing) || last.Done.NotChecked is not null)
+                {
+                    _planResult.Text = "Conferindo o que já foi usinado…";
+                    CancellationTokenSource stop = _planDoneStop = new CancellationTokenSource();
+                    PlanDone done = await read(drawing, stop.Token);
+                    if (run != _suggestRun)
+                    {
+                        return;
+                    }
+
+                    _planDone = last = (input.DoneKey, drawing, done);
+                }
+
+                frozen = frozen with { Done = last.Done };
+            }
+
+            _planResult.Text = "Calculando o plano…";
             plan = await Task.Run(() => AssistPlanner.Plan(frozen));
+        }
+        catch (OperationCanceledException) when (run != _suggestRun)
+        {
+            return;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

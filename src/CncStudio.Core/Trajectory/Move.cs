@@ -65,6 +65,12 @@ public readonly record struct Move
     /// </summary>
     public int ArrivalLine { get; init; }
 
+    /// <summary>
+    /// SIM-UNICA-01: a mesa gira com a ferramenta parada num lugar que o programa ainda não disse (depois de G28/G30/G53, ou no começo):
+    /// <see cref="Start"/> não é onde ela está, e a simulação não tira nem acusa nada aqui.
+    /// </summary>
+    public bool PositionUnknown { get; init; }
+
     /// <summary>Posição na lista <c>ToolPath.Modals</c>: o estado modal da máquina neste movimento.</summary>
     public int ModalId { get; init; }
 
