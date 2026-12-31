@@ -14,3 +14,14 @@ Linhas curtas, para o cliente, em português, sem preço.
 - CAM: folha de setup para imprimir, e entrada e saída ajustáveis no torno.
 - Assist: plano sugerido a partir de peça STEP e, agora, também para torno. Confere a morsa e orça pelo programa do CAM.
 - Macro: os geradores também escrevem em Siemens.
+- Code: mostra o rápido no material assim que o programa abre, também com a peça girada no 4º eixo.
+- Code: simulação mais fluida. No M00, a peça vira para a próxima fixação quando o programa veio do CAM.
+- CAM: várias fixações na morsa num programa só, e um zero para cada lado no 4º eixo.
+- CAM: desbaste 3D em rampa ou hélice, acabamento 3D em nível Z e nas faces escolhidas, e operação para usinar o resto.
+- CAM: aviso grave trava o Gerar até você liberar. Antes de gerar, mostra a sobra de material e o que não foi conferido.
+- CAM: árvore de operações com grupos e cores. Um clique na peça escolhe a região inteira.
+- CAM torno: faces, diâmetros e furo tirados do STEP, e medidas direto na peça.
+- Assist: sugere o faceamento primeiro, compara estratégias e não repete o que já foi usinado.
+- Siemens: zeros G505 a G599.
+- Vários defeitos corrigidos no cálculo e na conferência dos programas.
+- Nada foi testado em máquina real ainda: simule e rode a primeira vez no ar.

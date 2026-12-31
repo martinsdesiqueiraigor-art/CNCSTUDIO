@@ -1,4 +1,4 @@
-# CAM e Code: estado (28/12/2026)
+# CAM e Code: estado (31/12/2026)
 
 Este arquivo é só a porta de entrada:
 - **Onde estamos e o que vem agora:** [PLANO-MESTRE](../PLANO-MESTRE.md). Ler primeiro.
@@ -8,6 +8,6 @@ Este arquivo é só a porta de entrada:
 - **Por produto:** [docs/produtos/](../produtos/README.md). Ler só o da tarefa.
 
 ## Em três linhas
-- `dev` até o PR 397 (28/12); `main` até o PR 389. Conferir os dois no GitHub antes de usar.
-- Os 8 defeitos críticos da auditoria estão corrigidos. Seguem abertos 3 altos dela (B5, B6 e D3).
-- Nada testado em máquina real.
+- `dev` até o PR 415 e `main` igual a ele, pelo PR 416 (30/12). Conferir os dois no GitHub antes de usar.
+- Os 8 defeitos críticos da auditoria estão corrigidos. Dos altos, D3 está aberto, A5 em parte e C5 parado.
+- Nada testado em máquina real. Os PRs 411 e 412 também não foram vistos na tela do Windows.

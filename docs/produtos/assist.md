@@ -3,9 +3,15 @@
 **O que é:** ajuda a planejar peças de fresa e de torno, e a orçar as de fresa.
 **Onde roda:** só no desktop. Na web o cartão avisa que ele está no Code para Windows.
 
+**Atualizado em** 31/12/2026, até o PR 416.
+
 ## Pronto
 - **Plano:** abre DXF ou STEP, sugere as operações e mostra o plano para revisar. O material é obrigatório; profundidades, alturas e soltura da peça são digitadas por você.
-- **Ferramentas do plano:** só as do armário ativo da fresa, o mesmo do CAM (F). Sem ferramenta certa, a operação fica fora e a tela diz o que cadastrar. A fresa usa o corte calculado pelo material; a broca, o do cadastro. O T no magazine é sugerido e pode ser trocado na revisão.
+- **Ferramentas do plano:** só as dos armários da fresa, os mesmos do CAM (F). Sem ferramenta certa, a operação fica fora e a tela diz o que cadastrar. A fresa usa o corte calculado pelo material; a broca, o do cadastro e, no que faltar, o dado de broca do material. Sem nenhum dos dois, o furo fica fora e a tela pede o dado. O T no magazine é sugerido e pode ser trocado na revisão.
+- **Estratégias (STEP ou STL):** um cartão por parte da peça, com até três opções e a recomendada marcada. Trocar refaz o plano.
+- **Banco da peça:** o Assist procura em todos os bancos da fresa; ao aplicar, cria um banco com as ferramentas do plano e o deixa ativo. Os outros não mudam.
+- **Conferência do percurso:** a revisão mostra, antes de aplicar, o que o conferidor do CAM achou. Só informa; quem trava é o Gerar do CAM.
+- **Limites da escolha:** avanço por dente até 0,8% do Ø da fresa, e fresa com profundidade acima de 5 vezes o Ø só se nenhuma outra fizer, com aviso.
 - **Peça STEP:** lê contorno, furos, bolsões (fechados e abertos de um lado), degraus, rebaixos e janelas passantes, com a profundidade do modelo. O rebaixo com furo no meio é da fresa, com fundo plano; a broca começa dali. Na janela de canto vivo, o cartão diz o raio que a fresa deixa. O fundo de furo cego não vira bolsão, e só vira ilha o que sobe do fundo. Ficam fora, com aviso: furo a mais de 0,5° (com Ø e ângulo), furo de lado (com o lado), face com a peça por cima e superfície curva.
 - **Nome das regiões (STEP ou STL):** degrau, bolsão, rebaixo, janela e furo têm nome fixo, o mesmo da árvore do CAM. Não muda ao virar a peça nem ao trocar de fixação. O cartão diz por onde a região abre, e Renomear troca o nome nas duas telas; ele fica salvo no trabalho. Se o arquivo da peça mudar e a região não estiver no mesmo lugar, a tela avisa.
 - **Por quê:** cada cartão escolhido diz a regra que levou à ferramenta: Ø, canto, alcance ou o que cabe. Não fala de rigidez nem de potência, que o Assist não calcula.
@@ -25,18 +31,18 @@
 ## Limites
 - O plano de fresa é só 2D. Não sugere chanfro, que o CAM já faz. No DXF também não sugere faceamento.
 - O plano de torno não vê rosca nem canal de alívio: eles são acrescentados no CAM. Tubo, furo com rebaixo e segunda fixação ficam fora.
-- Os dados de torno dos materiais começam vazios.
+- Os dados de torno e os de broca dos materiais começam vazios.
 - "Já usinado" compara o programado e o simulado. Não sabe se a peça foi cortada de verdade nem a medida real. No plano por DXF não há essa conferência.
 - Janela com parede inclinada ou com raio na borda fica fora, com aviso.
 - Bolsão aberto com outra parte da peça no caminho da saída fica fora, com aviso.
 - O bolsão com resto só gera no CAM depois de definir o bruto.
-- Furo grande sem broca no armário fica fora; o Assist não abre furo com fresa em hélice.
+- Os outros passos do plano da peça inteira (separar por fixação) e o painel do Assist dentro do CAM ainda não existem.
 - Da fixação, só as medidas da morsa são conferidas, com bruto em bloco. Força, calço, corpo da morsa, grampos e vácuo não são verificados.
 - Os itens iniciais das bibliotecas são rascunho, sem revisão.
 
 ## Falta conferir
-- Os nomes, o porquê e a peça virada no `.exe`, com a F3 (PECA-EXATA-01B2).
-- Uso no `.exe`, com DXF e STEP reais, incluindo a escolha pelo armário (ASSIST-BANCO-01), o plano da F1 em STEP (ASSIST-STEP-01), a saída dos furos passantes (ASSIST-FURO-01), a morsa (ASSIST-FIXAR-01) e o plano do torno (ASSIST-TORNO-01).
+- O faceamento como primeira operação, no `.exe` com a F3 (PECA-INTEIRA-01A, PR 411). Teste dispensado pelo Igor.
+- Uso no `.exe` com DXF e STEP de peças reais, na fresa e no torno.
 - Revisão dos dados de material, morsa e castanha pelo Igor.
 
 ## Próximos passos
