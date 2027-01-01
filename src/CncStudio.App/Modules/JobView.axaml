@@ -169,6 +169,10 @@
     <GridSplitter x:Name="PropsSplitter" Grid.Column="3" ResizeDirection="Columns" Background="{x:Static modules:CamColors.BorderBrush}" ToolTip.Tip="Arraste para mudar a largura do painel. Duplo clique volta ao padrão." />
     <Border x:Name="RightColumn" Grid.Column="4" Background="{x:Static modules:CamColors.PanelBrush}">
       <DockPanel>
+        <Grid x:Name="RightTabBar" DockPanel.Dock="Top" ColumnDefinitions="*,*" Background="{x:Static modules:CamColors.BandBrush}">
+          <Button x:Name="RightTabAssist" Grid.Column="0" Content="Assist" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,7" MinHeight="0" Background="Transparent" BorderThickness="0,0,0,2" CornerRadius="0" FontSize="12.5" FontWeight="SemiBold" />
+          <Button x:Name="RightTabProps" Grid.Column="1" Content="Propriedades" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,7" MinHeight="0" Background="Transparent" BorderThickness="0,0,0,2" CornerRadius="0" FontSize="12.5" FontWeight="SemiBold" />
+        </Grid>
         <!-- CAM-OK-01: rodapé fixo; nada é recalculado antes do OK -->
         <Border x:Name="PanelFooter" DockPanel.Dock="Bottom" IsVisible="False" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="0,1,0,0" Padding="12,8">
           <StackPanel Spacing="6">
@@ -180,7 +184,18 @@
             </Grid>
           </StackPanel>
         </Border>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <DockPanel x:Name="AssistPane" IsVisible="False">
+          <Border DockPanel.Dock="Bottom" BorderBrush="{x:Static modules:CamColors.BorderStrongBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="AssistSafetyNote" Text="Batida na morsa: não conferida" FontSize="11.5" Foreground="{x:Static modules:CamColors.MutedBrush}" />
+              <Button x:Name="AssistApplyButton" Content="Aplicar na fixação atual" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontWeight="SemiBold" IsEnabled="False" />
+            </StackPanel>
+          </Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="AssistPanel" Margin="12,10" Spacing="8" />
+          </ScrollViewer>
+        </DockPanel>
+        <ScrollViewer x:Name="PropsScroll" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="OpPanel" Margin="12,10" Spacing="6" />
         </ScrollViewer>
       </DockPanel>

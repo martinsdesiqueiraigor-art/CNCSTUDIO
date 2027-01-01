@@ -49,6 +49,7 @@ public partial class JobView : UserControl
         Rows = new CamTreePair(SetupTree, Tree);
         _split = new CamTreeSplit(TreeParts, PartsSplitter);
         InitStock();
+        InitAssist();
         // M3D-2: clique numa face da peça STEP no 3D
         Scene3D.SceneClicked += OnPartClicked;
         InitTree();
@@ -800,7 +801,7 @@ public partial class JobView : UserControl
     private void BuildPalette()
     {
         _paletteButtons.Clear();
-        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.VisibleGroups.Append(ConferirGroup), PaletteClick));
+        _paletteButtons.AddRange(CamShell.BuildPaletteLine(Palette, CamPalette.VisibleGroups.Append(ConferirGroup).Append(AssistPaletteGroup), PaletteClick));
         BuildBankSelector();
         UpdatePalette();
     }
@@ -839,6 +840,9 @@ public partial class JobView : UserControl
             case ValidarActionId:
                 OpenValidar();
                 return;
+            case AssistActionId:
+                OpenAssistTab(runNow: true);
+                return;
             case CamSheetFile.ActionId:
                 await OpenSetupSheet();
                 return;
@@ -856,7 +860,7 @@ public partial class JobView : UserControl
         int target = PaletteTarget();
         foreach ((CamPaletteItem item, Button button) in _paletteButtons)
         {
-            string? why = StepReady && item.Kind is JobOpKind.Pocket or JobOpKind.Drilling or JobOpKind.Facing or JobOpKind.Contour && HasSelection
+            string? why = item.Id == AssistActionId ? AssistWhy() : StepReady && item.Kind is JobOpKind.Pocket or JobOpKind.Drilling or JobOpKind.Facing or JobOpKind.Contour && HasSelection
                 ? StepPaletteWhy(item)
                 : CamPalette.Unavailable(item, _job, target, _openChains);
             CamShell.SetPaletteState(item, button, item.Id == HolesActionId ? HolesWhy() : why);
@@ -1010,6 +1014,7 @@ public partial class JobView : UserControl
         StartStock();
         ReadFinePart();
         ReadRegionMarks();
+        RefreshAssistPanel();
         UpdateStatus();
         if (props && _tab == 0)
         {
