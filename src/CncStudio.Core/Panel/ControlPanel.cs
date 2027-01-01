@@ -66,7 +66,13 @@ public static class ControlPanel
     /// Estado depois de executar <paramref name="executedMoves"/> movimentos. A posição é o fim do último
     /// movimento executado; a distância a percorrer é até o fim do próximo (o bloco que vai rodar).
     /// </summary>
-    public static ControlPanelState? At(ToolPath path, int executedMoves, Dialect dialect)
+    public static ControlPanelState? At(ToolPath path, int executedMoves, Dialect dialect) => At(path, executedMoves, dialect, null);
+
+    /// <summary>
+    /// Igual, com a posição real da ferramenta (CODE-TELA-01): no meio do movimento que está rodando, a posição é a dela, a distância a
+    /// percorrer é até o fim dele, e linha, ferramenta, avanço e G são os dele. Parada numa ponta, o estado é o de sempre.
+    /// </summary>
+    public static ControlPanelState? At(ToolPath path, int executedMoves, Dialect dialect, Point3? toolPosition)
     {
         IReadOnlyList<Move> moves = path.Moves;
         if (moves.Count == 0)
@@ -76,9 +82,10 @@ public static class ControlPanel
 
         executedMoves = Math.Clamp(executedMoves, 0, moves.Count);
         bool lathe = path.Machine == MachineKind.Lathe;
-        Move reference = executedMoves == 0 ? moves[0] : moves[executedMoves - 1];
+        bool running = toolPosition is { } at && executedMoves < moves.Count && IsInside(moves, executedMoves, at);
+        Move reference = running ? moves[executedMoves] : executedMoves == 0 ? moves[0] : moves[executedMoves - 1];
         MachineModal modal = ModalOf(path, reference);
-        Point3 now = executedMoves == 0 ? reference.Start : reference.End;
+        Point3 now = running ? toolPosition!.Value : executedMoves == 0 ? reference.Start : reference.End;
         Point3 nowProgram = now - modal.Offset;
 
         Point3 toGo = new(0, 0, 0);
@@ -102,17 +109,32 @@ public static class ControlPanel
         if (!lathe && path.Modals.Any(m => m.Rotary.IsRotated))
         {
             RotaryAngles nextAngles = executedMoves < moves.Count ? ModalOf(path, moves[executedMoves]).Rotary : modal.Rotary;
-            axes.Add(new PanelAxis("A", modal.Rotary.A, nextAngles.A - modal.Rotary.A));
-            axes.Add(new PanelAxis("B", modal.Rotary.B, nextAngles.B - modal.Rotary.B));
+            RotaryAngles angles = running ? AnglesInside(path, executedMoves, now) : modal.Rotary;
+            axes.Add(new PanelAxis("A", angles.A, nextAngles.A - angles.A));
+            axes.Add(new PanelAxis("B", angles.B, nextAngles.B - angles.B));
             if (path.Modals.Any(m => Math.Abs(m.Rotary.C) > 1e-9))
             {
-                axes.Add(new PanelAxis("C", modal.Rotary.C, nextAngles.C - modal.Rotary.C));
+                axes.Add(new PanelAxis("C", angles.C, nextAngles.C - angles.C));
             }
         }
 
-        double? feed = reference.IsRapid || executedMoves == 0 ? null : reference.Feed * scale;
+        double? feed = reference.IsRapid || (executedMoves == 0 && !running) ? null : reference.Feed * scale;
         return new ControlPanelState(axes, modal.Inches, reference.Tool, feed, modal.Spindle, modal.ConstantSurfaceSpeed,
-            GCodes(reference, modal, lathe, dialect), WorkOffsetName(modal.WorkOffsetCode), executedMoves == 0 ? 0 : reference.LineNumber);
+            GCodes(reference, modal, lathe, dialect), WorkOffsetName(modal.WorkOffsetCode), executedMoves == 0 && !running ? 0 : reference.LineNumber);
+    }
+
+    /// <summary>A ferramenta já saiu do começo do movimento e ainda não é o fim do anterior (parada num M00, por exemplo)?</summary>
+    private static bool IsInside(IReadOnlyList<Move> moves, int index, Point3 at) =>
+        at.DistanceTo(moves[index].Start) > 1e-6 && (index == 0 || at.DistanceTo(moves[index - 1].End) > 1e-6);
+
+    /// <summary>Ângulos no meio do movimento, na proporção do que já foi andado em linha reta (como a mesa gira junto com X, Y e Z).</summary>
+    private static RotaryAngles AnglesInside(ToolPath path, int index, Point3 at)
+    {
+        Move move = path.Moves[index];
+        RotaryAngles start = path.RotaryAtStart(index), end = path.RotaryAt(index);
+        double length = move.End.DistanceTo(move.Start);
+        double f = length > 1e-9 ? Math.Clamp(at.DistanceTo(move.Start) / length, 0, 1) : 1;
+        return new RotaryAngles(start.A + (end.A - start.A) * f, start.B + (end.B - start.B) * f, start.C + (end.C - start.C) * f);
     }
 
     private static MachineModal ModalOf(ToolPath path, Move move) =>

@@ -12,7 +12,7 @@ namespace CncStudio.App.Graphics;
 /// ferramenta, rápido ou corte, rotação, avanço, G ativos e o zero de peça. Os dados vêm do <see cref="ControlPanel"/> do Core
 /// (o mesmo da web); aqui só se desenha. A seta recolhe e abre; quem guarda a escolha é a janela.
 /// </summary>
-public sealed class ControlPanelOverlay : Border
+public sealed partial class ControlPanelOverlay : Border
 {
     private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
     private static readonly IBrush Blue = Brush.Parse("#7DB8F2");
@@ -34,14 +34,13 @@ public sealed class ControlPanelOverlay : Border
 
     public ControlPanelOverlay()
     {
-        Width = 270;
         Background = new SolidColorBrush(Color.Parse("#161B22"), 0.94);
         BorderBrush = Brush.Parse("#2E4A66");
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(10);
         ClipToBounds = true;
 
-        var head = new DockPanel { Height = 34, Margin = new Thickness(12, 0, 6, 0) };
+        var head = new DockPanel { Height = 34, Margin = new Thickness(12, 0, 6, 0), Background = Brushes.Transparent };
         DockPanel.SetDock(_toggle, Dock.Right);
         _toggle.VerticalAlignment = VerticalAlignment.Center;
         _toggle.Click += (_, _) => SetOpen(!_open, notify: true);
@@ -70,7 +69,8 @@ public sealed class ControlPanelOverlay : Border
         stack.Children.Add(head);
         stack.Children.Add(new Border { Height = 1, Background = Brush.Parse("#2C3037") });
         stack.Children.Add(_body);
-        Child = stack;
+        Child = WithGrip(stack, head);
+        Place(null, 1);
         ToolTip.SetTip(_toggle, "Recolher ou abrir o painel");
         Avalonia.Automation.AutomationProperties.SetName(_toggle, "Recolher ou abrir o painel do comando");
         SetOpen(true, notify: false);
