@@ -11,8 +11,8 @@ public partial class JobView
     private const string AssistActionId = "assist-analisar";
 
     private static CamPaletteGroup AssistPaletteGroup => new(
-        "Assist",
-        [CamPaletteItem.ActionOnly(AssistActionId, "Analisar", "assist", AssistActionId, "Sugere operações do Assist para a fixação ativa sem alterar o que você já editou.")]);
+        "assist", "Assist", true,
+        [new CamPaletteItem(AssistActionId, "Analisar", "assist", null, default, "Sugere operações do Assist para a fixação ativa sem alterar o que você já editou.") { Action = AssistActionId }]);
 
     private bool _assistTabActive;
     private bool _assistOnlySelected;
@@ -71,12 +71,12 @@ public partial class JobView
         if (!CamJobInfo.HasPart(_job)) return;
         if (_job.RegionNames is { Count: > 0 } regions)
         {
-            foreach (KeyValuePair<string, string> kv in regions.Take(6))
+            foreach (var region in regions.Take(6))
             {
                 _assistCards.Add(new AssistPreviewCard
                 {
-                    RegionPlace = kv.Key,
-                    Title = kv.Value,
+                    RegionPlace = region.Place.ToString(),
+                    Title = region.Name,
                     ToolSummary = "Fresa do armário · aguardando S2",
                     Strategy = "Sugestão automática",
                     Why = "Região reconhecida na fixação ativa; na S2 o motor preenche ferramenta, Z e avanço.",
@@ -173,7 +173,7 @@ public partial class JobView
             AssistCardDecision.Rejected => ("bad", "Recusada"),
             _ => ("muted", "Pendente"),
         };
-        var badge = UiKit.Badge(badgeKind, badgeText);
+        var badge = UiKit.StateTag((badgeKind, badgeText));
         Grid.SetColumn(badge, 1);
         top.Children.Add(badge);
         stack.Children.Add(top);
