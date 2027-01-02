@@ -1299,7 +1299,9 @@ public partial class GraphicsPanel : UserControl
                 MotionMode.ClockwiseArc => "G02",
                 _ => "G03",
             };
-            FeedText.Text = move.IsRapid ? "rápido" : $"{move.Feed:0} mm/min";
+            FeedText.Text = move.IsRapid ? "rápido"
+                : _path is { } path && CncStudio.Core.Panel.ControlPanel.FeedPerTurn(path, move) is { } turn ? $"{turn.ToString("0.####", culture)} mm/rot"
+                : $"{move.Feed:0} mm/min";
         }
 
         int pass = _passStarts.Length == 0 ? 0 : PathPasses.PassOf(_passStarts, Math.Min(frame.MoveIndex, Math.Max(0, frame.MoveCount - 1))) + 1;

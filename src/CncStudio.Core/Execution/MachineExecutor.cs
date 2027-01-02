@@ -1152,22 +1152,31 @@ public sealed partial class MachineExecutor
             }
         }
 
+        // TORNO-PAINEL-01: o painel mostra o avanço como foi programado
+        double feedPerTurn = _lathe && _feedPerRevolution && !move.IsRapid ? move.Feed : 0;
+
         // Avanço por rotação (G95/G99): o movimento guarda mm/min, calculado com a rotação no ponto
         if (!move.IsRapid && _feedPerRevolution && !_capturing)
         {
             move = move with { Feed = move.Feed * SpindleRpm(move, move.LineNumber) };
         }
 
-        move = move with { ModalId = CurrentModalId(), Lead = _threadMoveLead };
+        move = move with { ModalId = CurrentModalId(feedPerTurn), Lead = _threadMoveLead };
         _moves.Add(move);
         _tags.Add(new MoveTag { CompensationSide = _compensationSide, CompensationRadius = _compensationRadius });
     }
 
     /// <summary>Índice (em <c>_modals</c>) do estado modal de agora; só cria um novo quando algo mudou.</summary>
-    private int CurrentModalId()
+    private int CurrentModalId(double feedPerTurn)
     {
         var now = new MachineModal(_plane, _incremental, _unitScale != 1, _workOffsetCode, _compensationSide,
-            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary) { SideShift = _sideShift, Stage = _stops.Count };
+            _feedPerRevolution, _constantSurfaceSpeed, _spindleSpeed, _drillCycle, Offset, _rotary)
+        {
+            SideShift = _sideShift,
+            Stage = _stops.Count,
+            FeedPerTurn = feedPerTurn,
+            MaxSpindle = !_lathe ? 0 : _maxSpindleSpeed > 0 ? _maxSpindleSpeed : _constantSurfaceSpeed ? _settings.MaxSpindleSpeed : 0,
+        };
         if (!_modalIds.TryGetValue(now, out int id))
         {
             id = _modals.Count;

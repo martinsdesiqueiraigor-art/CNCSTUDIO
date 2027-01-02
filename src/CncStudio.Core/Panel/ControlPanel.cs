@@ -26,6 +26,12 @@ public sealed record ControlPanelState(
     string WorkOffset,
     int Line)
 {
+    /// <summary>TORNO-PAINEL-01 (torno): avanço em mm (ou pol) por rotação, como no programa; null = avanço por minuto, rápido ou fresa.</summary>
+    public double? FeedPerTurn { get; init; }
+
+    /// <summary>TORNO-PAINEL-01 (torno): rotação do fuso no diâmetro em que a ferramenta está; null na fresa ou sem S no programa.</summary>
+    public double? Rpm { get; init; }
+
     /// <summary>Texto simples para a tela (um valor por linha), no formato que o painel web lê.</summary>
     public string ToJson()
     {
@@ -39,8 +45,10 @@ public sealed record ControlPanelState(
               .Append(",\"d\":").Append(Num(a.DistanceToGo, c)).Append('}');
         }
 
-        sb.Append("],\"unit\":\"").Append(Inches ? "pol" : "mm").Append("\",\"tool\":").Append(Tool.ToString(c))
+        sb.Append("],\"unit\":\"").Append(Inches ? "pol" : "mm").Append("\",\"lathe\":").Append(Axes.Any(a => a.Name == "Y") ? "false" : "true").Append(",\"tool\":").Append(Tool.ToString(c))
           .Append(",\"feed\":").Append(Feed is { } f ? Num(f, c) : "null")
+          .Append(",\"feedTurn\":").Append(FeedPerTurn is { } turn ? Num(turn, c) : "null")
+          .Append(",\"rpm\":").Append(Rpm is { } rpm ? Num(rpm, c) : "null")
           .Append(",\"spindle\":").Append(Num(Spindle, c))
           .Append(",\"css\":").Append(SurfaceSpeed ? "true" : "false")
           .Append(",\"g\":[");
@@ -120,8 +128,16 @@ public static class ControlPanel
 
         double? feed = reference.IsRapid || (executedMoves == 0 && !running) ? null : reference.Feed * scale;
         return new ControlPanelState(axes, modal.Inches, reference.Tool, feed, modal.Spindle, modal.ConstantSurfaceSpeed,
-            GCodes(reference, modal, lathe, dialect), WorkOffsetName(modal.WorkOffsetCode), executedMoves == 0 && !running ? 0 : reference.LineNumber);
+            GCodes(reference, modal, lathe, dialect), WorkOffsetName(modal.WorkOffsetCode), executedMoves == 0 && !running ? 0 : reference.LineNumber)
+        {
+            FeedPerTurn = feed is not null && modal.FeedPerTurn > 0 ? modal.FeedPerTurn * scale : null,
+            Rpm = lathe && modal.Spindle > 0 ? modal.RpmAt(nowProgram.X) : null,
+        };
     }
+
+    /// <summary>TORNO-PAINEL-01: avanço do movimento em mm por rotação; null quando é por minuto, rápido ou fresa.</summary>
+    public static double? FeedPerTurn(ToolPath path, Move move) =>
+        !move.IsRapid && ModalOf(path, move).FeedPerTurn is > 0 and var feed ? feed : null;
 
     /// <summary>A ferramenta já saiu do começo do movimento e ainda não é o fim do anterior (parada num M00, por exemplo)?</summary>
     private static bool IsInside(IReadOnlyList<Move> moves, int index, Point3 at) =>

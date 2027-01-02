@@ -11,6 +11,8 @@ function write(key, value) { try { localStorage.setItem(key, value); } catch { /
 
 const fmt = (n, digits = 3) => (Math.abs(n) < 0.0005 ? 0 : n).toFixed(digits);
 
+const trim = n => String(Number(n.toFixed(4)));   // 0.2, não 0.200
+
 /** Cria a camada transparente com o cartão dentro. O Avalonia encaixa o div sobre o gráfico. */
 export function create() {
   const host = document.createElement('div');
@@ -147,9 +149,13 @@ function render(v) {
   const sep = document.createElement('div');
   sep.style.cssText = 'height:1px;background:#303d4b;margin:6px 0';
   v.body.appendChild(sep);
-  const feed = d.feed === null ? 'rápido' : 'F' + fmt(d.feed, 0);
-  const spindle = d.spindle > 0 ? 'S' + fmt(d.spindle, 0) + (d.css ? ' m/min' : ' rpm') : 'S--';
+  const feed = d.feed === null ? 'rápido' : d.feedTurn != null ? 'F' + trim(d.feedTurn) + ' ' + d.unit + '/rot'
+    : 'F' + fmt(d.feed, 0) + (d.lathe ? ' ' + d.unit + '/min' : '');
+  // TORNO-PAINEL-01: no torno, a rotação é a do diâmetro atual; no G96 a velocidade de corte vai na linha de baixo
+  const spindle = d.rpm != null ? 'S' + fmt(d.rpm, 0) + ' rpm'
+    : d.spindle > 0 ? 'S' + fmt(d.spindle, 0) + (d.css ? ' m/min' : ' rpm') : 'S--';
   v.body.appendChild(row([[tool, 'color:#3b82f6;font-weight:700'], [feed, ''], [spindle, '']], 'flex-wrap:wrap'));
+  if (d.rpm != null && d.css) v.body.appendChild(row([['G96', dim], ['Vc ' + trim(d.spindle) + ' m/min', dim]]));
   v.body.appendChild(row([[d.g.join(' '), 'color:#2fa87c;white-space:normal']], 'margin-top:4px'));
   v.body.appendChild(row([['ZERO DE PEÇA', dim + 'font-size:10px'], [d.wcs, 'color:var(--cc-accent,#f0883e);font-weight:700']], 'margin-top:4px'));
   place(v);
