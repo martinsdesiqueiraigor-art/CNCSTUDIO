@@ -68,6 +68,15 @@ public partial class MainWindow
             _settings.CodePanelOpen = open;
             _settings.Save();
         };
+        // CODE-TELA-01: lugar e tamanho escolhidos com o mouse
+        Graphics.CommandPanel.Place(_settings is { CodePanelX: { } px, CodePanelY: { } py } ? new Avalonia.Point(px, py) : null, _settings.CodePanelScale ?? 1);
+        Graphics.CommandPanel.PlaceChanged += (place, scale) =>
+        {
+            _settings.CodePanelX = place?.X;
+            _settings.CodePanelY = place?.Y;
+            _settings.CodePanelScale = scale == 1 ? null : scale;
+            _settings.Save();
+        };
 
         SetCodeLayout(_settings.CodeLayout ?? LayoutSplit, save: false);
     }

@@ -132,6 +132,13 @@ public sealed class AppSettings
     /// <summary>UI-C2: painel do comando do Code aberto (true) ou recolhido.</summary>
     public bool CodePanelOpen { get; set; } = true;
 
+    /// <summary>CODE-TELA-01: lugar (no gráfico) e tamanho (1 = de fábrica) do painel Posição. Ausente = de fábrica.</summary>
+    public double? CodePanelX { get; set; }
+
+    public double? CodePanelY { get; set; }
+
+    public double? CodePanelScale { get; set; }
+
     /// <summary>DESK-TEMA-01: modo da tela do Code ("Split" = Dividida, "Edit" = Editar, "Sim" = Simular). Ausente = Dividida.</summary>
     public string? CodeLayout { get; set; }
 

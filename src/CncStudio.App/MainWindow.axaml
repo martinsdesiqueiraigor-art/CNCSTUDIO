@@ -154,6 +154,15 @@
     <Style Selector="Border.strip StackPanel.textOnly PathIcon">
       <Setter Property="IsVisible" Value="False" />
     </Style>
+    <Style Selector="StackPanel.tight StackPanel > PathIcon">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.tight Button#StatsButton PathIcon">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="StackPanel.tight Button#StatsButton TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="Border.stripGroup TextBlock.key">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -424,6 +433,8 @@
           </Button>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="12,0" VerticalAlignment="Center">
+          <!-- CODE-TELA-01: Setup e Estatísticas, que saíram da faixa -->
+          <StackPanel x:Name="HeaderTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
           <Button x:Name="MachineChip" Classes="flat" ToolTip.Tip="Máquina. Automático: descobre pelo programa (G71, U/W, CYCLE95... = torno)">
             <TextBlock x:Name="MachineChipText" Text="Automático" FontSize="13" Foreground="{DynamicResource TextSecondary}" />
             <Button.Flyout>
@@ -455,13 +466,15 @@
       <Border Height="2" Background="{DynamicResource ActionBrush}" />
       <!-- DESK-FAIXA-01 S1: faixa de ferramentas da aba (imagens 1 a 3 aprovadas em 21/12). Grupos com rótulo; os botões
            são os mesmos de antes (mesmos nomes e ações) e mudam de lugar conforme a aba: cada um aparece uma vez por tela. -->
-      <Border x:Name="ToolStrip" Classes="strip" Height="40" Background="{DynamicResource RibbonBackground}"
-              BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,0,0,1">
-        <Grid ColumnDefinitions="*,Auto" Margin="6,0">
-          <StackPanel x:Name="StripGroups" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True" />
-          <StackPanel x:Name="StripRight" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
-        </Grid>
-      </Border>
+      <Decorator x:Name="TopStripHost">
+        <Border x:Name="ToolStrip" Classes="strip" Height="40" Background="{DynamicResource RibbonBackground}"
+                BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto" Margin="6,0">
+            <StackPanel x:Name="StripGroups" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True" />
+            <StackPanel x:Name="StripRight" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+      </Decorator>
     </StackPanel>
 
     <!-- DESK-FAIXA-01 S4: página Ajuda (botão "?" e F1), por cima do editor e do gráfico como a página Arquivo -->
@@ -530,7 +543,9 @@
              Ctrl+Tab troca de programa, Ctrl+W fecha, botão do meio fecha. -->
         <!-- DESK-BARRA-01: duas linhas. Em cima as abas dos programas e o controle; embaixo só as ferramentas de edição e o ⋯.
              O Setup ficou só na barra do gráfico. -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Background="{DynamicResource RibbonBackground}">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Background="{DynamicResource RibbonBackground}">
+          <!-- CODE-TELA-01: na Dividida a faixa de ferramentas fica aqui, só sobre o editor -->
+          <Decorator x:Name="EditorStripHost" Grid.Row="2" Grid.ColumnSpan="3" />
           <ScrollViewer x:Name="TabScroll" Grid.Column="0" MinHeight="40" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
             <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="4,0,0,0" />
           </ScrollViewer>

@@ -17,7 +17,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | Soma | 73 | 28 | 4 | 3 | 38 |
 
 - **Corrigido:** o defeito não aparece mais. **Em parte:** ver a tabela abaixo. **Parado:** o Igor decidiu esperar. **Aberto:** continua como descrito.
-- Os corrigidos até o PR 389 já estão publicados na `main`. Os dos PRs 391 a 410 estão só no `dev`. A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407. C7 e N16 a N20, no PR 408. C8, no PR 409. N21 e N22, no PR 410.
+- Todos os corrigidos já estão publicados na `main` (até o PR 389 em 27/12; do 391 ao 413 em 30/12, no PR 414). A8, D2, N1 e N2 foram corrigidos em 29/12, no PR 399. A10, B5 e B6, no PR 400. O que faltava do A5 no 4º eixo, no PR 401. N9 e N10, no PR 402. N11, N12 e N14, no PR 406. N15, no PR 407. C7 e N16 a N20, no PR 408. C8, no PR 409. N21 e N22, no PR 410.
 - Alto ainda aberto: D3. C5 está parado e A5 está em parte.
 
 | Id | O que ainda vale |
@@ -59,6 +59,7 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N22 | Corrigido (PR 410) | Alta | Com duas janelas do programa abertas, a última a gravar devolvia a configuração inteira ao que ela leu ao abrir. Perdia o banco ativo e também podia perder zeros (G54 a G59), setups e máquinas mudados na outra. Agora cada janela grava só o que mudou | Teste do PR 409 no Windows, 29/12 |
 | N23 | Corrigido (PECA-INTEIRA-01A, PR 411) | Baixa | Com o contorno feito em duas metades, uma em cada fixação, a medida do bruto da fixação seguinte sai maior: 94 × 144 no lugar de 90 × 140 na F3. A forma da sobra está certa, só a medida erra, e para o lado mais seguro | Prova da PECA-INTEIRA-01, 29/12 |
 | N24 | Corrigido (SOBRA-FIXACAO-01, PR 412) | Média | Sobremetal pequeno no contorno por fora some ao passar para a fixação seguinte: na F3, 0,5 mm chega como zero. O corte de acabamento sai certo; o bruto mostrado, o zero pelo bruto e a conferência de rápido no material ficam errados | Pergunta do Igor sobre tratamento térmico, 29/12 |
+| N25 | Corrigido (CODE-TELA-01) | Média | No Code, o painel Posição ficava parado no começo do movimento durante o play e na pausa, com a linha, o avanço e a ferramenta do movimento anterior. A linha de baixo e o desenho estavam certos | Igor, 31/12 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 
