@@ -11,7 +11,7 @@ O simulador entende os mesmos comandos da web: ver [code-web.md](code-web.md).
 - **Editor em abas**, com faixa de ferramentas no Editar e na Dividida, marcas de erro e aviso, busca, renumeração com prévia e foco (F11).
 - **Simulação 2D e 3D** na placa de vídeo, pelo tempo de máquina. Sem placa compatível, o desenho passa para a CPU.
 - **Conferência do percurso:** ao abrir ou mudar o programa, sem esperar o play. G00 no material entra em Erros, também com a peça girada no 4º eixo. A linha PERCURSO diz o que foi conferido e o que não foi, com o motivo. Bruto sem posição no programa vira aviso, não erro.
-- **Painel Posição** ao vivo com a ferramenta. Arrasta pelo título, aumenta pelo canto e volta onde ficou.
+- **Painel Posição** ao vivo com a ferramenta. No torno, mostra a rotação no diâmetro atual e o avanço em mm/rot; no G96, também a velocidade de corte. Arrasta pelo título, aumenta pelo canto e volta onde ficou.
 - **Botões da vista dentro do gráfico,** com cubo de vistas no 3D. Setup e Estatísticas no cabeçalho.
 - **Trajetória** completa ou acompanhando a usinagem.
 - **Setup de Usinagem ao lado do programa:** bruto, fixação, posição e ferramentas, com a faixa Conferência e "Gravar no programa". Na fresa, o T sem dados ganha "Do armário…".
