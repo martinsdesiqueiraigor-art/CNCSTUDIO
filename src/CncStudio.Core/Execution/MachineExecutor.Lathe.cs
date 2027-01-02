@@ -777,6 +777,14 @@ public sealed partial class MachineExecutor
         List<Move> captured = _moves;
         var capturedTags = new List<MoveTag>(_tags);
 
+        // TORNO-CANTOS-01: ,R ,C RND e CHR fazem parte do perfil, então entram antes de o ciclo usar a geometria
+        // (no fim do programa seria tarde: o desbaste já teria sido calculado com o canto vivo)
+        PathPostProcessing.ApplyCorners(captured, capturedTags, (cornerLine, message) => Warning(cornerLine, 0, 0, message));
+        for (int i = 0; i < capturedTags.Count - 1; i++) // o último fica: canto sem reta depois ainda avisa no G70
+        {
+            capturedTags[i] = capturedTags[i] with { CornerRadius = 0, CornerChamfer = 0 }; // já aplicados: não repetir no fim
+        }
+
         // Restaura
         _moves = savedMoves;
         _tags.Clear();

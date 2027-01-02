@@ -60,6 +60,9 @@ Lista única dos achados dos três módulos. A letra diz a frente que achou: **A
 | N23 | Corrigido (PECA-INTEIRA-01A, PR 411) | Baixa | Com o contorno feito em duas metades, uma em cada fixação, a medida do bruto da fixação seguinte sai maior: 94 × 144 no lugar de 90 × 140 na F3. A forma da sobra está certa, só a medida erra, e para o lado mais seguro | Prova da PECA-INTEIRA-01, 29/12 |
 | N24 | Corrigido (SOBRA-FIXACAO-01, PR 412) | Média | Sobremetal pequeno no contorno por fora some ao passar para a fixação seguinte: na F3, 0,5 mm chega como zero. O corte de acabamento sai certo; o bruto mostrado, o zero pelo bruto e a conferência de rápido no material ficam errados | Pergunta do Igor sobre tratamento térmico, 29/12 |
 | N25 | Corrigido (CODE-TELA-01) | Média | No Code, o painel Posição ficava parado no começo do movimento durante o play e na pausa, com a linha, o avanço e a ferramenta do movimento anterior. A linha de baixo e o desenho estavam certos | Igor, 31/12 |
+| N26 | Corrigido (TORNO-CANTOS-01) | Média | No torno, raio e chanfro no fim do `G1` (`,R` `,C` `RND=` `CHR=`) não entravam no desbaste de G71, G72, G73 e CYCLE95, que desbastavam com canto vivo. No CYCLE95, sumiam também no acabamento | Igor, 01/01 |
+| N27 | Corrigido (TORNO-CANTOS-01) | Média | No torno, o painel mostrava a velocidade de corte do G96 no lugar da rotação e o avanço por rotação convertido para mm/min | Igor, 01/01 |
+| N28 | Aberto | Baixa | No Siemens, `CHF=`, `RNDM=`, `FRC=` e `FRCM=` não são lidos: o simulador avisa e ignora. Deixado de fora pelo Igor em 02/01 | TORNO-CANTOS-01 |
 
 Defeito novo entra nesta tabela com o próximo número. Quem corrige muda a situação no mesmo PR.
 
